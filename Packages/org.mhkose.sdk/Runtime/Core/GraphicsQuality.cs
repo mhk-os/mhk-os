@@ -17,8 +17,8 @@ namespace MHK.Core
     /// <summary>
     /// Applies <see cref="GraphicsOptions"/>: the Quality level and URP asset of the preset, frame pacing, texture
     /// quality, the shader detail of its tier (<see cref="MHKLitIds.DetailCut"/>: rain, water and lit particle shaders
-    /// take cheaper uniform branches on Medium and Low), the lights and cameras of loaded scenes and the HD water of a
-    /// running race (<see cref="TrackWater"/>, off on Low). Never writes project assets.
+    /// take cheaper uniform branches on Medium and Low, the HD water of <see cref="TrackWater"/> among them) and the lights
+    /// and cameras of loaded scenes. Never writes project assets.
     /// </summary>
     public static partial class GraphicsQuality
     {
@@ -76,9 +76,8 @@ namespace MHK.Core
 
         /// <summary>
         /// Preset tier of the applied options (Custom by its shadow quality), High when none were applied (editor scenes).
-        /// Besides the Quality level it sets the shader detail (<see cref="MHKLitIds.DetailCut"/>), HD water
-        /// (<see cref="TrackWater"/>), tyre spray, headlight spot lights, the speed effect, cloth cosmetics and the menu
-        /// glass blur.
+        /// Besides the Quality level it sets the shader detail (<see cref="MHKLitIds.DetailCut"/>), tyre spray, headlight
+        /// spot lights, the speed effect, cloth cosmetics and the menu glass blur.
         /// </summary>
         public static GraphicsPreset Tier => current == null ? GraphicsPreset.High : TierOf(current);
 
@@ -92,7 +91,6 @@ namespace MHK.Core
             ApplyTextures(o.textures);
             Shader.SetGlobalFloat(MHKLitIds.DetailCut, (int)GraphicsPreset.High - (int)tier);
             ApplyToScene();
-            TrackWater.Refresh();
         }
 
         /// <summary>Applies the per-object settings (light shadows, camera anti-aliasing and renderer) to all loaded scenes.</summary>

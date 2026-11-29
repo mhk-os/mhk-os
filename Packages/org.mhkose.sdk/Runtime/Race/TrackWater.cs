@@ -10,12 +10,12 @@ using UnityEngine.Rendering;
 namespace MHK.Race
 {
     /// <summary>
-    /// HD water of the running race on the Medium and High graphics tiers (<see cref="HdTier"/>): every MHK/Lit water
-    /// material of the loaded track (by name, see <see cref="IsWaterBody"/>) is swapped on its renderers for a copy drawn
-    /// with <see cref="GameConfig.waterShader"/> (MHK/Water: waves, sky reflection and highlights over the original's colour;
-    /// one wave layer on Medium), keeping its texture, animation, colour and blending. Sky domes keep theirs. Low keeps the
-    /// track's own water; a tier change during the race (<see cref="Refresh"/>) swaps or restores it. The race's end puts
-    /// the originals back and frees the copies. Without the shader in the config the water stays as the track made it.
+    /// HD water of the running race on every graphics tier. Every MHK/Lit water material of the loaded track (by name, see
+    /// <see cref="IsWaterBody"/>) is swapped on its renderers for a copy drawn with <see cref="GameConfig.waterShader"/>.
+    /// That shader (MHK/Water) draws waves, sky reflection and highlights over the original's colour and keeps its texture,
+    /// animation, colour and blending. Medium and Low draw one wave layer, Low without rain rings
+    /// (<see cref="MHKLitIds.DetailCut"/>). Sky domes keep theirs. The race's end puts the originals back and frees the
+    /// copies. Without the shader in the config the water stays as the track made it.
     /// </summary>
     public static partial class TrackWater
     {
@@ -23,54 +23,25 @@ namespace MHK.Race
         // Lava and magma are not water, though the wet look leaves them out by the same names.
         static readonly Regex LavaName = new("lava|magma", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        // Config of the running race (null = none), whether its water is swapped, the renderers swapped with their
-        // materials before and the HD ones they got, and the copies.
-        [AutoStaticsCleanup] static GameConfig race;
-        [AutoStaticsCleanup] static bool shown;
+        // The renderers swapped with their materials before and the HD ones they got, and the copies.
         [AutoStaticsCleanup] static readonly List<(Renderer renderer, Material[] materials, Material[] hd)> swapped = new();
         [AutoStaticsCleanup] static readonly List<Material> copies = new();
 
-        /// <summary>The graphics tier shows HD water: Medium and High.</summary>
-        public static bool HdTier => GraphicsQuality.Tier != GraphicsPreset.Low;
-
         /// <summary>
-        /// Starts the race's water: HD water on the tiers that show it. Call after the variant's overlays loaded and before
-        /// <see cref="TrackWeather.Begin"/> (which then leaves the HD water alone) and the sky domes are prepared.
+        /// Starts the race's HD water. Call after the variant's overlays loaded and before <see cref="TrackWeather.Begin"/>
+        /// (which then leaves the HD water alone) and the sky domes are prepared.
         /// </summary>
         public static void Begin(GameConfig config)
         {
             End();
-            race = config;
-            Refresh();
+            Swap(config);
         }
 
         /// <summary>Ends the race's HD water: the track's own water materials are back, the copies freed.</summary>
-        public static void End()
-        {
-            race = null;
-            Restore();
-        }
-
-        /// <summary>
-        /// Matches the running race's water to the graphics tier (<see cref="GraphicsQuality.Apply"/> calls it on every
-        /// change): HD water when the tier shows it, else the track's own water, which <see cref="TrackWeather"/> dries
-        /// again in a wet race. Nothing outside a race.
-        /// </summary>
-        public static void Refresh()
-        {
-            if (race == null || shown == HdTier) return;
-            if (!shown)
-            {
-                Swap(race);
-                return;
-            }
-            Restore();
-            TrackWeather.RedryWater();
-        }
+        public static void End() => Restore();
 
         static void Swap(GameConfig config)
         {
-            shown = true;
             var shader = config.waterShader;
             if (shader == null || !shader.isSupported) return;
             var made = new Dictionary<Material, Material>();
@@ -143,7 +114,6 @@ namespace MHK.Race
         // track's own back already) and frees the copies.
         static void Restore()
         {
-            shown = false;
             var current = new List<Material>();
             foreach (var (r, materials, hd) in swapped)
             {
