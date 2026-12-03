@@ -66,6 +66,8 @@ namespace MHK.Powerups
         int loadFromTick;
         int loadUntilTick;
         int cooldownUntilTick;
+        // Race tick of the last use, which a shortened cooldown counts from.
+        int usedAtTick;
         bool revealPending;
         GameObject heldVisual;
         float heldHiddenUntil;
@@ -164,8 +166,19 @@ namespace MHK.Powerups
             if (Held == null) return;
             if (Config.usingItemCancelsBuffs) kart.Effects.EndExclusiveBuffs();
             Charges--;
+            usedAtTick = RaceClock.Ticks;
             if (Charges <= 0) Clear();
             else cooldownUntilTick = RaceClock.Ticks + StepsOf(Held.useCooldown);
+        }
+
+        /// <summary>
+        /// Lets the held item's next charge come sooner, <paramref name="seconds"/> after the last use at the latest (a
+        /// hammer swing that bashed nobody).
+        /// </summary>
+        public void ShortenCooldown(float seconds)
+        {
+            if (Held == null) return;
+            cooldownUntilTick = Mathf.Min(cooldownUntilTick, usedAtTick + StepsOf(seconds));
         }
 
         // Battles may give fewer charges (PowerupDefinition.battleCharges, MHK Extra hammer: 1 instead of 3).
@@ -253,6 +266,7 @@ namespace MHK.Powerups
             if (online) OnlineItems.SendUse(kart, usage, position, rotation, backwards, spawned);
             Audio.AudioManager.PlaySfx(def.useSound, transform);
             Charges--;
+            usedAtTick = RaceClock.Ticks;
             if (Charges <= 0) Clear();
             else cooldownUntilTick = RaceClock.Ticks + StepsOf(def.useCooldown);
         }

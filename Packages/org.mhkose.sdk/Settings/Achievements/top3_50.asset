@@ -20,8 +20,6 @@ MonoBehaviour:
   description: Finish 50 races in the top 3.
   iconName: military_tech
   secret: 0
-  secretTitle: Secret achievement
-  secretDescription: Keep playing to find out.
   order: 21
   kind: 0
   stats:

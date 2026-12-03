@@ -675,7 +675,7 @@ namespace MHK.Powerups
         void SpawnImpact(Vector3 contact)
         {
             PowerupFx.Spawn(impactVfx, contact);
-            Despawn(endVfx, contact, hitSound);
+            DespawnOnHit(endVfx, contact, hitSound);
         }
     }
 }

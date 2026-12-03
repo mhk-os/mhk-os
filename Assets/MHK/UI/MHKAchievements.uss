@@ -42,7 +42,7 @@
 .ach-date { font-size: 15px; color: var(--mhk-good-ink); padding: 0; margin: 0 0 0 10px; flex-shrink: 0; display: none; }
 .ach-card.unlocked .ach-date, TemplateContainer.sample-unlocked > .ach-card .ach-date { display: flex; }
 .ach-desc { font-size: 17px; color: var(--mhk-gray-600); padding: 0; margin: 2px 0 6px 0; white-space: normal; }
-.ach-card.secret .ach-desc, TemplateContainer.sample-secret > .ach-card .ach-desc { -unity-font-style: italic; }
+.ach-card.secret .ach-desc, TemplateContainer.sample-secret > .ach-card .ach-desc { display: none; }
 .ach-progress-row { flex-direction: row; align-items: center; }
 .ach-bar { flex-grow: 1; height: 10px; border-radius: 5px; background-color: var(--mhk-gray-200); overflow: hidden; }
 .ach-bar-fill { height: 100%; width: 0; border-radius: 5px; background-color: var(--mhk-accent); }
@@ -53,6 +53,7 @@
 .ach-share { font-size: 15px; color: var(--mhk-gray-500); padding: 0; margin: 0 0 0 12px; flex-shrink: 0; }
 
 /* Unlock toast: a dark plate at the top centre (lower in races, clear of the race notices). */
+.ach-toast-page { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .ach-toast-anchor { position: absolute; left: 0; right: 0; top: 24px; align-items: center; }
 .ach-toast-anchor.in-race { top: 132px; }
 .ach-toast {

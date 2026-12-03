@@ -7,8 +7,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Race minimap: the track drawn once per race with Painter2D from the racing line and the alternate routes
-    /// flagged for the minimap, plus a dot per kart and <see cref="MinimapBlip"/>. Call <see cref="Tick"/> once per frame.
+    /// The race minimap. It draws the track once per race with Painter2D from the main racing line only, so alternative
+    /// routes and shortcuts stay off the map, plus a dot per kart and <see cref="MinimapBlip"/>. Call <see cref="Tick"/> once per frame.
     /// </summary>
     [UxmlElement]
     public partial class Minimap : VisualElement
@@ -162,15 +162,8 @@ namespace MHK.UI
         static int CountNodes(TrackRuntime track)
         {
             if (track == null) return -1;
-            var n = track.MainPath != null ? track.MainPath.Count : 0;
-            var alternates = track.Routes;
-            if (alternates != null)
-                for (var i = 0; i < alternates.Count; i++)
-                    if (Shows(alternates[i])) n += alternates[i].Count;
-            return n;
+            return track.MainPath != null ? track.MainPath.Count : 0;
         }
-
-        static bool Shows(TrackPath route) => route != null && route.showOnMinimap;
 
         void Generate(TrackRuntime track)
         {
@@ -181,10 +174,6 @@ namespace MHK.UI
             if (track == null) return;
             AddPath(track.MainPath);
             medianWidth = MedianWidth(track.MainPath);
-            var alternates = track.Routes;
-            if (alternates != null)
-                for (var i = 0; i < alternates.Count; i++)
-                    if (Shows(alternates[i])) AddPath(alternates[i]);
             if (lines.Count > 0) FitLines();
         }
 

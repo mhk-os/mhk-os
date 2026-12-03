@@ -285,8 +285,8 @@ namespace MHK.UI
         void BindHeader(RaceManager race, GameSession session, bool champ, bool battle)
         {
             title = Q<Label>("title");
-            var variantLabel = race.Variant.Label();
-            title.text = trackTitle = variantLabel.Length > 0 ? race.Track.DisplayName + " · " + variantLabel : race.Track.DisplayName;
+            var variantLabel = race.Variant.Label(" + ");
+            title.text = trackTitle = variantLabel.Length > 0 ? race.Track.DisplayName + " (" + variantLabel + ")" : race.Track.DisplayName;
             var info = Q<Label>("info");
             var chips = Q<VisualElement>("online-chips");
             returnCountdown = Q<Label>("return-countdown");

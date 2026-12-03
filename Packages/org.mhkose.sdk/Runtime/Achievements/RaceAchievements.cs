@@ -5,6 +5,7 @@ using MHK.Input;
 using MHK.Karts;
 using MHK.Modding;
 using MHK.Online;
+using MHK.Powerups;
 using MHK.Race;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -13,18 +14,21 @@ namespace MHK.Achievements
 {
     /// <summary>
     /// Records the achievement stats of one race for the local players (<see cref="AchievementStats"/>): the metres they
-    /// drive, the karts each of their powerup uses hits, their own planted hazards they run into, and at the results
-    /// their places, wins, times, tracks and championships. Added by <see cref="RaceManager"/> to every race but menu
-    /// background races and replays.
+    /// drive, their top speed and the metres they fly under powerup effects, the hits their powerup uses deal and the hits they
+    /// take, their own planted hazards they run into, and at the results their places, wins, times, tracks and
+    /// championships. Added by <see cref="RaceManager"/> to every race but menu background races and replays.
     /// </summary>
     sealed partial class RaceAchievements : MonoBehaviour
     {
         // A kart that moved further in one physics step was put back on the track (respawn), it did not drive there.
         const float MaxStepMetres = 4f;
         const float FastRaceSeconds = 120f;
-        // Racers needed for a top-3 place and for a win to count.
+        // Lead (s) over the second that makes a win a photo finish.
+        const float PhotoFinishSeconds = 0.25f;
+        // Racers needed for a top-3 place, for a win and for a last place to count.
         const int MinRacersForTop3 = 4;
         const int MinRacersForWin = 2;
+        const int MinRacersForLast = 4;
 
         [AutoStaticsCleanup] static RaceAchievements current;
         // The championship whose race wins are followed, and per race whether a local player won it (a restarted race
@@ -32,19 +36,19 @@ namespace MHK.Achievements
         [AutoStaticsCleanup] static GameSession cupSession;
         [AutoStaticsCleanup] static readonly List<bool> cupWins = new();
 
-        sealed class Use
-        {
-            public Kart user;
-            public string stat;
-            public readonly HashSet<Kart> victims = new();
-        }
-
         RaceManager race;
         readonly Dictionary<Kart, Vector3> lastPosition = new();
         // Metres driven and not recorded yet.
         double metres;
-        readonly Dictionary<int, Use> uses = new();
-        readonly HashSet<int> ownHazardUses = new();
+        // Fastest speed (km/h) recorded this race, so the stat is only written when it is beaten.
+        long topSpeed;
+        // Horizontal metres flown with each powerup effect active and not recorded yet.
+        readonly Dictionary<StatusEffectDefinition, Flight> flights = new();
+
+        sealed class Flight
+        {
+            public double metres;
+        }
 
         internal void Begin(RaceManager raceManager)
         {
@@ -58,26 +62,7 @@ namespace MHK.Achievements
             if (current == this) current = null;
             if (race != null) race.ResultsReady -= OnResults;
             RecordDistance();
-        }
-
-        /// <summary>A local player used <paramref name="def"/>: the karts this use hits are counted.</summary>
-        internal static void ItemUsed(Kart user, PowerupDefinition def, int usage)
-        {
-            if (current == null || usage == 0 || def == null || !IsLocalPlayer(user)) return;
-            current.uses[usage] = new Use { user = user, stat = AchievementStats.PowerupHits(def.Id) };
-        }
-
-        /// <summary>A hit of use <paramref name="usage"/> by <paramref name="source"/> landed on <paramref name="victim"/>.</summary>
-        internal static void KartHit(Kart victim, Kart source, int usage)
-        {
-            if (current == null || usage == 0 || victim == source || !current.uses.TryGetValue(usage, out var use)) return;
-            if (use.user == source && use.victims.Add(victim)) AchievementStats.Max(use.stat, use.victims.Count);
-        }
-
-        /// <summary>A hazard planted by use <paramref name="usage"/> of <paramref name="kart"/> caught that kart itself.</summary>
-        internal static void OwnHazard(Kart kart, int usage)
-        {
-            if (current != null && usage != 0 && IsLocalPlayer(kart) && current.ownHazardUses.Add(usage)) AchievementStats.Add(AchievementStats.OwnTraps);
+            RecordFlights();
         }
 
         static bool IsLocalPlayer(Kart k) => k != null && k.IsHuman && !k.IsRemote;
@@ -102,12 +87,57 @@ namespace MHK.Achievements
                     continue;
                 }
                 var p = k.Physics.Body.position;
+                var step = Vector3.zero;
                 if (lastPosition.TryGetValue(k, out var before))
                 {
-                    var step = Vector3.Distance(before, p);
-                    if (step <= MaxStepMetres) metres += step;
+                    step = p - before;
+                    if (step.magnitude <= MaxStepMetres) metres += step.magnitude;
+                    else step = Vector3.zero;
                 }
                 lastPosition[k] = p;
+                RecordSpeed(k.Physics);
+                Fly(k, step);
+            }
+        }
+
+        void RecordSpeed(KartPhysics physics)
+        {
+            if (!physics.IsGrounded) return;
+            var kmh = (long)physics.SpeedKmh;
+            if (kmh <= topSpeed) return;
+            topSpeed = kmh;
+            AchievementStats.Max(AchievementStats.TopSpeedKmh, kmh);
+        }
+
+        // In the air the horizontal step counts for every effect a powerup put on the kart. Whole metres are recorded on
+        // the ground.
+        void Fly(Kart k, Vector3 step)
+        {
+            if (k.Physics.IsGrounded)
+            {
+                RecordFlights();
+                return;
+            }
+            var horizontal = new Vector2(step.x, step.z).magnitude;
+            if (horizontal <= 0f) return;
+            var active = k.Effects.Active;
+            for (var e = 0; e < active.Count; e++)
+            {
+                var effect = active[e];
+                if (effect.Usage == 0 || effect.Definition.hostile) continue;
+                if (!flights.TryGetValue(effect.Definition, out var flight)) flights[effect.Definition] = flight = new Flight();
+                flight.metres += horizontal;
+            }
+        }
+
+        void RecordFlights()
+        {
+            foreach (var (effect, flight) in flights)
+            {
+                var whole = Math.Floor(flight.metres);
+                if (whole < 1.0) continue;
+                flight.metres -= whole;
+                AchievementStats.Add(AchievementStats.FlightMetres(effect.Id), (long)whole);
             }
         }
 
@@ -138,7 +168,9 @@ namespace MHK.Achievements
             // Last Man Standing: the last one in won the race; places behind are knockouts, not finishes.
             if (session.mode == GameMode.LastManStanding)
             {
-                if (best.position == 1 && racers >= MinRacersForWin) AchievementStats.Add(AchievementStats.RacesWon);
+                if (best.position != 1 || racers < MinRacersForWin) return;
+                AchievementStats.Add(AchievementStats.RacesWon);
+                AchievementStats.Add(AchievementStats.LastManStandingWon);
                 return;
             }
             // A fast race needs the track's full lap count: a single-lap time trial or a shortened race does not count.
@@ -147,13 +179,50 @@ namespace MHK.Achievements
             if (session.mode == GameMode.TimeTrial) return;
             AchievementStats.Add(AchievementStats.RacesFinished);
             if (best.position <= 3 && racers >= MinRacersForTop3) AchievementStats.Add(AchievementStats.RacesTop3);
+            RecordLastPlace(racers);
             if (best.position != 1 || racers < MinRacersForWin) return;
             AchievementStats.Add(AchievementStats.RacesWon);
             if (session.online && race.Online != null && !race.Online.Solo) AchievementStats.Add(AchievementStats.OnlineRacesWon);
+            if (PowerupRoller.ItemsEnabled && LocalKartOf(best) is { } winner && !armed.Contains(winner)) AchievementStats.Add(AchievementStats.RacesWonUnarmed);
+            if (IsPhotoFinish(best)) AchievementStats.Add(AchievementStats.PhotoFinishes);
         }
 
         // Offline every local player finished when the results come; online the server's outcome says.
         static bool Completed(RaceResult r) => r.outcome == null ? r.time > 0f : r.outcome == RaceOutcome.Finished;
+
+        void RecordLastPlace(int racers)
+        {
+            if (racers < MinRacersForLast) return;
+            foreach (var r in race.Results)
+                if (r.isHuman && Completed(r) && r.position == racers)
+                {
+                    AchievementStats.Add(AchievementStats.RacesLast);
+                    return;
+                }
+        }
+
+        // The second crossed the line on the winner's lap less than PhotoFinishSeconds later.
+        bool IsPhotoFinish(RaceResult winner)
+        {
+            foreach (var r in race.Results)
+                if (r.position == 2) return Completed(r) && r.lapsDown == 0 && r.time >= winner.time && r.time - winner.time < PhotoFinishSeconds;
+            return false;
+        }
+
+        // The kart of a local player's result. Offline its racer finds it, online the result has none and the one local player has it.
+        Kart LocalKartOf(RaceResult result)
+        {
+            Kart only = null;
+            var locals = 0;
+            foreach (var k in race.Karts)
+            {
+                if (!IsLocalPlayer(k)) continue;
+                if (result.racer != null && k.Setup == result.racer) return k;
+                only = k;
+                locals++;
+            }
+            return result.racer == null && locals == 1 ? only : null;
+        }
 
         static void FollowChampionship(GameSession session, bool won)
         {

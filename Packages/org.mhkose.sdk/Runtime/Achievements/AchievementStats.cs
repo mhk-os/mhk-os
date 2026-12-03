@@ -30,6 +30,27 @@ namespace MHK.Achievements
         public const string TimeTrialsUploaded = "timetrials.uploaded";
         /// <summary>Counter: seconds the game ran in the foreground (focused, not paused), menus and loading included (<see cref="PlaytimeTracker"/>).</summary>
         public const string PlaytimeSeconds = "playtime.s";
+        /// <summary>Counter of the Last Man Standing races won (at least 2 racers).</summary>
+        public const string LastManStandingWon = "lms.won";
+        /// <summary>Counter of the races won without using a single powerup (at least 2 racers).</summary>
+        public const string RacesWonUnarmed = "races.won.unarmed";
+        /// <summary>Counter of the races won less than a quarter of a second ahead of the second (at least 2 racers).</summary>
+        public const string PhotoFinishes = "races.photo";
+        /// <summary>Counter of the races finished in last place (at least 4 racers).</summary>
+        public const string RacesLast = "races.last";
+        /// <summary>Maximum of the speeds (km/h, as the HUD shows them) a local player reached on the ground in a race.</summary>
+        public const string TopSpeedKmh = "speed.kmh";
+        /// <summary>
+        /// Maximum of the hits by other karts and their items that a local player took one after another, each at most
+        /// 3 s after the one before.
+        /// </summary>
+        public const string HitsTakenInARow = "hits.taken.row";
+        /// <summary>Maximum of the hits of a local player's items on one kart in a row (no other kart hit between), all within 10 s.</summary>
+        public const string HitsDealtInARow = "hits.dealt.row";
+        /// <summary>Counter of the hits a local player made with the powerup the hit kart used on them the last time.</summary>
+        public const string Paybacks = "hits.payback";
+        /// <summary>Maximum that is 1 once the player wore the cape and the top hat, both in white.</summary>
+        public const string MoorhuhnJackson = "outfit.jackson";
         /// <summary>Set: ids of the tracks and arenas where a local player finished a race, time trial or battle.</summary>
         public const string TracksFinished = "tracks.finished";
         /// <summary>Set: ids of the championships won with every race won.</summary>
@@ -42,6 +63,18 @@ namespace MHK.Achievements
 
         /// <summary>Maximum: the most karts a single use of powerup <paramref name="powerupId"/> hit.</summary>
         public static string PowerupHits(string powerupId) => "use." + powerupId + ".hits";
+
+        /// <summary>
+        /// Counter of the metres (horizontal) a local player flew through the air with the status effect
+        /// <paramref name="effectId"/> active, as a powerup applied it.
+        /// </summary>
+        public static string FlightMetres(string effectId) => "flight." + effectId + ".m";
+
+        /// <summary>
+        /// Counter of the uses of powerup <paramref name="powerupId"/> on their way to a local player (a falling weight)
+        /// that failed on a shield the player switched on meanwhile.
+        /// </summary>
+        public static string LateShields(string powerupId) => "use." + powerupId + ".shielded";
 
         /// <summary>Adds <paramref name="delta"/> (positive) to the counter <paramref name="stat"/>.</summary>
         public static void Add(string stat, long delta = 1)

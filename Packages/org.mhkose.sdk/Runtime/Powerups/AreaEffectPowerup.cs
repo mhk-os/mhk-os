@@ -177,7 +177,7 @@ namespace MHK.Powerups
         // Another client saw a kart reach the core of a field that ends there: it ends here too.
         protected internal override void OnNetHit(Kart victim)
         {
-            if (destroyOnCoreHit && coreEffect != null && !InFlight) Remove();
+            if (destroyOnCoreHit && coreEffect != null && !InFlight) Vanish();
         }
 
         bool Affects(Kart k) => !(k == Owner && (!affectsOwner || OwnerImmune(k))) && !k.Effects.Ghost;
@@ -194,7 +194,7 @@ namespace MHK.Powerups
             if (dist >= coreRadius || coreEffect == null || !coreHit.Add(k)) return false;
             if (HitKart(k, coreEffect)) PlaySfx(hitSound, k.transform);
             if (!destroyOnCoreHit) return false;
-            Remove();
+            Vanish();
             return true;
         }
     }

@@ -7,15 +7,15 @@ using AchievementList = MHK.Achievements.Achievements;
 namespace MHK.UI
 {
     /// <summary>
-    /// "Achievement unlocked" toasts (icon, head line, title) at the top centre of whatever is on screen: the open menu
-    /// page, else the race results, else the race HUD. Unlocks queue and show one at a time for a few seconds; a toast
-    /// moves along when the page changes (rebuilt there: a page's elements are released with it). Lives on the
-    /// <see cref="Core.GameRoot"/>.
+    /// "Achievement unlocked" toasts (icon, head line, title) at the top centre of the screen. Unlocks queue and show one
+    /// at a time for a few seconds. The screen has its own panel (Prefabs/UI/AchievementToasts, a child of the
+    /// <see cref="Core.GameRoot"/>) whose sorting order is the highest there is, so a toast draws above every other
+    /// screen. That covers menus, the race HUD and results, the pause menu and the loading screen. In a race without
+    /// results or a menu on top the toast sits lower, clear of the race notices.
     /// </summary>
-    [AddComponentMenu("")]
-    public class AchievementToasts : MonoBehaviour
+    public class AchievementToasts : UiScreen
     {
-        const float ShowSeconds = 4.5f, FadeSeconds = 0.4f, SearchSeconds = 0.5f;
+        const float ShowSeconds = 4.5f, FadeSeconds = 0.4f, PlaceSeconds = 0.5f;
         const float PopScale = 1.12f;
         const int PopMs = 280;
 
@@ -23,22 +23,25 @@ namespace MHK.UI
         string headText = "Achievement unlocked";
 
         readonly Queue<AchievementView> queue = new();
-        UiScreen host;
         VisualElement anchor, toast;
         // The achievement the toast shows until `until`, null when none shows.
         AchievementView shown;
-        float until, nextSearch;
+        float until, nextPlace;
 
-        void OnEnable() => AchievementList.Unlocked += Enqueue;
+        protected override bool InsetBySafeArea => true;
 
-        void OnDisable()
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            AchievementList.Unlocked += Enqueue;
+        }
+
+        protected override void OnDisable()
         {
             AchievementList.Unlocked -= Enqueue;
             queue.Clear();
-            anchor?.RemoveFromHierarchy();
-            anchor = toast = null;
             shown = null;
-            host = null;
+            base.OnDisable();
         }
 
         void Enqueue(AchievementView view)
@@ -46,12 +49,29 @@ namespace MHK.UI
             if (view != null) queue.Enqueue(view);
         }
 
+        protected override void Bind()
+        {
+            // Clicks go through to the screens below.
+            Root.NoPick();
+            anchor = Q<VisualElement>("anchor");
+            anchor.Clear();
+            nextPlace = 0f;
+            if (shown != null) toast = Build(shown);
+        }
+
+        // A reload drops the tree with the running toast, the next bind builds it again.
+        protected override void Unbind() => anchor = toast = null;
+
         void Update()
         {
-            if (shown == null && queue.Count == 0) return;
-            if (!Attach()) return;
+            if (!IsBound || (shown == null && queue.Count == 0)) return;
             var now = Time.unscaledTime;
             if (shown == null) Show(queue.Dequeue(), now);
+            if (now >= nextPlace)
+            {
+                nextPlace = now + PlaceSeconds;
+                anchor.EnableInClassList("in-race", RaceHudOnTop());
+            }
             var left = until - now;
             if (left <= 0f)
             {
@@ -63,39 +83,17 @@ namespace MHK.UI
             toast.style.opacity = Mathf.Clamp01(left / FadeSeconds);
         }
 
-        // The anchor follows the screen on top (pages are swapped and rebuilt); searched at most every SearchSeconds. The
-        // old page released its elements, the running toast among them, so the new anchor gets a new one.
-        bool Attach()
+        // The race HUD is the topmost open screen (no menu, results or pause menu above it).
+        static bool RaceHudOnTop()
         {
-            if (host != null && host.IsBound && host.isActiveAndEnabled && anchor != null && anchor.parent == host.Root) return true;
-            var now = Time.unscaledTime;
-            if (now < nextSearch) return false;
-            nextSearch = now + SearchSeconds;
-            host = FindHost();
-            anchor?.RemoveFromHierarchy();
-            anchor = toast = null;
-            if (host == null) return false;
-            anchor = new VisualElement { name = "achievement-toasts", pickingMode = PickingMode.Ignore };
-            anchor.AddToClassList("ach-toast-anchor");
-            anchor.EnableInClassList("in-race", host is RaceHud);
-            host.Root.Add(anchor);
-            if (shown != null) toast = Build(shown);
-            return true;
-        }
-
-        static UiScreen FindHost()
-        {
-            UiScreen best = null;
-            var bestRank = 0;
+            var hud = false;
             foreach (var s in FindObjectsByType<UiScreen>())
             {
                 if (!s.IsBound) continue;
-                var rank = s is MenuScreen ? 3 : s is RaceResults ? 2 : s is RaceHud ? 1 : 0;
-                if (rank <= bestRank) continue;
-                best = s;
-                bestRank = rank;
+                if (s is MenuScreen || s is RaceResults || s is PauseMenu) return false;
+                if (s is RaceHud) hud = true;
             }
-            return best;
+            return hud;
         }
 
         void Show(AchievementView view, float now)

@@ -132,7 +132,11 @@ void MHKAddAdditionalLights(Varyings i, half3 n, half4 shadowMask, MHKWetSurface
 
 half4 MHKSurface(Varyings i)
 {
-    half4 tex = MHKSampleBase(i.uv) * _BaseColor;
+    #ifdef _TRIPLANAR
+        half4 tex = MHKSampleTriplanar(i.positionWS, normalize(i.normalWS)) * _BaseColor;
+    #else
+        half4 tex = MHKSampleBase(i.uv) * _BaseColor;
+    #endif
     #ifdef _VERTEX_TINT
         tex *= i.color;
     #endif

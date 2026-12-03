@@ -205,20 +205,26 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// Where <paramref name="position"/> lies on the followed line. False when it is behind, further than
+        /// Where <paramref name="position"/> lies on the followed line. False when it is less than
+        /// <paramref name="minAhead"/> ahead (by default behind or beside the kart), further than
         /// <paramref name="maxAhead"/> or on another level.
         /// </summary>
-        public bool TryLocate(Vector3 position, float maxAhead, out LanePosition at)
+        public bool TryLocate(Vector3 position, float maxAhead, out LanePosition at) =>
+            TryLocate(position, MinLocateAhead, maxAhead, out at);
+
+        /// <inheritdoc cref="TryLocate(Vector3, float, out LanePosition)"/>
+        public bool TryLocate(Vector3 position, float minAhead, float maxAhead, out LanePosition at)
         {
             // Located on the route while the kart is on it, else on the main line (a route's run-on lies along it).
             var onRoute = route != null && routeD >= 0f && routeD <= route.Length;
             var line = onRoute ? route : main;
             var from = onRoute ? routeD : mainD;
-            var hint = onRoute ? routeHint : mainSegment;
+            // The projection hint follows routeD (routeHint stops updating once the progress is on the route).
+            var hint = onRoute ? route.SegmentAt(routeD) : mainSegment;
             var d = line.Project(position, ref hint, out _);
             var ahead = direction * line.Delta(from, d);
             at = default;
-            if (ahead < MinLocateAhead || ahead > maxAhead) return false;
+            if (ahead < minAhead || ahead > maxAhead) return false;
             if (Mathf.Abs(position.y - line.GetPoint(d).y) > LocateLevelHeight) return false;
             ResolveLine(ahead, out var rl, out var rd);
             var roadLane = Mirror(rl.RoadLaneOf(position, rd));

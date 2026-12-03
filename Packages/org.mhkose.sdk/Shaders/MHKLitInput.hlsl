@@ -25,6 +25,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _MeltWater;
     float4 _Glitch;
     float4 _GlitchOrigin;
+    float _TriplanarScale;
 CBUFFER_END
 
 TEXTURE2D(_BaseMap);
@@ -132,6 +133,29 @@ half4 MHKSampleBase(float2 uv)
     #else
         return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
     #endif
+}
+
+// The texture projected along the world axes (_TRIPLANAR), each projection weighted by how squarely the surface faces
+// it, so steep ground and cliffs keep the texture's proportions instead of smearing it down the slope. Seen from above
+// it is the world grid (x, z) / _TriplanarScale, the grid the generated ground's own UVs follow, and on the side views
+// the texture's v runs up the face. Gradients are taken before the branches, so mips stay right where a projection
+// is left out.
+half4 MHKSampleTriplanar(float3 positionWS, half3 normalWS)
+{
+    float3 p = positionWS / max(_TriplanarScale, 0.01);
+    float3 px = ddx(p), py = ddy(p);
+    half3 w = saturate(abs(normalWS) - 0.2);
+    w *= w;
+    w *= w;
+    w /= max(dot(w, 1.0), 1e-4);
+    half4 c = 0;
+    UNITY_BRANCH
+    if (w.y > 0.0) c += SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, p.xz, px.xz, py.xz) * w.y;
+    UNITY_BRANCH
+    if (w.x > 0.0) c += SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, p.zy, px.zy, py.zy) * w.x;
+    UNITY_BRANCH
+    if (w.z > 0.0) c += SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, p.xy, px.xy, py.xy) * w.z;
+    return c;
 }
 
 void MHKAlphaClip(half alpha)

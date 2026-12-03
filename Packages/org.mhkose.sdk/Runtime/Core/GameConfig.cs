@@ -36,6 +36,9 @@ namespace MHK.Core
         [Tooltip("Hidden/MHK/UiGlassBlur: blurs the camera picture once per frame for the frosted glass plates of the " +
                  "menus (UiGlassBlur). Empty: the plates are plain gray.")]
         public Shader uiGlassShader;
+        [Tooltip("Achievement unlock toasts (Prefabs/UI/AchievementToasts), spawned once under the GameRoot. Its panel has " +
+                 "the highest sorting order, so the toasts draw above every other screen. Empty means no toasts.")]
+        public UI.AchievementToasts achievementToasts;
 
         [Header("Rendering")]
         [Tooltip("MHK/Lit as built with the game. World sky domes (WorldSkyDome) switch to it, so their fog can be turned " +

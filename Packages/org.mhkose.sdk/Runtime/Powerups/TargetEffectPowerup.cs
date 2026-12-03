@@ -65,6 +65,8 @@ namespace MHK.Powerups
         float[] heights;
         // The effect failed on that victim: its visual hovers, then goes back up.
         bool[] failed;
+        // The victim had a shield up when the use started, so a shield that stops the effect was not raised against it.
+        bool[] shieldedAtLaunch;
         float t, hang, sinceApplied;
         bool applied;
 
@@ -76,6 +78,8 @@ namespace MHK.Powerups
             below = new Vector3[victims.Count];
             heights = new float[victims.Count];
             failed = new bool[victims.Count];
+            shieldedAtLaunch = new bool[victims.Count];
+            for (var i = 0; i < victims.Count; i++) shieldedAtLaunch[i] = victims[i].Effects.Shielded;
             PlaySfx(activationSound, victims.Count > 0 ? victims[0].transform : Owner.transform);
             hang = Mathf.Clamp(hangTime, 0f, delay);
         }
@@ -188,6 +192,7 @@ namespace MHK.Powerups
                 var v = victims[i];
                 if (v == null) continue;
                 var landed = KartReactions.Apply(v, effect, Owner, -1f, Usage);
+                if (!landed && !shieldedAtLaunch[i] && v.Effects.Shielded) Achievements.RaceAchievements.LateShield(v, Context.definition);
                 var visual = visuals[i];
                 var sound = landed ? hitSound : failSound;
                 if (visual == null)

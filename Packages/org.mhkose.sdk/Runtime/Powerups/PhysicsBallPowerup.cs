@@ -99,7 +99,7 @@ namespace MHK.Powerups
         {
             if (done) return;
             done = true;
-            Despawn(hitVfx, NetPosition, hitSound);
+            DespawnOnHit(hitVfx, NetPosition, hitSound);
         }
 
         protected override void OnLaunch()
@@ -235,7 +235,7 @@ namespace MHK.Powerups
             if (done || !IsTangible(k) || OwnerImmune(k) || (sparesOwner && k == Owner)) return false;
             HitKart(k, hitEffect);
             done = true;
-            Despawn(hitVfx, at, hitSound);
+            DespawnOnHit(hitVfx, at, hitSound);
             return true;
         }
 

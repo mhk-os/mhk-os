@@ -14,8 +14,9 @@
 #define MHK_PUDDLE_GLOSS 360.0    // ...and of a puddle's mirror
 #define MHK_WET_SHINE 0.22        // reflection and highlight strength of wet surfaces (puddles: MHK_PUDDLE_SHINE)
 #define MHK_WET_SKY 0.55          // brightness of the sky a wet film (not a puddle) reflects: rough ground mirrors it dimly
+#define MHK_PUDDLE_SKY 0.68       // ...and a puddle, which mirrors the darker trees, walls and ground round it as well
 #define MHK_PUDDLE_SCALE 0.22     // puddle noise frequency (1/m): puddles a metre or two across
-#define MHK_PUDDLE_SHINE 0.6      // reflection strength of a puddle's mirror (1 = a perfect mirror)
+#define MHK_PUDDLE_SHINE 0.4      // reflection strength of a puddle's mirror (1 = a perfect mirror)
 
 struct MHKWetSurface
 {
@@ -112,7 +113,7 @@ half3 MHKWetSpecular(Light l, half3 n, MHKWetSurface w)
 half3 MHKWetShine(half3 col, half3 n, MHKWetSurface w, Light mainLight, half3 specular)
 {
     half3 r = reflect(-w.view, w.normal);
-    half3 sky = lerp(MHKAmbientCube(r), unity_FogColor.rgb, 1.0 - saturate(r.y * 2.5)) * lerp(MHK_WET_SKY, 1.0, w.puddle);
+    half3 sky = lerp(MHKAmbientCube(r), unity_FogColor.rgb, 1.0 - saturate(r.y * 2.5)) * lerp(MHK_WET_SKY, MHK_PUDDLE_SKY, w.puddle);
     half fresnel = 0.04 + 0.96 * pow(1.0 - saturate(dot(w.normal, w.view)), 5.0);
     half reflection = saturate((fresnel + w.crest * MHK_RIPPLE_CREST) * w.shine);
     half3 highlights = MHKWetSpecular(mainLight, n, w) + specular;

@@ -27,6 +27,8 @@ Shader "MHK/Lit"
         [NoScaleOffset] _FlipbookArray ("Animation frames (2D array)", 2DArray) = "" {}
         _Flipbook ("Animation (x frames, y fps)", Vector) = (1,0,0,0)
         [Toggle(_VERTEX_TINT)] _VertexTint ("Vertex colour tint (effect geometry)", Float) = 0
+        [Toggle(_TRIPLANAR)] _Triplanar ("World projection (ground and cliffs keep the texture's proportions on any slope)", Float) = 0
+        _TriplanarScale ("World projection: metres per texture tile", Float) = 10
         [Toggle(_ALPHATEST_ON)] _AlphaClip ("Alpha clip", Float) = 0
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.5
         _Fog ("Fog (0 = never fogged: sky domes)", Range(0, 1)) = 1
@@ -74,6 +76,7 @@ Shader "MHK/Lit"
             #pragma shader_feature_local_fragment _IGNORE_SUN_SHADOWS
             #pragma shader_feature_local _VERTEX_TINT
             #pragma shader_feature_local_fragment _GLOW
+            #pragma shader_feature_local_fragment _TRIPLANAR
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include_with_pragmas "MHKLitKeywords.hlsl"
             #include "MHKLitForwardPass.hlsl"

@@ -42,7 +42,7 @@ namespace MHK.Achievements
 
         /// <summary>
         /// The achievements whose required packs (and the packs of their parts) are all loaded, by order then title.
-        /// Secret ones are listed with their secret texts until unlocked.
+        /// Secret ones are listed without their description until unlocked.
         /// </summary>
         public static IReadOnlyList<AchievementView> Visible
         {

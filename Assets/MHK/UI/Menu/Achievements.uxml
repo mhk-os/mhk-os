@@ -29,8 +29,7 @@
                                 <ui:AttributeOverrides element-name="ach-progress" text="312.4 / 1000 km" />
                             </ui:Instance>
                             <ui:Instance template="AchievementCard" class="sample-secret">
-                                <ui:AttributeOverrides element-name="ach-title" text="Secret achievement" />
-                                <ui:AttributeOverrides element-name="ach-desc" text="Keep playing to find out." />
+                                <ui:AttributeOverrides element-name="ach-title" text="Mystery Lap" />
                             </ui:Instance>
                         </ui:VisualElement>
                         <ui:Label name="ach-state" text="None of the enabled mods has achievements." class="ach-state" />

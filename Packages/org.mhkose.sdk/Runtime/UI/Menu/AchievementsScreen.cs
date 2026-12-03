@@ -119,6 +119,7 @@ namespace MHK.UI
             SetIcon(card.Q("ach-icon"), hidden ? null : v.Icon, hidden ? secretIcon : v.IconName);
             card.SetText("ach-title", v.Title);
             card.SetText("ach-desc", v.Description);
+            card.Q("ach-desc").SetVisible(v.Description.Length > 0);
             card.SetText("ach-date", v.Unlocked && v.UnlockedAt != default
                 ? string.Format(unlockedFormat, v.UnlockedAt.ToString(dateFormat, Invariant)) : "");
             card.Q("ach-bar-fill").style.width = Length.Percent(Mathf.Clamp01(v.Progress) * 100f);

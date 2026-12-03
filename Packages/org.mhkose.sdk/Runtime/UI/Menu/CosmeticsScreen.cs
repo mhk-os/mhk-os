@@ -38,8 +38,8 @@ namespace MHK.UI
         string[] slotLines = { "Hat, every driver can wear it", "Body item, every driver can wear it" };
         [SerializeField, Tooltip("What unlocks a locked cosmetic ({0} = achievement title, {1} = its description).")]
         string unlockFormat = "Unlock it with the achievement {0}. {1}";
-        [SerializeField, Tooltip("What unlocks a cosmetic of a secret achievement that is not unlocked yet.")]
-        string secretUnlock = "Unlock it with a secret achievement.";
+        [SerializeField, Tooltip("What unlocks a cosmetic of a secret achievement ({0} = achievement title).")]
+        string secretUnlock = "Unlock it with the secret achievement {0}.";
         [SerializeField, Tooltip("What unlocks a cosmetic whose achievement is not loaded.")]
         string missingUnlock = "Its achievement comes with a mod that is not loaded.";
         [SerializeField, Tooltip("Tooltip of the swatch that opens the colour picker.")]
@@ -232,7 +232,7 @@ namespace MHK.UI
         {
             var achievement = CosmeticWardrobe.UnlockedBy(cosmetic);
             if (achievement == null) return missingUnlock;
-            return achievement.Secret && !achievement.Unlocked ? secretUnlock : string.Format(unlockFormat, achievement.Title, achievement.Description);
+            return achievement.Secret ? string.Format(secretUnlock, achievement.Title) : string.Format(unlockFormat, achievement.Title, achievement.Description);
         }
 
         // The driver on the turntable wears the shown cosmetic in this slot and the worn ones in the others.
@@ -303,7 +303,7 @@ namespace MHK.UI
         {
             if (shown == null) return;
             customOpen = custom;
-            CosmeticWardrobe.SetColor(Settings, shown, color);
+            CosmeticWardrobe.SetColor(Settings, Content, shown, color);
             ShowColor(color, false);
             Preview();
         }

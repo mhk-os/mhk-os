@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <!-- Achievement unlock toasts (AchievementToasts, a child of the GameRoot). The panel sorts above every other screen.
+         Code adds one toast at a time to the anchor and sets in-race on it while the race HUD is the topmost screen. -->
+    <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
+    <ui:VisualElement name="page" picking-mode="Ignore" class="ach-toast-page">
+        <ui:VisualElement name="anchor" picking-mode="Ignore" class="ach-toast-anchor" />
+    </ui:VisualElement>
+</ui:UXML>

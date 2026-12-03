@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a6c37a748ec94154a94b863e44489a1, type: 3}
+  m_Name: feather_flight
+  m_EditorClassIdentifier: MHK.Runtime::MHK.Achievements.AchievementDefinition
+  id: core.achievement.feather_flight
+  displayName: I believe I can fly!
+  sourceGame: core
+  icon: {fileID: 0}
+  hidden: 0
+  description: Fly a total of 50 m through the air with Moorhuhn's Silver Feather.
+  iconName: flight
+  secret: 0
+  order: 74
+  kind: 0
+  stats:
+  - flight.mhk2.buff.silver_feather.m
+  target: 50
+  stat: 
+  collect: 0
+  requiredPacks:
+  - mhk2
+  unit: m
+  displayScale: 1

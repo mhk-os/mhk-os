@@ -20,8 +20,6 @@ MonoBehaviour:
   description: Hit 5 or more karts with a single Shrinker or Froster shot.
   iconName: bolt
   secret: 0
-  secretTitle: Secret achievement
-  secretDescription: Keep playing to find out.
   order: 70
   kind: 1
   stats:

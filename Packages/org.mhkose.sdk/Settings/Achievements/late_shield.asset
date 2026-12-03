@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a6c37a748ec94154a94b863e44489a1, type: 3}
+  m_Name: late_shield
+  m_EditorClassIdentifier: MHK.Runtime::MHK.Achievements.AchievementDefinition
+  id: core.achievement.late_shield
+  displayName: Not today, thank you.
+  sourceGame: core
+  icon: {fileID: 0}
+  hidden: 0
+  description: Switch on a shield while the 16t Weight is already coming down on you, so it cannot flatten you.
+  iconName: beach_access
+  secret: 0
+  order: 75
+  kind: 0
+  stats:
+  - use.mhke.weight16t.shielded
+  target: 1
+  stat: 
+  collect: 0
+  requiredPacks:
+  - mhke
+  unit: 
+  displayScale: 1

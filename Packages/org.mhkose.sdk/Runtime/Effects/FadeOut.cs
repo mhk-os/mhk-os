@@ -29,6 +29,11 @@ namespace MHK.Effects
     {
         /// <summary>Seconds a fade takes unless the caller says otherwise.</summary>
         public const float DefaultSeconds = 0.4f;
+        /// <summary>
+        /// Seconds the remains of a removed powerup object take to go (<see cref="LeaveRemains"/>). That is long enough to
+        /// see a hazard whose time ran out shrink away, or a shot that ended on a wall shrink in its explosion.
+        /// </summary>
+        public const float RemainsSeconds = 0.9f;
         // Live particles and trails that outlast the fade are cut off this long after it started (s).
         const float MaxLinger = 5f;
 
@@ -75,6 +80,8 @@ namespace MHK.Effects
         MaterialPropertyBlock block;
         float duration = DefaultSeconds, delay, age, linger;
         bool started, shrink, gone;
+        // Remains keep most of their size for the first half of the fade, so the shrink reads.
+        bool holdSize;
 
         /// <summary>
         /// Fades <paramref name="visual"/> out where it is, still following its parent (an effect on a kart), and destroys
@@ -100,12 +107,13 @@ namespace MHK.Effects
 
         /// <summary>
         /// Leaves fading remains of <paramref name="owner"/>, a powerup object about to be removed, under
-        /// <see cref="Powerups.PowerupFx.Root"/>. Its particle systems and trails move over and finish there, and still
-        /// copies of the renderers seen last frame fade out. The owner itself (colliders, scripts) is left alone for the
-        /// caller to remove at once. Nothing happens for an inactive owner or outside play mode. Returns the remains, null
-        /// when nothing was left.
+        /// <see cref="Powerups.PowerupFx.Root"/>. Its particle systems and trails move over and finish there, and its
+        /// looping sounds fade there. With <paramref name="copyRenderers"/> still copies of the renderers seen last frame
+        /// fade out as well, opaque ones shrinking slowly at first. Without it the object itself is gone at once (a shot
+        /// or hazard that hit a kart). The owner itself (colliders, scripts) is left alone for the caller to remove at
+        /// once. Nothing happens for an inactive owner or outside play mode. Returns the remains, null when nothing was left.
         /// </summary>
-        public static FadeOut LeaveRemains(GameObject owner, float seconds = DefaultSeconds)
+        public static FadeOut LeaveRemains(GameObject owner, float seconds = RemainsSeconds, bool copyRenderers = true)
         {
             if (owner == null || !owner.activeInHierarchy || !Application.isPlaying) return null;
             var source = owner.transform;
@@ -115,8 +123,9 @@ namespace MHK.Effects
             root.SetPositionAndRotation(source.position, source.rotation);
             var fade = remains.AddComponent<FadeOut>();
             fade.duration = Mathf.Max(0.01f, seconds);
+            fade.holdSize = true;
             var left = MoveParticlesAndTrails(source, root);
-            left |= fade.CopyRenderers(source, root);
+            if (copyRenderers) left |= fade.CopyRenderers(source, root);
             left |= CopyLoops(source, root);
             if (!left)
             {
@@ -434,7 +443,7 @@ namespace MHK.Effects
                 if (s.source != null) s.source.volume = s.volume * visibility;
             foreach (var listener in listeners)
                 if (listener is Object o && o != null) listener.OnFadeOut(visibility);
-            if (shrink) transform.localScale = Vector3.one * Mathf.SmoothStep(0f, 1f, visibility);
+            if (shrink) transform.localScale = Vector3.one * (holdSize ? visibility * (2f - visibility) : Mathf.SmoothStep(0f, 1f, visibility));
         }
 
         bool ParticlesAlive()

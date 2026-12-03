@@ -435,6 +435,166 @@
             "guid": "6e680452a31934e518c98c6214bacbaf",
             "fileId": 11400000,
             "displayName": "Backpack"
+        },
+        {
+            "id": "core.achievement.lms_win",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "b700f4480048c4b209e6370bcb6b66aa",
+            "fileId": 11400000,
+            "displayName": "Last Chicken Standing"
+        },
+        {
+            "id": "core.achievement.karted",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "3327be77372f04a4ca6d8062b4bf2b86",
+            "fileId": 11400000,
+            "displayName": "Get Moorhuhn-karted!"
+        },
+        {
+            "id": "core.achievement.feather_flight",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "8ed3032851f094632b58ed51bdce4973",
+            "fileId": 11400000,
+            "displayName": "I believe I can fly!"
+        },
+        {
+            "id": "core.achievement.top_speed",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "7e9d817d5db244046b0774f0625347aa",
+            "fileId": 11400000,
+            "displayName": "Gotta go fast!"
+        },
+        {
+            "id": "core.achievement.late_shield",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "4b2de1f5b79594cc994067799481a3c4",
+            "fileId": 11400000,
+            "displayName": "Not today, thank you."
+        },
+        {
+            "id": "core.achievement.payback",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "686696721a2334d6d9bf7872fbce80d7",
+            "fileId": 11400000,
+            "displayName": "Payback!"
+        },
+        {
+            "id": "core.achievement.angery",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "1949f744a37e24e6fa80268e6a61d869",
+            "fileId": 11400000,
+            "displayName": "im angery!!1!"
+        },
+        {
+            "id": "core.achievement.moorhuhn_jackson",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "64124b616b99f4b4a81627a3b5771bff",
+            "fileId": 11400000,
+            "displayName": "Like Moorhuhn Jackson"
+        },
+        {
+            "id": "core.achievement.pacifist",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "d9e2c4830ab154abcaa411bccf30c4b3",
+            "fileId": 11400000,
+            "displayName": "Pacifist"
+        },
+        {
+            "id": "core.achievement.photo_finish",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "742f9c978812d49c0a9b7b15b473877f",
+            "fileId": 11400000,
+            "displayName": "Photo Finish"
+        },
+        {
+            "id": "core.achievement.sunday_driver",
+            "type": "MHK.Achievements.AchievementDefinition",
+            "pack": "game",
+            "guid": "684e71e7267004b4981a8fd2e27dcc7f",
+            "fileId": 11400000,
+            "displayName": "Sunday Driver"
+        },
+        {
+            "id": "game.cosmetic.viking_helmet",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "47056fd6bf2e94220bb121fd3bc1d443",
+            "fileId": 11400000,
+            "displayName": "Viking Helmet"
+        },
+        {
+            "id": "game.cosmetic.checkered_cap",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "61770447113ad415595814af82ec9211",
+            "fileId": 11400000,
+            "displayName": "Checkered Cap"
+        },
+        {
+            "id": "game.cosmetic.jetpack",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "28762da558e1349bcbf17ff81041809a",
+            "fileId": 11400000,
+            "displayName": "Jetpack"
+        },
+        {
+            "id": "game.cosmetic.ice_pack",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "20f90b3683dc8415889070f775ff7dc9",
+            "fileId": 11400000,
+            "displayName": "Ice Pack"
+        },
+        {
+            "id": "game.cosmetic.halo",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "e8cc9778e03bb43bba3e7c28b736197e",
+            "fileId": 11400000,
+            "displayName": "Halo"
+        },
+        {
+            "id": "game.cosmetic.devil_horns",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "999def8f58a1749fcbafbc44010e0b18",
+            "fileId": 11400000,
+            "displayName": "Devil Horns"
+        },
+        {
+            "id": "game.cosmetic.snail_shell",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "7581fc1e6b72d48a8a291b4e637267f8",
+            "fileId": 11400000,
+            "displayName": "Snail Shell"
+        },
+        {
+            "id": "game.cosmetic.boomerang",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "3037a4c23369349788a25a8c2cbbf0a8",
+            "fileId": 11400000,
+            "displayName": "Boomerang"
+        },
+        {
+            "id": "game.cosmetic.hat",
+            "type": "MHK.Modding.CosmeticDefinition",
+            "pack": "game",
+            "guid": "b7f476fce4f3040c283d7a953a1d5eed",
+            "fileId": 11400000,
+            "displayName": "Hat"
         }
     ]
 }

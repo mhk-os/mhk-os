@@ -83,7 +83,7 @@ namespace MHK.Powerups
             if (velocity.sqrMagnitude > MinCorrectSpeedSqr) travel = velocity.normalized;
         }
 
-        protected internal override void OnNetHit(Kart victim) => Despawn(impactVfx, SimulatedPosition, hitSound, endSoundRange);
+        protected internal override void OnNetHit(Kart victim) => DespawnOnHit(impactVfx, SimulatedPosition, hitSound, endSoundRange);
 
         protected internal override float NetHitReach => HitDistance;
 
@@ -197,8 +197,13 @@ namespace MHK.Powerups
 
         void Finish(Kart victim)
         {
-            if (victim != null) HitKart(victim, hitEffect);
-            Despawn(impactVfx, transform.position, victim != null ? hitSound : failSound, endSoundRange);
+            if (victim == null)
+            {
+                Despawn(impactVfx, transform.position, failSound, endSoundRange);
+                return;
+            }
+            HitKart(victim, hitEffect);
+            DespawnOnHit(impactVfx, transform.position, hitSound, endSoundRange);
         }
     }
 }
