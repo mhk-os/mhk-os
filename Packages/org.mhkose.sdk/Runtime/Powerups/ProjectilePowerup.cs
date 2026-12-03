@@ -92,7 +92,7 @@ namespace MHK.Powerups
         protected internal override void OnNetHit(Kart victim)
         {
             BlastProps(SimulatedPosition);
-            Despawn(impactVfx, SimulatedPosition, hitSound);
+            DespawnOnHit(impactVfx, SimulatedPosition, hitSound);
         }
 
         protected internal override float NetHitReach => hitRadius;
@@ -238,7 +238,7 @@ namespace MHK.Powerups
                 if (GeometryUtil.DistanceSqToSegment(k.transform.position, from, to, SegmentEpsilon, 1f) >= hitRadius * hitRadius) continue;
                 HitKart(k, hitEffect);
                 BlastProps(transform.position);
-                Despawn(impactVfx, transform.position, hitSound);
+                DespawnOnHit(impactVfx, transform.position, hitSound);
                 return;
             }
         }

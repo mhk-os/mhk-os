@@ -35,6 +35,8 @@ namespace MHK.Cosmetics
         const int Cells = 32;
         // Distance (m in the frame) the cloth keeps from the back and the kart.
         const float Gap = 0.015f;
+        // Share of the back's width it reaches further to each side for a cape.
+        const float BackSideMargin = 0.25f;
         // Slack of the inside test, so a cell centre on an edge shared by two triangles counts for both.
         const float EdgeSlack = 1e-4f;
         const float MinArea = 1e-8f, MinCell = 1e-3f;
@@ -60,17 +62,25 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>
-        /// Moves <paramref name="point"/> (frame space) behind the driver's back and up onto the kart. True when the kart
-        /// holds it up.
+        /// Moves <paramref name="point"/> (frame space, in the pose the back was measured in) behind the driver's back.
+        /// The back reaches a quarter of its width further to each side, so a cape wider than the back does not swing
+        /// round into the driver's sides. True when the point moved.
         /// </summary>
-        public bool Collide(ref Vector3 point)
+        public bool CollideBack(ref Vector3 point)
         {
-            if (back.IsSet && point.x >= back.left && point.x <= back.right && point.y <= back.top && point.y >= back.bottom)
-            {
-                var band = Mathf.Min(back.depths.Length - 1, (int)((back.top - point.y) / (back.top - back.bottom) * back.depths.Length));
-                var limit = back.depths[band] - Gap;
-                if (point.z > limit) point.z = limit;
-            }
+            if (!back.IsSet) return false;
+            var margin = BackSideMargin * (back.right - back.left);
+            if (point.x < back.left - margin || point.x > back.right + margin || point.y > back.top || point.y < back.bottom) return false;
+            var band = Mathf.Min(back.depths.Length - 1, (int)((back.top - point.y) / (back.top - back.bottom) * back.depths.Length));
+            var limit = back.depths[band] - Gap;
+            if (point.z <= limit) return false;
+            point.z = limit;
+            return true;
+        }
+
+        /// <summary>Moves <paramref name="point"/> (frame space) up onto the kart. True when the kart holds it up.</summary>
+        public bool CollideKart(ref Vector3 point)
+        {
             if (heights == null) return false;
             var x = Mathf.FloorToInt((point.x - origin.x) / cell);
             var z = Mathf.FloorToInt((point.z - origin.y) / cell);

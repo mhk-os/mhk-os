@@ -138,8 +138,6 @@ namespace MHK.Editor.Modding.Import
                  "drop effect (freeze, fall animation, respawn) as on drop geometry (TrackRuntime.fallDepth, TINcan: a kart " +
                  "whose ground ray misses falls). 0 = off: karts land on whatever is below.")]
         [Min(0f)] public float fallDepth;
-        [Tooltip("Alternative routes (track.json altPaths) are drawn on the race minimap (TrackPath.showOnMinimap).")]
-        public bool routesOnMinimap = true;
         [Tooltip("Sun poses per track that replace the one derived from track.json (hand-tuned lighting survives re-imports).")]
         public List<TrackSunOverride> sunOverrides = new();
         [Tooltip("Ambient sounds (track \"sounds\", prop \"sound\"): volume when the entry has none.")]

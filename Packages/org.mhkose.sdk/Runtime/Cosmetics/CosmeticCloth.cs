@@ -6,13 +6,15 @@ namespace MHK.Cosmetics
 {
     /// <summary>
     /// A cape of cloth on a body cosmetic. Its top edge runs along x through this transform's origin and stays pinned
-    /// there, the rest is a grid of particles moved by Verlet steps under gravity, the wind of the driver's speed, a
-    /// breeze and a flutter. Distance constraints hold it together. Dressed on a driver it keeps behind the driver's back
-    /// and lies on the kart (<see cref="Obstacles"/>), so it falls onto the engine. Without obstacles no particle swings
-    /// further towards the driver than its rest shape allows. The detail of the grid, the number of constraint passes
-    /// and the step rate follow <see cref="GraphicsQuality.Cloth"/>, read when the cape is built. A new cape starts raised
-    /// and falls into place. A cape that no camera draws is not simulated and starts again from its rest shape once it
-    /// is drawn.
+    /// there, the rest is a grid of particles moved by Verlet steps. Gravity pulls them, air drag takes them towards the
+    /// wind of the kart's speed and a breeze, and they flutter. When the kart changes speed or turns they swing. Distance
+    /// constraints hold it together. Dressed on a driver it is simulated in the kart's frame (<see cref="Obstacles"/>),
+    /// so the driver's bob and the engine's shake carry it along without shaking it. It keeps behind the driver's back,
+    /// which follows the bone it hangs from, and lies on the kart, edges included, so it falls onto the engine.
+    /// Without obstacles no particle swings further towards the driver than its rest shape allows. The detail of the
+    /// grid, the number of constraint passes and the step rate follow <see cref="GraphicsQuality.Cloth"/>, read when the
+    /// cape is built. A new cape starts raised and falls into place. A cape that no camera draws is not simulated and
+    /// starts again from its rest shape once it is drawn.
     /// </summary>
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     [DefaultExecutionOrder(100)]
@@ -32,16 +34,16 @@ namespace MHK.Cosmetics
         float shapeStiffness = 0.004f;
         [SerializeField, Range(0f, 180f), Tooltip("Degrees the cape stands back from hanging straight down when it appears, so it falls into place.")]
         float dropAngle = 120f;
-        [SerializeField, Tooltip("Air drag (1/s) that calms the cloth.")]
+        [SerializeField, Tooltip("Air drag (1/s) that calms the cloth's own movement.")]
         float drag = 3f;
-        [SerializeField, Tooltip("How strongly the wind blows the cape back (1/s).")]
+        [SerializeField, Tooltip("How quickly the cloth takes on the speed of the wind (1/s), which blows it back.")]
         float wind = 2.5f;
-        [SerializeField, Tooltip("Strongest wind (m/s), from the driver's speed and the breeze.")]
+        [SerializeField, Tooltip("Strongest wind (m/s), from the kart's speed and the breeze.")]
         float maxWind = 20f;
         [SerializeField, Tooltip("Wind (m/s) from behind the driver that the cape always feels, so it stirs while standing.")]
         float breeze = 1.2f;
-        [SerializeField, Range(0f, 1f), Tooltip("Share of the driver's movement the cloth lags behind, the rest carries it along.")]
-        float inertia = 0.25f;
+        [SerializeField, Range(0f, 1f), Tooltip("How strongly the cape swings when the kart speeds up, brakes or turns (1 = as loose cloth would).")]
+        float inertia = 0.5f;
         [SerializeField, Tooltip("Flutter in the wind (m/s² per m/s of wind).")]
         float flutter = 0.6f;
         [SerializeField, Tooltip("How far (m, model space) the cloth may swing forward of its rest shape towards the driver " +
@@ -49,8 +51,8 @@ namespace MHK.Cosmetics
         float slack = 0.03f;
 
         // Columns and rows of the grid, constraint passes per step and steps per second, per ClothDetail.
-        static readonly (int columns, int rows, int passes, float rate)[] Details = { (4, 6, 2, 30f), (5, 8, 3, 60f), (6, 10, 4, 60f) };
-        const int MaxStepsPerFrame = 3;
+        static readonly (int columns, int rows, int passes, float rate)[] Details = { (5, 7, 3, 45f), (6, 10, 4, 60f), (7, 12, 5, 60f) };
+        const int MaxStepsPerFrame = 4;
         // A jump further than this in one frame (respawn) starts the cloth again from its rest shape.
         const float TeleportDistance = 4f;
         const float FlutterHz = 2.3f, FlutterRowHz = 1.7f;
@@ -59,22 +61,48 @@ namespace MHK.Cosmetics
         // Share of the way along the surface a particle lying on the kart moves back to where its step began, per
         // constraint pass, so the cape stays where it fell instead of sliding off.
         const float Friction = 0.8f;
+        // Seconds over which the kart's velocity and turn rate are smoothed before the cape feels them, which filters out
+        // hops, bumps and the body's shake, and the strongest swing (m/s²) they may cause.
+        const float MotionSmoothing = 0.12f;
+        const float MaxSwing = 25f;
+        // Furthest a particle moves relative to the kart in one step (m in the frame), so a bad step cannot fling it off.
+        const float MaxStepTravel = 0.25f;
 
         int columns, rows, passes;
         float stepTime, accumulated;
+        // Particles in the space of the frame they are simulated in (the kart's, else this transform's at the last frame).
         Vector3[] positions, previous, rest;
         int[] constraintA, constraintB;
         float[] constraintLength;
+        // Constraints along a row or down a column, whose middles are kept out of the obstacles too.
+        int structural;
         Vector3[] vertices, normals;
         Mesh mesh;
         MeshRenderer meshRenderer;
-        Matrix4x4 lastLocalToWorld;
-        bool simulating, started;
+        ClothObstacles obstacles;
+        // This transform in the frame's space at the last frame, when the obstacles were given (the pose the driver's back
+        // was measured in) and the frame's world pose at the last frame.
+        Matrix4x4 lastAnchor, measuredAnchor, lastFrame;
+        Vector3 frameVelocity, frameAcceleration, frameTurn;
+        bool simulating, started, hasMeasuredAnchor;
 
         int Count => columns * rows;
 
-        /// <summary>What the cape stays out of, the driver's back and the kart. Null keeps it behind its rest shape.</summary>
-        public ClothObstacles Obstacles { get; set; }
+        /// <summary>
+        /// What the cape stays out of, the driver's back and the kart, and the kart's frame it is simulated in. Given in
+        /// the pose the obstacles were measured in. Null keeps it behind its rest shape.
+        /// </summary>
+        public ClothObstacles Obstacles
+        {
+            get => obstacles;
+            set
+            {
+                obstacles = value;
+                hasMeasuredAnchor = value != null && value.Frame != null;
+                if (hasMeasuredAnchor) measuredAnchor = value.Frame.worldToLocalMatrix * transform.localToWorldMatrix;
+                simulating = false;
+            }
+        }
 
         /// <summary>
         /// Builds the cloth mesh in its rest shape. The cape does it on Awake, and the editor's icon renderer calls it on
@@ -127,7 +155,8 @@ namespace MHK.Cosmetics
             return new Vector3(across * 0.5f * width, -down * Mathf.Cos(angle), curve - down * Mathf.Sin(angle));
         }
 
-        // Rows and columns, both diagonals against shearing and every second particle down against folding.
+        // Rows and columns first (structural), then both diagonals against shearing and every second particle down and
+        // across against folding.
         void BuildConstraints()
         {
             var a = new System.Collections.Generic.List<int>();
@@ -143,9 +172,15 @@ namespace MHK.Cosmetics
             {
                 Add(i, j, i + 1, j);
                 Add(i, j, i, j + 1);
+            }
+            structural = a.Count;
+            for (var j = 0; j < rows; j++)
+            for (var i = 0; i < columns; i++)
+            {
                 Add(i, j, i + 1, j + 1);
                 Add(i, j, i - 1, j + 1);
                 Add(i, j, i, j + 2);
+                Add(i, j, i + 2, j);
             }
             constraintA = a.ToArray();
             constraintB = b.ToArray();
@@ -193,6 +228,9 @@ namespace MHK.Cosmetics
             GetComponent<MeshFilter>().sharedMesh = mesh;
         }
 
+        // The kart's frame with obstacles. Without, this transform's parent stands in (the prefab root in a preview).
+        Transform Frame => obstacles != null && obstacles.Frame != null ? obstacles.Frame : transform.parent != null ? transform.parent : transform;
+
         void LateUpdate()
         {
             if (!meshRenderer.isVisible)
@@ -202,27 +240,35 @@ namespace MHK.Cosmetics
             }
             var dt = Time.deltaTime;
             if (dt <= 0f) return;
-            var now = transform.localToWorldMatrix;
-            if (!simulating || (now.GetColumn(3) - lastLocalToWorld.GetColumn(3)).sqrMagnitude > TeleportDistance * TeleportDistance) Restart(now);
-            var velocity = ((Vector3)(now.GetColumn(3) - lastLocalToWorld.GetColumn(3))) / dt;
-            Carry(now);
-            lastLocalToWorld = now;
+            var frame = Frame;
+            var frameNow = frame.localToWorldMatrix;
+            var anchorNow = frame.worldToLocalMatrix * transform.localToWorldMatrix;
+            if (!simulating || (frameNow.GetColumn(3) - lastFrame.GetColumn(3)).sqrMagnitude > TeleportDistance * TeleportDistance)
+                Restart(frameNow, anchorNow);
+            FollowFrame(frameNow, dt);
+            FollowAnchor(anchorNow);
             accumulated = Mathf.Min(accumulated + dt, MaxStepsPerFrame * stepTime);
-            var blow = Vector3.ClampMagnitude(-velocity - (Vector3)now.GetColumn(2).normalized * breeze, maxWind);
+            var toFrame = frameNow.inverse;
+            var gravity = toFrame.MultiplyVector(Physics.gravity);
+            var swing = -toFrame.MultiplyVector(Vector3.ClampMagnitude(frameAcceleration, MaxSwing)) * inertia;
+            var turn = Quaternion.Inverse(frameNow.rotation) * frameTurn;
+            var air = toFrame.MultiplyVector(Vector3.ClampMagnitude(-frameVelocity - (Vector3)frameNow.GetColumn(2).normalized * breeze, maxWind));
             while (accumulated >= stepTime)
             {
                 accumulated -= stepTime;
-                Step(now, blow, stepTime);
+                Step(gravity + swing, turn, air, stepTime);
             }
-            WriteMesh(now);
+            WriteMesh();
         }
 
         // The first start is raised, so the cape falls into place. Later ones (drawn again, respawned) start at rest.
-        void Restart(Matrix4x4 now)
+        void Restart(Matrix4x4 frameNow, Matrix4x4 anchorNow)
         {
-            for (var k = 0; k < Count; k++) positions[k] = previous[k] = now.MultiplyPoint3x4(started ? rest[k] : Shape(k, dropAngle));
+            for (var k = 0; k < Count; k++) positions[k] = previous[k] = anchorNow.MultiplyPoint3x4(started ? rest[k] : Shape(k, dropAngle));
             started = true;
-            lastLocalToWorld = now;
+            lastFrame = frameNow;
+            lastAnchor = anchorNow;
+            frameVelocity = frameAcceleration = frameTurn = Vector3.zero;
             accumulated = 0f;
             simulating = true;
             // Room for the cape blown back and up, so its bounds never need recalculating (built, they fit the rest shape).
@@ -230,52 +276,65 @@ namespace MHK.Cosmetics
             mesh.bounds = new Bounds(new Vector3(0f, 0f, -length * 0.5f), new Vector3(2f * reach, 2f * reach, 2f * reach));
         }
 
-        // Moves the cloth along with the driver except for its inertia share, keeping its velocity.
-        void Carry(Matrix4x4 now)
+        // The frame's smoothed world velocity and acceleration, and its turn rate (rad/s about each world axis). The cape
+        // swings from these instead of being carried along with every jolt.
+        void FollowFrame(Matrix4x4 frameNow, float dt)
         {
-            var carry = now * lastLocalToWorld.inverse;
-            var share = 1f - inertia;
-            for (var k = 0; k < Count; k++)
-            {
-                positions[k] = Vector3.LerpUnclamped(positions[k], carry.MultiplyPoint3x4(positions[k]), share);
-                previous[k] = Vector3.LerpUnclamped(previous[k], carry.MultiplyPoint3x4(previous[k]), share);
-            }
+            var k = 1f - Mathf.Exp(-dt / MotionSmoothing);
+            var velocity = (Vector3)(frameNow.GetColumn(3) - lastFrame.GetColumn(3)) / dt;
+            var smoothed = Vector3.Lerp(frameVelocity, velocity, k);
+            frameAcceleration = Vector3.Lerp(frameAcceleration, (smoothed - frameVelocity) / dt, k);
+            frameVelocity = smoothed;
+            var turned = frameNow.rotation * Quaternion.Inverse(lastFrame.rotation);
+            turned.ToAngleAxis(out var degrees, out var axis);
+            if (degrees > 180f) degrees -= 360f;
+            var rate = float.IsFinite(axis.x) ? axis * (degrees * Mathf.Deg2Rad / dt) : Vector3.zero;
+            frameTurn = Vector3.Lerp(frameTurn, rate, k);
+            lastFrame = frameNow;
         }
 
-        void Step(Matrix4x4 now, Vector3 blow, float h)
+        // The bone moved in the frame (the driver's bob, a lean into a turn). The whole cape goes along as it is.
+        void FollowAnchor(Matrix4x4 anchorNow)
+        {
+            var moved = anchorNow * lastAnchor.inverse;
+            for (var k = 0; k < Count; k++)
+            {
+                positions[k] = moved.MultiplyPoint3x4(positions[k]);
+                previous[k] = moved.MultiplyPoint3x4(previous[k]);
+            }
+            lastAnchor = anchorNow;
+        }
+
+        void Step(Vector3 accel, Vector3 turn, Vector3 air, float h)
         {
             var calm = 1f - Mathf.Exp(-drag * h);
-            var gravity = Physics.gravity;
-            var right = (Vector3)now.GetColumn(0).normalized;
-            var up = (Vector3)now.GetColumn(1).normalized;
-            var gust = blow.magnitude * flutter;
+            var catchUp = 1f - Mathf.Exp(-wind * h);
+            var right = (Vector3)lastAnchor.GetColumn(0).normalized;
+            var up = (Vector3)lastAnchor.GetColumn(1).normalized;
+            var gust = air.magnitude * flutter;
             var time = Time.time;
             for (var k = columns; k < Count; k++)
             {
                 var row = k / columns;
                 var along = row / (rows - 1f);
                 var shake = right * Mathf.Sin(time * FlutterHz * Mathf.PI * 2f + k * 0.9f) + up * Mathf.Sin(time * FlutterRowHz * Mathf.PI * 2f + row * 1.3f);
-                var accel = gravity + blow * wind + shake * (gust * along);
-                var v = (positions[k] - previous[k]) * Damping;
-                previous[k] = positions[k];
-                positions[k] += v - v * calm + accel * (h * h);
-                positions[k] = Vector3.LerpUnclamped(positions[k], now.MultiplyPoint3x4(rest[k]), shapeStiffness);
+                // Turning, the cloth is flung outwards from the axis through the frame's origin.
+                var p = positions[k];
+                var flung = -Vector3.Cross(turn, Vector3.Cross(turn, p)) * inertia;
+                var v = (p - previous[k]) * Damping;
+                // Drag takes the cloth towards the wind's speed, so it streams back instead of being pushed ever harder.
+                v += (air * h - v) * catchUp - v * calm;
+                v = Vector3.ClampMagnitude(v + (accel + flung + shake * (gust * along)) * (h * h), MaxStepTravel);
+                previous[k] = p;
+                positions[k] = Vector3.LerpUnclamped(p + v, lastAnchor.MultiplyPoint3x4(rest[k]), shapeStiffness);
             }
-            for (var k = 0; k < columns; k++) positions[k] = now.MultiplyPoint3x4(rest[k]);
-            var scale = ((Vector3)now.GetColumn(0)).magnitude;
-            var frame = Obstacles != null ? Obstacles.Frame : null;
-            if (frame == null)
-            {
-                for (var p = 0; p < passes; p++) Solve(scale);
-                KeepOffBody(now);
-                return;
-            }
-            var toFrame = frame.worldToLocalMatrix;
-            var fromFrame = frame.localToWorldMatrix;
+            for (var k = 0; k < columns; k++) positions[k] = previous[k] = lastAnchor.MultiplyPoint3x4(rest[k]);
+            var scale = ((Vector3)lastAnchor.GetColumn(0)).magnitude;
             for (var p = 0; p < passes; p++)
             {
                 Solve(scale);
-                Collide(toFrame, fromFrame);
+                if (obstacles != null) Collide();
+                else KeepOffBody();
             }
         }
 
@@ -301,42 +360,63 @@ namespace MHK.Cosmetics
             }
         }
 
-        // Moves the cloth out of the driver's back and up onto the kart, in the kart's frame. A particle the kart holds
-        // up keeps most of its place along the surface, as cloth does with friction.
-        void Collide(Matrix4x4 toFrame, Matrix4x4 fromFrame)
+        // Moves the cloth out of the driver's back and up onto the kart. The back moved with the bone the cape hangs from
+        // since it was measured. A particle the kart holds up keeps most of its place along the surface, as cloth does with
+        // friction. The middles of the rows and columns are kept out too, so the kart's edges do not poke between particles.
+        void Collide()
         {
+            var toMeasured = hasMeasuredAnchor ? measuredAnchor * lastAnchor.inverse : Matrix4x4.identity;
+            var fromMeasured = toMeasured.inverse;
             for (var k = columns; k < Count; k++)
             {
-                var local = toFrame.MultiplyPoint3x4(positions[k]);
-                var before = local;
-                if (Obstacles.Collide(ref local))
+                var p = positions[k];
+                var start = previous[k];
+                if (Push(ref p, toMeasured, fromMeasured))
                 {
-                    var start = toFrame.MultiplyPoint3x4(previous[k]);
-                    local.x = Mathf.Lerp(local.x, start.x, Friction);
-                    local.z = Mathf.Lerp(local.z, start.z, Friction);
+                    p.x = Mathf.Lerp(p.x, start.x, Friction);
+                    p.z = Mathf.Lerp(p.z, start.z, Friction);
                 }
-                if (local != before) positions[k] = fromFrame.MultiplyPoint3x4(local);
+                positions[k] = p;
             }
+            for (var c = 0; c < structural; c++)
+            {
+                int a = constraintA[c], b = constraintB[c];
+                var middle = (positions[a] + positions[b]) * 0.5f;
+                var pushed = middle;
+                Push(ref pushed, toMeasured, fromMeasured);
+                var shift = pushed - middle;
+                if (shift == Vector3.zero) continue;
+                if (a >= columns) positions[a] += shift;
+                if (b >= columns) positions[b] += shift;
+            }
+        }
+
+        // True when the kart holds the point up.
+        bool Push(ref Vector3 point, Matrix4x4 toMeasured, Matrix4x4 fromMeasured)
+        {
+            var onBack = toMeasured.MultiplyPoint3x4(point);
+            if (obstacles.CollideBack(ref onBack)) point = fromMeasured.MultiplyPoint3x4(onBack);
+            return obstacles.CollideKart(ref point);
         }
 
         // A cape without obstacles keeps out of the driver's back and the seat, which are in front of its rest shape (+z),
         // so no particle swings further forward than its rest place and the slack.
-        void KeepOffBody(Matrix4x4 now)
+        void KeepOffBody()
         {
-            var toLocal = now.inverse;
+            var toLocal = lastAnchor.inverse;
             for (var k = columns; k < Count; k++)
             {
                 var local = toLocal.MultiplyPoint3x4(positions[k]);
                 var front = rest[k].z + slack;
                 if (local.z <= front) continue;
                 local.z = front;
-                positions[k] = now.MultiplyPoint3x4(local);
+                positions[k] = lastAnchor.MultiplyPoint3x4(local);
             }
         }
 
-        void WriteMesh(Matrix4x4 now)
+        void WriteMesh()
         {
-            var toLocal = now.inverse;
+            var toLocal = lastAnchor.inverse;
             var n = Count;
             for (var k = 0; k < n; k++) vertices[k] = vertices[n + k] = toLocal.MultiplyPoint3x4(positions[k]);
             UpdateNormals();

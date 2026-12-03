@@ -20,8 +20,6 @@ MonoBehaviour:
   description: Win every race of every championship of Moorhuhn Kart 2, 3, Extra and Thunder.
   iconName: stadium
   secret: 0
-  secretTitle: Secret achievement
-  secretDescription: Keep playing to find out.
   order: 31
   kind: 2
   stats: []

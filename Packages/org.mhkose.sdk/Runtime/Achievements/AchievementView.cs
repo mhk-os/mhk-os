@@ -6,8 +6,9 @@ using UnityEngine;
 namespace MHK.Achievements
 {
     /// <summary>
-    /// An achievement as menus show it (<see cref="Achievements.Visible"/>): texts (a locked secret one shows its
-    /// secret texts), icon, unlock and progress. Updated in place; <see cref="Achievements.Changed"/> tells when.
+    /// An achievement as menus show it (<see cref="Achievements.Visible"/>), with its texts, icon, unlock and progress. A
+    /// secret one shows its title without the description, locked or not. Updated in place, <see cref="Achievements.Changed"/>
+    /// tells when.
     /// </summary>
     public sealed class AchievementView
     {
@@ -25,8 +26,9 @@ namespace MHK.Achievements
         internal HashSet<string> Items { get; }
 
         public string Id => Definition.Id;
-        public string Title => Hidden ? Definition.secretTitle : Definition.DisplayName;
-        public string Description => Hidden ? Definition.secretDescription : Definition.description;
+        public string Title => Definition.DisplayName;
+        /// <summary>How to unlock it, empty for a secret one.</summary>
+        public string Description => Secret ? "" : Definition.description;
         /// <summary>The icon picture, null = use <see cref="IconName"/>.</summary>
         public Texture2D Icon => Definition.Icon;
         /// <summary>Material icon name (the UI icon font's i-&lt;name&gt; class).</summary>
@@ -44,8 +46,6 @@ namespace MHK.Achievements
         public string ProgressText { get; private set; } = "";
         /// <summary>Share of the online players who unlocked it (0..1), null while unknown (<see cref="Achievements.RefreshShares"/>).</summary>
         public float? PlayerShare { get; private set; }
-
-        bool Hidden => Secret && !Unlocked;
 
         internal void Set(long current, long target, long unlockedAtMs, float? share)
         {

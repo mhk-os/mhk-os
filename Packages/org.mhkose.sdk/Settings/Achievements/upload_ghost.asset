@@ -20,8 +20,6 @@ MonoBehaviour:
   description: Upload a time-trial ghost.
   iconName: upload
   secret: 0
-  secretTitle: Secret achievement
-  secretDescription: Keep playing to find out.
   order: 91
   kind: 0
   stats:

@@ -63,7 +63,7 @@ namespace MHK.Editor.Tracks
         {
             var path = Path;
             EditorGUILayout.EditorToolbarForTarget(EditorGUIUtility.TrTempContent("Edit racing line"), this);
-            PropertyFieldsGUI("closed", "showOnMinimap");
+            PropertyFieldsGUI("closed");
             var isMain = runtime != null && runtime.MainPath == path;
             var route = runtime != null ? runtime.RouteIndex(path) : -1;
             SummaryGUI(path, isMain, route);

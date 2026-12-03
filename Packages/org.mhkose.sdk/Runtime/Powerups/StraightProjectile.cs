@@ -109,7 +109,7 @@ namespace MHK.Powerups
             if (!hitKarts.Add(victim) || piercing) return;
             PowerupFx.Spawn(hitVfx, victim.transform.position + victim.transform.up * hitVfxHeight, hitSound, soundVolume);
             BlastProps(transform.position);
-            Remove();
+            Vanish();
         }
 
         protected override void OnLaunch()
@@ -193,7 +193,7 @@ namespace MHK.Powerups
                 if (!piercing)
                 {
                     BlastProps(p);
-                    Remove();
+                    Vanish();
                     return true;
                 }
             }

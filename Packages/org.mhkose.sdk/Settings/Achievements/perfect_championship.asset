@@ -20,8 +20,6 @@ MonoBehaviour:
   description: Win every race of a championship.
   iconName: sports_score
   secret: 0
-  secretTitle: Secret achievement
-  secretDescription: Keep playing to find out.
   order: 30
   kind: 0
   stats:

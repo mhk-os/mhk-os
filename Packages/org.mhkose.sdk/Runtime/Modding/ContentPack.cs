@@ -50,6 +50,9 @@ namespace MHK.Modding
         [Tooltip("Played on a kart when it starts to fall (drop geometry, a hole), in place of the fall reaction's own " +
                  "sound (MHK2 CAL_drop). Each driver hears the sound of the character's game, then the kart's.")]
         public AudioClip fallSound;
+        [Tooltip("Played on a kart when it is squashed flat (crushers, stompers, a train, a falling weight), in place of " +
+                 "the squashing effect's own sound. Each driver hears the sound of the character's game, then the kart's.")]
+        public AudioClip squashSound;
         public AudioClip landSound;
         public AudioClip countdownSound;
         public AudioClip goSound;

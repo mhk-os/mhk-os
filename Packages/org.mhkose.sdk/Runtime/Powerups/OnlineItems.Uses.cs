@@ -115,6 +115,7 @@ namespace MHK.Powerups
             if (!Finite(m.pos) || !TryNormalize(m.rot, out var rot)) return;
             var target = m.targetSlot >= 0 ? race.KartOf(m.targetSlot) : null;
             var ctx = new PowerupContext(owner, def, m.backwards, m.useId, m.tick, target, true);
+            Achievements.RaceAchievements.ItemUsed(owner, def, m.useId);
             // Launches read the owner's transform: it stands at the use pose while the use spawns.
             var t = owner.transform;
             t.GetPositionAndRotation(out var shownPosition, out var shownRotation);

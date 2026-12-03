@@ -36,13 +36,16 @@ namespace MHK.Core
         [Tooltip("Hidden/MHK/UiGlassBlur: blurs the camera picture once per frame for the frosted glass plates of the " +
                  "menus (UiGlassBlur). Empty: the plates are plain gray.")]
         public Shader uiGlassShader;
+        [Tooltip("Achievement unlock toasts (Prefabs/UI/AchievementToasts), spawned once under the GameRoot. Its panel has " +
+                 "the highest sorting order, so the toasts draw above every other screen. Empty means no toasts.")]
+        public UI.AchievementToasts achievementToasts;
 
         [Header("Rendering")]
         [Tooltip("MHK/Lit as built with the game. World sky domes (WorldSkyDome) switch to it, so their fog can be turned " +
                  "off also when a mod bundle carries an older copy of the shader. Empty: they keep their own shader.")]
         public Shader litShader;
-        [Tooltip("MHK/Water: track water bodies switch to it at race start (TrackWater) on the Medium and High graphics " +
-                 "tiers, with waves, sky reflection and highlights. Empty: tracks keep their own water.")]
+        [Tooltip("MHK/Water: track water bodies switch to it at race start (TrackWater) on every graphics tier, with " +
+                 "waves, sky reflection and highlights. Empty: tracks keep their own water.")]
         public Shader waterShader;
         [Tooltip("Tiling wave normal map of the HD water (Prefabs/Water/WaterWaves).")]
         public Texture2D waterWaves;

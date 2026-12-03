@@ -47,6 +47,9 @@ namespace MHK.Powerups
         [Tooltip("Played at the strike when no kart was bashed, including when every kart in reach refused the effect " +
                  "(shielded, already flattened, shot down) (Extra [PowerUp_Hammer_Fail]).")]
         [SerializeField] AudioClip missSound;
+        [Tooltip("After a swing that bashed nobody the next charge is ready this long after the use (s), instead of the " +
+                 "item's use cooldown. A hit keeps the full cooldown.")]
+        [SerializeField, Min(0f)] float missCooldown = 0.5f;
         [Tooltip("Spawned where the head hits the ground.")]
         [SerializeField] GameObject impactVfx;
 
@@ -93,7 +96,7 @@ namespace MHK.Powerups
         {
             if (Owner == null || model == null)
             {
-                Remove();
+                Vanish();
                 return;
             }
             dt *= playbackSpeed;
@@ -105,7 +108,8 @@ namespace MHK.Powerups
                 model.Sample(t);
                 Strike();
             }
-            if (Returned || t > model.Length + MaxOvertime) Remove();
+            // The swung hammer is gone as soon as it is back, without shrinking remains.
+            if (Returned || t > model.Length + MaxOvertime) Vanish();
         }
 
         // The swing is drawn at the frame's time between steps, so the clip plays smoothly at any frame rate.
@@ -167,6 +171,7 @@ namespace MHK.Powerups
                 if (HitKart(k, effect)) hitAny = true;
             }
             PowerupFx.Spawn(impactVfx, head, hitAny ? hitSound : missSound, soundVolume);
+            if (!hitAny && Owner.Inventory != null) Owner.Inventory.ShortenCooldown(missCooldown);
         }
     }
 }

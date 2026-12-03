@@ -409,7 +409,7 @@ MonoBehaviour:
   - Hat, every driver can wear it
   - Body item, every driver can wear it
   unlockFormat: Unlock it with the achievement {0}. {1}
-  secretUnlock: Unlock it with a secret achievement.
+  secretUnlock: Unlock it with the secret achievement {0}.
   missingUnlock: Its achievement comes with a mod that is not loaded.
 --- !u!1931382934 &237679311
 PanelRenderer:

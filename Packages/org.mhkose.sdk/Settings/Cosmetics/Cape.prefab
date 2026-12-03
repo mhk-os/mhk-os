@@ -114,6 +114,6 @@ MonoBehaviour:
   wind: 2.5
   maxWind: 20
   breeze: 1.2
-  inertia: 0.25
+  inertia: 0.5
   flutter: 0.6
   slack: 0.03

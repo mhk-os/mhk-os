@@ -22,6 +22,9 @@ namespace MHK.Cosmetics
             new(249, 115, 22, 255), new(250, 204, 21, 255), new(34, 197, 94, 255), new(20, 184, 166, 255),
             new(37, 99, 235, 255), new(147, 51, 234, 255), new(236, 72, 153, 255), new(133, 77, 39, 255),
         };
+        // The game's cape and top hat, and the least of each channel a colour needs to count as white.
+        const string CapeId = "game.cosmetic.cape", TopHatId = "game.cosmetic.top_hat";
+        const byte WhiteMin = 225;
 
         /// <summary>The base colours every tintable cosmetic comes in (white, black, gray, red, orange, yellow, green, teal, blue, purple, pink, brown).</summary>
         public static IReadOnlyList<Color32> BaseColors => Base;
@@ -86,6 +89,7 @@ namespace MHK.Cosmetics
         {
             TakeOff(settings, content, cosmetic.slot);
             settings.wornCosmetics.Insert(0, cosmetic.Id);
+            RecordOutfit(settings, content);
         }
 
         /// <summary>Takes off the loaded cosmetics of <paramref name="slot"/>.</summary>
@@ -105,10 +109,22 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>Remembers <paramref name="color"/> as the colour of <paramref name="cosmetic"/>.</summary>
-        public static void SetColor(UserSettings settings, CosmeticDefinition cosmetic, Color32 color)
+        public static void SetColor(UserSettings settings, ContentRegistry content, CosmeticDefinition cosmetic, Color32 color)
         {
             settings.cosmeticColors.RemoveAll(c => string.Equals(c.id, cosmetic.Id, StringComparison.OrdinalIgnoreCase));
             settings.cosmeticColors.Add(new CosmeticChoice(cosmetic.Id, color));
+            RecordOutfit(settings, content);
         }
+
+        // The cape and the top hat worn together, both in white, are an achievement's goal (AchievementStats.MoorhuhnJackson).
+        static void RecordOutfit(UserSettings settings, ContentRegistry content)
+        {
+            var hat = Worn(settings, content, CosmeticSlot.Hat);
+            var body = Worn(settings, content, CosmeticSlot.Body);
+            if (hat == null || body == null || hat.Id != TopHatId || body.Id != CapeId) return;
+            if (IsWhite(ColorOf(settings, hat)) && IsWhite(ColorOf(settings, body))) AchievementStats.Max(AchievementStats.MoorhuhnJackson, 1);
+        }
+
+        static bool IsWhite(Color32 c) => c.r >= WhiteMin && c.g >= WhiteMin && c.b >= WhiteMin;
     }
 }

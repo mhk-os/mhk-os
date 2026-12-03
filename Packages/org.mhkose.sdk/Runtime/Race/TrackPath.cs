@@ -35,8 +35,6 @@ namespace MHK.Race
         [Tooltip("Closed loop: the track's main racing line (one per track). Open: an alternative route (shortcut / " +
                  "branch) from its first node, where it forks off the main line, to its last, where it rejoins.")]
         public bool closed = true;
-        [Tooltip("Draw this path on the race minimap (alternative routes are only shown for games whose maps did).")]
-        public bool showOnMinimap = true;
         [SerializeField] List<Node> nodes = new();
 
         /// <summary>Road width (m) of a path without nodes.</summary>

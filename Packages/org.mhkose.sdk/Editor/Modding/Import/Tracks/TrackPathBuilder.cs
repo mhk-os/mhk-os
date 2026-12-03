@@ -187,7 +187,6 @@ namespace MHK.Editor.Modding.Import
             if (nodes.Count < 2) return;
             var route = ImportHierarchy.CreateChild(routes, "Route " + (routes.childCount + 1)).gameObject.AddComponent<TrackPath>();
             route.closed = false;
-            route.showOnMinimap = c.Settings.routesOnMinimap;
             route.SetNodes(nodes);
             var mainLength = main.Length;
             TrackRuntime.ComputeJoin(main, route, out var joinStart, out var span);

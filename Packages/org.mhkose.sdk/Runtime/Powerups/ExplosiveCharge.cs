@@ -126,7 +126,8 @@ namespace MHK.Powerups
                 AffectKart(k, at);
             }
             if (groundFire != null) PowerupFx.SpawnAndLaunch(groundFire, at, Quaternion.identity, Context);
-            Remove();
+            // Blown up, so nothing of the charge is left to shrink in its own blast.
+            Vanish();
         }
 
         void SpawnBlastFx(Vector3 at)

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MHK.Karts;
 using MHK.Modding;
 using Unity.Scripting.LifecycleManagement;
@@ -35,31 +36,58 @@ namespace MHK.Race
         [Range(0f, 1f)] public float minVerticalNormal = 0.6f;
         [Tooltip("Stomp: contact height above the kart's centre of mass as a fraction of the kart collider's half height.")]
         [Range(0f, 1f)] public float minRoofHeight = 0.3f;
+        [Tooltip("Computer drivers steer out of its way while it comes towards them along the road (a train on the line).")]
+        public bool aiAvoids;
 
         [NoAutoStaticsCleanup] static readonly ContactPoint[] Contacts = new ContactPoint[16];
+        [AutoStaticsCleanup] static readonly List<TrackHazard> avoided = new();
+        // A pose change faster than this between steps is a teleport (GO, a replay seek), not motion.
+        const float MaxSpeed = 80f;
 
         Rigidbody body;
+        Collider shape;
         StatusEffectDefinition effect;
         bool effectResolved;
         Vector3 stepStartPos;
         Quaternion stepStartRot = Quaternion.identity;
 
+        /// <summary>The enabled hazards with <see cref="aiAvoids"/> set.</summary>
+        public static IReadOnlyList<TrackHazard> Avoided => avoided;
+
+        /// <summary>Centre of the hazard's collider.</summary>
+        public Vector3 Position => shape != null ? shape.bounds.center : body.position;
+
+        /// <summary>Half its width across the way it moves (m), from a box collider's x size or else its bounds.</summary>
+        public float HalfWidth { get; private set; }
+
+        /// <summary>Velocity (m/s) over the last physics step.</summary>
+        public Vector3 Velocity { get; private set; }
+
         void Awake()
         {
             body = GetComponent<Rigidbody>();
+            shape = GetComponentInChildren<Collider>();
             if (kind == HazardKind.Touch)
                 foreach (var c in GetComponentsInChildren<Collider>()) c.isTrigger = true;
+            HalfWidth = shape is BoxCollider box ? box.size.x * 0.5f * Mathf.Abs(box.transform.lossyScale.x)
+                : shape != null ? Mathf.Min(shape.bounds.extents.x, shape.bounds.extents.z) : 0.5f;
         }
 
         void OnEnable()
         {
             stepStartPos = body.position;
             stepStartRot = body.rotation;
+            Velocity = Vector3.zero;
+            if (aiAvoids) avoided.Add(this);
         }
+
+        void OnDisable() => avoided.Remove(this);
 
         // Pose at the start of the physics step. Collision callbacks run after the step and compare against it.
         void FixedUpdate()
         {
+            var velocity = (body.position - stepStartPos) / Time.fixedDeltaTime;
+            if (velocity.sqrMagnitude < MaxSpeed * MaxSpeed) Velocity = velocity;
             stepStartPos = body.position;
             stepStartRot = body.rotation;
         }

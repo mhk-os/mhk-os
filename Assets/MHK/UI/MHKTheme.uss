@@ -541,3 +541,9 @@ TemplateContainer.sample-gold .badge-label, TemplateContainer.sample-silver .bad
 .i-photo_camera { background-image: url("Icons/photo_camera.png"); }
 .i-open_in_new { background-image: url("Icons/open_in_new.png"); }
 .i-checkroom { background-image: url("Icons/checkroom.png"); }
+.i-personal_injury { background-image: url("Icons/personal_injury.png"); }
+.i-flight { background-image: url("Icons/flight.png"); }
+.i-rocket_launch { background-image: url("Icons/rocket_launch.png"); }
+.i-beach_access { background-image: url("Icons/beach_access.png"); }
+.i-sentiment_extremely_dissatisfied { background-image: url("Icons/sentiment_extremely_dissatisfied.png"); }
+.i-handshake { background-image: url("Icons/handshake.png"); }

@@ -109,7 +109,6 @@ namespace MHK.Editor.Tracks
             go.transform.SetParent(group, false);
             var route = go.AddComponent<TrackPath>();
             route.closed = false;
-            route.showOnMinimap = runtime.Routes.Count == 0 || runtime.Routes[0].showOnMinimap;
             var length = Mathf.Max(NewRouteMinMetres, NewRouteLapFraction * main.Length);
             var nodes = new List<TrackPath.Node>();
             for (var i = 0; i < 3; i++)

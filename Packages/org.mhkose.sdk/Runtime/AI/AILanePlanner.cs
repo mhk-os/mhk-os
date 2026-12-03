@@ -10,7 +10,8 @@ namespace MHK.AI
     /// Lane choice of a computer driver: the MHK2 centre band with its wobble, item boxes (a character special box
     /// preferred), a lined-up shot, speed pads, a missile yield, berths around melee holders, kart traffic
     /// (<see cref="AIPassPlanner"/>: passing, or flattening a shrunk kart), a dodge out of a rammer's way
-    /// (<see cref="AIRamThreat"/>), planted traps and finally a lane free of walls and props.
+    /// (<see cref="AIRamThreat"/>), planted traps, track hazards coming along the road (<see cref="TrackHazard.aiAvoids"/>)
+    /// and finally a lane free of walls and props.
     /// </summary>
     internal sealed class AILanePlanner
     {
@@ -23,6 +24,12 @@ namespace MHK.AI
         const float SpecialShare = 0.5f;
         const float PadLaneReach = 3.5f, MinPadAlignment = 0.7f, PadTangentSmoothing = 4f;
         const float HazardMargin = 0.6f;
+        // Seconds of closing in on a track hazard the drivers look ahead for it, from the least to the most precise.
+        const float MinHazardWarning = 0.8f, MaxHazardWarning = 1.6f;
+        // The berth they give a track hazard, which still counts that far behind them so they stay clear as it passes.
+        const float TrackHazardMargin = 1.4f, TrackHazardBeside = 5f;
+        // A track hazard faster than this (m/s) within 60 degrees of the kart's heading or its reverse runs along the road.
+        const float MinAlongSpeed = 1f, AlongShare = 0.5f;
         const float MeleeEdge = 0.15f, MeleeLead = 1.2f, MaxMeleeLead = 20f;
 
         readonly DifficultySettings difficulty;
@@ -79,6 +86,7 @@ namespace MHK.AI
             desired = traffic.Plan(kart, speed, capSpeed, width, roadShift, dt, cfg, ref urgent, desired);
             desired = AvoidRam(width, roadShift, desired, ref urgent);
             desired = AvoidHazards(kart, range, desired, ref urgent);
+            desired = AvoidTrackHazards(kart, speed, range, roadShift, desired, ref urgent);
             desired = feelers.ChooseLane(Mathf.Clamp(desired, AILanes.DriveMin - roadShift, AILanes.DriveMax - roadShift), width, out var clear,
                 out var obstructed);
             if (obstructed) urgent = true;
@@ -197,6 +205,50 @@ namespace MHK.AI
                 var half = (radius + KartHalfWidth + HazardMargin) / at.Width;
                 if (Mathf.Abs(u - at.Lane) >= half) continue;
                 u = DodgeLane(u, at.Lane, half, at.RoadLane - at.Lane);
+                urgent = true;
+            }
+            return u;
+        }
+
+        // Every driver steers out of the lane of a track hazard ahead, seen as far as the kart and the hazard close in on
+        // each other within the driver's warning time (a train coming the other way is seen from much further). One that
+        // runs along the road, such as a train on a railroad, is passed at the road's edge on the kart's side of it (the
+        // other edge when that side is too narrow), so a kart off its lane still clears it. The side compares road lanes,
+        // as the racing line swings across the road between the kart and the hazard in a bend. One crossing the road is
+        // dodged by the least swerve.
+        float AvoidTrackHazards(Kart kart, float speed, float range, float roadShift, float u, ref bool urgent)
+        {
+            var hazards = TrackHazard.Avoided;
+            if (hazards.Count == 0) return u;
+            var pos = kart.transform.position;
+            var forward = kart.transform.forward;
+            var warning = Mathf.Lerp(MinHazardWarning, MaxHazardWarning, difficulty.aiPrecision);
+            for (var i = 0; i < hazards.Count; i++)
+            {
+                var h = hazards[i];
+                var p = h.Position;
+                var velocity = h.Velocity;
+                var reach = range + Mathf.Max(0f, speed - Vector3.Dot(velocity, forward)) * warning;
+                if ((p - pos).sqrMagnitude > reach * reach || !line.TryLocate(p, -TrackHazardBeside, reach, out var at)) continue;
+                var half = (h.HalfWidth + KartHalfWidth + TrackHazardMargin) / at.Width;
+                var shift = at.RoadLane - at.Lane;
+                var along = velocity.sqrMagnitude > MinAlongSpeed * MinAlongSpeed &&
+                            Mathf.Abs(Vector3.Dot(velocity.normalized, forward)) > AlongShare;
+                if (along && at.RoadLane > -2f * half && at.RoadLane < 1f + 2f * half)
+                {
+                    var right = AILanes.DriveMax - shift;
+                    var left = AILanes.DriveMin - shift;
+                    var roomRight = right - at.Lane >= half;
+                    var roomLeft = at.Lane - left >= half;
+                    if (roomRight || roomLeft)
+                    {
+                        u = (Lane + roadShift >= at.RoadLane ? roomRight : !roomLeft) ? right : left;
+                        urgent = true;
+                        continue;
+                    }
+                }
+                if (Mathf.Abs(u - at.Lane) >= half) continue;
+                u = DodgeLane(u, at.Lane, half, shift);
                 urgent = true;
             }
             return u;

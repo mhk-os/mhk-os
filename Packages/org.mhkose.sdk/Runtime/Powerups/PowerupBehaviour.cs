@@ -215,7 +215,10 @@ namespace MHK.Powerups
         /// <summary><see cref="PlaySfx(AudioClip, Vector3, SoundRange)"/> following <paramref name="target"/> (a kart it belongs to).</summary>
         protected void PlaySfx(AudioClip clip, Transform target, SoundRange range = null) => AudioManager.PlaySfx(clip, target, soundVolume, 1f, range);
 
-        /// <summary>Spawns <paramref name="vfx"/> and <paramref name="sound"/> at <paramref name="at"/> and removes this object.</summary>
+        /// <summary>
+        /// Spawns <paramref name="vfx"/> and <paramref name="sound"/> at <paramref name="at"/> and removes this object
+        /// with fading remains (<see cref="Remove"/>), for an end that hit no kart.
+        /// </summary>
         protected void Despawn(GameObject vfx, Vector3 at, AudioClip sound, SoundRange range = null)
         {
             PowerupFx.Spawn(vfx, at, sound, soundVolume, range);
@@ -223,13 +226,36 @@ namespace MHK.Powerups
         }
 
         /// <summary>
+        /// Spawns <paramref name="vfx"/> and <paramref name="sound"/> at <paramref name="at"/> and lets this object vanish
+        /// (<see cref="Vanish"/>), for a shot or hazard that hit a kart.
+        /// </summary>
+        protected void DespawnOnHit(GameObject vfx, Vector3 at, AudioClip sound, SoundRange range = null)
+        {
+            PowerupFx.Spawn(vfx, at, sound, soundVolume, range);
+            Vanish();
+        }
+
+        /// <summary>
         /// Removes this object at once. It is deactivated now, so nothing of it runs or hits any more (also while a use is
         /// caught up within one frame), and destroyed at the end of the frame. What was seen of it stays behind as fading
-        /// remains without colliders (<see cref="Effects.FadeOut.LeaveRemains"/>), so it shrinks or fades away instead of vanishing.
+        /// remains without colliders (<see cref="Effects.FadeOut.LeaveRemains"/>), so it shrinks or fades away instead of
+        /// vanishing. That suits an object whose time ran out or that ended on a wall. One that hit a kart uses
+        /// <see cref="Vanish"/> instead.
         /// </summary>
         protected void Remove()
         {
             Effects.FadeOut.LeaveRemains(gameObject);
+            RemoveNow();
+        }
+
+        /// <summary>
+        /// Removes this object at once because it hit a kart, like <see cref="Remove"/> but without copies of its models.
+        /// The object itself is gone in the same frame, while its particles and trails die away and its looping sounds
+        /// fade out.
+        /// </summary>
+        protected void Vanish()
+        {
+            Effects.FadeOut.LeaveRemains(gameObject, Effects.FadeOut.RemainsSeconds, false);
             RemoveNow();
         }
 

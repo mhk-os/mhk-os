@@ -37,12 +37,8 @@ namespace MHK.Achievements
         [TextArea] public string description;
         [Tooltip("Material icon shown when there is no icon texture (the UI icon font's i-<name> class, e.g. 'emoji_events').")]
         public string iconName = "emoji_events";
-        [Tooltip("Title and description stay hidden until it is unlocked.")]
+        [Tooltip("Shows only its title, never the description that tells how to unlock it. Locked, its progress stays hidden too.")]
         public bool secret;
-        [Tooltip("Shown instead of the title while a secret achievement is locked.")]
-        public string secretTitle = "Secret achievement";
-        [Tooltip("Shown instead of the description while a secret achievement is locked.")]
-        public string secretDescription = "Keep playing to find out.";
         [Tooltip("Sort key in the achievements list (then the title).")]
         public int order;
 

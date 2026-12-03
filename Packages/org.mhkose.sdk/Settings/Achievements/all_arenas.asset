@@ -20,8 +20,6 @@ MonoBehaviour:
   description: Fight a battle in every arena of Moorhuhn Kart Thunder.
   iconName: flag
   secret: 0
-  secretTitle: Secret achievement
-  secretDescription: Keep playing to find out.
   order: 82
   kind: 2
   stats: []

@@ -79,11 +79,12 @@ namespace MHK.Modding
         [Tooltip("Respawn this far behind the last safe point (m).")]
         public float respawnBackDistance = 15f;
         /// <summary>
-        /// The fall reaction (<see cref="Karts.KartReactions.Fall"/>) or an effect based on it, such as the drop into a
-        /// hole (<see cref="Core.GameConfig.dropEffect"/>) or the black hole. Instead of <see cref="applySound"/> it plays
-        /// the fall sound of the driver's game (<see cref="ContentPack.fallSound"/>) when that game has one.
+        /// The fall reaction (<see cref="Karts.KartReactions.Fall"/>) or the drop into a hole
+        /// (<see cref="Core.GameConfig.dropEffect"/>). Instead of <see cref="applySound"/> it plays the fall sound of the
+        /// driver's game (<see cref="ContentPack.fallSound"/>) when that game has one. An item's effect based on the fall,
+        /// such as the black hole, keeps its own sound.
         /// </summary>
-        public bool IsFall => Id == Karts.KartReactions.Fall || (reaction != null && reaction.Id == Karts.KartReactions.Fall);
+        public bool IsFall => Id == Karts.KartReactions.Fall || (Core.GameRoot.Instance != null && Core.GameRoot.Instance.Config.dropEffect == this);
         [Tooltip("Any respawn of the kart ends this effect, also a hit that otherwise runs on with its time left after a " +
                  "respawn (MHK3 shrunk: a squashed shrunk kart comes back at full size).")]
         public bool endOnRespawn;
@@ -132,6 +133,13 @@ namespace MHK.Modding
         public float scaleMultiplier = 1f;
         [Tooltip("Extra vertical squash of the visual (flattened by a hammer / weight).")]
         public float verticalScale = 1f;
+        /// <summary>
+        /// The effect squashes the kart flat (<see cref="verticalScale"/> below 1), such as the flatten reaction
+        /// (<see cref="Karts.KartReactions.Flatten"/>) and every effect based on it. Instead of <see cref="applySound"/>
+        /// it plays the squash sound of the driver's game (<see cref="ContentPack.squashSound"/>), unless
+        /// <see cref="ownSquashSound"/> is set.
+        /// </summary>
+        public bool Squashes => verticalScale < 1f;
 
         [Header("Aura")]
         [Tooltip("Applied every tick to other karts within auraRadius (Thunder Kröt panzer ram).")]
@@ -163,9 +171,12 @@ namespace MHK.Modding
                  "Reaction roles such as Dizzy, Shocked, Burning fall back to Shake / ShotDown for characters without them.")]
         public CharacterAnimRole characterAnimation = CharacterAnimRole.ShotDown;
         [Tooltip("One-shot at the kart when the effect starts (MHK2 PPS_activate), not when a running effect is refreshed " +
-                 "(fields re-apply every frame). Active loops: an EffectLoopSound on attachedVfxPrefab. A fall effect plays " +
-                 "the fall sound of the driver's game instead and this only when that game has none.")]
+                 "(fields re-apply every frame). Active loops: an EffectLoopSound on attachedVfxPrefab. A fall or squash " +
+                 "effect plays the fall or squash sound of the driver's game instead and this only when no game has one.")]
         public AudioClip applySound;
+        [Tooltip("A squashing effect (verticalScale below 1) plays applySound instead of the squash sound of the driver's " +
+                 "game (MHK Extra wooden hammer).")]
+        public bool ownSquashSound;
         [Tooltip("One-shot at the kart expiringSoundLead seconds before the effect runs out on its own (MHK2 shield PPS_end, " +
                  "3 s before the end).")]
         public AudioClip expiringSound;

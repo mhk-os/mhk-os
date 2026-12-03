@@ -9,8 +9,8 @@ namespace MHK.Karts
 {
     /// <summary>
     /// Kart sounds following the MHK2 Car update rules. The engine pitch follows the rpm, loops play while the kart skids
-    /// or drives on loose ground, and one-shots mark crashes and landings. Respawns and falls sound like the driver's game.
-    /// The horn plays a voice line of the character.
+    /// or drives on loose ground, and one-shots mark crashes and landings. Respawns sound like the driver's game, and so
+    /// do falls and squashes. The horn plays a voice line of the character.
     /// </summary>
     [RequireComponent(typeof(Kart))]
     public class KartAudio : MonoBehaviour
@@ -25,6 +25,8 @@ namespace MHK.Karts
         [SerializeField] private AudioClip respawnSound;
         [Tooltip("Played when a fall effect starts, in place of its own sound. Empty = the fall sound of the driver's game (ContentPack.fallSound).")]
         [SerializeField] private AudioClip fallSound;
+        [Tooltip("Played when a squashing effect starts, in place of its own sound. Empty = the squash sound of the driver's game (ContentPack.squashSound).")]
+        [SerializeField] private AudioClip squashSound;
         [Tooltip("Engine loop volume at full throttle.")]
         [SerializeField] private float engineVolume = 0.5f;
         [Tooltip("Skid loop volume at full skid intensity.")]
@@ -100,11 +102,12 @@ namespace MHK.Karts
             crashSound = Fallback(crashSound, packs, p => p.crashSound, owner);
             scratchSound = Fallback(scratchSound, packs, p => p.scratchSound, owner);
             landSound = Fallback(landSound, packs, p => p.landSound, owner);
-            // Respawn and fall belong to the driver, so the character's game comes first and the kart's next.
+            // Respawns, falls and squashes happen to the driver, so the character's game comes first and the kart's next.
             var characterOwner = kart.Character != null ? kart.Character.OwnerPack : null;
             var kartOwner = kart.KartDef != null ? kart.KartDef.OwnerPack : null;
             respawnSound = DriverFallback(respawnSound, packs, p => p.respawnSound, characterOwner, kartOwner);
             fallSound = DriverFallback(fallSound, packs, p => p.fallSound, characterOwner, kartOwner);
+            squashSound = DriverFallback(squashSound, packs, p => p.squashSound, characterOwner, kartOwner);
         }
 
         static AudioClip Fallback(AudioClip own, IReadOnlyList<ContentPack> packs, Func<ContentPack, AudioClip> pick, ContentPack owner) =>
@@ -143,6 +146,19 @@ namespace MHK.Karts
             if (fallSound == null) return false;
             AudioManager.PlaySfx(fallSound, transform);
             return true;
+        }
+
+        /// <summary>
+        /// Every squash of this kart (<see cref="StatusEffectDefinition.Squashes"/>: crushers, stompers, trains, weights,
+        /// hammers) sounds through here. It plays the squash sound of the driver's game, or the effect's own sound when
+        /// the effect keeps it (<see cref="StatusEffectDefinition.ownSquashSound"/>, the MHK Extra wooden hammer). Returns
+        /// the clip that played, or null when there is none and the effect is silent.
+        /// </summary>
+        public AudioClip PlaySquash(StatusEffectDefinition def)
+        {
+            var clip = def.ownSquashSound || squashSound == null ? def.applySound : squashSound;
+            AudioManager.PlaySfx(clip, transform);
+            return clip;
         }
 
         void OnCollided(Kart k, Collision c)

@@ -183,11 +183,13 @@ namespace MHK.Powerups
             if (maxHits > 0 && hits >= maxHits) UsedUp();
         }
 
+        // The last kart it may catch drove into it. It closes when it has a closing time, or else vanishes at once and
+        // only its trigger effect (triggerVfx) is left where it lay.
         void UsedUp()
         {
             Effects.EffectLoopSound.Stop(ref loop);
             if (closeTime > 0f) closing = 0f;
-            else Remove();
+            else Vanish();
         }
 
         void MeasureFootprint()
