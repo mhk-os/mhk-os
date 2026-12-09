@@ -47,7 +47,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: MHK.Runtime::MHK.Effects.WeatherEffect
   targetCamera: {fileID: 0}
   material: {fileID: 2100000, guid: df5ce1c166bee461a925957d45f0165f, type: 2}
-  count: 4500
+  count: 8000
   area: {x: 30, y: 14, z: 30}
   center: {x: 0, y: 3, z: 8}
   edgeFade: 0.35
@@ -59,16 +59,33 @@ MonoBehaviour:
   wind: {x: 1.2, y: 0, z: 0.5}
   swayAmplitude: 0
   swayFrequency: 0
+  gust: 0.35
+  gustPeriod: 3
   color: {r: 0.78, g: 0.82, b: 0.9, a: 0.45}
   size: {x: 0.018, y: 0.9}
   sizeVariation: 0.25
   cameraMotionStretch: 0.3
-  splashCount: 350
+  splashCount: 600
   splashArea: 24
   splashAhead: 6
   splashLifetime: 0.3
   splashSize: {x: 0.2, y: 0.13}
   splashOpacity: 0.55
+  highStretch: 2.5
+  highCameraMotionStretch: 0.6
+  highBrightnessVariation: 0.45
+  highBacklight: 0.5
+  highSplashes: 1
+  sheetCount: 96
+  sheetScale: 4
+  sheetNear: 10
+  sheetSize: {x: 9, y: 12}
+  sheetOpacity: 0.4
+  mistCount: 48
+  mistLifetime: 4.8
+  mistArea: 30
+  mistSize: {x: 5, y: 1.4}
+  mistOpacity: 0.1
   cover: []
   coverTrackVisual: 1
   coverTexel: 1
@@ -78,8 +95,8 @@ MonoBehaviour:
   coverIncludesCutout: 0
   coverIncludesTransparent: 1
   qualityScale:
-  - 0.4
-  - 0.75
+  - 0.2
+  - 0.55
   - 1
 --- !u!114 &8615562357994695949
 MonoBehaviour:

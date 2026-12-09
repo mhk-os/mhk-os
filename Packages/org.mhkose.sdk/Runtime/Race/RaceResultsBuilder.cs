@@ -128,9 +128,10 @@ namespace MHK.Race
 
         static RaceResult Award(Kart k, int position, int gained, bool knockout)
         {
-            var result = new RaceResult { racer = k.Setup, totalTimeBefore = k.Setup.totalTime };
+            var result = new RaceResult { racer = k.Setup, totalTimeBefore = k.Setup.totalTime, lastPositionBefore = k.Setup.lastPosition };
             k.Setup.points += gained;
             k.Setup.totalTime += k.Progress.FinishTime;
+            k.Setup.lastPosition = position;
             result.position = position;
             result.name = k.DisplayName;
             result.characterId = k.Character != null ? k.Character.Id : null;

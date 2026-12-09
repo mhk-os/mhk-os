@@ -88,7 +88,7 @@ namespace MHK.Tests.Performance
             // Entry-level phone (Mali-G52 / Adreno 610 class, 3-4 GB): Low, 30 fps, 720p, a still menu picture.
             new("LowEndPhone", true, GraphicsPreset.Low, 30, RenderResolution.P720, AttractMode.Still, 1 + GameSession.DefaultOpponents,
                 new RenderBudget(setPassCalls: 110, triangles: 500_000, particles: 500, menuHitchMs: 100f)),
-            // Laptop with integrated graphics: Low, 30 fps, 1080p, the live menu race.
+            // Laptop with integrated graphics: Low, 30 fps, 720p (its Auto height), the live menu race.
             new("LowEndPc", false, GraphicsPreset.Low, 30, RenderResolution.Auto, AttractMode.Live, 1 + GameSession.DefaultOpponents,
                 new RenderBudget(setPassCalls: 110, triangles: 500_000, particles: 500, menuHitchMs: 100f)),
         };

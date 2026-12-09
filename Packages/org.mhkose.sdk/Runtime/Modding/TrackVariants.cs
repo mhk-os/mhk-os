@@ -400,6 +400,8 @@ namespace MHK.Modding
         public bool IsRaceDefault => this == Set.ForMode(Set.Default, false);
         public bool Reverse => Rules.reverse;
         public bool Headlights => Rules.headlights;
+        /// <summary>Windows, lamps and signs of the track light up (<see cref="TrackOptionRules.lightsUp"/>).</summary>
+        public bool LightsUp => Rules.lightsUp;
         public float OutdoorGrip => Rules.outdoorGrip;
         public float Wetness => Rules.wetness;
 

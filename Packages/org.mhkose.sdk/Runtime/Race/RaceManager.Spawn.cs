@@ -36,12 +36,15 @@ namespace MHK.Race
             UpdateRanking();
         }
 
-        // At most maxRacers karts: every human races, computer drivers fill the remaining slots. Humans start at the
-        // back of the grid like in the original games.
+        // At most maxRacers karts race. Every human races and computer drivers fill the remaining slots. In the first race
+        // of a session humans start at the back of the grid like in the original games. Every later race starts in the
+        // order of the race before, its winner in front, and a racer that did not race it behind those that did.
         List<RacerSetup> StartOrder(GameConfig cfg)
         {
             var humans = Session.racers.Where(r => r.isHuman).Take(cfg.maxRacers).ToList();
-            return Session.racers.Where(r => !r.isHuman).Take(cfg.maxRacers - humans.Count).Concat(humans).ToList();
+            var field = Session.racers.Where(r => !r.isHuman).Take(cfg.maxRacers - humans.Count).Concat(humans).ToList();
+            if (!field.Any(r => r.lastPosition > 0)) return field;
+            return field.OrderBy(r => r.lastPosition > 0 ? r.lastPosition : int.MaxValue).ToList();
         }
 
         Kart SpawnKart(int slot, RacerSetup setup, GameConfig cfg)

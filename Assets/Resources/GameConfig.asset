@@ -48,8 +48,7 @@ MonoBehaviour:
     fullTurnRate: 100
     leanInSeconds: 0.15
     leanOutSeconds: 0.3
-  spinTurns: 5
-  spinSeconds: 3
+  spinTurnsPerSecond: 2
   countdownSeconds: 3.999
   powerStartWindow: {x: 0.8, y: 1.2}
   powerStartIgnoreAbove: 2.7

@@ -9,8 +9,9 @@ namespace MHK.Cosmetics
     /// every character wears the same hat without settings of its own. The head is the bone that carries most of the
     /// top quarter of the driver (with the bones below it, such as eyes, ears or a comb). A hat sits on top of the head
     /// and is scaled to its width. Body items hang from the back of the neck, at the head bone's joint, on the bone that
-    /// carries the back there. Drivers without a readable skinned mesh fall back to their bounds. The depth of the back
-    /// below the neck is measured too, and what a cape stays out of (<see cref="Obstacles"/>) once a cape asks for it.
+    /// carries the back there. Drivers without a readable skinned mesh fall back to their bounds. The back below the neck
+    /// is measured too, as a field of depths seen from behind, and what a cape stays out of (<see cref="Obstacles"/>)
+    /// once a cape asks for it.
     /// </summary>
     public sealed class CosmeticAnchors
     {
@@ -53,11 +54,16 @@ namespace MHK.Cosmetics
         // The middle column (half width as a share of the head's width), the percentile of its depths that is the back,
         // the depth of the slab at the back (share of the head's width) and the range of body widths (shares of it).
         const float ColumnShare = 0.5f, BackPercentile = 0.1f, SlabDepthShare = 0.3f, MinBodyShare = 0.8f, MaxBodyShare = 1.3f;
-        // Height bands of the back's depth below the neck, which a cape keeps behind, and how far behind the neck (share of
-        // the head's width) the lowest band may reach. The bands above reach less, so a cape hangs from the neck through a
-        // big tail or a shell rather than far behind it.
-        const int BackBands = 10;
-        const float MaxBackShare = 0.4f;
+        // Rows of the back's field from the neck down to the lowest vertex, its columns across the back and the columns
+        // more to each side, so a cape wider than the back does not swing round into the driver's sides. A surface behind
+        // the neck holds the cape only within this many degrees from straight down below the neck.
+        const int BackRows = 16, BackColumns = 12, SideColumns = 3;
+        const float MaxBackAngle = 60f;
+        // The six faces of a box as corners of BoundsUtil.Corner (bit 0 = +x, bit 1 = +y, bit 2 = +z), round each face.
+        static readonly (int, int, int, int)[] BoxFaces =
+        {
+            (0, 2, 6, 4), (1, 3, 7, 5), (0, 1, 5, 4), (2, 3, 7, 6), (0, 1, 3, 2), (4, 5, 7, 6),
+        };
         // Fallbacks of a driver without skinned meshes, as shares of its bounds.
         const float FallbackHeadWidth = 0.5f, FallbackBackWidth = 0.6f;
         const float MinScale = 1e-6f;
@@ -88,18 +94,23 @@ namespace MHK.Cosmetics
 
         /// <summary>
         /// The deepest point of the driver's back (frame z) between the heights <paramref name="bottom"/> and
-        /// <paramref name="top"/> (frame y), as the back depth below the neck measures it. Infinity where it is not measured.
+        /// <paramref name="top"/> (frame y), within the back's width, as the field of the back below the neck measures it.
+        /// Infinity where it is not measured.
         /// </summary>
         public float BackDepth(float bottom, float top)
         {
             var p = backProfile;
             if (!p.IsSet || top < p.bottom || bottom > p.top) return float.PositiveInfinity;
+            var rows = p.Rows;
+            var rowHeight = (p.top - p.bottom) / rows;
+            var cellWidth = p.CellWidth;
             var deepest = float.PositiveInfinity;
-            for (var b = 0; b < p.depths.Length; b++)
+            for (var r = 0; r < rows; r++)
             {
-                var bandTop = p.top - (p.top - p.bottom) * b / p.depths.Length;
-                var bandBottom = p.top - (p.top - p.bottom) * (b + 1) / p.depths.Length;
-                if (bandBottom <= top && bandTop >= bottom) deepest = Mathf.Min(deepest, p.depths[b]);
+                var rowTop = p.top - rowHeight * r;
+                if (rowTop - rowHeight > top || rowTop < bottom) continue;
+                for (var c = 0; c < p.columns; c++)
+                    if (Mathf.Abs(p.Left + (c + 0.5f) * cellWidth - p.centre) <= p.half) deepest = Mathf.Min(deepest, p.depths[r * p.columns + c]);
             }
             return deepest;
         }
@@ -116,16 +127,19 @@ namespace MHK.Cosmetics
             if (frame == null || driver == null) return null;
             var points = new List<Vector3>();
             var bones = new List<Transform>();
-            CollectSkinned(frame, driver, points, bones);
-            if (points.Count > 0) return FromSkin(frame, driver, points, bones);
+            var triangles = new List<int>();
+            CollectSkinned(frame, driver, points, bones, triangles);
+            if (points.Count > 0) return FromSkin(frame, driver, points, bones, triangles);
             return TryRendererBounds(frame, driver, out var b) ? FromBounds(frame, driver, b) : null;
         }
 
-        // Baked vertices of the readable skinned meshes in the frame's space, each with the bone that moves it most.
-        static void CollectSkinned(Transform frame, Transform driver, List<Vector3> points, List<Transform> bones)
+        // Baked vertices of the readable skinned meshes in the frame's space, each with the bone that moves it most, and
+        // their triangles as three indices into points each.
+        static void CollectSkinned(Transform frame, Transform driver, List<Vector3> points, List<Transform> bones, List<int> triangles)
         {
             var baked = new Mesh { name = "Cosmetic anchors" };
             var vertices = new List<Vector3>();
+            var indices = new List<int>();
             try
             {
                 foreach (var skin in driver.GetComponentsInChildren<SkinnedMeshRenderer>())
@@ -139,13 +153,31 @@ namespace MHK.Cosmetics
                     skin.BakeMesh(baked, true);
                     baked.GetVertices(vertices);
                     var toFrame = frame.worldToLocalMatrix * skin.transform.localToWorldMatrix;
-                    for (var i = 0; i < vertices.Count && i < weights.Length; i++)
+                    // Index in points of each vertex, -1 for one left out.
+                    var remap = new int[vertices.Count];
+                    for (var i = 0; i < vertices.Count; i++)
                     {
-                        var index = weights[i].boneIndex0;
+                        remap[i] = -1;
+                        var index = i < weights.Length ? weights[i].boneIndex0 : -1;
                         var bone = index >= 0 && index < skinBones.Length ? skinBones[index] : null;
                         if (bone == null) continue;
+                        remap[i] = points.Count;
                         points.Add(toFrame.MultiplyPoint3x4(vertices[i]));
                         bones.Add(bone);
+                    }
+                    for (var s = 0; s < mesh.subMeshCount; s++)
+                    {
+                        if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                        mesh.GetIndices(indices, s);
+                        for (var t = 0; t + 2 < indices.Count; t += 3)
+                        {
+                            if (indices[t] >= remap.Length || indices[t + 1] >= remap.Length || indices[t + 2] >= remap.Length) continue;
+                            int a = remap[indices[t]], b = remap[indices[t + 1]], c = remap[indices[t + 2]];
+                            if (a < 0 || b < 0 || c < 0) continue;
+                            triangles.Add(a);
+                            triangles.Add(b);
+                            triangles.Add(c);
+                        }
                     }
                 }
             }
@@ -156,7 +188,50 @@ namespace MHK.Cosmetics
             }
         }
 
-        static CosmeticAnchors FromSkin(Transform frame, Transform driver, List<Vector3> points, List<Transform> bones)
+        // Frame-space corners of the triangles of the driver's rigid parts (mesh renderers that ride a bone, such as the
+        // body panels and wheel of a TINcan robot), three per triangle. A mesh that is not readable counts as its bounds.
+        static void CollectRigid(Transform frame, Transform driver, List<Vector3> corners)
+        {
+            var vertices = new List<Vector3>();
+            var indices = new List<int>();
+            foreach (var r in driver.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!r.enabled || r.GetComponentInParent<CosmeticItem>() != null || !r.TryGetComponent(out MeshFilter filter)) continue;
+                var mesh = filter.sharedMesh;
+                if (mesh == null) continue;
+                var toFrame = frame.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                if (!mesh.isReadable)
+                {
+                    AddBox(toFrame, mesh.bounds, corners);
+                    continue;
+                }
+                mesh.GetVertices(vertices);
+                for (var s = 0; s < mesh.subMeshCount; s++)
+                {
+                    if (mesh.GetTopology(s) != MeshTopology.Triangles) continue;
+                    mesh.GetIndices(indices, s);
+                    foreach (var index in indices) corners.Add(toFrame.MultiplyPoint3x4(vertices[index]));
+                }
+            }
+        }
+
+        // The twelve triangles of a box in mesh space, brought to the frame by toFrame.
+        static void AddBox(Matrix4x4 toFrame, Bounds box, List<Vector3> corners)
+        {
+            var c = new Vector3[8];
+            for (var k = 0; k < 8; k++) c[k] = toFrame.MultiplyPoint3x4(Core.BoundsUtil.Corner(box, k));
+            foreach (var (a, b, d, e) in BoxFaces)
+            {
+                corners.Add(c[a]);
+                corners.Add(c[b]);
+                corners.Add(c[d]);
+                corners.Add(c[a]);
+                corners.Add(c[d]);
+                corners.Add(c[e]);
+            }
+        }
+
+        static CosmeticAnchors FromSkin(Transform frame, Transform driver, List<Vector3> points, List<Transform> bones, List<int> triangles)
         {
             float minY = float.MaxValue, maxY = float.MinValue;
             var sum = Vector3.zero;
@@ -176,43 +251,66 @@ namespace MHK.Cosmetics
             if (back.IsSet)
             {
                 var neckDepth = frame.InverseTransformPoint(back.bone.TransformPoint(back.position)).z;
-                profile = BackProfile(points, top.x, 0.5f * back.width, minY, neck, neckDepth, MaxBackShare * headWidth);
+                // The back is the skin's and the rigid parts' together, since a robot's body panels ride its bones unskinned.
+                var corners = new List<Vector3>(triangles.Count);
+                foreach (var index in triangles) corners.Add(points[index]);
+                CollectRigid(frame, driver, corners);
+                profile = BackField(corners, top.x, 0.5f * back.width, minY, neck, neckDepth);
             }
             return new CosmeticAnchors(frame, driver, ToBone(frame, head, top, headWidth), back, profile, sum / points.Count);
         }
 
-        // The back's depth in bands from the neck down to the lowest vertex, each a low percentile of the column's depths
-        // as BackAnchor measures it at the neck. Band b reaches at most (b + 1) / BackBands of reach behind the neck depth.
-        // A band without vertices takes the depth of the nearest band with some.
-        static ClothObstacles.BackProfile BackProfile(List<Vector3> points, float centre, float half, float bottom, float neck, float neckDepth,
-            float reach)
+        // The back below the neck as the rearmost surface of the driver's triangles in each cell of BackRows rows from the
+        // neck down to the lowest vertex and columns across the back, SideColumns more to each side. Triangles rather
+        // than vertices count, so a low-poly plate or tank on a robot's back holds the cape off however few vertices it
+        // has, and the wheel behind a driver that is a vehicle does too. Three rules keep the cape from hovering far off
+        // a back. A cell further back than both its neighbours along the row takes the depth of the nearer of them, so a
+        // spike one cell thin (an antenna, a feather, a strap hanging down) does not count, while a part as low as one row
+        // but wider still does. Nothing counts further behind the neck depth than MaxBackAngle from straight down below
+        // the neck allows, so a big tail holds the cape no further back than a steep slope from the neck. And a cell
+        // without a surface takes the depth of the nearest surface in its row within SideColumns cells, else nothing
+        // holds the cloth there.
+        static ClothObstacles.BackProfile BackField(List<Vector3> corners, float centre, float half, float bottom, float neck, float neckDepth)
         {
-            if (neck <= bottom) return default;
-            var bands = new List<float>[BackBands];
-            for (var b = 0; b < BackBands; b++) bands[b] = new List<float>();
+            if (neck <= bottom || half <= 0f) return default;
+            const int columns = BackColumns + 2 * SideColumns;
+            var cell = 2f * half / BackColumns;
+            var side = SideColumns * cell;
+            var rowHeight = (neck - bottom) / BackRows;
+            // The raster sees the driver from behind, with x across, y down from the neck and the value how far back (-z).
+            var raster = new ClothObstacles.Raster(centre - half - side, 0f, cell, rowHeight, columns, BackRows);
+            Vector3 Seen(Vector3 p) => new(p.x, neck - p.y, -p.z);
+            for (var t = 0; t + 2 < corners.Count; t += 3)
+                raster.Add(Seen(corners[t]), Seen(corners[t + 1]), Seen(corners[t + 2]));
+            var behind = raster.values;
+            var kept = new float[behind.Length];
+            var slope = Mathf.Tan(MaxBackAngle * Mathf.Deg2Rad);
             var any = false;
-            foreach (var p in points)
+            for (var r = 0; r < BackRows; r++)
+            for (var c = 0; c < columns; c++)
             {
-                if (Mathf.Abs(p.x - centre) > half || p.y < bottom || p.y > neck) continue;
-                bands[Mathf.Min(BackBands - 1, (int)((neck - p.y) / (neck - bottom) * BackBands))].Add(p.z);
-                any = true;
+                var i = r * columns + c;
+                var v = behind[i];
+                if (c > 0 && c < columns - 1) v = Mathf.Min(v, Mathf.Max(behind[i - 1], behind[i + 1]));
+                kept[i] = Mathf.Min(v, slope * (r + 1) * rowHeight - neckDepth);
+                any |= !float.IsNegativeInfinity(kept[i]);
             }
             if (!any) return default;
-            var depths = new float[BackBands];
-            for (var b = 0; b < BackBands; b++)
+            var depths = new float[kept.Length];
+            for (var r = 0; r < BackRows; r++)
+            for (var c = 0; c < columns; c++)
             {
-                var band = bands[b];
-                band.Sort();
-                var deepest = neckDepth - reach * (b + 1) / BackBands;
-                depths[b] = band.Count > 0 ? Mathf.Max(deepest, band[(int)(BackPercentile * (band.Count - 1))]) : float.NaN;
-            }
-            for (var b = 0; b < BackBands; b++)
-                for (var d = 1; d < BackBands && float.IsNaN(depths[b]); d++)
+                var nearest = float.NegativeInfinity;
+                for (var d = 0; d <= SideColumns && float.IsNegativeInfinity(nearest); d++)
                 {
-                    if (b - d >= 0 && bands[b - d].Count > 0) depths[b] = depths[b - d];
-                    else if (b + d < BackBands && bands[b + d].Count > 0) depths[b] = depths[b + d];
+                    var left = c - d >= 0 ? kept[r * columns + c - d] : float.NegativeInfinity;
+                    var right = c + d < columns ? kept[r * columns + c + d] : float.NegativeInfinity;
+                    // Of two surfaces as near, the one less far back.
+                    nearest = float.IsNegativeInfinity(left) ? right : float.IsNegativeInfinity(right) ? left : Mathf.Min(left, right);
                 }
-            return new ClothObstacles.BackProfile(neck, bottom, centre - half, centre + half, depths);
+                depths[r * columns + c] = float.IsNegativeInfinity(nearest) ? float.PositiveInfinity : -nearest;
+            }
+            return new ClothObstacles.BackProfile(neck, bottom, centre, half, side, columns, depths);
         }
 
         // The deepest bone that carries (itself or through the bones below it) at least half of the vertices above
@@ -385,7 +483,7 @@ namespace MHK.Cosmetics
             var half = 0.5f * FallbackBackWidth * b.size.x;
             var head = ToBone(frame, driver, new Vector3(b.center.x, b.max.y, b.center.z), FallbackHeadWidth * b.size.x);
             var back = ToBone(frame, driver, new Vector3(b.center.x, neck, b.min.z), 2f * half);
-            var profile = new ClothObstacles.BackProfile(neck, b.min.y, b.center.x - half, b.center.x + half, new[] { b.min.z });
+            var profile = new ClothObstacles.BackProfile(neck, b.min.y, b.center.x, half, 2f * half * SideColumns / BackColumns, 1, new[] { b.min.z });
             return new CosmeticAnchors(frame, driver, head, back, profile, b.center);
         }
 

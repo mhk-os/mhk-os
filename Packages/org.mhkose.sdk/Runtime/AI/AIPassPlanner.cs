@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MHK.Core;
 using MHK.Karts;
 using MHK.Powerups;
@@ -28,7 +29,8 @@ namespace MHK.AI
         // to spare from the road edges, and held until the kart is passed or ShadowRelease (m) ahead. No side free: the
         // kart stays where it is (only real blockers are followed).
         const float ShadowGap = 8f, ShadowRelease = 14f, ShadowClosing = 2f, ShadowEdgeMargin = 0.5f;
-        // Karts farther than TrafficReach (m) beyond the look-ahead range are no traffic (checked before anything else).
+        // Karts farther than TrafficReach (m) beyond the look-ahead range are no traffic. Each plan gathers the karts within
+        // it once (near), so the traffic checks below look at a handful of karts in a field of 50.
         const float TrafficReach = 10f;
         const float EdgeSlack = 0.02f, AlongsideMargin = 1f, DefaultHalfWidth = 0.6f, DefaultHalfLength = 1f;
         // Flatten hunting: karts up to FlattenReach (m, nose to tail) ahead whose lane is at most FlattenSwerveShare of
@@ -47,6 +49,7 @@ namespace MHK.AI
         float speed, cap, width, roadShift, myU, halfWidth, halfLength;
         Vector3 position;
         bool selfCrushable;
+        readonly List<Kart> near = new();
         Kart target;
         float side, lostTime, blockedTime;
         bool shadowing;
@@ -111,6 +114,20 @@ namespace MHK.AI
             myU = line.LaneHere(position);
             selfCrushable = CrushOnKartContact.IsCrushable(self);
             if (halfWidth <= 0f) HalfSize(self, out halfWidth, out halfLength);
+            GatherNear();
+        }
+
+        // The other karts in traffic reach, in Kart.All order.
+        void GatherNear()
+        {
+            near.Clear();
+            var reach = cfg.aiLookAheadRange + TrafficReach;
+            var all = Kart.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var o = all[i];
+                if (o != kart && o != null && (o.transform.position - position).sqrMagnitude <= reach * reach) near.Add(o);
+            }
         }
 
         // Nearest kart this one flattens on contact, close ahead in reach of its lane and slower: the wish goes straight at it.
@@ -119,7 +136,7 @@ namespace MHK.AI
             var best = FlattenReach;
             var closing = 0f;
             var lane = u;
-            var all = Kart.All;
+            var all = near;
             for (var i = 0; i < all.Count; i++)
             {
                 var o = all[i];
@@ -184,7 +201,7 @@ namespace MHK.AI
             gap = float.MaxValue;
             closing = 0f;
             shadow = false;
-            var all = Kart.All;
+            var all = near;
             for (var i = 0; i < all.Count; i++)
             {
                 var o = all[i];
@@ -258,7 +275,7 @@ namespace MHK.AI
         // Karts beside this one: the wish stays on this kart's side of each with the side gap, so neither pushes the other.
         float GiveRoom(float u, ref bool urgent)
         {
-            var all = Kart.All;
+            var all = near;
             for (var i = 0; i < all.Count; i++)
             {
                 var o = all[i];
@@ -284,7 +301,7 @@ namespace MHK.AI
             var reach = Mathf.Min(feelers.Range, need);
             if (!OnRoad(pl, 0f, edgeMargin) || !OnRoad(pl, reach * 0.5f, edgeMargin) || !OnRoad(pl, reach, edgeMargin)) return false;
             if (feelers.FreeAhead(pl) < Mathf.Min(feelers.Range - 0.01f, need)) return false;
-            var all = Kart.All;
+            var all = near;
             for (var i = 0; i < all.Count; i++)
             {
                 var o = all[i];

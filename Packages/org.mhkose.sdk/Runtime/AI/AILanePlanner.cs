@@ -41,6 +41,9 @@ namespace MHK.AI
         readonly int rollSeed;
         readonly float noiseSeed;
         float time;
+        // The last plan's lane wish, the road width it was planned for and whether it was urgent.
+        float wish, wishWidth = MinRoadWidth;
+        bool wishUrgent;
 
         public AILanePlanner(DifficultySettings difficulty, AIBlackboard board, AIRouteFollower line, AIFeelers feelers, AIRamThreat rams,
             int rollSeed, float noiseSeed, float laneU)
@@ -55,7 +58,7 @@ namespace MHK.AI
             traffic = new AIPassPlanner(line, feelers, seekFlatten);
             this.rollSeed = rollSeed;
             this.noiseSeed = noiseSeed;
-            Lane = laneU;
+            Lane = wish = laneU;
         }
 
         /// <summary>Planned lane (relative to the racing line, 0.5 = on it) the steering follows.</summary>
@@ -71,10 +74,11 @@ namespace MHK.AI
         public void Advance(float dt) => time += dt;
 
         /// <summary>
-        /// Moves the lane towards this step's wish, in priority order (traps last: bumping a kart beats driving onto a
-        /// mine), then the freest lane the feelers found. <paramref name="roadShift"/> converts lanes to road lanes,
-        /// <paramref name="capSpeed"/> is the speed the kart would drive at without traffic.
-        /// Returns the distance to the first wall or solid body in the chosen lane (<see cref="AIFeelers.Range"/> when none).
+        /// Picks the lane wish in priority order, with traps last because bumping a kart beats driving onto a mine. Then it
+        /// takes the freest lane the feelers found. <see cref="Glide"/> moves the lane towards it. <paramref name="roadShift"/> converts
+        /// lanes to road lanes, <paramref name="capSpeed"/> is the speed the kart would drive at without traffic and
+        /// <paramref name="dt"/> the time since the last plan. Returns the distance to the first wall or solid body in the
+        /// chosen lane (<see cref="AIFeelers.Range"/> when none).
         /// </summary>
         public float Plan(Kart kart, float speed, float capSpeed, float dt, float roadShift, GameConfig cfg)
         {
@@ -89,10 +93,14 @@ namespace MHK.AI
             desired = AvoidTrackHazards(kart, speed, range, roadShift, desired, ref urgent);
             desired = feelers.ChooseLane(Mathf.Clamp(desired, AILanes.DriveMin - roadShift, AILanes.DriveMax - roadShift), width, out var clear,
                 out var obstructed);
-            if (obstructed) urgent = true;
-            Glide(desired, width, urgent, traffic.Engaged, dt, cfg);
+            wish = desired;
+            wishWidth = width;
+            wishUrgent = urgent || obstructed;
             return clear;
         }
+
+        /// <summary>Moves the lane one physics step of <paramref name="dt"/> towards the last <see cref="Plan"/>'s wish.</summary>
+        public void Glide(float dt, GameConfig cfg) => Glide(wish, wishWidth, wishUrgent, traffic.Engaged, dt, cfg);
 
         // Speed pads only while nothing ahead needs braking (capSpeed at top speed): a boost into a bend is braked away
         // or carries the kart into the wall.

@@ -13,9 +13,12 @@ namespace MHK.Effects
     /// part of it in a smaller, denser box close to the camera), hidden under roofs by a top-down cover map rendered once at
     /// start, and optionally drop splashes landing on the topmost surfaces of that map. The particles take the scene light,
     /// a share of the point and spot lights (headlight beams; not on the Low graphics tier) and the lightning flash (see the
-    /// MHK/Weather shader). Lower render-resolution tiers draw a share of the particles and splashes (qualityScale), checked
-    /// every frame, so a graphics change in the pause menu applies at once. One effect per object: a second particle kind
-    /// (a sandstorm's dust puffs) goes on a child.
+    /// MHK/Weather shader). Lower render-resolution tiers draw a share of the particles and splashes (qualityScale). The High
+    /// graphics tier adds the extras of its header (rain): streaks stretched by their speed relative to the camera, per-drop
+    /// brightness and backlight, soft far rain sheets made of the first particles, richer splashes and ground mist made of
+    /// the first splashes. Both are checked every frame, so a graphics change in the pause menu applies at once. Optional
+    /// gusts vary the wind over time. One effect per object: a second particle kind (a sandstorm's dust puffs) goes on a
+    /// child.
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(1000)] // after the camera has moved (ChaseCamera.LateUpdate)
@@ -57,6 +60,10 @@ namespace MHK.Effects
         [Min(0f)] [SerializeField] float swayAmplitude = 0.25f;
         [Tooltip("Drift circles per second (each particle 0.75 to 1.25 × this).")]
         [Min(0f)] [SerializeField] float swayFrequency = 0.5f;
+        [Tooltip("Gusts: the wind's strength varies by up to ± this share over time and its direction swings with it, 0 = steady wind.")]
+        [Range(0f, 1f)] [SerializeField] float gust;
+        [Tooltip("Typical length of a gust (s).")]
+        [Min(0.5f)] [SerializeField] float gustPeriod = 3f;
 
         [Header("Look")]
         [Tooltip("Colour and opacity (multiplies the material's texture).")]
@@ -81,6 +88,39 @@ namespace MHK.Effects
         [SerializeField] Vector2 splashSize = new(0.4f, 0.25f);
         [Tooltip("Splash opacity relative to the colour's.")]
         [Range(0f, 2f)] [SerializeField] float splashOpacity = 1f;
+
+        [Header("High graphics tier (all off at 0)")]
+        [Tooltip("Streaks: longest length (multiple of size.y) from the speed across the view relative to the camera (motion " +
+                 "blur: they lengthen and thin out driving fast, shorten seen along their fall). 0 = fixed length.")]
+        [Range(0f, 4f)] [SerializeField] float highStretch;
+        [Tooltip("Streaks: share of the camera's own motion in the streak direction on this tier instead of cameraMotionStretch, 0 = cameraMotionStretch.")]
+        [Range(0f, 1f)] [SerializeField] float highCameraMotionStretch;
+        [Tooltip("Per-particle brightness and opacity spread: × (1 ± this).")]
+        [Range(0f, 1f)] [SerializeField] float highBrightnessVariation;
+        [Tooltip("Particles seen against the sun light up by this share of its colour (drops refracting it), and with the lightning flash.")]
+        [Range(0f, 2f)] [SerializeField] float highBacklight;
+        [Tooltip("Splashes add a second ring and a rebound jet with a droplet breaking off.")]
+        [SerializeField] bool highSplashes;
+        [Tooltip("Of the drawn particles, the first this many are soft rain sheets in the distance (volume behind the streaks), 0 = none.")]
+        [Range(0, 1024)] [SerializeField] int sheetCount;
+        [Tooltip("The sheets' box is the volume times this along x and z (a power of two, up to 8).")]
+        [Range(2, 8)] [SerializeField] int sheetScale = 4;
+        [Tooltip("Sheets fade in from this distance (m) to twice it.")]
+        [Min(1f)] [SerializeField] float sheetNear = 10f;
+        [Tooltip("Sheet width and height (m), varied by sizeVariation. They stand on the cover's topmost surfaces.")]
+        [SerializeField] Vector2 sheetSize = new(9f, 12f);
+        [Tooltip("Sheet opacity relative to the colour's.")]
+        [Range(0f, 2f)] [SerializeField] float sheetOpacity = 0.4f;
+        [Tooltip("Of the drawn splashes, the first this many are low ground mist drifting with the wind, 0 = none.")]
+        [Range(0, 1024)] [SerializeField] int mistCount;
+        [Tooltip("Life of one mist patch (s), rounded to a power of two of splashLifetime.")]
+        [Min(0.1f)] [SerializeField] float mistLifetime = 5f;
+        [Tooltip("Side of the square around the camera the mist stands in (m), centred like the splashes'.")]
+        [Min(1f)] [SerializeField] float mistArea = 30f;
+        [Tooltip("Mist patch width and height (m), varied by sizeVariation.")]
+        [SerializeField] Vector2 mistSize = new(5f, 1.4f);
+        [Tooltip("Mist opacity at its densest (does not multiply the colour's).")]
+        [Range(0f, 1f)] [SerializeField] float mistOpacity = 0.1f;
 
         [Header("Cover (roofs, tunnels)")]
         [Tooltip("Objects whose topmost opaque surfaces stop the particles. Empty and no coverTrackVisual = no cover: it falls everywhere.")]
@@ -117,6 +157,11 @@ namespace MHK.Effects
         static readonly int NearId = Shader.PropertyToID("_WeatherNear");
         static readonly int SplashId = Shader.PropertyToID("_WeatherSplash");
         static readonly int SplashSizeId = Shader.PropertyToID("_WeatherSplashSize");
+        static readonly int HighId = Shader.PropertyToID("_WeatherHigh");
+        static readonly int SheetId = Shader.PropertyToID("_WeatherSheet");
+        static readonly int SheetSizeId = Shader.PropertyToID("_WeatherSheetSize");
+        static readonly int MistId = Shader.PropertyToID("_WeatherMist");
+        static readonly int MistSizeId = Shader.PropertyToID("_WeatherMistSize");
         static readonly int CoverMapId = Shader.PropertyToID("_MHKWeatherCover");
         static readonly int CoverRectId = Shader.PropertyToID("_WeatherCoverRect");
         static readonly int CoverHeightId = Shader.PropertyToID("_WeatherCoverHeight");
@@ -134,6 +179,15 @@ namespace MHK.Effects
         const float BoundsPadding = 1f;
         const int CoverMinResolution = 16;
         const float CoverDepthPadding = 1f;
+        // Shader coupling: a sheet off the cover map stands this far below the camera, its foot this far under the ground.
+        const float SheetGroundDrop = 3f;
+        const float SheetSink = 1f;
+        // Gusts: the clock wraps here (seconds of gust periods), the noise maps its middle half onto ±1, the direction
+        // swings by up to this (degrees) at full gust.
+        const float GustWrap = 4096f;
+        const float GustNoiseGain = 3f;
+        const float GustTurn = 25f;
+        const float StretchFixedMin = 1f;
 
         Mesh mesh, splashMesh;
         MeshFilter meshFilter, splashFilter;
@@ -142,7 +196,9 @@ namespace MHK.Effects
         int drawn = -1, splashDrawn = -1;
         MaterialPropertyBlock block;
         Vector3 offset;
-        float swayPhase, splashClock;
+        float swayPhase, splashClock, gustClock, sheetPhase;
+        // The High graphics tier's extras apply this frame.
+        bool high;
         Camera lastCamera;
         Vector3 lastCameraPos;
         Vector3 cameraVelocity;
@@ -267,6 +323,7 @@ namespace MHK.Effects
                 return;
             }
             if (coverTrackVisual && coverTrack != TrackRuntime.Current) BuildCover(); // the track loaded after Start
+            high = GraphicsQuality.Tier == GraphicsPreset.High;
             SyncDrawnCount();
             var dt = Time.deltaTime;
             var velocity = AdvanceMotion(dt);
@@ -304,14 +361,26 @@ namespace MHK.Effects
 
         Vector3 AdvanceMotion(float dt)
         {
-            var velocity = new Vector3(wind.x, wind.y - fallSpeed, wind.z);
+            var velocity = GustyWind(dt);
+            velocity.y -= fallSpeed;
             offset += velocity * dt;
             offset.x = Mathf.Repeat(offset.x, Mathf.Max(0.01f, area.x) * SpeedSteps);
             offset.y = Mathf.Repeat(offset.y, Mathf.Max(0.01f, area.y) * SpeedSteps);
             offset.z = Mathf.Repeat(offset.z, Mathf.Max(0.01f, area.z) * SpeedSteps);
             swayPhase = Mathf.Repeat(swayPhase + dt * swayFrequency * Mathf.PI * 2f, SwayPeriod);
             splashClock = Mathf.Repeat(splashClock + dt, splashLifetime * SplashCycles);
+            sheetPhase = Mathf.Repeat(sheetPhase + dt * fallSpeed / Mathf.Max(0.1f, sheetSize.y), 1f);
             return velocity;
+        }
+
+        // The wind with its gusts: strength and direction (about the vertical) follow two smooth noise curves.
+        Vector3 GustyWind(float dt)
+        {
+            if (gust <= 0f) return wind;
+            gustClock = Mathf.Repeat(gustClock + dt / gustPeriod, GustWrap);
+            var strength = Mathf.Clamp((Mathf.PerlinNoise(gustClock, 0.37f) - 0.5f) * GustNoiseGain, -1f, 1f);
+            var turn = Mathf.Clamp((Mathf.PerlinNoise(gustClock, 7.1f) - 0.5f) * GustNoiseGain, -1f, 1f);
+            return Quaternion.Euler(0f, turn * GustTurn * gust, 0f) * wind * (1f + strength * gust);
         }
 
         void TrackCameraVelocity(Camera cam, Vector3 camPos, float dt)
@@ -334,9 +403,13 @@ namespace MHK.Effects
             block.SetVector(CenterId, new Vector4(center.x, center.y, center.z, nearFade));
             block.SetVector(OffsetId, new Vector4(offset.x, offset.y, offset.z, swayPhase));
             block.SetVector(VelocityId, new Vector4(velocity.x, velocity.y, velocity.z, swayAmplitude));
-            block.SetVector(CameraVelocityId, cameraVelocity * cameraMotionStretch);
+            block.SetVector(CameraVelocityId, cameraVelocity * (high && highCameraMotionStretch > 0f ? highCameraMotionStretch : cameraMotionStretch));
             block.SetVector(SizeId, new Vector4(size.x, size.y, sizeVariation, streak ? 1f : 0f));
             block.SetVector(NearId, new Vector4(nearShare, 1f / nearDivisor, 0f, 0f));
+            var stretch = highStretch > 0f ? Mathf.Max(StretchFixedMin, highStretch) : 0f;
+            block.SetVector(HighId, high ? new Vector4(stretch, highBrightnessVariation, highBacklight, 0f) : Vector4.zero);
+            block.SetVector(SheetId, new Vector4(SheetsDrawn, sheetScale, sheetNear, sheetPhase));
+            block.SetVector(SheetSizeId, new Vector4(sheetSize.x, sheetSize.y, sheetOpacity, 0f));
             block.SetColor(MHKLitIds.BaseColor, color);
             block.SetFloat(CoverOnId, coverMap != null ? 1f : 0f);
             if (coverMap == null) return;
@@ -351,9 +424,12 @@ namespace MHK.Effects
             var f = ct.forward;
             var heading = new Vector3(f.x, 0f, f.z);
             heading = heading.sqrMagnitude > 1e-6f ? heading.normalized : Vector3.forward;
-            var bounds = BoxBounds(ct.position, heading, 1f);
-            if (nearShare > 0f) bounds.Encapsulate(BoxBounds(ct.position, heading, 1f / nearDivisor));
-            bounds.Expand(2f * (Mathf.Max(size.x, size.y) * (1f + sizeVariation) + swayAmplitude + BoundsPadding));
+            var camPos = ct.position;
+            var bounds = BoxBounds(camPos, heading, Vector3.one);
+            if (nearShare > 0f) bounds.Encapsulate(BoxBounds(camPos, heading, Vector3.one / nearDivisor));
+            var length = size.y * (high && highStretch > 0f ? Mathf.Max(StretchFixedMin, highStretch) : 1f);
+            bounds.Expand(2f * (Mathf.Max(size.x, length) * (1f + sizeVariation) + swayAmplitude + BoundsPadding));
+            if (SheetsDrawn > 0) bounds.Encapsulate(SheetBounds(camPos, heading));
             meshRenderer.sharedMaterial = material;
             meshRenderer.SetPropertyBlock(block);
             meshRenderer.bounds = bounds;
@@ -361,11 +437,34 @@ namespace MHK.Effects
             return heading;
         }
 
-        // The particle box (the shader's WeatherBoxCenter): the volume, or the near box at a scale of 1 / nearDivisor.
-        Bounds BoxBounds(Vector3 camPos, Vector3 heading, float scale)
+        // The particle box (the shader's WeatherBoxCenter): the volume, the near box at a scale of 1 / nearDivisor or the
+        // sheets' box at sheetScale along x and z.
+        Bounds BoxBounds(Vector3 camPos, Vector3 heading, Vector3 scale)
         {
-            var c = center * scale;
-            return new Bounds(camPos + new Vector3(heading.z, 0f, -heading.x) * c.x + Vector3.up * c.y + heading * c.z, area * scale);
+            var c = Vector3.Scale(center, scale);
+            return new Bounds(camPos + new Vector3(heading.z, 0f, -heading.x) * c.x + Vector3.up * c.y + heading * c.z, Vector3.Scale(area, scale));
+        }
+
+        // Sheets drawn this frame (High tier, the first of the drawn particles).
+        int SheetsDrawn => high ? Mathf.Min(sheetCount, drawn) : 0;
+
+        // Mist patches drawn this frame (High tier, the first of the drawn splashes).
+        int MistDrawn => high ? Mathf.Min(mistCount, splashDrawn) : 0;
+
+        // The sheets' box from the lowest to the highest ground they can stand on (the cover's, else below the camera)
+        // up to their top.
+        Bounds SheetBounds(Vector3 camPos, Vector3 heading)
+        {
+            var box = BoxBounds(camPos, heading, new Vector3(sheetScale, 1f, sheetScale));
+            var fallback = camPos.y - SheetGroundDrop;
+            var low = coverMap != null ? Mathf.Min(fallback, coverHeight.x) : fallback;
+            var top = coverMap != null ? Mathf.Max(fallback, coverHeight.x + coverHeight.y) : fallback;
+            var margin = Mathf.Max(sheetSize.x, sheetSize.y) * (1f + sizeVariation);
+            var min = new Vector3(box.min.x - margin, low - SheetSink, box.min.z - margin);
+            var max = new Vector3(box.max.x + margin, top + sheetSize.y * (1f + sizeVariation), box.max.z + margin);
+            var bounds = new Bounds();
+            bounds.SetMinMax(min, max);
+            return bounds;
         }
 
         // Splashes stand on the cover map's surfaces, so they need one. They reuse the particles' block values (fades,
@@ -386,13 +485,24 @@ namespace MHK.Effects
             splashColor.a *= splashOpacity;
             block.SetColor(MHKLitIds.BaseColor, splashColor);
             block.SetVector(SplashId, new Vector4(splashArea, splashAhead, splashLifetime, splashClock));
-            block.SetVector(SplashSizeId, new Vector4(splashSize.x, splashSize.y, 0f, 0f));
+            block.SetVector(SplashSizeId, new Vector4(splashSize.x, splashSize.y, high && highSplashes ? 1f : 0f, 0f));
+            var mist = MistDrawn;
+            var mistLives = Mathf.Clamp(Mathf.ClosestPowerOfTwo(Mathf.Max(1, Mathf.RoundToInt(mistLifetime / splashLifetime))), 1, SplashCycles);
+            block.SetVector(MistId, new Vector4(mist, mistLives, mistOpacity, mistArea));
+            block.SetVector(MistSizeId, new Vector4(mistSize.x, mistSize.y, 0f, 0f));
             var square = camPos + heading * splashAhead;
-            var margin = 2f * (Mathf.Max(splashSize.x, splashSize.y) * (1f + sizeVariation) + BoundsPadding);
+            var quad = Mathf.Max(splashSize.x, splashSize.y);
+            var side = splashArea;
+            if (mist > 0)
+            {
+                quad = Mathf.Max(quad, Mathf.Max(mistSize.x, mistSize.y));
+                side = Mathf.Max(side, mistArea);
+            }
+            var margin = 2f * (quad * (1f + sizeVariation) + BoundsPadding);
             splashRenderer.sharedMaterial = splashMaterial;
             splashRenderer.SetPropertyBlock(block);
             splashRenderer.bounds = new Bounds(new Vector3(square.x, coverHeight.x + coverHeight.y * 0.5f, square.z),
-                new Vector3(splashArea + margin, coverHeight.y + margin, splashArea + margin));
+                new Vector3(side + margin, coverHeight.y + margin, side + margin));
             splashRenderer.enabled = true;
         }
 
@@ -507,6 +617,7 @@ namespace MHK.Effects
         void OnValidate()
         {
             area = Vector3.Max(area, Vector3.one);
+            sheetScale = Mathf.ClosestPowerOfTwo(sheetScale);
             if (!Application.isPlaying || mesh == null) return;
             var splashes = splashMesh != null ? splashMesh.vertexCount / 4 : 0;
             if (mesh.vertexCount / 4 == Mathf.Clamp(count, 1, MaxParticles) && splashes == splashCount) return;

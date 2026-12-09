@@ -2,6 +2,7 @@ using MHK.Core;
 using MHK.Karts;
 using MHK.Modding;
 using MHK.Powerups;
+using System.Collections.Generic;
 using MHK.Race;
 using Unity.Profiling;
 using Unity.Scripting.LifecycleManagement;
@@ -15,6 +16,10 @@ namespace MHK.AI
     /// <see cref="AIKeys"/>, with item use delegated to <see cref="AIItemBrain"/>.
     /// In a battle it races the track the same way in the direction <see cref="AIBattleDriving"/> picks and leaves the
     /// racing line to hunt opponents, roam arenas and turn around.
+    /// Lane, bend and obstacle planning costs the most in a field of 50. A driver farther than NearPlanDistance from every
+    /// human kart and the camera plans every second physics step and scans for obstacles half as often, beyond
+    /// FarPlanDistance every third step and a third as often. In between it steers towards the last plan. Nobody watching
+    /// sees the difference.
     /// </summary>
     public sealed class AIKartDriver : IKartDriver
     {
@@ -29,9 +34,14 @@ namespace MHK.AI
         const float WallStopMargin = 2.5f, SqueezeSpeed = 3f;
         const float BrakeRampSpeed = 5f, HardBrakeExcess = 1.5f, LightBrake = 0.3f;
         const float YieldBrakeSpeed = 4f, YieldBrake = 0.6f;
+        const float NearPlanDistance = 60f, FarPlanDistance = 150f;
+        const int MaxPlanStride = 3;
 
         // One driver's step in the Profiler (and for ProfilerRecorder cost probes).
         [NoAutoStaticsCleanup] static readonly ProfilerMarker UpdateMarker = new("MHK.AIKartDriver.UpdateInput");
+        // Where the human karts and the camera are this physics step, gathered once for every driver.
+        [NoAutoStaticsCleanup] static readonly List<Vector3> Viewers = new();
+        static float viewersAt = -1f;
 
         readonly DifficultySettings difficulty;
         readonly AIBlackboard board = new();
@@ -50,6 +60,10 @@ namespace MHK.AI
         float halfWidth;
         int obstacleMask;
         float roadShift;
+        // Physics steps between plans and until the next, the stagger of the first one, the time since the last plan and
+        // its results.
+        int planStride = 1, planWait, planPhase;
+        float planDt, plannedCorner, plannedClear;
         readonly int battleSeed;
         AIBattleDriving battle;
 
@@ -73,6 +87,7 @@ namespace MHK.AI
             var rollSeed = rng.Next();
             battleSeed = rollSeed ^ BattleSalt;
             scanTimer = rng.NextFloat() * ScanSpread;
+            planPhase = rng.Next(MaxPlanStride);
             rams = new AIRamThreat(difficulty, rollSeed);
             line = new AIRouteFollower(rollSeed, AIRacingLine.LineFor(seed));
             feelers = new AIFeelers(line);
@@ -145,13 +160,19 @@ namespace MHK.AI
             }
 
             var steerAhead = steering.Ahead(speed);
-            ScanIfDue(kart, speed, steerAhead, dt, cfg);
-            var corner = corners.CornerSpeed(kart, speed, s, lanes.Lane);
-            var clear = lanes.Plan(kart, speed, Mathf.Min(kart.NormalTopSpeed, corner), dt, roadShift, cfg);
+            planDt += dt;
+            if (PlanDue(kart))
+            {
+                ScanIfDue(kart, speed, steerAhead, planDt, cfg);
+                plannedCorner = corners.CornerSpeed(kart, speed, s, lanes.Lane);
+                plannedClear = lanes.Plan(kart, speed, Mathf.Min(kart.NormalTopSpeed, plannedCorner), planDt, roadShift, cfg);
+                planDt = 0f;
+            }
+            lanes.Glide(dt, cfg);
             steering.Steer(kart, Mathf.Max(MinSteerAhead, steerAhead * feelers.AheadScale), lanes.Lane, cfg, dt, ref input);
             // Always full throttle (no speed cap below the player's): only bends, walls and blocked karts ahead brake.
             var throttle = 1f;
-            ApplyBrakes(speed, BrakeSpeed(corner, s, clear, cfg), s, ref input, ref throttle);
+            ApplyBrakes(speed, BrakeSpeed(plannedCorner, s, plannedClear, cfg), s, ref input, ref throttle);
             input.throttle = throttle;
             items.Tick(kart, ref input, dt, cfg);
         }
@@ -184,11 +205,47 @@ namespace MHK.AI
             corners.Refresh(kart, difficulty, cfg);
         }
 
+        // True on the steps this driver plans. The first step always plans, later ones every 1 to MaxPlanStride steps.
+        bool PlanDue(Kart kart)
+        {
+            if (--planWait > 0) return false;
+            planStride = PlanStride(kart.transform.position);
+            planWait = planStride + planPhase % planStride;
+            planPhase = 0;
+            return true;
+        }
+
+        static int PlanStride(Vector3 at)
+        {
+            var nearest = NearestViewerSq(at);
+            return nearest < NearPlanDistance * NearPlanDistance ? 1 : nearest < FarPlanDistance * FarPlanDistance ? 2 : MaxPlanStride;
+        }
+
+        static float NearestViewerSq(Vector3 at)
+        {
+            if (viewersAt != Time.fixedTime) GatherViewers();
+            var nearest = float.MaxValue;
+            for (var i = 0; i < Viewers.Count; i++) nearest = Mathf.Min(nearest, (Viewers[i] - at).sqrMagnitude);
+            return nearest;
+        }
+
+        static void GatherViewers()
+        {
+            viewersAt = Time.fixedTime;
+            Viewers.Clear();
+            var cam = Camera.main;
+            if (cam != null) Viewers.Add(cam.transform.position);
+            var race = RaceManager.Current;
+            if (race == null) return;
+            foreach (var kart in race.Karts)
+                if (kart.IsHuman) Viewers.Add(kart.transform.position);
+        }
+
         void ScanIfDue(Kart kart, float speed, float steerAhead, float dt, GameConfig cfg)
         {
             scanTimer -= dt;
             if (scanTimer > 0f) return;
-            scanTimer = Mathf.Lerp(SlowScanInterval, FastScanInterval, difficulty.aiPrecision);
+            scanTimer = Mathf.Lerp(SlowScanInterval, FastScanInterval, difficulty.aiPrecision) * planStride;
             var range = Mathf.Clamp(Mathf.Abs(speed) * cfg.aiObstacleLookSeconds, MinScanRange, Mathf.Max(MinScanRange, cfg.aiLookAheadRange));
             feelers.Scan(kart.transform, range, steerAhead, lanes.Lane, FeelerRadius, obstacleMask, cfg.aiPushableMass);
         }

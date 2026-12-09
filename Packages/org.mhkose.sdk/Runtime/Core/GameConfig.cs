@@ -44,8 +44,8 @@ namespace MHK.Core
         [Tooltip("MHK/Lit as built with the game. World sky domes (WorldSkyDome) switch to it, so their fog can be turned " +
                  "off also when a mod bundle carries an older copy of the shader. Empty: they keep their own shader.")]
         public Shader litShader;
-        [Tooltip("MHK/Water: track water bodies switch to it at race start (TrackWater) on every graphics tier, with " +
-                 "waves, sky reflection and highlights. Empty: tracks keep their own water.")]
+        [Tooltip("MHK/Water. Track water bodies switch to it at race start (TrackWater) when the graphics options show HD " +
+                 "water. Empty means tracks keep their own water.")]
         public Shader waterShader;
         [Tooltip("Tiling wave normal map of the HD water (Prefabs/Water/WaterWaves).")]
         public Texture2D waterWaves;
@@ -100,12 +100,10 @@ namespace MHK.Core
                  "partly driven by the kart's actual turning, so it follows what the kart does instead of snapping with " +
                  "the steering key.")]
         public KartDriverAnimation.TurnPoseSettings kartTurnPose = new();
-        [Tooltip("Spin-out of effects that spin (StatusEffectDefinition.Spins): the kart model turns this many full times, " +
-                 "fast at first and settling facing forward. Visual only, the kart's heading and motion are unchanged.")]
-        [Min(1)] public int spinTurns = 5;
-        [Tooltip("Length of the spin-out (s), however long the effect lasts. A spinning hit during a spin starts a new " +
-                 "one from the current angle.")]
-        [Min(0.1f)] public float spinSeconds = 3f;
+        [Tooltip("Spin-out of effects that spin (StatusEffectDefinition.Spins): average full turns per second of the kart " +
+                 "model. Each effect sets how long its spin lasts (StatusEffectDefinition.spinSeconds), rounded to whole " +
+                 "turns so the kart ends facing forward. Visual only, the kart's heading and motion are unchanged.")]
+        [Min(0.5f)] public float spinTurnsPerSecond = 2f;
 
         [Header("Race (defaults = Moorhuhn Kart 2 rules)")]
         [Tooltip("Countdown length. MHK2: 3.999 s (1 s wait, then the 3-2-1 beeps, GO at 0).")]

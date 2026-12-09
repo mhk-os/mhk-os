@@ -375,9 +375,11 @@ namespace MHK.Karts
                     continue;
                 }
                 var wheelShare = share * (i < RearLeftWheel ? FrontSprayShare : 1f);
-                if (mist == null) CreateSpray();
+                if (drops == null) CreateDrops();
                 var n = Due(ref dropDebt[i], dropRate * dropShare * wheelShare);
                 if (n > 0) EmitDrops(i, n, vel, speed, speedT);
+                if (mistShare <= 0f) continue;
+                if (mist == null) CreateMist();
                 n = Due(ref mistDebt[i], mistRate * mistShare * wheelShare);
                 if (n > 0) EmitMist(i, n, vel, speed, speedT);
             }
@@ -399,7 +401,8 @@ namespace MHK.Karts
             System.Array.Clear(dropDebt, 0, WheelCount);
         }
 
-        void CreateSpray()
+        // The mist's system is made on the first wet frame of a tier that throws mist (none on Low).
+        void CreateMist()
         {
             mist = CreateParticles("TyreSprayMist", sprayMistMaterial, maxMistParticles, mistLifetime.y, MistGravity, MistDrag,
                 MistGrowStart, MistGrowEnd, MistFadeInEnd, MistHalfAlphaTime, MistHalfAlpha);
@@ -409,6 +412,10 @@ namespace MHK.Karts
             sheet.numTilesX = MistSheetTiles;
             sheet.numTilesY = MistSheetTiles;
             sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0.999f);
+        }
+
+        void CreateDrops()
+        {
             drops = CreateParticles("TyreSprayDrops", sprayDropMaterial, maxDropParticles, dropLifetime.y, DropGravity, DropDrag,
                 DropGrowStart, DropGrowEnd, DropFadeInEnd, DropHalfAlphaTime, DropHalfAlpha);
             var rot = drops.rotationOverLifetime;

@@ -11,9 +11,11 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Results layer (Results.uxml): result table or time-trial lap table, champion and record plates, and the
-    /// next-step buttons. Championships and online set races add the Standings button: the standings page
-    /// (<see cref="StandingsTable"/>) takes the result table's place until Results or Cancel goes back.
+    /// Results layer (Results.uxml) with the result table or time-trial lap table, the record plate and the next-step
+    /// buttons. Championships have two steps. The race's result table comes first with Next, then the standings page
+    /// (<see cref="StandingsTable"/>) takes its place, and its Next race button (Menu and the champion plate after the
+    /// last race) goes on. Online set races keep the Standings button beside Back to lobby. Results or Cancel go back to
+    /// the table.
     /// </summary>
     public class RaceResults : RaceLayer
     {
@@ -21,7 +23,7 @@ namespace MHK.UI
         VisualTreeAsset resultRowTemplate;
         [SerializeField, Tooltip("One time-trial lap row (Race/Templates/LapRow.uxml).")]
         VisualTreeAsset lapRowTemplate;
-        [SerializeField, Tooltip("The standings page of championships and online sets (Standings button): its row template, texts and timing.")]
+        [SerializeField, Tooltip("The standings page after a cup race or an online set race (row template, texts, timing).")]
         StandingsTable standings = new();
 
         [Header("Texts")]
@@ -126,8 +128,6 @@ namespace MHK.UI
         float rowsStep = 0.11f;
         [SerializeField, Tooltip("Points gain pop, after its row started entering.")]
         float pointsPopDelay = 0.28f;
-        [SerializeField, Tooltip("Champion plate, after the last row started entering.")]
-        float championDelay = 0.12f;
         [SerializeField, Tooltip("Buttons, after the last row started entering.")]
         float buttonsDelay = 0.2f;
         [SerializeField, Min(1), Tooltip("Rows that enter one after another; the rows after them enter with the last of them (a table of up to 51 karts scrolls).")]
@@ -136,11 +136,12 @@ namespace MHK.UI
         const float GainPopScale = 2f;
         const int GainPopMs = 420;
 
-        VisualElement staggered, resultsPanel, standingsPage;
-        Button standingsButton, resultsButton, continueButton;
-        Label title;
-        string trackTitle, standingsTitle;
-        bool standingsOpen;
+        VisualElement header, staggered, resultsPanel, standingsPage;
+        Button standingsButton, nextButton, resultsButton, continueButton;
+        Label title, info;
+        string trackTitle, trackInfo, standingsTitle, standingsInfo;
+        // The standings are the second step after a cup race (cupSteps). The info line shows with the table offline (infoOnResults).
+        bool standingsOpen, cupSteps, infoOnResults;
         // Bumped on every unbind, so an upload finishing later leaves a closed screen alone.
         int bindVersion;
 
@@ -168,13 +169,12 @@ namespace MHK.UI
             var rows = Q<VisualElement>("rows");
             var rowCount = FillResultRows(rows, race, champ || (online && !solo), knockout);
             var afterRows = RowDelay(rowCount);
-            BindChampion(session, champ, afterRows);
             var laps = BindTimeTrial(race.TimeTrial);
             staggered = laps ?? rows;
             if (laps != null) afterRows = RowDelay(laps.childCount);
             BindStandings(race, session, champ && !online, online && !solo, rowCount);
             if (online) BindOnlineButtons(race, afterRows, rowCount);
-            else BindButtons(race, champ && session.HasNextRace, champ, afterRows);
+            else BindButtons(race, champ, session.HasNextRace, afterRows);
             onlineReturnArmed = online;
             onlineReturnAfter = Time.unscaledTime + MinOnlineResultsSeconds;
             shownCountdown = -1;
@@ -230,39 +230,59 @@ namespace MHK.UI
 
         protected override void AfterBind() => UiAnim.Stagger(staggered, rowsStep, rowsFirstDelay, "from-left", staggeredRows);
 
-        // Championships and online set races: the standings page in place of the result table (Standings button,
-        // Results or Cancel go back). An online race without the server's rows has no set points to show.
+        // Championships and online set races have the standings page, shown in place of the result table. After a cup
+        // race it is the second step. Next opens it, and its Next race or Menu button goes on. An online set race keeps
+        // the Standings button beside Back to lobby, whose countdown runs on both pages. Results and Cancel go back to
+        // the table. An online race without the server's rows has no set points to show.
         void BindStandings(RaceManager race, GameSession session, bool cup, bool set, int rowCount)
         {
             resultsPanel = Q<VisualElement>("panel");
             standingsPage = Q<VisualElement>("standings-page");
             standingsButton = Q<Button>("standings");
+            nextButton = Q<Button>("to-standings");
             resultsButton = Q<Button>("results-back");
             standingsOpen = false;
+            cupSteps = cup;
             var setup = set && race.Online != null ? race.Online.Setup : null;
             set = setup != null && setup.setRace > 0 && rowCount > 0;
-            standingsButton.SetVisible(cup || set);
+            standingsButton.SetVisible(set);
+            nextButton.SetVisible(cup);
             resultsButton.SetVisible(false);
             standingsPage.SetVisible(false);
             if (!cup && !set) return;
-            standingsTitle = cup ? standings.FillAfterCupRace(standingsPage, session, race.Results, this)
+            (standingsTitle, standingsInfo) = cup ? standings.FillAfterCupRace(standingsPage, session, race.Results, this)
                 : standings.FillAfterSetRace(standingsPage, race.Results, setup.setRace, setup.setSize, this);
-            standingsButton.clicked += () => ShowStandings(true);
+            trackInfo = info.text;
+            infoOnResults = !race.IsOnline;
+            OpenButton.clicked += () => ShowStandings(true);
             resultsButton.clicked += () => ShowStandings(false);
             Root.RegisterCallback<NavigationCancelEvent>(OnCancel);
         }
+
+        // The button of the result table that opens the standings.
+        Button OpenButton => cupSteps ? nextButton : standingsButton;
 
         void ShowStandings(bool show)
         {
             standingsOpen = show;
             resultsPanel.SetVisible(!show);
             standingsPage.SetVisible(show);
-            standingsButton.SetVisible(!show);
             resultsButton.SetVisible(show);
+            OpenButton.SetVisible(!show);
+            // After a cup race Next race (or Menu) belongs to the standings. Online, Back to lobby stays on both pages.
+            if (cupSteps) continueButton.SetVisible(show);
             title.text = show ? standingsTitle : trackTitle;
-            if (show) standings.Show(standingsPage);
-            // Next frame: a button shown just now takes the focus once its style applies.
-            var focus = show ? continueButton : standingsButton;
+            info.text = show ? standingsInfo : trackInfo;
+            info.SetVisible(show || infoOnResults);
+            UiAnim.AnimateIn(header, 0, "pop");
+            if (show)
+            {
+                UiAnim.AnimateIn(standingsPage, 0, "from-right");
+                standings.Show(standingsPage);
+            }
+            else UiAnim.AnimateIn(resultsPanel, 0, "pop");
+            // A button shown just now takes the focus in the next frame, once its style applies.
+            var focus = show ? continueButton : OpenButton;
             Root.schedule.Execute(() => focus.Focus());
         }
 
@@ -275,19 +295,20 @@ namespace MHK.UI
 
         protected override void Unbind()
         {
-            staggered = resultsPanel = standingsPage = null;
-            standingsButton = resultsButton = continueButton = null;
-            title = null;
-            standingsOpen = false;
+            header = staggered = resultsPanel = standingsPage = null;
+            standingsButton = nextButton = resultsButton = continueButton = null;
+            title = info = null;
+            standingsOpen = cupSteps = infoOnResults = false;
             bindVersion++;
         }
 
         void BindHeader(RaceManager race, GameSession session, bool champ, bool battle)
         {
+            header = Q<VisualElement>("header");
             title = Q<Label>("title");
             var variantLabel = race.Variant.Label(" + ");
             title.text = trackTitle = variantLabel.Length > 0 ? race.Track.DisplayName + " (" + variantLabel + ")" : race.Track.DisplayName;
-            var info = Q<Label>("info");
+            info = Q<Label>("info");
             var chips = Q<VisualElement>("online-chips");
             returnCountdown = Q<Label>("return-countdown");
             returnCountdown.SetVisible(false);
@@ -318,12 +339,14 @@ namespace MHK.UI
         {
             rows.Clear();
             var index = 0;
+            // Gaps are to the winner's time. The table is in finishing order.
+            var leaderTime = race.Results.Count > 0 ? race.Results[0].time : 0f;
             VisualElement me = null;
             foreach (var r in race.Results)
             {
                 var row = UiTree.Spawn<VisualElement>(resultRowTemplate, rows);
                 if (row == null) break;
-                FillResultRow(row, r, points, battle, RowDelay(Mathf.Min(index, staggeredRows - 1)) + UiAnim.Ms(pointsPopDelay));
+                FillResultRow(row, r, points, battle, leaderTime, RowDelay(Mathf.Min(index, staggeredRows - 1)) + UiAnim.Ms(pointsPopDelay));
                 if (r.isHuman) me ??= row;
                 index++;
             }
@@ -331,7 +354,7 @@ namespace MHK.UI
             return index;
         }
 
-        void FillResultRow(VisualElement row, RaceResult r, bool champ, bool battle, long gainPopMs)
+        void FillResultRow(VisualElement row, RaceResult r, bool champ, bool battle, float leaderTime, long gainPopMs)
         {
             row.EnableInClassList("me", r.isHuman);
             var outcome = OutcomeBadge(r.outcome, battle);
@@ -343,6 +366,11 @@ namespace MHK.UI
             AddPlatform(row, r);
             var timeLabel = row.Q<Label>("time");
             timeLabel.text = r.lapsDown > 0 ? LapsDownText(r.lapsDown) : r.time > 0f || !r.online ? UiText.Clock(r.time) : "-";
+            // The gap to the winner under the time, for racers who finished on the winner's lap (not in knockout modes).
+            var gap = row.Q<Label>("gap");
+            var showGap = !battle && outcome.icon == null && r.lapsDown == 0 && r.position > 1 && leaderTime > 0f && r.time > leaderTime;
+            gap.text = showGap ? UiText.SignedSeconds(r.time - leaderTime) : "";
+            gap.SetVisible(showGap);
             if (outcome.icon != null)
             {
                 // Not finished: the badge takes the time's place, its explanation is the tooltip.
@@ -361,6 +389,7 @@ namespace MHK.UI
             var gain = row.Q<Label>("gain");
             // Online, a racer who gained nothing shows no points.
             gain.text = r.online && r.pointsGained == 0 ? "" : "+" + r.pointsGained.ToString(CultureInfo.InvariantCulture);
+            gain.SetVisible(gain.text.Length > 0);
             if (r.pointsGained > 0) gain.schedule.Execute(() => UiAnim.Pop(gain, GainPopScale, GainPopMs)).ExecuteLater(gainPopMs);
         }
 
@@ -393,33 +422,24 @@ namespace MHK.UI
             _ => (null, null, null),
         };
 
-        // After the last cup race the champion shows here too: the moment the cup ends, also for a player who goes
-        // straight to the menu without opening the standings.
-        void BindChampion(GameSession session, bool champ, long afterRows)
-        {
-            var champion = Q<VisualElement>("champion");
-            var cupOver = champ && !session.HasNextRace;
-            champion.SetVisible(cupOver);
-            if (!cupOver) return;
-            Q<Label>("champion-label").text = standings.ChampionText(session);
-            champion.SetTransitionDelay(afterRows + UiAnim.Ms(championDelay));
-        }
-
-        void BindButtons(RaceManager race, bool hasNext, bool champ, long afterRows)
+        void BindButtons(RaceManager race, bool champ, bool hasNext, long afterRows)
         {
             var raceAgain = Q<Button>("race-again");
             var next = Q<Button>("next-race");
             var menu = Q<Button>("menu");
+            // After a cup race the table only has Next (to the standings). The standings show Next race, or Menu after
+            // the last race.
+            continueButton = champ && hasNext ? next : menu;
+            // After the last cup race Menu is the standings' way on, so it gets the primary look of Next race.
+            menu.EnableInClassList("go", champ && !hasNext);
             raceAgain.SetVisible(!champ);
-            next.SetVisible(hasNext);
-            menu.SetVisible(!hasNext);
+            next.SetVisible(false);
+            menu.SetVisible(!champ);
             raceAgain.clicked += () => race.Restart();
             next.clicked += () => race.Continue();
             menu.clicked += () => race.Continue();
             Q<VisualElement>("buttons").SetTransitionDelay(afterRows + UiAnim.Ms(buttonsDelay));
-            continueButton = hasNext ? next : menu;
-            // Championships: the race's table first, Standings is the default next step.
-            var focus = champ ? standingsButton : raceAgain;
+            var focus = champ ? nextButton : raceAgain;
             Root.schedule.Execute(() => focus.Focus());
         }
 

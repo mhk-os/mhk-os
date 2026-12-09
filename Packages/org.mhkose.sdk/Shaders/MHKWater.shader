@@ -1,5 +1,5 @@
-// Water bodies of the tracks (MHK.Race.TrackWater swaps their MHK/Lit materials for copies of this one at race start on
-// every graphics tier): the original texture's average colour with some of its detail, lit like MHK/Lit,
+// Water bodies of the tracks (MHK.Race.TrackWater swaps their MHK/Lit materials for copies of this one at race start when
+// the graphics options show HD water). It draws the original texture's average colour, lit like MHK/Lit,
 // under two layers of scrolling wave normals (one texture, world-space, no vertex work; one layer on Medium and Low) that reflect
 // the sky (ambient light into the fog colour at the horizon) by fresnel and catch the sun and lamp lights in sharp
 // highlights; rain rings on uncovered water in rain (MHKRain.hlsl). Only level faces get the waves: walls and falls drawn
@@ -22,7 +22,7 @@ Shader "MHK/Water"
         _WaveScale ("Wave tile sizes (m): x large, y small", Vector) = (11, 3.7, 0, 0)
         _WaveSpeed ("Wave drift (m/s)", Float) = 0.45
         _WaveStrength ("Wave strength", Range(0, 2)) = 0.35
-        _Detail ("Share of the texture's detail (the rest is its average colour)", Range(0, 1)) = 0.7
+        _Detail ("Share of the texture's detail (the rest is its average colour)", Range(0, 1)) = 0
         _Body ("Brightness of the water body under the reflection", Range(0, 1)) = 0.8
         _Reflection ("Sky reflection", Range(0, 1)) = 0.65
         _SkyBrightness ("Brightness of the reflected sky", Range(0, 3)) = 1

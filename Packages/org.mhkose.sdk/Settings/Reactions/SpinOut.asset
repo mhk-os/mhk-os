@@ -38,6 +38,8 @@ MonoBehaviour:
   invertSteering: 0
   freezeKart: 0
   spinTurns: 1.5
+  spinSeconds: 1.5
+  steadySpin: 0
   upwardImpulse: 0
   respawnOnEnd: 0
   respawnBackDistance: 15

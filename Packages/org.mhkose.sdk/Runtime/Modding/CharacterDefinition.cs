@@ -31,6 +31,14 @@ namespace MHK.Modding
             return null;
         }
 
+        [Tooltip("Shift of every hat on this driver (metres in the kart's space, x right, y up, z forward), for a head whose " +
+                 "top is not where a hat goes, such as eyes on top of it.")]
+        public Vector3 hatOffset;
+        [Tooltip("Tilt of every hat on this driver (degrees, positive leans its top back), about the point it sits on.")]
+        public float hatTilt;
+        [Tooltip("Size of every hat on this driver, times the size that fits its measured head.")]
+        [Min(0.1f)] public float hatScale = 1f;
+
         [Header("Seat")]
         [Tooltip("How far ahead of its seat point (metres, at modelScale) the driver's hands hold the steering wheel in " +
                  "its driving pose. On every kart the driver slides along the seat so its hands reach the kart's wheel " +

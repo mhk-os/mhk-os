@@ -67,11 +67,18 @@ namespace MHK.Modding
         /// crushed or falling never drives on. Physics and visuals read this instead of <see cref="freezeKart"/>.
         /// </summary>
         public bool HoldsKart => freezeKart || (useCharacterAnimation && characterAnimation.IsKnockout());
-        [Tooltip("Above 0: the kart model spins out when this effect starts or is re-applied, the same spin for every " +
-                 "effect (GameConfig.spinTurns over GameConfig.spinSeconds). The number itself no longer matters. Visual only.")]
+        [Tooltip("Above 0: the kart model spins out when this effect starts or is re-applied (for spinSeconds, at " +
+                 "GameConfig.spinTurnsPerSecond). The number itself does not matter. Visual only.")]
         public float spinTurns;
-        /// <summary>The effect spins the kart model out (<see cref="spinTurns"/> above 0, the shared GameConfig spin).</summary>
+        /// <summary>The effect spins the kart model out (<see cref="spinTurns"/> above 0).</summary>
         public bool Spins => spinTurns > 0f;
+        [Tooltip("Length of the spin-out (s), however long the effect lasts: short for a ram (0.5), longer for a shell or " +
+                 "a star (1), longest for slips such as bananas (1.5). The kart turns whole times at about " +
+                 "GameConfig.spinTurnsPerSecond and ends facing forward.")]
+        [Min(0.1f)] public float spinSeconds = 1.5f;
+        [Tooltip("The spin-out turns at one speed and stops at once facing forward (MHK Extra water bomb), instead of " +
+                 "starting fast and slowing down to a stop.")]
+        public bool steadySpin;
         [Tooltip("Launch upwards (m/s) e.g. for explosions.")]
         public float upwardImpulse;
         [Tooltip("Respawn the kart on the track when the effect ends (MHK2 hits).")]

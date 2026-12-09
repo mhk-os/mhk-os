@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using MHK.Lighting;
 using MHK.Modding;
 using MHK.Rendering;
@@ -10,13 +11,24 @@ namespace MHK.Race
 {
     /// <summary>
     /// Applies the environment settings of a variant's overlays (<see cref="TrackOverlay"/>) to the loaded track scene: its
-    /// sun and fill lights, ambient light, fog, camera background, baked light, sky textures and turned textures. Overlays
+    /// sun and fill lights, ambient light, fog, camera background, baked light, sky textures and turned textures, and in a
+    /// variant that lights up (<see cref="TrackVariant.LightsUp"/>) its windows and lamps. Overlays
     /// apply in the order given (modifier order), each on top of the result of the ones before. Changed materials are
     /// replaced by copies, assets are never edited. The returned <see cref="State"/> restores everything (editor previews)
     /// or only frees the copies.
     /// </summary>
     public static class TrackEnvironment
     {
+        // Materials (or their textures) of windows, lamps and signs, by their English or German names. A wall of a lit
+        // alley (lichtergasse) is no lamp, so "lichter" counts only as a word of its own.
+        static readonly Regex LitName = new(@"fenster|window|scheibe|lampe|lamp|leuchtmittel|laterne|lantern|leucht|lichterkette|neon|(?<![a-z])lichter(?![a-z])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Frames, shutters, sills, poles, housings and the like of those, which stay as they are.
+        static readonly Regex UnlitName = new(@"rahmen|frame|blende|shutter|bank|sill|holz|wood|black|schwarz|metal|pole|mast|pfahl|stange|gehaeuse|housing|sockel",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // A lit material draws its texture at full strength (MHK/Lit _Emission) in this warm tint.
+        static readonly Color LitTint = new(1f, 0.86f, 0.6f, 1f);
+
         /// <summary>What <see cref="Apply"/> changed, to put it back.</summary>
         public sealed class State
         {
@@ -127,6 +139,7 @@ namespace MHK.Race
                 if (b.isActiveAndEnabled) b.Apply();
             ApplySky(trackScene, overlays, variant, state);
             ApplyFlips(trackScene, overlays, state);
+            if (variant != null && variant.LightsUp) LightUp(trackScene, state);
             return state;
         }
 
@@ -256,6 +269,51 @@ namespace MHK.Race
                 }
                 if (changed) r.sharedMaterials = materials;
             }
+        }
+
+        // Every MHK/Lit material of the track scene named as a window, lamp or sign (LitName, not UnlitName) is replaced by a
+        // copy that draws its texture at full strength in a warm tint, so lit windows and lamps stand out in the dark.
+        // Sky domes, effects already self-lit and additive glows (light cones) are left alone.
+        static void LightUp(Scene scene, State state)
+        {
+            var sky = new HashSet<Renderer>(SkyRenderers(scene));
+            var made = new Dictionary<Material, Material>();
+            foreach (var r in Components<Renderer>(scene))
+            {
+                if (sky.Contains(r) || r is ParticleSystemRenderer) continue;
+                var materials = r.sharedMaterials;
+                var changed = false;
+                for (var i = 0; i < materials.Length; i++)
+                {
+                    var source = materials[i];
+                    if (source == null) continue;
+                    if (!made.TryGetValue(source, out var copy))
+                    {
+                        copy = Lit(source);
+                        made[source] = copy;
+                        if (copy != null) state.copies.Add(copy);
+                    }
+                    if (copy == null) continue;
+                    if (!changed) state.renderers.Add((r, r.sharedMaterials, r.enabled));
+                    changed = true;
+                    materials[i] = copy;
+                }
+                if (changed) r.sharedMaterials = materials;
+            }
+        }
+
+        // The lit copy of a window or lamp material, null for any other.
+        static Material Lit(Material m)
+        {
+            if (m.shader == null || m.shader.name != MHKLitIds.ShaderName || m.GetFloat(MHKLitIds.Emission) >= 0.5f) return null;
+            if (m.GetFloat(MHKLitIds.DstBlend) == (float)BlendMode.One) return null;
+            var texture = m.GetTexture(MHKLitIds.BaseMap);
+            var name = texture != null ? m.name + " " + texture.name : m.name;
+            if (!LitName.IsMatch(name) || UnlitName.IsMatch(name)) return null;
+            var copy = new Material(m) { name = m.name + " (lit)" };
+            copy.SetFloat(MHKLitIds.Emission, 1f);
+            copy.SetColor(MHKLitIds.Tint, m.GetColor(MHKLitIds.Tint) * LitTint);
+            return copy;
         }
 
         // Per sky material, the matching entry that wins: one requiring a selected option beats one without, a later

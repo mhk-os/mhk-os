@@ -17,8 +17,8 @@ namespace MHK.UI
         const string NoGlassClass = "hud-widget";
         static readonly string[] PlateClasses = { "panel", "page-footer" };
 
-        /// <summary>True when plates skip the blur: mobile devices below the High preset.</summary>
-        public static bool Lite => Application.isMobilePlatform && GraphicsQuality.Tier != GraphicsPreset.High;
+        /// <summary>True when plates skip the blur: the Low preset, and mobile devices below the High preset.</summary>
+        public static bool Lite => GraphicsQuality.Tier == GraphicsPreset.Low || (Application.isMobilePlatform && GraphicsQuality.Tier != GraphicsPreset.High);
 
         /// <summary>Sets the plate look of a screen root for the current graphics settings and makes its plates glass.</summary>
         public static void Apply(VisualElement root)

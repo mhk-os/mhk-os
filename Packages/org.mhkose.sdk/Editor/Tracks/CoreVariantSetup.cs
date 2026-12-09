@@ -48,7 +48,7 @@ namespace MHK.Editor.Tracks
         const float MinChannel = 0.05f;
 
         static readonly Color NightSunColor = new(0.55f, 0.65f, 1f);
-        static readonly Color NightAmbient = new(0.28f, 0.32f, 0.45f);
+        static readonly Color NightAmbient = new(0.42f, 0.47f, 0.62f);
         static readonly Color NightFog = new(0.12f, 0.15f, 0.25f);
         static readonly Color NightGroundTint = new(0.2f, 0.22f, 0.3f);
         static readonly Color DaySunColor = new(1f, 0.96f, 0.88f);
@@ -369,13 +369,13 @@ namespace MHK.Editor.Tracks
         static void Night(TrackOverlay o, TrackLook look)
         {
             var fog = look.fog;
-            o.sunIntensity = new FloatOverride(OverrideMode.Multiply, 0.2f);
+            o.sunIntensity = new FloatOverride(OverrideMode.Multiply, 0.3f);
             o.sunColor = new ColorOverride(OverrideMode.Multiply, NightSunColor);
-            o.fillIntensity = new FloatOverride(OverrideMode.Multiply, 0.3f);
+            o.fillIntensity = new FloatOverride(OverrideMode.Multiply, 0.45f);
             o.ambient = new ColorOverride(OverrideMode.Multiply, NightAmbient);
             o.fogColor = new ColorOverride(OverrideMode.Set, new Color(fog.r * NightFog.r, fog.g * NightFog.g, fog.b * NightFog.b));
             o.background = new ColorOverride(OverrideMode.Multiply, NightFog);
-            o.bakedIndirect = new FloatOverride(OverrideMode.Multiply, 0.35f);
+            o.bakedIndirect = new FloatOverride(OverrideMode.Multiply, 0.55f);
             foreach (var s in look.sky)
             {
                 var texture = SkyVariant(s, look.folder, "night");
