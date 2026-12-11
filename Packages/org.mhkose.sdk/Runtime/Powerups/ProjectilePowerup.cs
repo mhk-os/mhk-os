@@ -171,7 +171,7 @@ namespace MHK.Powerups
             if (bounces >= wallBounces)
             {
                 BlastProps(transform.position);
-                Despawn(impactVfx, transform.position, terrainSound);
+                EndAt(impactVfx, transform.position, terrainSound);
                 return true;
             }
             bounces++;
