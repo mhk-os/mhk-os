@@ -167,7 +167,7 @@ namespace MHK.Powerups
             if (blocked)
             {
                 BlastProps(wall.point);
-                EndAt(terrainVfx, wall.point, terrainSound);
+                Despawn(terrainVfx, wall.point, terrainSound);
                 return;
             }
             transform.position = to;

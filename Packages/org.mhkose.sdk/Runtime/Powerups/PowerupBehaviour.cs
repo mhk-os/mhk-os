@@ -237,10 +237,10 @@ namespace MHK.Powerups
 
         /// <summary>
         /// Removes this object at once. It is deactivated now, so nothing of it runs or hits any more (also while a use is
-        /// caught up within one frame), and destroyed at the end of the frame. What was seen of it stays behind as fading
-        /// remains without colliders (<see cref="Effects.FadeOut.LeaveRemains"/>), so it shrinks or fades away instead of
-        /// vanishing. That suits an object whose time ran out or that ended on a wall. One that hit a kart uses
-        /// <see cref="Vanish"/> instead.
+        /// caught up within one frame), and destroyed at the end of the frame. Its particles and trails finish and its
+        /// see-through parts fade without colliders (<see cref="Effects.FadeOut.LeaveRemains"/>), while its opaque models
+        /// are gone at once, as nothing of a powerup shrinks. That suits an object whose time ran out or that ended on a
+        /// wall. One that hit a kart uses <see cref="Vanish"/> instead.
         /// </summary>
         protected void Remove()
         {
