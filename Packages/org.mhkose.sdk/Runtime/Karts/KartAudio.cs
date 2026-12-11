@@ -9,8 +9,8 @@ namespace MHK.Karts
 {
     /// <summary>
     /// Kart sounds following the MHK2 Car update rules. The engine pitch follows the rpm, loops play while the kart skids
-    /// or drives on loose ground, and one-shots mark crashes and landings. Respawns sound like the driver's game, and so
-    /// do falls and squashes. The horn plays a voice line of the character.
+    /// or drives on loose ground, and one-shots mark crashes and landings. Respawns and falls sound like the kart's game,
+    /// squashes like the driver's. The horn plays a voice line of the character.
     /// </summary>
     [RequireComponent(typeof(Kart))]
     public class KartAudio : MonoBehaviour
@@ -21,11 +21,11 @@ namespace MHK.Karts
         [SerializeField] private AudioClip crashSound;
         [SerializeField] private AudioClip scratchSound;
         [SerializeField] private AudioClip landSound;
-        [Tooltip("Played when the kart is put back on the track. Empty = the respawn sound of the driver's game (ContentPack.respawnSound).")]
+        [Tooltip("Played when the kart is put back on the track. Empty = the respawn sound of the kart's game, then the driver's (ContentPack.respawnSound).")]
         [SerializeField] private AudioClip respawnSound;
-        [Tooltip("Played when a fall effect starts, in place of its own sound. Empty = the fall sound of the driver's game (ContentPack.fallSound).")]
+        [Tooltip("Played when a fall effect starts, in place of its own sound. Empty = the fall sound of the kart's game, then the driver's (ContentPack.fallSound).")]
         [SerializeField] private AudioClip fallSound;
-        [Tooltip("Played when a squashing effect starts, in place of its own sound. Empty = the squash sound of the driver's game (ContentPack.squashSound).")]
+        [Tooltip("Played when a squashing effect starts, in place of its own sound. Empty = the squash sound of the driver's game, then the kart's (ContentPack.squashSound).")]
         [SerializeField] private AudioClip squashSound;
         [Tooltip("Engine loop volume at full throttle.")]
         [SerializeField] private float engineVolume = 0.5f;
@@ -94,31 +94,33 @@ namespace MHK.Karts
         void ResolveFallbackClips()
         {
             var packs = GameRoot.Instance.Content.Packs;
-            // Sounds of the kart's own game first (a Thunder kart sounds like Thunder on any track).
-            var owner = kart.KartDef != null ? kart.KartDef.OwnerPack : kart.Character != null ? kart.Character.OwnerPack : null;
-            defaultEngineLoop = Fallback(defaultEngineLoop, packs, p => p.engineLoop, owner);
-            skidLoop = Fallback(skidLoop, packs, p => p.skidLoop, owner);
-            offroadLoop = Fallback(offroadLoop, packs, p => p.offroadLoop, owner);
-            crashSound = Fallback(crashSound, packs, p => p.crashSound, owner);
-            scratchSound = Fallback(scratchSound, packs, p => p.scratchSound, owner);
-            landSound = Fallback(landSound, packs, p => p.landSound, owner);
-            // Respawns, falls and squashes happen to the driver, so the character's game comes first and the kart's next.
             var characterOwner = kart.Character != null ? kart.Character.OwnerPack : null;
-            var kartOwner = kart.KartDef != null ? kart.KartDef.OwnerPack : null;
-            respawnSound = DriverFallback(respawnSound, packs, p => p.respawnSound, characterOwner, kartOwner);
-            fallSound = DriverFallback(fallSound, packs, p => p.fallSound, characterOwner, kartOwner);
-            squashSound = DriverFallback(squashSound, packs, p => p.squashSound, characterOwner, kartOwner);
+            // The kart's own game sets its sounds, so a Thunder kart sounds like Thunder on any track. A driver racing
+            // without a kart (a TINcan robot on the No kart) is its own vehicle, and the character's game stands in for the kart's.
+            var kartOwner = kart.KartDef != null && !kart.KartDef.IsNoKart ? kart.KartDef.OwnerPack : characterOwner;
+            defaultEngineLoop = Fallback(defaultEngineLoop, packs, p => p.engineLoop, kartOwner);
+            skidLoop = Fallback(skidLoop, packs, p => p.skidLoop, kartOwner);
+            offroadLoop = Fallback(offroadLoop, packs, p => p.offroadLoop, kartOwner);
+            crashSound = Fallback(crashSound, packs, p => p.crashSound, kartOwner);
+            scratchSound = Fallback(scratchSound, packs, p => p.scratchSound, kartOwner);
+            landSound = Fallback(landSound, packs, p => p.landSound, kartOwner);
+            // Respawns and falls are the kart's too, so a driver on an MHK Extra kart respawns with the MHK Extra sound.
+            // A squash flattens the driver, so there the character's game comes first.
+            respawnSound = GameFallback(respawnSound, packs, p => p.respawnSound, kartOwner, characterOwner);
+            fallSound = GameFallback(fallSound, packs, p => p.fallSound, kartOwner, characterOwner);
+            squashSound = GameFallback(squashSound, packs, p => p.squashSound, characterOwner, kartOwner);
         }
 
         static AudioClip Fallback(AudioClip own, IReadOnlyList<ContentPack> packs, Func<ContentPack, AudioClip> pick, ContentPack owner) =>
             own != null ? own : ContentPack.Find(packs, pick, owner);
 
-        static AudioClip DriverFallback(AudioClip own, IReadOnlyList<ContentPack> packs, Func<ContentPack, AudioClip> pick,
-            ContentPack characterOwner, ContentPack kartOwner)
+        // The clip of the first game that has one, else the default of the loaded packs (ContentPack.Find).
+        static AudioClip GameFallback(AudioClip own, IReadOnlyList<ContentPack> packs, Func<ContentPack, AudioClip> pick,
+            ContentPack first, ContentPack second)
         {
             if (own != null) return own;
-            var clip = characterOwner != null ? pick(characterOwner) : null;
-            if (clip == null && kartOwner != null) clip = pick(kartOwner);
+            var clip = first != null ? pick(first) : null;
+            if (clip == null && second != null) clip = pick(second);
             return clip != null ? clip : ContentPack.Find(packs, pick);
         }
 
@@ -138,7 +140,7 @@ namespace MHK.Karts
         void OnRespawned(Kart k) => AudioManager.PlaySfx(respawnSound, transform);
 
         /// <summary>
-        /// Plays the fall sound of the driver's game on the kart (a fall effect started, <see cref="StatusEffectDefinition.IsFall"/>).
+        /// Plays the fall sound of the kart's game on the kart (a fall effect started, <see cref="StatusEffectDefinition.IsFall"/>).
         /// False when there is none, then the effect plays its own sound.
         /// </summary>
         public bool PlayFall()

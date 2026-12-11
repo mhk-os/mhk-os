@@ -314,7 +314,7 @@ namespace MHK.Karts
             return vfx;
         }
 
-        // A fall plays the fall sound of the driver's game (KartAudio) and its own sound only when that game has none. A
+        // A fall plays the fall sound of the kart's game (KartAudio) and its own sound only when no game has one. A
         // squash always goes through KartAudio.PlaySquash, which picks the sound of the driver's game.
         void PlayApplySound(StatusEffectDefinition def)
         {
