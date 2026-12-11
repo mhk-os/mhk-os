@@ -104,16 +104,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: MHK.Runtime::MHK.Cosmetics.CosmeticCloth
   topWidth: 0.3
-  bottomWidth: 0.42
-  length: 0.45
-  restAngle: 40
+  bottomWidth: 0.46
+  length: 0.8
+  restAngle: 30
   wrap: 0.06
-  shapeStiffness: 0.004
+  shapeStiffness: 0.0015
   dropAngle: 120
-  drag: 3
-  wind: 2.5
-  maxWind: 20
-  breeze: 1.2
-  inertia: 0.5
-  flutter: 0.6
+  drag: 1.8
+  wind: 4.5
+  maxWind: 30
+  breeze: 0.7
+  inertia: 0.6
+  flutter: 1.1
   slack: 0.03

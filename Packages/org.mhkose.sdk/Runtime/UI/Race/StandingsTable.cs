@@ -11,10 +11,11 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// The championship standings page (Race/Templates/Standings.uxml, one StandingRow.uxml per racer) of the results
-    /// (after a cup race or an online set race) and of the pause menu (before the cup race under way): every racer by
-    /// total points with the rank badge, the points of the last race, the places won or lost by it and, after the
-    /// last cup race, the champion. The screens fill it when they bind and call <see cref="Show"/> when it opens.
+    /// The championship standings page (Race/Templates/Standings.uxml, one StandingRow.uxml per racer). The results show
+    /// it as the second step after a cup race or an online set race, the pause menu before the cup race under way. It
+    /// lists every racer by total points with the rank badge, the points of the last race and the places won or lost by
+    /// it. After the last cup race the champion plate sits on top. The screens fill it when they bind and call
+    /// <see cref="Show"/> when it opens.
     /// </summary>
     [Serializable]
     public sealed class StandingsTable
@@ -31,8 +32,8 @@ namespace MHK.UI
         string beforeRaceFormat = "Before race {0} of {1}";
         [SerializeField, Tooltip("Info line after an online set race ({0} = race number, {1} = races in the set).")]
         string afterSetRaceFormat = "Online set | After race {0} of {1}";
-        [SerializeField, Tooltip("Champion plate after the last cup race ({0} = name, {1} = points).")]
-        string championFormat = "Champion: {0} with {1} points!";
+        [SerializeField, Tooltip("Caption of the champion plate after the last cup race, and its points line ({0} = points).")]
+        string championCaptionText = "Champion", championPointsFormat = "{0} points";
         [SerializeField, Tooltip("Tooltips of the movement column: places won, places lost ({0} = places), the same place.")]
         string upTipFormat = "Up {0} since before the race", downTipFormat = "Down {0} since before the race",
             sameTip = "Same place as before the race";
@@ -44,8 +45,12 @@ namespace MHK.UI
         float rowsStep = 0.06f;
         [SerializeField, Min(1), Tooltip("Rows that enter one after another; the rows after them enter with the last of them.")]
         int staggeredRows = 10;
+        [SerializeField, Tooltip("Champion plate, after the last row started entering.")]
+        float championDelay = 0.15f;
 
         const float WinnerSpinDegreesPerSecond = 30f;
+        const float ChampionPopScale = 1.25f;
+        const int ChampionPopMs = 520;
         static readonly string[] MedalClasses = { "gold", "silver", "bronze" };
         static readonly string[] MoveClasses = { "up", "down", "same" };
 
@@ -58,10 +63,10 @@ namespace MHK.UI
 
         /// <summary>
         /// Fills <paramref name="page"/> with the standings after the cup race of <paramref name="results"/> (points
-        /// already awarded) and returns the page title. The places moved show from the second race on, the champion
-        /// after the last race.
+        /// already awarded) and returns the page title and info line (the results screen shows both in its header). The
+        /// places moved show from the second race on, the champion after the last race.
         /// </summary>
-        public string FillAfterCupRace(VisualElement page, GameSession session, IReadOnlyList<RaceResult> results, UnityEngine.Object context)
+        public (string title, string info) FillAfterCupRace(VisualElement page, GameSession session, IReadOnlyList<RaceResult> results, UnityEngine.Object context)
         {
             var gained = new Dictionary<RacerSetup, int>();
             foreach (var result in results)
@@ -77,8 +82,9 @@ namespace MHK.UI
                 return line;
             }).ToList();
             var final = !session.HasNextRace;
-            Fill(page, context, WithTrack(UiText.RaceOfCup(session, afterRaceFormat), session), lines, true, session.raceIndex > 0, final);
-            return final ? finalTitleText : titleText;
+            var info = WithTrack(UiText.RaceOfCup(session, afterRaceFormat), session);
+            Fill(page, context, info, lines, true, session.raceIndex > 0, final);
+            return (final ? finalTitleText : titleText, info);
         }
 
         /// <summary>Fills <paramref name="page"/> with the standings before the cup race under way (pause menu) and returns the page title.</summary>
@@ -92,10 +98,10 @@ namespace MHK.UI
         /// <summary>
         /// Fills <paramref name="page"/> with the set standings after online set race <paramref name="setRace"/> of
         /// <paramref name="setSize"/> from the server's rows (set points of the racers of this race) and returns the
-        /// page title. Racers with the same points share their place (the server breaks ties by who joined first, which
-        /// the race does not know); the set winner is the lobby's to announce.
+        /// page title and info line. Racers with the same points share their place, because the server breaks ties by
+        /// who joined first and the race does not know that. The set winner is the lobby's to announce.
         /// </summary>
-        public string FillAfterSetRace(VisualElement page, IReadOnlyList<RaceResult> results, int setRace, int setSize, UnityEngine.Object context)
+        public (string title, string info) FillAfterSetRace(VisualElement page, IReadOnlyList<RaceResult> results, int setRace, int setSize, UnityEngine.Object context)
         {
             var lines = results.Select(r => new Line
             {
@@ -111,22 +117,26 @@ namespace MHK.UI
             }
             // Stable: a shared place keeps this race's order.
             lines = lines.OrderBy(l => l.rank).ToList();
-            Fill(page, context, string.Format(afterSetRaceFormat, setRace, setSize), lines, true, setRace > 1, false);
-            return setRace >= setSize ? finalTitleText : titleText;
+            var info = string.Format(afterSetRaceFormat, setRace, setSize);
+            Fill(page, context, info, lines, true, setRace > 1, false);
+            return (setRace >= setSize ? finalTitleText : titleText, info);
         }
 
-        /// <summary>The champion plate's text: the first of the standings and the points.</summary>
-        public string ChampionText(GameSession session)
-        {
-            var winner = OfRacer(session.Standings().First(), 1);
-            return string.Format(championFormat, winner.name, winner.points);
-        }
-
-        /// <summary>The filled page was just made visible: its rows enter one after another.</summary>
+        /// <summary>
+        /// The filled page was just made visible. Its rows enter one after another, then the champion plate (after the
+        /// last cup race) pops in.
+        /// </summary>
         public void Show(VisualElement page)
         {
             var rows = page.Q<VisualElement>("standings-rows");
-            if (rows != null) UiAnim.Stagger(rows, rowsStep, rowsFirstDelay, "from-left", staggeredRows);
+            if (rows == null) return;
+            UiAnim.Stagger(rows, rowsStep, rowsFirstDelay, "from-left", staggeredRows);
+            var champion = page.Q<VisualElement>("standings-champion");
+            if (champion == null || champion.style.display != DisplayStyle.Flex) return;
+            var delay = UiAnim.Ms(rowsFirstDelay) + UiAnim.Ms(rowsStep) * Mathf.Min(rows.childCount, staggeredRows) + UiAnim.Ms(championDelay);
+            UiAnim.AnimateIn(champion, delay, "pop");
+            var name = champion.Q<Label>("standings-champion-label");
+            if (name != null) name.schedule.Execute(() => UiAnim.Pop(name, ChampionPopScale, ChampionPopMs)).ExecuteLater(delay);
         }
 
         // The info line plus the race's track and its variant label ("... | Island · Night · Rain").
@@ -140,7 +150,8 @@ namespace MHK.UI
 
         /// <summary>
         /// Rank cell of a result or standings row: the badge with <paramref name="rank"/>, gold / silver / bronze for
-        /// <paramref name="medal"/> 1-3 (none otherwise) and the spinning burst behind the <paramref name="winner"/> (removed otherwise).
+        /// <paramref name="medal"/> 1-3 (none otherwise) on the badge and on the row (its colour edge) and the spinning
+        /// burst behind the <paramref name="winner"/> (removed otherwise).
         /// </summary>
         public static void SetRank(VisualElement row, int rank, int medal, bool winner)
         {
@@ -151,6 +162,7 @@ namespace MHK.UI
                 UiAnim.Spin(burst, WinnerSpinDegreesPerSecond);
             }
             else burst.RemoveFromHierarchy();
+            row.SetExclusiveClass(medal - 1, MedalClasses);
             row.Q<VisualElement>("badge").SetExclusiveClass(medal - 1, MedalClasses);
             row.SetText("badge-label", rank.ToString(CultureInfo.InvariantCulture));
         }
@@ -187,20 +199,32 @@ namespace MHK.UI
             {
                 var row = UiTree.Spawn<VisualElement>(rowTemplate, rows);
                 if (row == null) break;
-                FillRow(row, line, final && line.rank == 1);
+                FillRow(row, line);
                 if (line.isHuman) me ??= row;
             }
             if (me != null) UiTree.Require<ScrollView>(page, "standings-scroll", context).ScrollToWhenLaidOut(me);
-            var champion = UiTree.Require<VisualElement>(page, "standings-champion", context);
-            var crowned = final && lines.Count > 0;
-            champion.SetVisible(crowned);
-            if (crowned) champion.SetText("standings-champion-label", string.Format(championFormat, lines[0].name, lines[0].points));
+            FillChampion(UiTree.Require<VisualElement>(page, "standings-champion", context), final && lines.Count > 0 ? lines[0] : null);
         }
 
-        void FillRow(VisualElement row, Line line, bool champion)
+        // The champion plate above the table after the last cup race, with the portrait under the spinning burst, the name and the points.
+        void FillChampion(VisualElement champion, Line winner)
+        {
+            champion.SetVisible(winner != null);
+            if (winner == null) return;
+            champion.EnableInClassList("me", winner.isHuman);
+            champion.SetText("standings-champion-caption", championCaptionText);
+            champion.SetText("standings-champion-label", winner.name);
+            champion.SetText("standings-champion-points", string.Format(CultureInfo.InvariantCulture, championPointsFormat, winner.points));
+            ContentDisplay.SetDriver(champion, winner.characterId, winner.kartId);
+            var burst = champion.Q<VisualElement>("standings-champion-burst");
+            if (burst != null) UiAnim.Spin(burst, WinnerSpinDegreesPerSecond);
+        }
+
+        void FillRow(VisualElement row, Line line)
         {
             row.EnableInClassList("me", line.isHuman);
-            SetRank(row, line.rank, line.rank, champion);
+            row.EnableInClassList("leader", line.rank == 1);
+            SetRank(row, line.rank, line.rank, false);
             row.SetText("name", line.name);
             ContentDisplay.SetDriver(row, line.characterId, line.kartId);
             var move = row.Q<VisualElement>("move");

@@ -10,7 +10,7 @@ namespace MHK.Karts
     /// and sound surface, rear-tyre dust (MHK2 Car update rules) and, in wet weather, water spray instead of dust from tyres
     /// rolling on uncovered ground (<see cref="TrackWeather"/>): drops thrown off the tread in arcs (a rooster tail at speed)
     /// and a mist cloud that hangs behind the kart, both lit by the scene and the headlights (MHK/Particle). Lower graphics
-    /// tiers throw fewer drops and less mist, Low no mist at all (its large blended puffs cost the most fill). The spray's
+    /// tiers throw less of both, and less dust. Low throws no mist at all (its large blended puffs cost the most fill). The spray's
     /// particle systems are made on the first wet frame, so dry tracks never pay for them.
     /// </summary>
     [RequireComponent(typeof(KartPhysics))]
@@ -119,6 +119,9 @@ namespace MHK.Karts
         const int MistSheetTiles = 2;
         // Share of the full spray per graphics tier: drops, and mist (none on Low).
         const float MediumTierDrops = 0.6f, LowTierDrops = 0.35f, MediumTierMist = 0.4f;
+        // Share of the full dust per graphics tier. Six karts on a dusty road at the full rate keep some 400 puffs alive,
+        // most of the Low tier's particle budget for a whole frame.
+        const float MediumTierDust = 0.75f, LowTierDust = 0.4f;
         static readonly Color DefaultSkid = new(0f, 0f, 0f, 0.5f);
 
         KartPhysics phys;
@@ -298,7 +301,7 @@ namespace MHK.Karts
                 var surface = phys.WheelSurface(RearLeftWheel + k);
                 // Wet ground raises no dust: the tyre throws spray there instead.
                 if (surface == null || !surface.dust || WetUnderWheel(RearLeftWheel + k)) { dustDebt[k] = 0f; continue; }
-                dustDebt[k] += DustRate(surface, speedN, skidEnergy, out var intensity) * dt;
+                dustDebt[k] += DustRate(surface, speedN, skidEnergy, out var intensity) * DustTierShare * dt;
                 if (dustDebt[k] < 1f) continue;
                 var n = Mathf.Min(MaxDustPerWheelPerFrame, (int)dustDebt[k]);
                 dustDebt[k] -= n;
@@ -375,9 +378,11 @@ namespace MHK.Karts
                     continue;
                 }
                 var wheelShare = share * (i < RearLeftWheel ? FrontSprayShare : 1f);
-                if (mist == null) CreateSpray();
+                if (drops == null) CreateDrops();
                 var n = Due(ref dropDebt[i], dropRate * dropShare * wheelShare);
                 if (n > 0) EmitDrops(i, n, vel, speed, speedT);
+                if (mistShare <= 0f) continue;
+                if (mist == null) CreateMist();
                 n = Due(ref mistDebt[i], mistRate * mistShare * wheelShare);
                 if (n > 0) EmitMist(i, n, vel, speed, speedT);
             }
@@ -399,7 +404,8 @@ namespace MHK.Karts
             System.Array.Clear(dropDebt, 0, WheelCount);
         }
 
-        void CreateSpray()
+        // The mist's system is made on the first wet frame of a tier that throws mist (none on Low).
+        void CreateMist()
         {
             mist = CreateParticles("TyreSprayMist", sprayMistMaterial, maxMistParticles, mistLifetime.y, MistGravity, MistDrag,
                 MistGrowStart, MistGrowEnd, MistFadeInEnd, MistHalfAlphaTime, MistHalfAlpha);
@@ -409,6 +415,10 @@ namespace MHK.Karts
             sheet.numTilesX = MistSheetTiles;
             sheet.numTilesY = MistSheetTiles;
             sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0.999f);
+        }
+
+        void CreateDrops()
+        {
             drops = CreateParticles("TyreSprayDrops", sprayDropMaterial, maxDropParticles, dropLifetime.y, DropGravity, DropDrag,
                 DropGrowStart, DropGrowEnd, DropFadeInEnd, DropHalfAlphaTime, DropHalfAlpha);
             var rot = drops.rotationOverLifetime;
@@ -424,6 +434,13 @@ namespace MHK.Karts
             GraphicsPreset.High => 1f,
             GraphicsPreset.Medium => MediumTierDrops,
             _ => LowTierDrops,
+        };
+
+        static float DustTierShare => GraphicsQuality.Tier switch
+        {
+            GraphicsPreset.High => 1f,
+            GraphicsPreset.Medium => MediumTierDust,
+            _ => LowTierDust,
         };
 
         static float MistTierShare => GraphicsQuality.Tier switch

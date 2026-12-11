@@ -7,10 +7,11 @@ namespace MHK.Cosmetics
     /// <summary>
     /// A cape of cloth on a body cosmetic. Its top edge runs along x through this transform's origin and stays pinned
     /// there, the rest is a grid of particles moved by Verlet steps. Gravity pulls them, air drag takes them towards the
-    /// wind of the kart's speed and a breeze, and they flutter. When the kart changes speed or turns they swing. Distance
-    /// constraints hold it together. Dressed on a driver it is simulated in the kart's frame (<see cref="Obstacles"/>),
+    /// wind of the kart's speed and a breeze, and they flutter in ripples that run down to the hem, quicker and stronger
+    /// the stronger the wind. When the kart changes speed or turns they swing. Distance constraints hold it together.
+    /// Dressed on a driver it is simulated in the kart's frame (<see cref="Obstacles"/>),
     /// so the driver's bob and the engine's shake carry it along without shaking it. It keeps behind the driver's back,
-    /// which follows the bone it hangs from, and lies on the kart, edges included, so it falls onto the engine.
+    /// which follows the bone it hangs from, and lies on the kart and the road, edges included, so it falls onto the engine.
     /// Without obstacles no particle swings further towards the driver than its rest shape allows. The detail of the
     /// grid, the number of constraint passes and the step rate follow <see cref="GraphicsQuality.Cloth"/>, read when the
     /// cape is built. A new cape starts raised and falls into place. A cape that no camera draws is not simulated and
@@ -23,39 +24,43 @@ namespace MHK.Cosmetics
         [SerializeField, Tooltip("Width of the top edge (m, model space).")]
         float topWidth = 0.3f;
         [SerializeField, Tooltip("Width of the bottom edge (m, model space).")]
-        float bottomWidth = 0.42f;
+        float bottomWidth = 0.46f;
         [SerializeField, Tooltip("Length from the top edge to the bottom edge (m, model space).")]
-        float length = 0.45f;
+        float length = 0.8f;
         [SerializeField, Range(0f, 80f), Tooltip("Degrees the cape stands back from hanging straight down in its rest shape.")]
-        float restAngle = 40f;
+        float restAngle = 30f;
         [SerializeField, Tooltip("How far (m, model space) the side edges curve forward around the shoulders in the rest shape.")]
         float wrap = 0.06f;
         [SerializeField, Range(0f, 1f), Tooltip("How strongly each step pulls the cloth back to its rest shape (0 = limp).")]
-        float shapeStiffness = 0.004f;
+        float shapeStiffness = 0.0015f;
         [SerializeField, Range(0f, 180f), Tooltip("Degrees the cape stands back from hanging straight down when it appears, so it falls into place.")]
         float dropAngle = 120f;
         [SerializeField, Tooltip("Air drag (1/s) that calms the cloth's own movement.")]
-        float drag = 3f;
+        float drag = 1.8f;
         [SerializeField, Tooltip("How quickly the cloth takes on the speed of the wind (1/s), which blows it back.")]
-        float wind = 2.5f;
+        float wind = 4.5f;
         [SerializeField, Tooltip("Strongest wind (m/s), from the kart's speed and the breeze.")]
-        float maxWind = 20f;
+        float maxWind = 30f;
         [SerializeField, Tooltip("Wind (m/s) from behind the driver that the cape always feels, so it stirs while standing.")]
-        float breeze = 1.2f;
+        float breeze = 0.7f;
         [SerializeField, Range(0f, 1f), Tooltip("How strongly the cape swings when the kart speeds up, brakes or turns (1 = as loose cloth would).")]
-        float inertia = 0.5f;
+        float inertia = 0.6f;
         [SerializeField, Tooltip("Flutter in the wind (m/s² per m/s of wind).")]
-        float flutter = 0.6f;
+        float flutter = 1.1f;
         [SerializeField, Tooltip("How far (m, model space) the cloth may swing forward of its rest shape towards the driver " +
                                  "when it has no obstacles, which keeps it out of the driver's back and the seat.")]
         float slack = 0.03f;
 
-        // Columns and rows of the grid, constraint passes per step and steps per second, per ClothDetail.
-        static readonly (int columns, int rows, int passes, float rate)[] Details = { (5, 7, 3, 45f), (6, 10, 4, 60f), (7, 12, 5, 60f) };
+        // Columns and rows of the grid, constraint passes per step and steps per second, per ClothDetail. Low stays at
+        // about the particles and steps a short cape had on Low, for weak devices.
+        static readonly (int columns, int rows, int passes, float rate)[] Details = { (5, 9, 3, 45f), (6, 13, 4, 60f), (8, 16, 5, 60f) };
         const int MaxStepsPerFrame = 4;
         // A jump further than this in one frame (respawn) starts the cloth again from its rest shape.
         const float TeleportDistance = 4f;
-        const float FlutterHz = 2.3f, FlutterRowHz = 1.7f;
+        // Flutter across and along the cloth (Hz in still air), the wind (m/s) that doubles how quickly it flutters, the
+        // phase (radians) the ripples lag from the neck to the hem, so they run down the cape, and the seconds after which
+        // both flutters repeat, which keeps the flutter's clock small.
+        const float FlutterHz = 2.3f, FlutterRowHz = 1.7f, FlutterDoublingWind = 9f, FlutterLag = 12f, FlutterPeriod = 10f;
         const float Damping = 0.995f;
         const float MinLength = 1e-5f;
         // Share of the way along the surface a particle lying on the kart moves back to where its step began, per
@@ -72,6 +77,8 @@ namespace MHK.Cosmetics
         float stepTime, accumulated;
         // Particles in the space of the frame they are simulated in (the kart's, else this transform's at the last frame).
         Vector3[] positions, previous, rest;
+        // The shift each particle takes from the squares around it kept out of the obstacles (Collide).
+        Vector3[] squareShift;
         int[] constraintA, constraintB;
         float[] constraintLength;
         // Constraints along a row or down a column, whose middles are kept out of the obstacles too.
@@ -84,6 +91,8 @@ namespace MHK.Cosmetics
         // was measured in) and the frame's world pose at the last frame.
         Matrix4x4 lastAnchor, measuredAnchor, lastFrame;
         Vector3 frameVelocity, frameAcceleration, frameTurn;
+        // Seconds of flutter so far, which run faster in stronger wind.
+        float flutterTime;
         bool simulating, started, hasMeasuredAnchor;
 
         int Count => columns * rows;
@@ -140,6 +149,7 @@ namespace MHK.Cosmetics
             for (var k = 0; k < Count; k++) rest[k] = Shape(k, restAngle);
             positions = new Vector3[Count];
             previous = new Vector3[Count];
+            squareShift = new Vector3[Count];
         }
 
         // Particle k of the cape standing back tilt degrees from hanging straight down.
@@ -311,13 +321,16 @@ namespace MHK.Cosmetics
             var catchUp = 1f - Mathf.Exp(-wind * h);
             var right = (Vector3)lastAnchor.GetColumn(0).normalized;
             var up = (Vector3)lastAnchor.GetColumn(1).normalized;
-            var gust = air.magnitude * flutter;
-            var time = Time.time;
+            var strength = air.magnitude;
+            var gust = strength * flutter;
+            flutterTime = Mathf.Repeat(flutterTime + h * (1f + strength / FlutterDoublingWind), FlutterPeriod);
+            var time = flutterTime;
             for (var k = columns; k < Count; k++)
             {
                 var row = k / columns;
                 var along = row / (rows - 1f);
-                var shake = right * Mathf.Sin(time * FlutterHz * Mathf.PI * 2f + k * 0.9f) + up * Mathf.Sin(time * FlutterRowHz * Mathf.PI * 2f + row * 1.3f);
+                var shake = right * Mathf.Sin(time * FlutterHz * Mathf.PI * 2f + k * 0.9f) +
+                            up * Mathf.Sin(time * FlutterRowHz * Mathf.PI * 2f - along * FlutterLag);
                 // Turning, the cloth is flung outwards from the axis through the frame's origin.
                 var p = positions[k];
                 var flung = -Vector3.Cross(turn, Vector3.Cross(turn, p)) * inertia;
@@ -361,17 +374,18 @@ namespace MHK.Cosmetics
         }
 
         // Moves the cloth out of the driver's back and up onto the kart. The back moved with the bone the cape hangs from
-        // since it was measured. A particle the kart holds up keeps most of its place along the surface, as cloth does with
-        // friction. The middles of the rows and columns are kept out too, so the kart's edges do not poke between particles.
+        // since it was measured, at the neck more than further down (ClothObstacles.CollideBack). A particle the kart
+        // holds up keeps most of its place along the surface, as cloth does with friction. The middles of the rows and
+        // columns and of each square between them are kept out too, so the kart's edges and a round back do not poke
+        // between particles.
         void Collide()
         {
             var toMeasured = hasMeasuredAnchor ? measuredAnchor * lastAnchor.inverse : Matrix4x4.identity;
-            var fromMeasured = toMeasured.inverse;
             for (var k = columns; k < Count; k++)
             {
                 var p = positions[k];
                 var start = previous[k];
-                if (Push(ref p, toMeasured, fromMeasured))
+                if (Push(ref p, toMeasured))
                 {
                     p.x = Mathf.Lerp(p.x, start.x, Friction);
                     p.z = Mathf.Lerp(p.z, start.z, Friction);
@@ -383,19 +397,41 @@ namespace MHK.Cosmetics
                 int a = constraintA[c], b = constraintB[c];
                 var middle = (positions[a] + positions[b]) * 0.5f;
                 var pushed = middle;
-                Push(ref pushed, toMeasured, fromMeasured);
+                Push(ref pushed, toMeasured);
                 var shift = pushed - middle;
                 if (shift == Vector3.zero) continue;
                 if (a >= columns) positions[a] += shift;
                 if (b >= columns) positions[b] += shift;
             }
+            // The squares keep out of the back only (a round back pokes between particles, the kart's edges are held by the
+            // rows and columns). A particle shares up to four squares and takes the biggest of their shifts, never their sum.
+            System.Array.Clear(squareShift, 0, Count);
+            for (var j = 0; j < rows - 1; j++)
+            for (var i = 0; i < columns - 1; i++)
+            {
+                int tl = j * columns + i, tr = tl + 1, bl = tl + columns, br = bl + 1;
+                var middle = (positions[tl] + positions[tr] + positions[bl] + positions[br]) * 0.25f;
+                var pushed = middle;
+                obstacles.CollideBack(ref pushed, toMeasured);
+                var shift = pushed - middle;
+                if (shift == Vector3.zero) continue;
+                Keep(tl, shift);
+                Keep(tr, shift);
+                Keep(bl, shift);
+                Keep(br, shift);
+            }
+            for (var k = columns; k < Count; k++) positions[k] += squareShift[k];
+        }
+
+        void Keep(int k, Vector3 shift)
+        {
+            if (shift.sqrMagnitude > squareShift[k].sqrMagnitude) squareShift[k] = shift;
         }
 
         // True when the kart holds the point up.
-        bool Push(ref Vector3 point, Matrix4x4 toMeasured, Matrix4x4 fromMeasured)
+        bool Push(ref Vector3 point, Matrix4x4 toMeasured)
         {
-            var onBack = toMeasured.MultiplyPoint3x4(point);
-            if (obstacles.CollideBack(ref onBack)) point = fromMeasured.MultiplyPoint3x4(onBack);
+            obstacles.CollideBack(ref point, toMeasured);
             return obstacles.CollideKart(ref point);
         }
 

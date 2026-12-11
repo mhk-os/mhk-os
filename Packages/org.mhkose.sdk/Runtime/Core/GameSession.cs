@@ -30,6 +30,11 @@ namespace MHK.Core
         /// <summary>Championship points (persist across races of a cup).</summary>
         public int points;
         public float totalTime;
+        /// <summary>
+        /// Place in the session's previous race (1 = won), 0 before its first race. The next race of the session starts
+        /// in this order (<see cref="Race.RaceManager"/>), the winner in front.
+        /// </summary>
+        public int lastPosition;
 
         /// <summary>Online races: the racer's grid slot (<c>RaceSlot.slot</c>), -1 offline and for local AI.</summary>
         public int onlineSlot = -1;
@@ -111,7 +116,7 @@ namespace MHK.Core
 
         public void ResetStandings()
         {
-            foreach (var r in racers) { r.points = 0; r.totalTime = 0; }
+            foreach (var r in racers) { r.points = 0; r.totalTime = 0; r.lastPosition = 0; }
             raceIndex = 0;
         }
 

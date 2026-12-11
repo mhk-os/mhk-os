@@ -45,7 +45,7 @@ namespace MHK.Karts
         const float HiddenOpacity = 0.01f;
         // A kart keeps its spot light until another lit kart is this much nearer, so lights do not flicker between karts.
         const float KeepFactor = 1.2f;
-        const int HighTierLights = 8, MediumTierLights = 6, LowTierLights = 4;
+        const int HighTierLights = 8, MediumTierLights = 6, LowTierLights = 2;
         const float MinPartScaleSq = 1e-6f;
 
         static readonly Color LightColour = new(1f, 0.94f, 0.82f);

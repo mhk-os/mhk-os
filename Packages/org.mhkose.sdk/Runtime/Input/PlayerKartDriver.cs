@@ -45,6 +45,7 @@ namespace MHK.Input
             Camera = map.FindAction("Camera", true);
             headlights = map.FindAction("Headlights", true);
             map.Enable();
+            ProjectActions.DisableTextComposition();
         }
 
         public void Dispose()

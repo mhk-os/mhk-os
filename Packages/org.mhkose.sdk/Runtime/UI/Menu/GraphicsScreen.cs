@@ -48,8 +48,8 @@ namespace MHK.UI
         [SerializeField, Tooltip("Tooltip of the preset value, in GraphicsPreset order (Low, Medium, High, Custom).")]
         string[] presetTips =
         {
-            "For older devices. Runs coolest and saves battery.",
-            "Balanced. A sharper picture, soft shadows and anti-aliasing.",
+            "For integrated graphics and entry-level phones. Aims for a steady 30 fps and saves battery.",
+            "For most devices. A sharper picture, soft shadows, HD water and anti-aliasing.",
             "For recent devices. Full resolution, the best shadows and ambient occlusion.",
             "Your own choice of the settings below.",
         };
@@ -80,6 +80,7 @@ namespace MHK.UI
             EnumRow("anti-aliasing", () => g.antiAliasing, v => g.antiAliasing = v, AntiAliasingText);
             if (GraphicsQuality.AmbientOcclusionAvailable) Switch("ambient-occlusion", () => g.ambientOcclusion, on => g.ambientOcclusion = on);
             else SetVisible("ambient-occlusion", false);
+            Switch("hd-water", () => g.hdWater, on => g.hdWater = on);
         }
 
         protected override void Unbind()

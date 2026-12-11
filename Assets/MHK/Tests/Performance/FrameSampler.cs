@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using MHK.Core;
+using MHK.Karts;
+using MHK.Race;
 using Unity.Profiling;
 using Unity.Profiling.LowLevel.Unsafe;
 using UnityEngine;
@@ -23,6 +25,11 @@ namespace MHK.Tests.Performance
         public int setPassCalls = -1, triangles = -1;
         /// <summary>Most particles alive at once.</summary>
         public int particles;
+        /// <summary>
+        /// Realtime point and spot lights shading a pixel, averaged over the frames. Each lit light counts the share of the
+        /// screen within its range (<see cref="TrackLights.ScreenShare"/>), kart headlights aside. 0 outside a race.
+        /// </summary>
+        public float lightsPerPixel;
         public int renderHeight;
         /// <summary>Quality level rendered with (a desktop run stands in the PC level for a phone's Mobile one).</summary>
         public string qualityLevel;
@@ -30,9 +37,9 @@ namespace MHK.Tests.Performance
     }
 
     /// <summary>
-    /// Records frame times, the profiler's render counters and the particles alive over the frames between
-    /// <see cref="Begin"/> and <see cref="End"/> (call <see cref="Sample"/> once per frame). Render counters come from
-    /// the editor and development players only.
+    /// Records frame times, the profiler's render counters, the particles alive and the realtime lights shading the race
+    /// camera's pixels over the frames between <see cref="Begin"/> and <see cref="End"/> (call <see cref="Sample"/> once
+    /// per frame). Render counters come from the editor and development players only.
     /// </summary>
     public sealed class FrameSampler : IDisposable
     {
@@ -40,22 +47,27 @@ namespace MHK.Tests.Performance
 
         readonly List<float> frameMs = new();
         readonly List<ParticleSystem> systems = new();
+        readonly List<Light> lights = new();
         ProfilerRecorder setPass, triangles, cpuMain, cpuRender, gpu;
-        double cpuMainSum, cpuRenderSum, gpuSum;
-        int cpuMainCount, cpuRenderCount, gpuCount, maxSetPass = -1, maxTriangles = -1, maxParticles;
+        double cpuMainSum, cpuRenderSum, gpuSum, lightsSum;
+        int cpuMainCount, cpuRenderCount, gpuCount, lightsCount, maxSetPass = -1, maxTriangles = -1, maxParticles;
         float started;
 
         public void Begin()
         {
             frameMs.Clear();
-            cpuMainSum = cpuRenderSum = gpuSum = 0;
-            cpuMainCount = cpuRenderCount = gpuCount = maxParticles = 0;
+            cpuMainSum = cpuRenderSum = gpuSum = lightsSum = 0;
+            cpuMainCount = cpuRenderCount = gpuCount = lightsCount = maxParticles = 0;
             maxSetPass = maxTriangles = -1;
             setPass = Start("SetPass Calls Count");
             triangles = Start("Triangles Count");
             cpuMain = Start("CPU Main Thread Frame Time");
             cpuRender = Start("CPU Render Thread Frame Time");
             gpu = Start("GPU Frame Time");
+            // The scenes' lights, taken now as finding them every frame would cost the frames measured.
+            lights.Clear();
+            foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include))
+                if (TrackLights.IsBudgeted(light) && light.GetComponentInParent<KartHeadlights>(true) == null) lights.Add(light);
             started = Time.realtimeSinceStartup;
         }
 
@@ -67,6 +79,7 @@ namespace MHK.Tests.Performance
             AddMs(cpuMain, ref cpuMainSum, ref cpuMainCount);
             AddMs(cpuRender, ref cpuRenderSum, ref cpuRenderCount);
             AddMs(gpu, ref gpuSum, ref gpuCount);
+            AddLights();
             if (frameMs.Count % ParticleSampleInterval != 0) return;
             systems.Clear();
             systems.AddRange(UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Exclude));
@@ -97,6 +110,7 @@ namespace MHK.Tests.Performance
                 setPassCalls = maxSetPass,
                 triangles = maxTriangles,
                 particles = maxParticles,
+                lightsPerPixel = lightsCount > 0 ? (float)(lightsSum / lightsCount) : 0f,
                 renderHeight = GraphicsQuality.RenderHeight(graphics),
                 qualityLevel = QualitySettings.names[QualitySettings.GetQualityLevel()],
                 platform = $"{Application.platform} {SystemInfo.deviceModel} {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType})",
@@ -125,6 +139,19 @@ namespace MHK.Tests.Performance
                 if (d.Name == name) return ProfilerRecorder.StartNew(d.Category, name);
             }
             return default;
+        }
+
+        void AddLights()
+        {
+            var race = RaceManager.Current;
+            var cam = race != null ? race.RaceCamera : null;
+            if (cam == null) return;
+            var share = 0f;
+            foreach (var light in lights)
+                if (light != null && light.enabled && light.gameObject.activeInHierarchy && light.intensity > 0f && light.color.maxColorComponent > 0f)
+                    share += TrackLights.ScreenShare(cam, light);
+            lightsSum += share;
+            lightsCount++;
         }
 
         static void Max(ProfilerRecorder r, ref int max)

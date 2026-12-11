@@ -1,5 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- One result row (sample: 4th, not the player). Code sets the texts, the driver's portrait and kart icon (.missing: placeholder for content that is not loaded), .me, the badge tier, shows + spins burst for the winner (hidden by MHKHud.uss otherwise) and shows this race's points in championships and online sets (the totals are on the standings page). Samples in Results.uxml add sample-gold / sample-silver / sample-bronze / sample-me on their Instance. -->
+    <!-- One result row (sample: 4th, not the player, 2.31 s behind the winner). Code sets the texts, the driver's portrait and kart icon (.missing: placeholder for content that is not loaded), .me, the medal tier on the row and its badge (.gold / .silver / .bronze: the colour edge on the left), shows + spins burst for the winner (hidden by MHKHud.uss otherwise), the gap to the winner under the time (hidden for the winner, laps down and knockout modes) and this race's points chip in championships and online sets (the totals are on the standings page). Samples in Results.uxml add sample-gold / sample-silver / sample-bronze / sample-me on their Instance. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="row hud-results-row">
         <ui:VisualElement name="pos" class="hud-res-pos">
@@ -15,8 +15,11 @@
             </ui:VisualElement>
             <ui:Label name="name" text="Moorhuhn" class="hud-res-cell hud-res-name" />
         </ui:VisualElement>
-        <ui:Label name="time" text="02:31.48" class="hud-res-cell hud-res-time" />
-        <ui:Label name="best" text="00:49.87" class="hud-res-cell hud-res-time hud-res-best" />
+        <ui:VisualElement name="time-cell" class="hud-res-time hud-res-time-cell">
+            <ui:Label name="time" text="02:31.48" class="hud-res-cell hud-res-clock" />
+            <ui:Label name="gap" text="+2.31" class="hud-res-gap" />
+        </ui:VisualElement>
+        <ui:Label name="best" text="00:49.87" class="hud-res-cell hud-res-best" />
         <ui:VisualElement name="points" class="row hud-res-points">
             <ui:Label name="gain" text="+10" class="hud-res-gain" />
         </ui:VisualElement>

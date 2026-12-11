@@ -15,14 +15,20 @@ namespace MHK.Tests.Performance
         public readonly int triangles;
         /// <summary>Particles alive at once (overdraw and simulation).</summary>
         public readonly int particles;
+        /// <summary>
+        /// Realtime lights shading a pixel on average over a race (<see cref="FrameStats.lightsPerPixel"/>). The Low tier
+        /// keeps 2 (TrackLights) and lights fading in or out add a little.
+        /// </summary>
+        public readonly float lightsPerPixel;
         /// <summary>Longest frame (ms) on the title while the menu shows its background race (and, in players, loads it).</summary>
         public readonly float menuHitchMs;
 
-        public RenderBudget(int setPassCalls, int triangles, int particles, float menuHitchMs)
+        public RenderBudget(int setPassCalls, int triangles, int particles, float lightsPerPixel, float menuHitchMs)
         {
             this.setPassCalls = setPassCalls;
             this.triangles = triangles;
             this.particles = particles;
+            this.lightsPerPixel = lightsPerPixel;
             this.menuHitchMs = menuHitchMs;
         }
     }
@@ -87,10 +93,10 @@ namespace MHK.Tests.Performance
         {
             // Entry-level phone (Mali-G52 / Adreno 610 class, 3-4 GB): Low, 30 fps, 720p, a still menu picture.
             new("LowEndPhone", true, GraphicsPreset.Low, 30, RenderResolution.P720, AttractMode.Still, 1 + GameSession.DefaultOpponents,
-                new RenderBudget(setPassCalls: 110, triangles: 500_000, particles: 500, menuHitchMs: 100f)),
-            // Laptop with integrated graphics: Low, 30 fps, 1080p, the live menu race.
+                new RenderBudget(setPassCalls: 110, triangles: 500_000, particles: 500, lightsPerPixel: 2.5f, menuHitchMs: 100f)),
+            // Laptop with integrated graphics: Low, 30 fps, 720p (its Auto height), the live menu race.
             new("LowEndPc", false, GraphicsPreset.Low, 30, RenderResolution.Auto, AttractMode.Live, 1 + GameSession.DefaultOpponents,
-                new RenderBudget(setPassCalls: 110, triangles: 500_000, particles: 500, menuHitchMs: 100f)),
+                new RenderBudget(setPassCalls: 110, triangles: 500_000, particles: 500, lightsPerPixel: 2.5f, menuHitchMs: 100f)),
         };
     }
 }

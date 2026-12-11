@@ -3342,8 +3342,8 @@ MonoBehaviour:
   onText: On
   offText: Off
   presetTips:
-  - For older devices. Runs coolest and saves battery.
-  - Balanced. A sharper picture, soft shadows and anti-aliasing.
+  - For integrated graphics and entry-level phones. Aims for a steady 30 fps and saves battery.
+  - For most devices. A sharper picture, soft shadows, HD water and anti-aliasing.
   - For recent devices. Full resolution, the best shadows and ambient occlusion.
   - Your own choice of the settings below.
   autoRenderTip: Auto renders at the resolution of the preset for this display.

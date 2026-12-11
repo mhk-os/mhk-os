@@ -31,13 +31,15 @@ namespace MHK.Race
 
         internal RacerSetup racer;
         internal float totalTimeBefore;
+        internal int lastPositionBefore;
 
-        /// <summary>Takes this race's points and time back from the racer (the race is restarted).</summary>
+        /// <summary>Takes this race's points, time and place back from the racer (the race is restarted).</summary>
         internal void Rollback()
         {
             if (racer == null) return;
             racer.points -= pointsGained;
             racer.totalTime = totalTimeBefore;
+            racer.lastPosition = lastPositionBefore;
         }
     }
 }

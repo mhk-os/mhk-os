@@ -169,7 +169,7 @@ namespace MHK.Powerups
                 if (!failed[i] || visual == null) continue;
                 if (u >= 1f)
                 {
-                    Effects.FadeOut.Begin(visual);
+                    Effects.FadeOut.Begin(visual, keepSize: true);
                     visuals[i] = null;
                     continue;
                 }
@@ -208,7 +208,7 @@ namespace MHK.Powerups
                     continue;
                 }
                 ImpactQuake.Strike(visual);
-                Effects.FadeOut.Begin(visual, Effects.FadeOut.DefaultSeconds, VisualLinger - Effects.FadeOut.DefaultSeconds);
+                Effects.FadeOut.Begin(visual, Effects.FadeOut.DefaultSeconds, VisualLinger - Effects.FadeOut.DefaultSeconds, true);
                 visuals[i] = null;
             }
         }

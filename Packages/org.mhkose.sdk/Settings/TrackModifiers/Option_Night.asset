@@ -22,5 +22,6 @@ MonoBehaviour:
   rules:
     reverse: 0
     headlights: 1
+    lightsUp: 1
     outdoorGrip: 1
     wetness: 0

@@ -29,6 +29,8 @@ namespace MHK.Modding
         public bool reverse;
         [Tooltip("Karts start with their headlights on and computer drivers keep them on.")]
         public bool headlights;
+        [Tooltip("Windows, lamps and signs of the track light up (TrackEnvironment finds them by their material names).")]
+        public bool lightsUp;
         [Tooltip("Tyre grip multiplier where nothing covers the track (wet road). 1 = unchanged.")]
         [Range(0.2f, 1f)] public float outdoorGrip = 1f;
         [Tooltip("Wet look of the surfaces nothing covers: darker ground, highlights and puddles. 0 = dry.")]
@@ -43,6 +45,7 @@ namespace MHK.Modding
             if (other == null) return;
             reverse |= other.reverse;
             headlights |= other.headlights;
+            lightsUp |= other.lightsUp;
             circuit |= other.circuit;
             outdoorGrip *= other.outdoorGrip;
             wetness = Mathf.Max(wetness, other.wetness);

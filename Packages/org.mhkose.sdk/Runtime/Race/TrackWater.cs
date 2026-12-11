@@ -11,19 +11,21 @@ using UnityEngine.Rendering;
 namespace MHK.Race
 {
     /// <summary>
-    /// HD water of the running race on every graphics tier. Every MHK/Lit water material of the loaded track (by name, see
+    /// HD water of the running race where the graphics options show it (<see cref="GraphicsQuality.HdWater"/>, the
+    /// Medium and High presets). Every MHK/Lit water material of the loaded track (by name, see
     /// <see cref="IsWaterBody"/>) is swapped on its renderers for a copy drawn with <see cref="GameConfig.waterShader"/>.
-    /// That shader (MHK/Water) draws waves with sky reflection and sun highlights over the original's colour. It keeps the
-    /// original's texture with its animation and colour. Opaque and alpha-blended water also fades with the depth below
+    /// That shader (MHK/Water) draws waves with sky reflection and sun highlights over the original's average colour,
+    /// so none of the old water's texture shows through. Opaque and alpha-blended water also fades with the depth below
     /// it, with foam at the shores (<see cref="FadeByDepth"/>) that keeps to a narrow band on narrow water
-    /// (<see cref="NarrowFoam"/>). Other blending stays as the original had it. Medium and Low draw one wave layer, Low
-    /// without rain rings and with plain shore foam (<see cref="MHKLitIds.DetailCut"/>). Sky
-    /// domes keep theirs. The race's end puts the originals back and frees the copies. Without the shader in the config
-    /// the water stays as the track made it.
+    /// (<see cref="NarrowFoam"/>). Other blending stays as the original had it. Medium draws one wave layer
+    /// (<see cref="MHKLitIds.DetailCut"/>). Without HD water the track keeps its own water, and a change of the option
+    /// during the race (<see cref="Refresh"/>) swaps or restores it. Sky domes keep theirs. The race's end puts the
+    /// originals back and frees the copies. Without the shader in the config the water stays as the track made it.
     /// </summary>
     public static partial class TrackWater
     {
         static readonly int WaveMap = Shader.PropertyToID("_WaveMap");
+        static readonly int Detail = Shader.PropertyToID("_Detail");
         static readonly int DepthFade = Shader.PropertyToID("_DepthFade");
         static readonly int BaseOpaque = Shader.PropertyToID("_BaseOpaque");
         static readonly int FoamDepth = Shader.PropertyToID("_FoamDepth");
@@ -34,25 +36,51 @@ namespace MHK.Race
         // Lava and magma are not water, though the wet look leaves them out by the same names.
         static readonly Regex LavaName = new("lava|magma", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        // The renderers swapped with their materials before and the HD ones they got, and the copies.
+        // Config of the running race (null when there is none) and whether its water is swapped. Then the renderers
+        // swapped with their materials before and the HD ones they got, and the copies.
+        [AutoStaticsCleanup] static GameConfig race;
+        [AutoStaticsCleanup] static bool shown;
         [AutoStaticsCleanup] static readonly List<(Renderer renderer, Material[] materials, Material[] hd)> swapped = new();
         [AutoStaticsCleanup] static readonly List<Material> copies = new();
 
         /// <summary>
-        /// Starts the race's HD water. Call after the variant's overlays loaded and before <see cref="TrackWeather.Begin"/>
-        /// (which then leaves the HD water alone) and the sky domes are prepared.
+        /// Starts the race's water, HD water when the graphics options show it. Call after the variant's overlays loaded
+        /// and before <see cref="TrackWeather.Begin"/> (which then leaves the HD water alone) and the sky domes are prepared.
         /// </summary>
         public static void Begin(GameConfig config)
         {
             End();
-            Swap(config);
+            race = config;
+            Refresh();
         }
 
-        /// <summary>Ends the race's HD water: the track's own water materials are back, the copies freed.</summary>
-        public static void End() => Restore();
+        /// <summary>Ends the race's HD water. The track's own water materials are back and the copies freed.</summary>
+        public static void End()
+        {
+            race = null;
+            Restore();
+        }
+
+        /// <summary>
+        /// Matches the running race's water to the graphics options (<see cref="GraphicsQuality.Apply"/> calls it on every
+        /// change). It shows HD water when they ask for it, else the track's own water, which <see cref="TrackWeather"/>
+        /// dries again in a wet race. Nothing happens outside a race.
+        /// </summary>
+        public static void Refresh()
+        {
+            if (race == null || shown == GraphicsQuality.HdWater) return;
+            if (!shown)
+            {
+                Swap(race);
+                return;
+            }
+            Restore();
+            TrackWeather.RedryWater();
+        }
 
         static void Swap(GameConfig config)
         {
+            shown = true;
             var shader = config.waterShader;
             if (shader == null || !shader.isSupported) return;
             var made = new Dictionary<Material, Material>();
@@ -292,6 +320,8 @@ namespace MHK.Race
                 hd.SetVector(MHKLitIds.Flipbook, m.GetVector(MHKLitIds.Flipbook));
             }
             if (waves != null) hd.SetTexture(WaveMap, waves);
+            // Only the HD water shows, over the old texture's average colour. Waterfalls and walls keep the texture.
+            hd.SetFloat(Detail, 0f);
             hd.SetFloat(MHKLitIds.Fog, m.GetFloat(MHKLitIds.Fog));
             foreach (var id in new[] { MHKLitIds.SrcBlend, MHKLitIds.DstBlend, MHKLitIds.ZWrite, MHKLitIds.Cull })
                 hd.SetFloat(id, m.GetFloat(id));
@@ -322,6 +352,7 @@ namespace MHK.Race
         // track's own back already) and frees the copies.
         static void Restore()
         {
+            shown = false;
             var current = new List<Material>();
             foreach (var (r, materials, hd) in swapped)
             {

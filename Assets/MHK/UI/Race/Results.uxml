@@ -1,8 +1,9 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Results (single race). Code fills title (track), info (mode, cup race or engine class), rows (one per racer with the driver's portrait and kart icon; a long table scrolls, the player's row in view), the columns / champion plate / buttons of the mode.
-         Championships and online set races: the Points column shows this race's points, the Standings button opens the standings page (standings-page, Race/Templates/Standings.uxml) in place of panel; there the title says Standings and Results (or Cancel) goes back.
+    <!-- Results. Code fills the header (title: the track; info: mode, cup race or engine class; online the chips instead), rows (one per racer with the driver's portrait and kart icon, the time with the gap to the winner, the best lap and, in championships and online sets, this race's points chip; a long table scrolls, the player's row in view), the columns and buttons of the mode.
+         Championships have two steps. The result table shows only Next (to-standings). Next swaps panel for the standings page (standings-page, Race/Templates/Standings.uxml), the header then says Standings (Final standings after the last race) with the standings info line, and the buttons are Results (back, also Cancel) and Next race, or Menu after the last race (the champion plate tops the standings then).
+         Online set races keep Standings beside Back to lobby (whose countdown runs on both pages); Results (or Cancel) goes back.
          Time trials (and replays) show the lap table instead of the racer rows: tt-laps (one LapRow per lap and a total row, the delta column against the ghost raced), the New record plate and the note, and the Watch replay / Export buttons.
-         Preview classes on results: preview-championship (Points column, +N cells, champion plate, Standings and Next race instead of Race again), preview-standings (the standings page instead of panel, Results instead of Standings), preview-battle (Status column instead of Best lap), preview-time-trial (lap table, New record!, Watch replay and Export). -->
+         Preview classes on results: preview-championship (Points column, +N chips, Next instead of Race again and Menu), preview-standings (with preview-championship: the standings page instead of panel, Results and Next race instead of Next), preview-champion (the champion plate on the standings), preview-battle (Status column instead of Best lap), preview-time-trial (lap table, New record!, Watch replay and Export). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="ResultRow" src="/Assets/MHK/UI/Race/Templates/ResultRow.uxml" />
     <ui:Template name="LapRow" src="/Assets/MHK/UI/Race/Templates/LapRow.uxml" />
@@ -10,75 +11,78 @@
     <ui:VisualElement name="results" class="screen hud-results">
         <ui:VisualElement class="vignette" />
         <ui:VisualElement name="column" class="hud-results-column">
-            <ui:VisualElement name="header" class="header anim pop">
-                <ui:Label name="title" text="Island" class="page-title" />
+            <ui:VisualElement name="header" class="hud-res-header anim pop">
+                <ui:Label name="title" text="Island" class="page-title hud-res-title" />
+                <ui:Label name="info" text="Race 2 of 4 | Moorhuhn Cup" class="hud-res-subtitle" />
+                <ui:VisualElement name="online-chips" class="info-chips hud-results-chips" />
             </ui:VisualElement>
             <ui:VisualElement name="panel" class="panel hud-results-panel anim pop" style="transition-delay: 80ms;">
-                <ui:Label name="info" text="Race 2 of 4 | Moorhuhn Cup" class="hud-results-info" />
-                <ui:VisualElement name="online-chips" class="info-chips hud-results-chips" />
+                <ui:VisualElement class="checker-strip hud-results-checker" />
                 <ui:VisualElement name="head" class="row hud-results-head">
                     <ui:Label text="Pos" class="hud-res-head hud-res-pos" />
                     <ui:Label text="Racer" class="hud-res-head hud-res-racer" />
                     <ui:Label text="Time" class="hud-res-head hud-res-time" />
-                    <ui:Label name="head-best" text="Best lap" class="hud-res-head hud-res-time" />
-                    <ui:Label name="head-status" text="Status" class="hud-res-head hud-res-time" />
+                    <ui:Label name="head-best" text="Best lap" class="hud-res-head hud-res-best" />
+                    <ui:Label name="head-status" text="Status" class="hud-res-head hud-res-best" />
                     <ui:Label name="head-points" text="Points" class="hud-res-head hud-res-points" />
                 </ui:VisualElement>
                 <ui:ScrollView name="rows-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="list-scroll hud-results-rows">
                     <ui:VisualElement name="rows">
-                    <ui:Instance template="ResultRow" class="sample-gold">
-                        <ui:AttributeOverrides element-name="badge-label" text="1" />
-                        <ui:AttributeOverrides element-name="name" text="Lesshuhn" />
-                        <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_lesshuhn.png" />
-                        <ui:AttributeOverrides element-name="time" text="01:22.40" />
-                        <ui:AttributeOverrides element-name="best" text="" />
-                        <ui:AttributeOverrides element-name="gain" text="+10" />
-                    </ui:Instance>
-                    <ui:Instance template="ResultRow" class="sample-silver sample-me">
-                        <ui:AttributeOverrides element-name="badge-label" text="2" />
-                        <ui:AttributeOverrides element-name="name" text="Hank" />
-                        <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_hank.png" />
-                        <ui:AttributeOverrides element-name="time" text="01:24.10" />
-                        <ui:AttributeOverrides element-name="best" text="" />
-                        <ui:AttributeOverrides element-name="gain" text="+8" />
-                    </ui:Instance>
-                    <ui:Instance template="ResultRow" class="sample-bronze">
-                        <ui:AttributeOverrides element-name="badge-label" text="3" />
-                        <ui:AttributeOverrides element-name="name" text="Moorfrosch" />
-                        <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_moorfrosch.png" />
-                        <ui:AttributeOverrides element-name="time" text="01:25.80" />
-                        <ui:AttributeOverrides element-name="best" text="" />
-                        <ui:AttributeOverrides element-name="gain" text="+6" />
-                    </ui:Instance>
-                    <ui:Instance template="ResultRow">
-                        <ui:AttributeOverrides element-name="badge-label" text="4" />
-                        <ui:AttributeOverrides element-name="name" text="Moorhuhn" />
-                        <ui:AttributeOverrides element-name="time" text="01:27.50" />
-                        <ui:AttributeOverrides element-name="best" text="" />
-                        <ui:AttributeOverrides element-name="gain" text="+4" />
-                    </ui:Instance>
-                    <ui:Instance template="ResultRow">
-                        <ui:AttributeOverrides element-name="badge-label" text="5" />
-                        <ui:AttributeOverrides element-name="name" text="Pumpkin" />
-                        <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_pumpkin.png" />
-                        <ui:AttributeOverrides element-name="time" text="01:29.20" />
-                        <ui:AttributeOverrides element-name="best" text="" />
-                        <ui:AttributeOverrides element-name="gain" text="+2" />
-                    </ui:Instance>
-                    <ui:Instance template="ResultRow">
-                        <ui:AttributeOverrides element-name="badge-label" text="6" />
-                        <ui:AttributeOverrides element-name="name" text="Schneemann" />
-                        <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_snowman.png" />
-                        <ui:AttributeOverrides element-name="time" text="01:30.90" />
-                        <ui:AttributeOverrides element-name="best" text="" />
-                        <ui:AttributeOverrides element-name="gain" text="+1" />
-                    </ui:Instance>
+                        <ui:Instance template="ResultRow" class="sample-gold">
+                            <ui:AttributeOverrides element-name="badge-label" text="1" />
+                            <ui:AttributeOverrides element-name="name" text="Lesshuhn" />
+                            <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_lesshuhn.png" />
+                            <ui:AttributeOverrides element-name="time" text="01:22.40" />
+                            <ui:AttributeOverrides element-name="gap" text="" />
+                            <ui:AttributeOverrides element-name="best" text="00:26.91" />
+                            <ui:AttributeOverrides element-name="gain" text="+10" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow" class="sample-silver sample-me">
+                            <ui:AttributeOverrides element-name="badge-label" text="2" />
+                            <ui:AttributeOverrides element-name="name" text="Hank" />
+                            <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_hank.png" />
+                            <ui:AttributeOverrides element-name="time" text="01:24.10" />
+                            <ui:AttributeOverrides element-name="gap" text="+1.70" />
+                            <ui:AttributeOverrides element-name="best" text="00:27.38" />
+                            <ui:AttributeOverrides element-name="gain" text="+8" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow" class="sample-bronze">
+                            <ui:AttributeOverrides element-name="badge-label" text="3" />
+                            <ui:AttributeOverrides element-name="name" text="Moorfrosch" />
+                            <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_moorfrosch.png" />
+                            <ui:AttributeOverrides element-name="time" text="01:25.80" />
+                            <ui:AttributeOverrides element-name="gap" text="+3.40" />
+                            <ui:AttributeOverrides element-name="best" text="00:27.85" />
+                            <ui:AttributeOverrides element-name="gain" text="+6" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow">
+                            <ui:AttributeOverrides element-name="badge-label" text="4" />
+                            <ui:AttributeOverrides element-name="name" text="Moorhuhn" />
+                            <ui:AttributeOverrides element-name="time" text="01:27.50" />
+                            <ui:AttributeOverrides element-name="gap" text="+5.10" />
+                            <ui:AttributeOverrides element-name="best" text="00:28.20" />
+                            <ui:AttributeOverrides element-name="gain" text="+4" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow">
+                            <ui:AttributeOverrides element-name="badge-label" text="5" />
+                            <ui:AttributeOverrides element-name="name" text="Pumpkin" />
+                            <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_pumpkin.png" />
+                            <ui:AttributeOverrides element-name="time" text="01:29.20" />
+                            <ui:AttributeOverrides element-name="gap" text="+6.80" />
+                            <ui:AttributeOverrides element-name="best" text="00:28.64" />
+                            <ui:AttributeOverrides element-name="gain" text="+2" />
+                        </ui:Instance>
+                        <ui:Instance template="ResultRow">
+                            <ui:AttributeOverrides element-name="badge-label" text="6" />
+                            <ui:AttributeOverrides element-name="name" text="Schneemann" />
+                            <ui:AttributeOverrides element-name="driver-portrait" image="/Assets/MHK/UI/Samples/character_snowman.png" />
+                            <ui:AttributeOverrides element-name="time" text="01:30.90" />
+                            <ui:AttributeOverrides element-name="gap" text="+8.50" />
+                            <ui:AttributeOverrides element-name="best" text="00:29.02" />
+                            <ui:AttributeOverrides element-name="gain" text="+1" />
+                        </ui:Instance>
                     </ui:VisualElement>
                 </ui:ScrollView>
-                <ui:VisualElement name="champion" class="row hud-res-champion anim pop" style="transition-delay: 710ms;">
-                    <ui:VisualElement class="icon i-emoji_events hud-res-trophy" />
-                    <ui:Label name="champion-label" text="Champion: Hank with 18 points!" class="hud-res-champion-label" />
-                </ui:VisualElement>
                 <ui:VisualElement name="tt" class="hud-tt">
                     <ui:VisualElement name="tt-record" class="row hud-tt-record anim pop" style="transition-delay: 520ms;">
                         <ui:VisualElement class="icon i-emoji_events hud-res-trophy" />
@@ -114,7 +118,6 @@
                     <ui:Label name="tt-note" text="Saved as your best on Island (100cc)." class="hud-tt-note" />
                     <ui:Label name="tt-upload" text="Uploading your record..." class="hud-tt-note" style="margin-top: 4px;" />
                 </ui:VisualElement>
-                <ui:VisualElement class="checker-strip hud-results-checker" />
             </ui:VisualElement>
             <ui:Instance template="Standings" name="standings-page" class="hud-standings-page" />
             <ui:VisualElement name="buttons" class="row hud-results-buttons anim" style="transition-delay: 790ms;">
@@ -138,9 +141,13 @@
                     <ui:VisualElement class="icon i-leaderboard" />
                     <ui:Label text="Standings" class="button-label" />
                 </ui:Button>
-                <ui:Button name="next-race" class="mhk-button go">
-                    <ui:VisualElement class="icon i-arrow_forward" />
+                <ui:Button name="to-standings" class="mhk-button go hud-res-primary">
+                    <ui:Label text="Next" class="button-label" />
+                    <ui:VisualElement class="icon i-arrow_forward hud-res-trailing-icon" />
+                </ui:Button>
+                <ui:Button name="next-race" class="mhk-button go hud-res-primary">
                     <ui:Label text="Next race" class="button-label" />
+                    <ui:VisualElement class="icon i-arrow_forward hud-res-trailing-icon" />
                 </ui:Button>
                 <ui:Button name="menu" class="mhk-button">
                     <ui:VisualElement class="icon i-home" />

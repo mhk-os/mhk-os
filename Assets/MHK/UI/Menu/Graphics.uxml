@@ -49,6 +49,10 @@
                         <ui:AttributeOverrides element-name="setting-label" text="Ambient occlusion" />
                         <ui:AttributeOverrides element-name="setting-value-label" text="Off" />
                     </ui:Instance>
+                    <ui:Instance template="SettingRow" name="hd-water" class="setting-row anim from-left" style="transition-delay: 470ms;">
+                        <ui:AttributeOverrides element-name="setting-label" text="HD water" />
+                        <ui:AttributeOverrides element-name="setting-value-label" text="Off" />
+                    </ui:Instance>
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

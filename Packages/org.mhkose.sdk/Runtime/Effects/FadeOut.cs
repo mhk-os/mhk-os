@@ -21,8 +21,9 @@ namespace MHK.Effects
     /// <summary>
     /// Takes a visual away gently instead of letting it vanish (an effect that ended, a powerup object that despawned).
     /// Particle systems stop emitting and let their live particles finish, and trails stop growing. See-through renderers
-    /// fade to transparent while opaque ones shrink to nothing. Lights dim and sounds fade with them. Colliders go at
-    /// once, and the object is destroyed when nothing of it is left to see.
+    /// fade to transparent while opaque ones shrink to nothing, or go at once for powerup objects, which never shrink.
+    /// Lights dim and sounds fade with them. Colliders go at once, and the object is destroyed when nothing of it is left
+    /// to see.
     /// </summary>
     [AddComponentMenu("")]
     public sealed class FadeOut : MonoBehaviour
@@ -30,8 +31,8 @@ namespace MHK.Effects
         /// <summary>Seconds a fade takes unless the caller says otherwise.</summary>
         public const float DefaultSeconds = 0.4f;
         /// <summary>
-        /// Seconds the remains of a removed powerup object take to go (<see cref="LeaveRemains"/>). That is long enough to
-        /// see a hazard whose time ran out shrink away, or a shot that ended on a wall shrink in its explosion.
+        /// Seconds the see-through parts and looping sounds of a removed powerup object take to fade
+        /// (<see cref="LeaveRemains"/>). Its particles and trail may linger longer.
         /// </summary>
         public const float RemainsSeconds = 0.9f;
         // Live particles and trails that outlast the fade are cut off this long after it started (s).
@@ -80,16 +81,17 @@ namespace MHK.Effects
         MaterialPropertyBlock block;
         float duration = DefaultSeconds, delay, age, linger;
         bool started, shrink, gone;
-        // Remains keep most of their size for the first half of the fade, so the shrink reads.
-        bool holdSize;
+        // Opaque parts go at once when the fade starts instead of shrinking the visual (powerup objects).
+        bool keepSize;
 
         /// <summary>
         /// Fades <paramref name="visual"/> out where it is, still following its parent (an effect on a kart), and destroys
         /// it afterwards. It is moved below a new pivot object that does the shrinking, so scripts animating the visual's
-        /// own scale (<see cref="Pulse"/>) keep running. The fade starts after <paramref name="startDelay"/> seconds.
-        /// Returns the fade, null for no visual. A visual already fading keeps its fade.
+        /// own scale (<see cref="Pulse"/>) keep running. With <paramref name="keepSize"/> nothing shrinks, and opaque
+        /// parts go at once when the fade starts (powerup objects). The fade starts after <paramref name="startDelay"/>
+        /// seconds. Returns the fade, null for no visual. A visual already fading keeps its fade.
         /// </summary>
-        public static FadeOut Begin(GameObject visual, float seconds = DefaultSeconds, float startDelay = 0f)
+        public static FadeOut Begin(GameObject visual, float seconds = DefaultSeconds, float startDelay = 0f, bool keepSize = false)
         {
             if (visual == null) return null;
             var t = visual.transform;
@@ -101,6 +103,7 @@ namespace MHK.Effects
             var fade = pivot.gameObject.AddComponent<FadeOut>();
             fade.duration = Mathf.Max(0.01f, seconds);
             fade.delay = Mathf.Max(0f, startDelay);
+            fade.keepSize = keepSize;
             if (fade.delay <= 0f) fade.Setup();
             return fade;
         }
@@ -108,10 +111,11 @@ namespace MHK.Effects
         /// <summary>
         /// Leaves fading remains of <paramref name="owner"/>, a powerup object about to be removed, under
         /// <see cref="Powerups.PowerupFx.Root"/>. Its particle systems and trails move over and finish there, and its
-        /// looping sounds fade there. With <paramref name="copyRenderers"/> still copies of the renderers seen last frame
-        /// fade out as well, opaque ones shrinking slowly at first. Without it the object itself is gone at once (a shot
-        /// or hazard that hit a kart). The owner itself (colliders, scripts) is left alone for the caller to remove at
-        /// once. Nothing happens for an inactive owner or outside play mode. Returns the remains, null when nothing was left.
+        /// looping sounds fade there. With <paramref name="copyRenderers"/> still copies of its see-through renderers seen
+        /// last frame fade out as well. Its opaque models are gone at once, as is all of it without
+        /// <paramref name="copyRenderers"/> (a shot or hazard that hit a kart). Nothing shrinks. The owner itself
+        /// (colliders, scripts) is left alone for the caller to remove at once. Nothing happens for an inactive owner or
+        /// outside play mode. Returns the remains, null when nothing was left.
         /// </summary>
         public static FadeOut LeaveRemains(GameObject owner, float seconds = RemainsSeconds, bool copyRenderers = true)
         {
@@ -123,7 +127,7 @@ namespace MHK.Effects
             root.SetPositionAndRotation(source.position, source.rotation);
             var fade = remains.AddComponent<FadeOut>();
             fade.duration = Mathf.Max(0.01f, seconds);
-            fade.holdSize = true;
+            fade.keepSize = true;
             var left = MoveParticlesAndTrails(source, root);
             if (copyRenderers) left |= fade.CopyRenderers(source, root);
             left |= CopyLoops(source, root);
@@ -172,8 +176,9 @@ namespace MHK.Effects
             return false;
         }
 
-        // Still copies of the mesh and sprite renderers below the owner that were on screen last frame. Materials and
-        // readable meshes are copied too, since the owner may destroy the ones it made itself (ring and mound meshes).
+        // Still copies of the see-through mesh renderers and the sprites below the owner that were on screen last frame.
+        // Opaque ones would have to shrink, so they go with the owner. Materials and readable meshes are copied too,
+        // since the owner may destroy the ones it made itself (ring and mound meshes).
         bool CopyRenderers(Transform owner, Transform remains)
         {
             var copied = false;
@@ -183,6 +188,7 @@ namespace MHK.Effects
                 foreach (var r in renderers)
                 {
                     if (!r.enabled || !r.isVisible || r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) continue;
+                    if (r is not SpriteRenderer && !Fades(r.sharedMaterials)) continue;
                     var t = r.transform;
                     switch (r)
                     {
@@ -352,10 +358,15 @@ namespace MHK.Effects
                     sprites.Add(new FadedSprite { renderer = sprite, colour = sprite.color });
                     return;
                 case LineRenderer:
-                    shrink = true;
+                    Solid(r);
                     return;
             }
             var materials = r.sharedMaterials;
+            if (keepSize && !Fades(materials))
+            {
+                r.enabled = false;
+                return;
+            }
             for (var i = 0; i < materials.Length; i++)
             {
                 var m = materials[i];
@@ -370,8 +381,22 @@ namespace MHK.Effects
             }
         }
 
+        // A part that cannot fade shrinks with the visual, or with keepSize it goes at once.
+        void Solid(Renderer r)
+        {
+            if (keepSize) r.enabled = false;
+            else shrink = true;
+        }
+
+        static bool Fades(Material[] materials)
+        {
+            foreach (var m in materials)
+                if (m != null && !TryFadable(m, out _, out _)) return false;
+            return true;
+        }
+
         // A blended material with a colour property fades by its alpha (and its colour when it adds up). Opaque and
-        // cut-out ones cannot, so the visual shrinks.
+        // cut-out ones cannot, so the visual shrinks or, with keepSize, they go at once.
         static bool TryFadable(Material m, out int property, out bool fadeRgb)
         {
             property = m.HasProperty(MHKLitIds.BaseColor) ? MHKLitIds.BaseColor
@@ -443,7 +468,7 @@ namespace MHK.Effects
                 if (s.source != null) s.source.volume = s.volume * visibility;
             foreach (var listener in listeners)
                 if (listener is Object o && o != null) listener.OnFadeOut(visibility);
-            if (shrink) transform.localScale = Vector3.one * (holdSize ? visibility * (2f - visibility) : Mathf.SmoothStep(0f, 1f, visibility));
+            if (shrink) transform.localScale = Vector3.one * Mathf.SmoothStep(0f, 1f, visibility);
         }
 
         bool ParticlesAlive()

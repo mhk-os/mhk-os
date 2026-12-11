@@ -36,7 +36,7 @@ namespace MHK.Core
     public class GraphicsOptions
     {
         /// <summary>Layout of these options, <see cref="version"/> of every file written by this build.</summary>
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         [Tooltip("Preset the options below came from, Custom once any of them was changed by hand.")]
         public GraphicsPreset preset = GraphicsPreset.Low;
@@ -57,6 +57,8 @@ namespace MHK.Core
         public AntiAliasing antiAliasing = AntiAliasing.Off;
         [Tooltip("Screen-space ambient occlusion (second renderer of the URP asset).")]
         public bool ambientOcclusion;
+        [Tooltip("HD water (TrackWater) in place of the tracks' own water. Presets turn it off on Low.")]
+        public bool hdWater;
         [Tooltip("The player's own values, restored when the Custom preset is chosen again.")]
         public PresetValues custom;
         [Tooltip("Whether custom holds values the player set (else choosing Custom keeps the current values).")]
@@ -78,19 +80,21 @@ namespace MHK.Core
             public TextureLevel textures;
             public AntiAliasing antiAliasing;
             public bool ambientOcclusion;
+            public bool hdWater;
         }
 
         // Values of each preset, indexed by GraphicsPreset (Low, Medium, High). Tune here, with the Auto render limits below.
         static readonly PresetValues[] Presets =
         {
-            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Low, textures = TextureLevel.Medium, antiAliasing = AntiAliasing.Off, ambientOcclusion = false },
-            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Medium, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA2x, ambientOcclusion = false },
-            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.High, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA4x, ambientOcclusion = true },
+            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Low, textures = TextureLevel.Low, antiAliasing = AntiAliasing.Off, ambientOcclusion = false, hdWater = false },
+            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Medium, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA2x, ambientOcclusion = false, hdWater = true },
+            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.High, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA4x, ambientOcclusion = true, hdWater = true },
         };
 
         // Highest Auto render height per tier (Low, Medium, High). Mobile GPUs pay more per pixel and sit closer to the eye.
-        static readonly int[] DesktopAutoHeights = { 1080, 1440, 2160 };
-        static readonly int[] MobileAutoHeights = { 720, 1080, 1440 };
+        // Low is for integrated graphics and entry-level phones, which keep their frame rate only at these heights.
+        static readonly int[] DesktopAutoHeights = { 720, 1440, 2160 };
+        static readonly int[] MobileAutoHeights = { 540, 1080, 1440 };
 
         /// <summary>Index of <paramref name="fps"/> in <see cref="FrameRateChoices"/> (the first for unknown values).</summary>
         public static int FrameRateIndex(int fps) => Mathf.Max(0, Array.IndexOf(FrameRates, fps));
@@ -122,17 +126,25 @@ namespace MHK.Core
         /// <summary>
         /// Migrates options read from an older settings file (also a fresh profile, harmless there). Version 0 presets
         /// capped the render at 720p or 1080p, they now use their Auto value. A Custom cap was the player's choice and stays.
+        /// Version 1 had no HD water switch. A preset takes its current values, a Custom setup gets HD water from Medium
+        /// shadows up, as its tier showed it before.
         /// </summary>
         public void Upgrade()
         {
             if (version >= CurrentVersion) return;
-            if (preset != GraphicsPreset.Custom) resolution = Presets[(int)preset].resolution;
+            if (preset != GraphicsPreset.Custom) Write(Presets[(int)preset]);
+            else
+            {
+                hdWater = shadows >= ShadowLevel.Medium;
+                custom.hdWater = custom.shadows >= ShadowLevel.Medium;
+            }
             version = CurrentVersion;
         }
 
         PresetValues Snapshot() => new()
         {
             resolution = resolution, shadows = shadows, textures = textures, antiAliasing = antiAliasing, ambientOcclusion = ambientOcclusion,
+            hdWater = hdWater,
         };
 
         void Write(in PresetValues v)
@@ -142,6 +154,7 @@ namespace MHK.Core
             textures = v.textures;
             antiAliasing = v.antiAliasing;
             ambientOcclusion = v.ambientOcclusion;
+            hdWater = v.hdWater;
         }
 
         public GraphicsOptions Clone() => (GraphicsOptions)MemberwiseClone();

@@ -50,8 +50,10 @@ namespace MHK.Karts
         readonly List<ActiveEffect> expired = new();
         readonly List<StatusEffectDefinition> landingEffects = new();
         Kart kart;
-        // Spin-out: seconds since it started, its length (0 = not spinning), the angle it started at and how far it turns.
+        // The spin-out's seconds since it started, its length (0 = not spinning), the angle it started at, how far it turns
+        // and whether it keeps one speed (StatusEffectDefinition.steadySpin).
         float spinTime, spinSeconds, spinFrom, spinSweep;
+        bool spinSteady;
 
         public IReadOnlyList<ActiveEffect> Active => active;
 
@@ -180,7 +182,7 @@ namespace MHK.Karts
 
             ApplyImpulses(def);
             ApplyHealthAndInventory(def, source, usage);
-            if (def.Spins) StartSpin();
+            if (def.Spins) StartSpin(def);
             if (existing == null) PlayApplySound(def);
 
             Recalculate();
@@ -228,7 +230,7 @@ namespace MHK.Karts
                 active.Add(new ActiveEffect(def, duration, SpawnAttachedVfx(def), usage));
                 PlayApplySound(def);
             }
-            if (def.Spins) StartSpin();
+            if (def.Spins) StartSpin(def);
             Recalculate();
             Applied?.Invoke(def, source);
             if (existing == null) Started?.Invoke(def, source);
@@ -312,7 +314,7 @@ namespace MHK.Karts
             return vfx;
         }
 
-        // A fall plays the fall sound of the driver's game (KartAudio) and its own sound only when that game has none. A
+        // A fall plays the fall sound of the kart's game (KartAudio) and its own sound only when no game has one. A
         // squash always goes through KartAudio.PlaySquash, which picks the sound of the driver's game.
         void PlayApplySound(StatusEffectDefinition def)
         {
@@ -518,19 +520,23 @@ namespace MHK.Karts
                 StopSpin();
                 return;
             }
-            // Ease-out: fast at the start, slowing to a stop on a whole turn (spinFrom + spinSweep), facing forward.
-            var left = 1f - spinTime / spinSeconds;
-            SpinAngle = Mathf.Repeat(spinFrom + (1f - left * left) * spinSweep, 360f);
+            // A steady spin keeps one speed to the end, the others start fast and slow down to a stop. Both end on a whole
+            // turn (spinFrom + spinSweep), facing forward.
+            var t = spinTime / spinSeconds;
+            var turned = spinSteady ? t : 1f - (1f - t) * (1f - t);
+            SpinAngle = Mathf.Repeat(spinFrom + turned * spinSweep, 360f);
         }
 
-        // Every spin-out is the same (GameConfig.spinTurns over spinSeconds), runs on after its effect ended and is
-        // independent of the effect's timer. A new one during a spin continues from the current angle and stops facing forward.
-        void StartSpin()
+        // The spin-out of def (its spinSeconds, whole turns at GameConfig.spinTurnsPerSecond) runs on after the effect
+        // ended and is independent of the effect's timer. A new one during a spin continues from the current angle and
+        // stops facing forward.
+        void StartSpin(StatusEffectDefinition def)
         {
-            var cfg = Core.GameRoot.Instance.Config;
+            var turns = Mathf.Max(1, Mathf.RoundToInt(def.spinSeconds * Core.GameRoot.Instance.Config.spinTurnsPerSecond));
             spinFrom = SpinAngle;
-            spinSweep = cfg.spinTurns * 360f - spinFrom;
-            spinSeconds = cfg.spinSeconds;
+            spinSweep = turns * 360f - spinFrom;
+            spinSeconds = def.spinSeconds;
+            spinSteady = def.steadySpin;
             spinTime = 0f;
         }
 

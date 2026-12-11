@@ -67,11 +67,18 @@ namespace MHK.Modding
         /// crushed or falling never drives on. Physics and visuals read this instead of <see cref="freezeKart"/>.
         /// </summary>
         public bool HoldsKart => freezeKart || (useCharacterAnimation && characterAnimation.IsKnockout());
-        [Tooltip("Above 0: the kart model spins out when this effect starts or is re-applied, the same spin for every " +
-                 "effect (GameConfig.spinTurns over GameConfig.spinSeconds). The number itself no longer matters. Visual only.")]
+        [Tooltip("Above 0: the kart model spins out when this effect starts or is re-applied (for spinSeconds, at " +
+                 "GameConfig.spinTurnsPerSecond). The number itself does not matter. Visual only.")]
         public float spinTurns;
-        /// <summary>The effect spins the kart model out (<see cref="spinTurns"/> above 0, the shared GameConfig spin).</summary>
+        /// <summary>The effect spins the kart model out (<see cref="spinTurns"/> above 0).</summary>
         public bool Spins => spinTurns > 0f;
+        [Tooltip("Length of the spin-out (s), however long the effect lasts: short for a ram (0.5), longer for a shell or " +
+                 "a star (1), longest for slips such as bananas (1.5). The kart turns whole times at about " +
+                 "GameConfig.spinTurnsPerSecond and ends facing forward.")]
+        [Min(0.1f)] public float spinSeconds = 1.5f;
+        [Tooltip("The spin-out turns at one speed and stops at once facing forward (MHK Extra water bomb), instead of " +
+                 "starting fast and slowing down to a stop.")]
+        public bool steadySpin;
         [Tooltip("Launch upwards (m/s) e.g. for explosions.")]
         public float upwardImpulse;
         [Tooltip("Respawn the kart on the track when the effect ends (MHK2 hits).")]
@@ -81,7 +88,7 @@ namespace MHK.Modding
         /// <summary>
         /// The fall reaction (<see cref="Karts.KartReactions.Fall"/>) or the drop into a hole
         /// (<see cref="Core.GameConfig.dropEffect"/>). Instead of <see cref="applySound"/> it plays the fall sound of the
-        /// driver's game (<see cref="ContentPack.fallSound"/>) when that game has one. An item's effect based on the fall,
+        /// kart's game, else the driver's (<see cref="ContentPack.fallSound"/>), when one of them has one. An item's effect based on the fall,
         /// such as the black hole, keeps its own sound.
         /// </summary>
         public bool IsFall => Id == Karts.KartReactions.Fall || (Core.GameRoot.Instance != null && Core.GameRoot.Instance.Config.dropEffect == this);
@@ -171,8 +178,8 @@ namespace MHK.Modding
                  "Reaction roles such as Dizzy, Shocked, Burning fall back to Shake / ShotDown for characters without them.")]
         public CharacterAnimRole characterAnimation = CharacterAnimRole.ShotDown;
         [Tooltip("One-shot at the kart when the effect starts (MHK2 PPS_activate), not when a running effect is refreshed " +
-                 "(fields re-apply every frame). Active loops: an EffectLoopSound on attachedVfxPrefab. A fall or squash " +
-                 "effect plays the fall or squash sound of the driver's game instead and this only when no game has one.")]
+                 "(fields re-apply every frame). Active loops: an EffectLoopSound on attachedVfxPrefab. A fall effect plays " +
+                 "the fall sound of the kart's game and a squash the squash sound of the driver's game instead, and this only when no game has one.")]
         public AudioClip applySound;
         [Tooltip("A squashing effect (verticalScale below 1) plays applySound instead of the squash sound of the driver's " +
                  "game (MHK Extra wooden hammer).")]

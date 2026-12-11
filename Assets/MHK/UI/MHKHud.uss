@@ -455,39 +455,69 @@
 .replay-root.touch .replay-seek-knob { top: 10px; width: 36px; height: 36px; margin-left: -18px; border-radius: 18px; }
 .replay-root.touch .replay-seek-mark { top: 17px; }
 
+/* Results (Results.uxml, ResultRow.uxml, LapRow.uxml; RaceResults). Over the scrim, one column of at most 1180px that
+ * narrows with the screen: the header (big track or standings title over the scene, the info line on a dark pill, online
+ * the chips on a light pill), the glass panel with the table and the buttons. Rows are light plates with a colour edge on
+ * the left (gold / silver / bronze for the top three, .gold etc. set by StandingsTable.SetRank), the rank badge, the
+ * portrait with the kart icon on its corner, the name (it shrinks and ellipsizes on narrow screens), the time with the gap
+ * to the winner under it, the best lap and this race's points as an accent chip. The player's row (.me) is accent. */
 .hud-results { background-color: var(--mhk-scrim); }
-.hud-results-column { align-items: center; max-height: 100%; }
-.panel.hud-results-panel { min-width: 900px; padding: 16px 28px 4px 28px; align-items: stretch; flex-shrink: 1; min-height: 0; }
-/* Up to 51 karts: the rows scroll inside the panel, header, champion plate and buttons stay. */
+.hud-results-column { width: 100%; max-width: 1180px; max-height: 100%; align-items: stretch; }
+.hud-res-header { flex-shrink: 0; align-items: center; margin-bottom: 12px; }
+.page-title.hud-res-title { font-size: 76px; padding: 0; margin: 0; }
+.hud-res-subtitle {
+    -unity-font-definition: var(--font-bold);
+    font-size: 21px;
+    color: var(--mhk-white);
+    letter-spacing: 0.5px;
+    background-color: var(--mhk-glass);
+    border-radius: 18px;
+    padding: 3px 20px 5px 20px;
+    margin: 0;
+    -unity-text-align: middle-center;
+}
+.hud-results-chips { justify-content: center; margin: 4px 0 0 0; padding: 2px 4px 2px 10px; border-radius: 20px; background-color: var(--mhk-glass-lite-fill); }
+.panel.hud-results-panel { min-width: 0; padding: 14px 22px 14px 22px; align-items: stretch; flex-shrink: 1; min-height: 0; }
+.checker-strip.hud-results-checker { flex-shrink: 0; height: 10px; margin: 0 0 12px 0; border-radius: 3px; opacity: 0.3; }
+/* Up to 51 karts: the rows scroll inside the panel, header and buttons stay. */
 .hud-results-rows { flex-grow: 0; flex-shrink: 1; min-height: 120px; }
-.hud-results-head, .hud-lapres-head { justify-content: center; padding: 0 6px 6px 6px; border-bottom-width: 1px; border-color: var(--mhk-divider); margin-bottom: 4px; }
+.hud-results-rows .unity-scroll-view__content-container { padding: 6px 0 2px 0; }
+.hud-results-head, .hud-lapres-head { flex-shrink: 0; justify-content: center; padding: 0 16px 6px 14px; border-bottom-width: 1px; border-color: var(--mhk-divider); }
 .hud-res-head {
     -unity-font-definition: var(--font-bold);
-    font-size: 16px;
+    font-size: 15px;
     color: var(--mhk-gray-500);
-    letter-spacing: 1px;
+    letter-spacing: 1.5px;
     -unity-text-align: middle-center;
+    padding: 0; margin: 0;
 }
 .hud-results-row, .hud-lapres-row {
     justify-content: center;
-    height: 60px;
-    margin: 3px 0;
-    padding: 0 6px;
-    border-radius: 12px;
+    height: 64px;
+    margin: 4px 0;
+    padding: 0 14px 0 8px;
+    border-radius: 14px;
     border-width: 2px;
     border-color: transparent;
-    background-color: var(--mhk-row);
+    border-left-width: 6px;
+    border-left-color: var(--mhk-divider);
+    background-color: rgba(255, 255, 255, 0.55);
 }
-.hud-lapres-row { height: 52px; }
+.hud-lapres-row { height: 52px; border-left-width: 2px; border-left-color: transparent; }
 .hud-results-row.me, TemplateContainer.sample-me > .hud-results-row { background-color: var(--mhk-accent); border-color: var(--mhk-accent-deep); }
-.hud-res-pos { width: 80px; flex-shrink: 0; }
-.hud-results-row .hud-res-pos { height: 56px; align-items: center; justify-content: center; }
-.badge.hud-res-badge { width: 46px; height: 46px; }
+.hud-results-row.gold, TemplateContainer.sample-gold > .hud-results-row { border-left-color: var(--mhk-accent-deep); }
+.hud-results-row.silver, TemplateContainer.sample-silver > .hud-results-row { border-left-color: var(--mhk-gray-400); }
+.hud-results-row.bronze, TemplateContainer.sample-bronze > .hud-results-row { border-left-color: var(--mhk-bronze); }
+.hud-results-row.me.gold, TemplateContainer.sample-me.sample-gold > .hud-results-row { border-left-color: var(--mhk-gray-900); }
+.hud-res-pos { width: 72px; flex-shrink: 0; }
+.hud-results-row .hud-res-pos { height: 60px; align-items: center; justify-content: center; }
+.badge.hud-res-badge { width: 48px; height: 48px; }
 /* Lilita One digits sit about 2px left of and 1.5px below the centre of their line box (measured at 1920x1080):
  * the asymmetric padding moves them onto the badge centre (the same for .hud-item-charges-label). */
-.hud-res-badge .badge-label { font-size: 21px; padding: 0 0 3px 3px; }
-.sunburst.hud-res-burst { left: -10px; top: -22px; width: 100px; height: 100px; border-radius: 50px; opacity: 0.85; display: none; }
-TemplateContainer.sample-gold .sunburst.hud-res-burst { display: flex; }
+.hud-res-badge .badge-label { font-size: 22px; padding: 0 0 3px 3px; }
+.sunburst.hud-res-burst { left: -8px; top: -14px; width: 88px; height: 88px; border-radius: 44px; opacity: 0.85; display: none; }
+TemplateContainer.sample-gold > .hud-results-row .sunburst.hud-res-burst { display: flex; }
+TemplateContainer.sample-gold > .hud-results-row.hud-std-row .sunburst.hud-res-burst { display: none; }
 .hud-res-cell {
     -unity-font-definition: var(--font-bold);
     font-size: 25px;
@@ -495,60 +525,65 @@ TemplateContainer.sample-gold .sunburst.hud-res-burst { display: flex; }
     -unity-text-align: middle-center;
     padding: 0; margin: 0;
 }
+.hud-res-racer { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; }
+.hud-res-head.hud-res-racer { -unity-text-align: middle-left; padding-left: 4px; }
+.hud-res-driver { margin-right: 16px; }
+.hud-res-driver .driver-icon.driver-portrait { width: 52px; height: 52px; margin: 0; border-radius: 12px; }
+.hud-res-driver .driver-icon.driver-kart { position: absolute; right: -10px; bottom: -6px; width: 30px; height: 30px; margin: 0; border-radius: 8px; background-color: var(--mhk-white-85); }
 .hud-res-cell.hud-res-name {
     -unity-font-definition: var(--font-display);
     font-size: 28px;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
+    flex-grow: 1; flex-shrink: 1; min-width: 0;
+    -unity-text-align: middle-left;
     overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.hud-res-name { width: 320px; }
-.hud-res-racer { width: 420px; align-items: center; }
-.hud-res-racer > .hud-res-cell.hud-res-name { width: auto; flex-grow: 1; flex-shrink: 1; -unity-text-align: middle-left; }
-.hud-res-driver { margin-right: 12px; }
-.hud-res-head.hud-res-racer { -unity-text-align: middle-left; padding-left: 6px; }
-.hud-results-info {
-    -unity-font-definition: var(--font-bold);
-    font-size: 20px;
-    color: var(--mhk-gray-600);
-    -unity-text-align: middle-center;
-    margin-bottom: 10px;
-}
-.hud-res-time { width: 190px; }
-.hud-res-cell.hud-res-best { color: var(--mhk-gray-500); }
+.hud-res-time { width: 170px; flex-shrink: 0; }
+.hud-res-time-cell { justify-content: center; align-items: center; }
+.hud-res-cell.hud-res-clock { font-size: 26px; }
+.hud-res-gap { -unity-font-definition: var(--font-bold); font-size: 15px; color: var(--mhk-gray-500); -unity-text-align: middle-center; padding: 0; margin: -3px 0 0 0; }
+.hud-res-best { width: 150px; flex-shrink: 0; }
+.hud-res-cell.hud-res-best { font-size: 21px; color: var(--mhk-gray-500); }
 .hud-res-cell.hud-res-best.good { color: var(--mhk-good-ink); }
 .hud-res-cell.hud-res-best.bad { color: var(--mhk-bad-ink); }
-.hud-res-points { width: 180px; justify-content: center; align-items: center; }
+.hud-results-row.me .hud-res-gap, .hud-results-row.me .hud-res-cell.hud-res-best,
+TemplateContainer.sample-me > .hud-results-row .hud-res-gap, TemplateContainer.sample-me > .hud-results-row .hud-res-cell.hud-res-best { color: var(--mhk-gray-800); }
+.hud-res-points { width: 116px; flex-shrink: 0; justify-content: center; align-items: center; }
 .hud-res-gain {
     -unity-font-definition: var(--font-display);
-    font-size: 30px;
+    font-size: 26px;
     color: var(--mhk-gray-900);
-    padding: 0; margin: 0;
+    min-width: 64px; height: 38px;
+    padding: 0 12px 2px 12px; margin: 0;
+    border-radius: 19px;
+    border-width: 2px; border-color: var(--mhk-accent-deep);
+    background-color: var(--mhk-accent);
+    -unity-text-align: middle-center;
 }
-.hud-results-row.me .hud-res-cell, .hud-results-row.me .hud-res-gain, .hud-results-row.me .hud-std-total,
-TemplateContainer.sample-me > .hud-results-row .hud-res-cell, TemplateContainer.sample-me > .hud-results-row .hud-res-gain,
-TemplateContainer.sample-me > .hud-results-row .hud-std-total,
+.hud-results-row.me .hud-res-gain, TemplateContainer.sample-me > .hud-results-row .hud-res-gain { color: var(--mhk-accent); background-color: var(--mhk-gray-900); border-color: var(--mhk-gray-900); }
 .hud-lapres-row.total .hud-res-cell, TemplateContainer.sample-total > .hud-lapres-row .hud-res-cell { color: var(--mhk-gray-900); }
-.hud-res-champion, .hud-tt-record {
+.hud-tt-record {
     align-self: center;
     padding: 8px 26px 10px 20px;
     border-radius: 16px;
     border-width: 2px; border-color: var(--mhk-accent-deep);
     background-color: var(--mhk-accent);
 }
-.hud-res-champion { margin-top: 14px; flex-shrink: 0; }
 .icon.hud-res-trophy { width: 36px; height: 36px; margin-right: 10px; -unity-background-image-tint-color: var(--mhk-gray-900); }
 .hud-res-champion-label {
     -unity-font-definition: var(--font-display);
     font-size: 28px;
     color: var(--mhk-gray-900);
 }
-.checker-strip.hud-results-checker { margin: 16px 0 20px 0; opacity: 0.35; }
-.hud-results-buttons { margin-top: 18px; justify-content: center; }
-#head-status, #head-points, #next-race { display: none; }
-.hud-results-row > .hud-res-points, .hud-res-champion { display: none; }
-.preview-championship #head-points, .preview-championship #next-race { display: flex; }
-.preview-championship .hud-results-row > .hud-res-points, .preview-championship .hud-res-champion { display: flex; }
-.preview-championship #race-again { display: none; }
+.hud-results-buttons { flex-shrink: 0; flex-wrap: wrap; margin-top: 14px; justify-content: center; }
+.hud-results-buttons .mhk-button { min-width: 200px; }
+.hud-results-buttons .mhk-button.hud-res-primary { min-width: 260px; }
+.mhk-button .icon.hud-res-trailing-icon { margin: 0 -6px 0 12px; }
+#head-status, #head-points, #next-race, #to-standings { display: none; }
+.hud-results-row > .hud-res-points { display: none; }
+.preview-championship #head-points, .preview-championship #to-standings { display: flex; }
+.preview-championship .hud-results-row > .hud-res-points { display: flex; }
+.preview-championship #race-again, .preview-championship #menu { display: none; }
 .preview-battle #head-status { display: flex; }
 .preview-battle #head-best { display: none; }
 .hud-tt { display: none; align-items: stretch; }
@@ -576,34 +611,79 @@ TemplateContainer.sample-me > .hud-results-row .hud-std-total,
     -unity-text-align: middle-center;
 }
 
-/* Standings page (Standings.uxml, StandingRow.uxml; StandingsTable): in place of the results panel (Standings button)
- * or of the pause panel (standings-column). Rows: rank, racer, places moved since before the race (.up / .down /
- * .same), this race's points, total points. .no-move / .no-gain on the panel hide those columns. */
+/* Standings page (Standings.uxml, StandingRow.uxml; StandingsTable). On the results screen it is the second step after
+ * a cup race (Next) and the Standings page of online sets, in place of the results panel. The header then shows its info
+ * line, so its own one hides there. In the pause menu it replaces the pause panel (standings-column). Rows show the rank,
+ * the racer (the crown after the leader's name), the places moved since before the race as a chip (.up green, .down red,
+ * .same gray), this race's points and the total in a box. The leader's row (.leader) is tinted gold with a bigger accent
+ * total. .no-move / .no-gain on the panel hide those columns. After the last cup race the champion plate tops the table. */
 .hud-standings-page { flex-shrink: 1; min-height: 0; }
 .hud-results .hud-standings-page, .hud-results #standings, .hud-results #results-back { display: none; }
-.preview-championship #standings, .preview-standings .hud-standings-page, .preview-standings #results-back { display: flex; }
-.preview-standings .hud-results-column > .hud-results-panel, .preview-standings #standings { display: none; }
-.hud-pause-standings { display: none; max-height: 100%; }
+.preview-standings .hud-standings-page, .preview-standings #results-back, .preview-standings #next-race { display: flex; }
+.preview-standings .hud-results-column > .hud-results-panel, .preview-standings #to-standings { display: none; }
+.hud-std-info { flex-shrink: 0; -unity-font-definition: var(--font-bold); font-size: 19px; color: var(--mhk-gray-600); -unity-text-align: middle-center; margin: 0 0 10px 0; padding: 0; }
+.hud-results .hud-std-info { display: none; }
+.hud-pause-standings { display: none; width: 100%; max-width: 1080px; max-height: 100%; }
 .hud-pause.preview-standings > .hud-pause-standings { display: flex; }
 .hud-pause.preview-standings > #panel { display: none; }
-.hud-std-move { width: 140px; flex-shrink: 0; flex-direction: row; justify-content: center; align-items: center; }
-.icon.hud-std-move-icon { width: 28px; height: 28px; -unity-background-image-tint-color: var(--mhk-gray-400); }
-.hud-std-move-label { -unity-font-definition: var(--font-bold); font-size: 22px; color: var(--mhk-gray-500); padding: 0; margin: 0 0 0 2px; }
+.hud-std-row.leader, TemplateContainer.sample-leader > .hud-std-row { background-color: rgba(255, 180, 0, 0.2); border-color: rgba(201, 138, 0, 0.45); border-left-color: var(--mhk-accent-deep); }
+.hud-std-row.me.leader, TemplateContainer.sample-me.sample-leader > .hud-std-row { background-color: var(--mhk-accent); border-color: var(--mhk-accent-deep); border-left-color: var(--mhk-gray-900); }
+.icon.hud-std-crown { width: 26px; height: 26px; margin: 0 8px 0 8px; -unity-background-image-tint-color: var(--mhk-accent-deep); display: none; }
+.hud-std-row.leader .hud-std-crown, TemplateContainer.sample-leader > .hud-std-row .hud-std-crown { display: flex; }
+.hud-std-row.me .icon.hud-std-crown { -unity-background-image-tint-color: var(--mhk-gray-900); }
+.hud-std-move-cell { width: 110px; flex-shrink: 0; justify-content: center; }
+.hud-std-move { height: 32px; padding: 0 10px 0 6px; border-radius: 16px; justify-content: center; align-items: center; background-color: rgba(23, 25, 29, 0.06); }
+.hud-std-move.same, TemplateContainer.sample-same .hud-std-move { padding: 0 6px; }
+.icon.hud-std-move-icon { width: 22px; height: 22px; -unity-background-image-tint-color: var(--mhk-gray-400); }
+.hud-std-move-label { -unity-font-definition: var(--font-bold); font-size: 19px; color: var(--mhk-gray-500); padding: 0; margin: 0 0 0 2px; }
+.hud-std-move.up { background-color: rgba(24, 121, 78, 0.14); }
 .hud-std-move.up .icon.hud-std-move-icon { -unity-background-image-tint-color: var(--mhk-good-ink); }
 .hud-std-move.up .hud-std-move-label { color: var(--mhk-good-ink); }
-.hud-std-move.down .icon.hud-std-move-icon { -unity-background-image-tint-color: var(--mhk-bad-ink); }
-.hud-std-move.down .hud-std-move-label { color: var(--mhk-bad-ink); }
-.hud-std-gain { width: 160px; flex-shrink: 0; }
-.hud-res-cell.hud-std-gain { color: var(--mhk-gray-600); }
-.hud-std-total { width: 180px; flex-shrink: 0; }
-.hud-results-row .hud-std-total {
+.hud-std-move.down, TemplateContainer.sample-down .hud-std-move { background-color: rgba(194, 54, 44, 0.14); }
+.hud-std-move.down .icon.hud-std-move-icon, TemplateContainer.sample-down .hud-std-move.up .icon.hud-std-move-icon { background-image: url("Icons/arrow_downward.png"); -unity-background-image-tint-color: var(--mhk-bad-ink); }
+.hud-std-move.down .hud-std-move-label, TemplateContainer.sample-down .hud-std-move.up .hud-std-move-label { color: var(--mhk-bad-ink); }
+TemplateContainer.sample-same .hud-std-move { background-color: rgba(23, 25, 29, 0.06); }
+TemplateContainer.sample-same .hud-std-move.up .icon.hud-std-move-icon { background-image: url("Icons/remove.png"); -unity-background-image-tint-color: var(--mhk-gray-400); }
+.hud-std-row.me .hud-std-move, TemplateContainer.sample-me > .hud-std-row .hud-std-move { background-color: rgba(255, 255, 255, 0.45); }
+.hud-std-gain { width: 100px; flex-shrink: 0; }
+.hud-res-cell.hud-std-gain { font-size: 21px; color: var(--mhk-gray-500); }
+.hud-std-row.me .hud-res-cell.hud-std-gain, TemplateContainer.sample-me > .hud-std-row .hud-res-cell.hud-std-gain { color: var(--mhk-gray-800); }
+.hud-std-total-cell { width: 120px; flex-shrink: 0; justify-content: center; }
+.hud-std-total {
     -unity-font-definition: var(--font-display);
     font-size: 30px;
     color: var(--mhk-gray-900);
+    min-width: 72px; height: 46px;
+    padding: 0 12px 2px 12px; margin: 0;
+    border-radius: 12px;
+    background-color: rgba(23, 25, 29, 0.08);
     -unity-text-align: middle-center;
-    padding: 0; margin: 0;
 }
-.hud-standings.no-move .hud-std-move, .hud-standings.no-gain .hud-std-gain { display: none; }
+.hud-std-row.me .hud-std-total, TemplateContainer.sample-me > .hud-std-row .hud-std-total { background-color: rgba(255, 255, 255, 0.45); }
+.hud-std-row.leader .hud-std-total, TemplateContainer.sample-leader > .hud-std-row .hud-std-total { font-size: 34px; background-color: var(--mhk-accent); border-width: 2px; border-color: var(--mhk-accent-deep); }
+.hud-std-row.leader.me .hud-std-total { color: var(--mhk-accent); background-color: var(--mhk-gray-900); border-color: var(--mhk-gray-900); }
+.hud-standings.no-move .hud-std-move-cell, .hud-standings.no-gain .hud-std-gain { display: none; }
+.hud-std-champion {
+    display: none;
+    flex-shrink: 0;
+    align-self: center;
+    margin: 4px 0 14px 0;
+    padding: 10px 34px 12px 16px;
+    border-radius: 22px;
+    border-width: 2px; border-color: var(--mhk-accent-deep);
+    background-color: var(--mhk-accent);
+}
+.preview-champion .hud-std-champion { display: flex; }
+.hud-std-champion.me { border-color: var(--mhk-gray-900); }
+.hud-std-champion-pic { width: 104px; height: 104px; flex-shrink: 0; align-items: center; justify-content: center; margin-right: 20px; }
+.sunburst.hud-std-champion-burst { left: -34px; top: -34px; width: 172px; height: 172px; opacity: 0.9; }
+.driver-icon.hud-std-champion-portrait { width: 96px; height: 96px; margin: 0; border-radius: 48px; border-width: 4px; border-color: var(--mhk-white); background-color: var(--mhk-white); }
+.driver-icon.hud-std-champion-kart { position: absolute; right: -4px; bottom: -2px; width: 40px; height: 40px; margin: 0; border-radius: 10px; background-color: var(--mhk-white); }
+.hud-std-champion-text { justify-content: center; }
+.icon.hud-std-champion-trophy { width: 26px; height: 26px; margin-right: 6px; -unity-background-image-tint-color: var(--mhk-gray-900); }
+.hud-std-champion-caption { -unity-font-definition: var(--font-bold); font-size: 19px; color: var(--mhk-gray-900); letter-spacing: 2px; padding: 0; margin: 0; }
+.hud-std-champion-name { -unity-font-definition: var(--font-display); font-size: 46px; color: var(--mhk-gray-900); letter-spacing: 0.5px; padding: 0; margin: -4px 0 0 0; white-space: nowrap; }
+.hud-std-champion-points { -unity-font-definition: var(--font-bold); font-size: 22px; color: var(--mhk-gray-800); padding: 0; margin: -4px 0 0 0; }
 
 /* Touch controls. With touch controls (.touch on the speedometer and the minimap) those two take the places below, clear
  * of bottom corner buttons (Minimap fits its height between its bottom offset and the lap text). The default touch layout
@@ -703,9 +783,8 @@ TemplateContainer.sample-me > .hud-results-row .hud-std-total,
 .mhk-button.hud-net-toast-button { margin: 0; min-width: 0; height: 44px; padding: 0 16px 0 12px; }
 
 /* Results, online: outcome badges in the time column, the race's chips under the title, the return countdown. */
-.hud-res-outcome { width: 190px; flex-direction: row; justify-content: center; align-items: center; }
+.hud-res-outcome { flex-direction: row; justify-content: center; align-items: center; }
 .hud-res-outcome .info-chip { margin: 0; }
-.hud-results-chips { justify-content: center; margin: 2px 0 10px 0; }
 .hud-res-countdown {
     -unity-font-definition: var(--font-display);
     font-size: 20px;

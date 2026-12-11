@@ -5,7 +5,8 @@ namespace MHK.Core
 {
     /// <summary>
     /// First scene: initialises <see cref="GameRoot"/>, then opens the menu or a command-line quick race (<c>-race</c>,
-    /// <c>-variant</c> (a variant key such as core.reverse+core.night), <c>-mode</c>, <c>-opponents</c>).
+    /// <c>-variant</c> (a variant key such as core.reverse+core.night), <c>-mode</c>, <c>-opponents</c>, <c>-difficulty</c>
+    /// (the engine class, Easy for 50cc up to Extreme for 250cc)).
     /// </summary>
     public class BootLoader : MonoBehaviour
     {
@@ -31,6 +32,7 @@ namespace MHK.Core
             var session = GameSession.CreateQuickRace(root.Content, trackId, opponents);
             session.variants.Add(CommandLine.Value("-variant") ?? "");
             if (Enum.TryParse<GameMode>(CommandLine.Value("-mode"), true, out var mode)) session.mode = mode;
+            if (Enum.TryParse<Difficulty>(CommandLine.Value("-difficulty"), true, out var difficulty)) session.difficulty = difficulty;
             SceneFlow.StartSession(session);
             return true;
         }

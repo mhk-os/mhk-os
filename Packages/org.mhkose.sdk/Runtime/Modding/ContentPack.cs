@@ -44,11 +44,11 @@ namespace MHK.Modding
         public AudioClip skidLoop;
         [Tooltip("Hard collision (MHK2 CAL_crash).")]
         public AudioClip crashSound;
-        [Tooltip("Played on a kart when it is put back on the track (MHK2 CAL_respawn). Each driver hears the sound of " +
-                 "the character's game, then the kart's.")]
+        [Tooltip("Played on a kart when it is put back on the track (MHK2 CAL_respawn). Each kart plays the sound of " +
+                 "its own game, then the driver's (a driver without a kart counts as the kart).")]
         public AudioClip respawnSound;
         [Tooltip("Played on a kart when it starts to fall (drop geometry, a hole), in place of the fall reaction's own " +
-                 "sound (MHK2 CAL_drop). Each driver hears the sound of the character's game, then the kart's.")]
+                 "sound (MHK2 CAL_drop). Each kart plays the sound of its own game, then the driver's.")]
         public AudioClip fallSound;
         [Tooltip("Played on a kart when it is squashed flat (crushers, stompers, a train, a falling weight), in place of " +
                  "the squashing effect's own sound. Each driver hears the sound of the character's game, then the kart's.")]

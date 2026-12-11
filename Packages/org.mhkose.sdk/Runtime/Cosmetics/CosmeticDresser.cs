@@ -7,7 +7,8 @@ namespace MHK.Cosmetics
     /// <summary>
     /// Puts cosmetics on a driver at its measured anchors (<see cref="CosmeticAnchors"/>). Each model hangs on the bone of
     /// its anchor, upright in the kart's frame of the measured pose, scaled from its <see cref="CosmeticDefinition.fitWidth"/>
-    /// to the driver's head or shoulders and shifted by its <see cref="CosmeticDefinition.offset"/> at that scale. Capes
+    /// to the driver's head or shoulders and shifted by its <see cref="CosmeticDefinition.offset"/> at that scale. Hats
+    /// also take the driver's own fit (<see cref="CharacterDefinition.hatOffset"/>, hatTilt and hatScale). Capes
     /// get the driver's obstacles (<see cref="CosmeticAnchors.Obstacles"/>).
     /// </summary>
     public static class CosmeticDresser
@@ -40,10 +41,10 @@ namespace MHK.Cosmetics
             var taken = new HashSet<CosmeticSlot>();
             if (choices != null && content != null)
                 foreach (var choice in choices)
-                    TryWear(anchors, content.Get<CosmeticDefinition>(choice.id), choice.color, taken);
+                    TryWear(anchors, content.Get<CosmeticDefinition>(choice.id), choice.color, taken, character);
             if (character == null) return;
             foreach (var own in character.ownCosmetics)
-                if (own != null) TryWear(anchors, own, own.defaultColor, taken);
+                if (own != null) TryWear(anchors, own, own.defaultColor, taken, character);
         }
 
         /// <summary>Takes off every cosmetic below <paramref name="driver"/>.</summary>
@@ -53,13 +54,14 @@ namespace MHK.Cosmetics
             foreach (var item in driver.GetComponentsInChildren<CosmeticItem>(true)) Object.Destroy(item.gameObject);
         }
 
-        static void TryWear(CosmeticAnchors anchors, CosmeticDefinition definition, Color32 color, HashSet<CosmeticSlot> taken)
+        static void TryWear(CosmeticAnchors anchors, CosmeticDefinition definition, Color32 color, HashSet<CosmeticSlot> taken,
+            CharacterDefinition character)
         {
             if (definition == null || definition.prefab == null || taken.Contains(definition.slot)) return;
             var anchor = anchors.Of(definition.slot);
             if (!anchor.IsSet) return;
             taken.Add(definition.slot);
-            var model = Wear(anchor, definition, color);
+            var model = Wear(anchor, definition, color, definition.slot == CosmeticSlot.Hat ? character : null);
             var cloths = model.GetComponentsInChildren<CosmeticCloth>(true);
             foreach (var cloth in cloths) cloth.Obstacles = anchors.Obstacles;
             if (definition.slot == CosmeticSlot.Body && cloths.Length == 0) FitToBack(anchors, model);
@@ -106,16 +108,20 @@ namespace MHK.Cosmetics
             return found;
         }
 
-        static GameObject Wear(CosmeticAnchors.Anchor anchor, CosmeticDefinition definition, Color32 color)
+        // fit is the driver's own hat fit (null for other items and drivers without one).
+        static GameObject Wear(CosmeticAnchors.Anchor anchor, CosmeticDefinition definition, Color32 color, CharacterDefinition fit)
         {
-            var fit = definition.fitWidth > 0f && anchor.width > 0f ? Mathf.Clamp(anchor.width / definition.fitWidth, MinFit, MaxFit) : 1f;
-            var scale = fit * anchor.frameToBone;
+            var size = definition.fitWidth > 0f && anchor.width > 0f ? Mathf.Clamp(anchor.width / definition.fitWidth, MinFit, MaxFit) : 1f;
+            if (fit != null) size *= fit.hatScale;
+            var scale = size * anchor.frameToBone;
             var model = Object.Instantiate(definition.prefab, anchor.bone, false);
             model.name = "Cosmetic " + definition.Id;
             var t = model.transform;
-            t.localRotation = anchor.rotation;
+            var rotation = fit != null ? anchor.rotation * Quaternion.Euler(-fit.hatTilt, 0f, 0f) : anchor.rotation;
+            t.localRotation = rotation;
             t.localScale = definition.prefab.transform.localScale * scale;
-            t.localPosition = anchor.position + anchor.rotation * (definition.offset * scale);
+            t.localPosition = anchor.position + rotation * (definition.offset * scale);
+            if (fit != null) t.localPosition += anchor.rotation * (fit.hatOffset * anchor.frameToBone);
             var layer = anchor.bone.gameObject.layer;
             foreach (var child in model.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = layer;
             var item = model.TryGetComponent(out CosmeticItem own) ? own : model.AddComponent<CosmeticItem>();
