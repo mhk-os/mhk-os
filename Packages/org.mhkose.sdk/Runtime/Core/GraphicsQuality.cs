@@ -83,7 +83,8 @@ namespace MHK.Core
         /// <summary>
         /// Preset tier of the applied options (Custom by its shadow quality), High when none were applied (editor scenes).
         /// Besides the Quality level it sets the shader detail (<see cref="MHKLitIds.DetailCut"/>), tyre spray, headlight
-        /// spot lights, the speed effect, cloth cosmetics and the menu glass blur.
+        /// spot lights, the track's realtime lights (<see cref="TrackLights"/>), the speed effect, cloth cosmetics and the
+        /// menu glass blur.
         /// </summary>
         public static GraphicsPreset Tier => current == null ? GraphicsPreset.High : TierOf(current);
 
@@ -111,10 +112,14 @@ namespace MHK.Core
             SceneGraphics.ApplyCameras(current.antiAliasing == AntiAliasing.FXAA, renderer);
         }
 
-        /// <summary>Per frame: keeps the ambient cube current and the render height matched to the window height.</summary>
+        /// <summary>
+        /// Runs every frame. Keeps the ambient cube current, the track's realtime lights within the tier's budget and the
+        /// render height matched to the window height.
+        /// </summary>
         public static void Tick()
         {
             AmbientCube.Update();
+            TrackLights.Tick();
             if (current == null || Screen.height == appliedScreenHeight) return;
             QualityLevels.SetRenderScale(RenderScale(current));
         }

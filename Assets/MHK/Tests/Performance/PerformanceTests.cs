@@ -43,8 +43,11 @@ namespace MHK.Tests.Performance
         const int TimeoutMs = 300_000;
         static readonly string[] HeavyOptions = { "core.rain", "core.night" };
 
-        /// <summary>Rain on water (Island), night on water (Pirate Island), a dense city (Barcelona), a detailed indoor level (Production).</summary>
-        static readonly string[] Tracks = { "mhk2.island", "mhk3.pirate_island", "mhkt.barcelona", "tincan.production" };
+        /// <summary>
+        /// Rain on water (Island), night on water (Pirate Island), a dense city (Barcelona), a detailed indoor level
+        /// (Production) and 56 lanterns lighting a graveyard 75 m around each (Booo!).
+        /// </summary>
+        static readonly string[] Tracks = { "mhk2.island", "mhk3.pirate_island", "mhkt.barcelona", "tincan.production", "mhke.graveyard" };
 
         public static IEnumerable<DeviceProfile> Profiles => DeviceProfile.All;
         public static IEnumerable<string> RaceTracks => Tracks;
