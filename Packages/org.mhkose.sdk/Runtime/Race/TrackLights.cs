@@ -70,18 +70,26 @@ namespace MHK.Race
         public static void Tick()
         {
             if (lamps.Count == 0) return;
-            var budget = LightsPerPixel;
-            if (budget <= 0f)
+            var race = RaceManager.Current;
+            Tick(race != null ? race.RaceCamera : null, LightsPerPixel, Time.unscaledDeltaTime);
+        }
+
+        /// <summary>
+        /// One step of <see cref="Tick()"/> seen from <paramref name="cam"/>, with <paramref name="lightsPerPixel"/> as the
+        /// budget (0 lights every light) and <paramref name="deltaTime"/> seconds of fading.
+        /// </summary>
+        public static void Tick(Camera cam, float lightsPerPixel, float deltaTime)
+        {
+            if (lamps.Count == 0) return;
+            if (lightsPerPixel <= 0f)
             {
                 if (limited) ShowAll();
                 return;
             }
-            var race = RaceManager.Current;
-            var cam = race != null ? race.RaceCamera : null;
             if (cam == null) return;
             limited = true;
-            Choose(cam, budget);
-            var step = Time.unscaledDeltaTime / FadeSeconds;
+            Choose(cam, lightsPerPixel);
+            var step = deltaTime / FadeSeconds;
             for (var i = 0; i < lamps.Count; i++)
             {
                 var lamp = lamps[i];
@@ -93,6 +101,22 @@ namespace MHK.Race
             }
         }
 
+        /// <summary>Whether the budget counts <paramref name="light"/>: a point or spot light that is not baked.</summary>
+        public static bool IsBudgeted(Light light)
+        {
+            if (light.type is not (LightType.Point or LightType.Spot)) return false;
+            var baking = light.bakingOutput;
+            return !(baking.isBaked && baking.lightmapBakeType == LightmapBakeType.Baked);
+        }
+
+        /// <summary>Share of <paramref name="cam"/>'s screen within the range of <paramref name="light"/>, as the budget counts it (0 to 1).</summary>
+        public static float ScreenShare(Camera cam, Light light)
+        {
+            GeometryUtility.CalculateFrustumPlanes(cam, planes);
+            var view = cam.transform;
+            return ScreenShare(cam, light.transform.position, light.range, view.position, view.forward, TanHalfFov(cam));
+        }
+
         // Ranks the lights in view by their brightness at the camera and keeps the best until the budget is spent. A light
         // too wide for what is left gives its place to smaller ones further down.
         static void Choose(Camera cam, float budget)
@@ -100,7 +124,7 @@ namespace MHK.Race
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             var eye = cam.transform.position;
             var forward = cam.transform.forward;
-            var tanHalfFov = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            var tanHalfFov = TanHalfFov(cam);
             visible.Clear();
             for (var i = 0; i < lamps.Count; i++)
             {
@@ -141,6 +165,8 @@ namespace MHK.Race
             return width * height * (Mathf.PI / 4f);
         }
 
+        static float TanHalfFov(Camera cam) => Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+
         static float LightsPerPixel => GraphicsQuality.Tier switch
         {
             GraphicsPreset.Low => LowTierLightsPerPixel,
@@ -154,9 +180,7 @@ namespace MHK.Race
             foreach (var root in scene.GetRootGameObjects())
                 foreach (var light in root.GetComponentsInChildren<Light>(true))
                 {
-                    if (light.type is not (LightType.Point or LightType.Spot) || !light.enabled) continue;
-                    var baking = light.bakingOutput;
-                    if (baking.isBaked && baking.lightmapBakeType == LightmapBakeType.Baked) continue;
+                    if (!light.enabled || !IsBudgeted(light)) continue;
                     lamps.Add(new Lamp { light = light, colour = light.color });
                 }
         }

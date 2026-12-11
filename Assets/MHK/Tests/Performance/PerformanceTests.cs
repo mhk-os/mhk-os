@@ -18,10 +18,11 @@ namespace MHK.Tests.Performance
     /// its frame rate: races on demanding tracks in their heaviest weather and time of day, and the main menu while its
     /// background race loads and shows. Every scenario logs its <see cref="FrameStats"/> as a "[Perf] {json}" line.
     /// <para>
-    /// The render budgets (SetPass calls, triangles, particles) count work, not time, so they hold on every machine: a
-    /// desktop run catches what would cost a low-end device its frame rate. The frame-rate and hitch checks measure the
-    /// machine the tests run on, so they are the device's verdict only on the device itself (elsewhere they catch gross
-    /// regressions). A desktop run has no Mobile Quality levels and stands in the PC level of the same tier.
+    /// The render budgets (SetPass calls, triangles, particles and lights per pixel) count work rather than time, so they
+    /// hold on every machine and a desktop run catches what would cost a low-end device its frame rate. The frame-rate
+    /// and hitch checks measure the machine the tests run on, so they are the device's verdict only on the device itself
+    /// (elsewhere they catch gross regressions). A desktop run has no Mobile Quality levels and stands in the PC level of
+    /// the same tier.
     /// </para>
     /// <para>
     /// The tests need a window (batch mode renders nothing and skips them). Editor: Test Runner, PlayMode, category
@@ -207,6 +208,7 @@ namespace MHK.Tests.Performance
             if (stats.setPassCalls > b.setPassCalls) over.Add($"{stats.setPassCalls} SetPass calls (budget {b.setPassCalls})");
             if (stats.triangles > b.triangles) over.Add($"{stats.triangles} triangles (budget {b.triangles})");
             if (stats.particles > b.particles) over.Add($"{stats.particles} particles (budget {b.particles})");
+            if (stats.lightsPerPixel > b.lightsPerPixel) over.Add($"{stats.lightsPerPixel:0.0} lights per pixel (budget {b.lightsPerPixel:0.0})");
             Assert.IsEmpty(over, $"{device} {stats.scenario}: " + string.Join(", ", over));
         }
 
