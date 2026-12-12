@@ -34,6 +34,7 @@ namespace MHK.Race
         readonly Vector3[] nearCorners = new Vector3[4];
         WeatherEffect[] weather;
         readonly List<Renderer> parts = new();
+        readonly List<Renderer> occluded = new();
         readonly List<Material> materials = new();
         readonly List<Mesh> poses = new();
         readonly RenderPipeline.StandardRequest request = new();
@@ -42,6 +43,7 @@ namespace MHK.Race
         Camera viewer, linked;
         ChaseCamera chase;
         int poseCount;
+        bool liveView, linkedInside;
 
         internal static void Bind(TrackRuntime track, Camera camera, Shader shader)
         {
@@ -77,6 +79,11 @@ namespace MHK.Race
             }
             if (sky != null && sky.sheltered)
                 weather = FindObjectsByType<WeatherEffect>(FindObjectsInactive.Include);
+            if (sky != null && sky.interiorPanorama.x != 0f && sky.exteriorPanorama.x != 0f)
+            {
+                RenderPipelineManager.beginCameraRendering += CullOtherWorld;
+                RenderPipelineManager.endCameraRendering += RestoreKarts;
+            }
             var go = new GameObject("Portal view");
             go.transform.SetParent(transform, false);
             linked = go.AddComponent<Camera>();
@@ -87,6 +94,33 @@ namespace MHK.Race
             data.requiresColorTexture = false;
             data.requiresDepthTexture = false;
             properties = new MaterialPropertyBlock();
+        }
+
+        // The depth shell hides distant karts but doesn't stop both cameras submitting their meshes.
+        void CullOtherWorld(ScriptableRenderContext context, Camera camera)
+        {
+            if (!liveView || (camera != viewer && camera != linked)) return;
+            var inside = camera == linked ? linkedInside : sky.region.Contains(camera.transform.position);
+            for (var i = 0; i < Kart.All.Count; i++)
+            {
+                var kart = Kart.All[i];
+                if (sky.region.Contains(kart.transform.position) == inside) continue;
+                kart.GetComponentsInChildren(false, parts);
+                foreach (var part in parts)
+                {
+                    if (!part.enabled || part.forceRenderingOff) continue;
+                    part.forceRenderingOff = true;
+                    occluded.Add(part);
+                }
+            }
+        }
+
+        void RestoreKarts(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera != viewer && camera != linked) return;
+            foreach (var part in occluded)
+                if (part != null) part.forceRenderingOff = false;
+            occluded.Clear();
         }
 
         void LateUpdate()
@@ -118,6 +152,7 @@ namespace MHK.Race
                 largestArea = area;
             }
             poseCount = 0;
+            liveView = largest != null;
             foreach (var window in windows)
             {
                 var live = low ? window == largest : window.rect.width > 0f;
@@ -269,7 +304,8 @@ namespace MHK.Race
             gate.portalWindow.forceRenderingOff = true;
             // Weather meshes follow the main eye in LateUpdate, after this offscreen pass. Never reuse the
             // preceding city frame's streaks or splashes when viewing a sheltered exit through a window.
-            var dry = weather != null && sky.region.Contains(exit.position);
+            linkedInside = sky != null && sky.region.Contains(exit.position);
+            var dry = weather != null && linkedInside;
             if (dry) foreach (var effect in weather) effect.HideForPortal(true);
             try
             {
@@ -295,14 +331,13 @@ namespace MHK.Race
             {
                 var kart = Kart.All[i];
                 var centre = kart.transform.position;
-                if (gate.Contains(centre)) DrawOtherHalf(kart, entry.position, entry.forward, map);
-                else if (gate.Contains(inverse.MultiplyPoint3x4(centre))) DrawOtherHalf(kart, exit.position, -exit.forward, inverse);
+                if (gate.Contains(centre)) DrawOtherHalf(kart, entry.position, entry.forward, map, linked);
+                else if (gate.Contains(inverse.MultiplyPoint3x4(centre))) DrawOtherHalf(kart, exit.position, -exit.forward, inverse, viewer);
             }
         }
 
-        // A wheel may already be entirely across while the chassis straddles the plane. Keep the driver's pose,
-        // wheel spin and material overrides. The entrance depth and exit near plane cut complementary halves.
-        void DrawOtherHalf(Kart kart, Vector3 origin, Vector3 normal, Matrix4x4 map)
+        // A wheel can reach the exit before the chassis. Draw its current pose in the opposite camera only.
+        void DrawOtherHalf(Kart kart, Vector3 origin, Vector3 normal, Matrix4x4 map, Camera camera)
         {
             kart.GetComponentsInChildren(false, parts);
             var axis = new Vector3(Mathf.Abs(normal.x), Mathf.Abs(normal.y), Mathf.Abs(normal.z));
@@ -327,7 +362,10 @@ namespace MHK.Race
                 for (var i = 0; i < materials.Count && i < mesh.subMeshCount; i++)
                 {
                     if (materials[i] == null) continue;
-                    var draw = new RenderParams(materials[i]) { layer = r.gameObject.layer, matProps = properties, receiveShadows = r.receiveShadows };
+                    var draw = new RenderParams(materials[i])
+                    {
+                        camera = camera, layer = r.gameObject.layer, matProps = properties, receiveShadows = r.receiveShadows
+                    };
                     Graphics.RenderMesh(draw, mesh, i, matrix);
                 }
             }
@@ -335,6 +373,9 @@ namespace MHK.Race
 
         void OnDestroy()
         {
+            RenderPipelineManager.beginCameraRendering -= CullOtherWorld;
+            RenderPipelineManager.endCameraRendering -= RestoreKarts;
+            RestoreKarts(default, viewer);
             foreach (var window in windows)
             {
                 Destroy(window.surface);
