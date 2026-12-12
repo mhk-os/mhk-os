@@ -93,7 +93,7 @@ namespace MHK.UI
             if (tooltips == null || tooltips.Root != Root) tooltips = new UiTooltips(Root);
             Bind();
             UiTree.PlayEntry(Root);
-            UiGlass.Apply(Root);
+            if (this is RaceHud) UiGlass.Apply(Root);
             if (InsetBySafeArea && Root.childCount > 0) SafeArea.Track(Root[0]);
             AfterBind();
         }

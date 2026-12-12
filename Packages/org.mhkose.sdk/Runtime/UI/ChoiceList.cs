@@ -57,7 +57,6 @@ namespace MHK.UI
             overlay.Add(list);
             Register();
             host.Add(overlay);
-            UiGlass.Apply(host);
         }
 
         Button Item(int value, string text, string tooltip)

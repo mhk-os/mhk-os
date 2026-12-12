@@ -124,7 +124,8 @@ namespace MHK.Race
         {
             kart = Kart.FromCollider(other);
             // A remote racer is hit by hazards on its own client (its state shows the effect).
-            def = kart == null || kart.IsRemote || kart.Eliminated || kart.Effects.Ghost ? null : Effect;
+            // Trains keep running past the parked finishers while the results screen is up.
+            def = kart == null || kart.IsRemote || kart.Eliminated || kart.Progress.Finished || kart.Effects.Ghost ? null : Effect;
             return def != null && !kart.Effects.Has(def) && !kart.Effects.HasRespawnPending;
         }
 

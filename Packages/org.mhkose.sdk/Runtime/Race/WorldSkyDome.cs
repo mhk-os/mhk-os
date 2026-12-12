@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using MHK.Core;
 using MHK.Modding;
 using MHK.Rendering;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -15,7 +16,8 @@ namespace MHK.Race
     /// camera's far clip is raised to reach the dome from anywhere near the racing lines. The unfogged shell writes
     /// depth to hide geometry outside it; smaller sun flares glow over the shell, before the world is drawn.
     /// </summary>
-    public sealed class WorldSkyDome : MonoBehaviour
+    [DefaultExecutionOrder(999)] // After the chase camera, before WeatherEffect draws its camera-relative rain.
+    public sealed partial class WorldSkyDome : MonoBehaviour
     {
         // Source games whose engines kept the sky dome in the world. Their tracks imported by older SDKs carry a
         // FollowCameraPosition instead.
@@ -26,6 +28,53 @@ namespace MHK.Race
         const float CameraReach = 50f;
 
         readonly List<Material> copies = new();
+
+        [Tooltip("Optional second environment in world space. Keep the boundary away from the driving camera, e.g. between two linked gates.")]
+        public Bounds region;
+        [Tooltip("Renderers visible only inside the region. Disable the second sky in the scene, but leave scenery on for baking.")]
+        public Renderer[] interior;
+        [Tooltip("Renderers visible only outside the region, including the default sky.")]
+        public Renderer[] exterior;
+        [Tooltip("Keep the region dry in the cover map and stop precipitation and storm sounds when the camera enters.")]
+        public bool sheltered;
+        bool inside, viewSet;
+        [AutoStaticsCleanup] static WorldSkyDome shelter;
+
+        internal static bool Sheltered => shelter != null;
+
+        void OnDisable()
+        {
+            if (shelter == this) shelter = null;
+            viewSet = false;
+        }
+
+        void Start()
+        {
+            if (interior == null || interior.Length == 0) enabled = false;
+        }
+
+        void LateUpdate()
+        {
+            var camera = Camera.main;
+            if (camera != null) SetView(camera.transform.position);
+        }
+
+        /// <summary>Switch skies and distant scenery on a change of region. Also used for offline preview cameras.</summary>
+        public void SetView(Vector3 eye)
+        {
+            if (interior == null || interior.Length == 0) return;
+            var next = region.Contains(eye);
+            if (viewSet && next == inside) return;
+            viewSet = true;
+            inside = next;
+            if (sheltered && Application.isPlaying)
+            {
+                if (inside) shelter = this;
+                else if (shelter == this) shelter = null;
+            }
+            foreach (var r in interior) if (r != null) r.enabled = inside;
+            foreach (var r in exterior) if (r != null) r.enabled = !inside;
+        }
 
         /// <summary>Whether the engine of <paramref name="sourceGame"/> (a pack id) kept its sky domes in the world.</summary>
         public static bool IsWorldSkyGame(string sourceGame) =>

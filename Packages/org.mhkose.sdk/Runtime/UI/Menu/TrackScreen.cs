@@ -9,14 +9,9 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Track browser (Track.uxml): a card per track and the info panel of the hovered or focused one (laps or arena,
-    /// records). Battles list arenas first, the other modes the tracks that host races (circuits and raceable arenas).
-    /// Every mode then opens the race settings (a time trial, its track fixed on its records page, right after the kart).
-    /// For the online lobby it lists the lobby's tracks (arenas in battle lobbies), with a Random card first and the
-    /// remaining time while voting (<see cref="LobbyPick.Vote"/>), or the next race's track for the room owner
-    /// (<see cref="LobbyPick.OwnerPick"/>; between sets of a race room the footer's
-    /// Championships opens the Cup page with the lobby's cups, <see cref="LobbyScreen.CanStartCup"/>). In the lobby modes
-    /// a track that offers variants asks for one (<see cref="TrackVariantPrompt"/>); Random takes the default.
+    /// Track.uxml lists arenas first for battles and only raceable tracks for races. Time trials use the track from
+    /// the records page. Online, Random takes the default variant and other cards open <see cref="TrackVariantPrompt"/>
+    /// if the track has variants. Between sets the room owner can also start a cup via <see cref="LobbyScreen.CanStartCup"/>.
     /// </summary>
     public class TrackScreen : CardGridScreen<TrackDefinition>
     {
@@ -37,7 +32,7 @@ namespace MHK.UI
         [SerializeField, Tooltip("A record. {0} = time, {1} = driver.")]
         string recordFormat = "{0} | {1}";
         [SerializeField, Tooltip("Shown instead of a record time when there is none.")]
-        string noRecord = "—";
+        string noRecord = "-";
         [SerializeField, Tooltip("Header title while voting in an online lobby (the countdown is a badge beside it).")]
         string voteTitle = "Vote for the next track";
         [SerializeField, Tooltip("Header title when the room owner picks the next track.")]
@@ -47,7 +42,7 @@ namespace MHK.UI
         [SerializeField, Tooltip("Title of the Random card in the lobby modes.")]
         string randomTitle = "Random";
         [SerializeField, Tooltip("Tooltip of the Random card while voting.")]
-        string randomTip = "A random track of the lobby: whoever's vote is drawn decides.";
+        string randomTip = "If your vote wins, the game picks a random track from this room.";
         [SerializeField, Tooltip("Tooltip of the Random card outside voting.")]
         string randomPickTip = "A random track of the lobby";
 
@@ -57,7 +52,7 @@ namespace MHK.UI
         Label lapsText, bestLap, bestRace;
         IVisualElementScheduledItem voteClock;
         Label voteTimer;
-        // While voting: the vote badge of each card by track id ("" = Random).
+        // An empty track ID means Random.
         readonly Dictionary<string, VisualElement> voteBadges = new();
 
         void Reset()
@@ -138,7 +133,6 @@ namespace MHK.UI
             voteTimer.text = Mathf.CeilToInt(Online.OnlineLobby.PhaseSecondsLeft).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        // Voting ended (or the lobby is gone): back to the lobby, which shows what was drawn. New votes update the cards.
         void OnLobbyChanged()
         {
             var lobby = Online.OnlineLobby.Current;
@@ -153,7 +147,7 @@ namespace MHK.UI
             ShowVotes();
         }
 
-        // Votes per card (all variants of a track together): their count, voters' names (and the variant) as tooltip.
+        // Variants share a vote count. The tooltip lists who voted for each variant.
         void ShowVotes()
         {
             var lobby = Online.OnlineLobby.Current;
@@ -203,6 +197,9 @@ namespace MHK.UI
             card.SetText("card-title", randomTitle);
             card.Q<Label>("card-tag")?.SetVisible(false);
             card.tooltip = lobby == LobbyPick.Vote ? randomTip : randomPickTip;
+            BindPreview(card, null);
+            Q<Label>("random-name").text = randomTitle;
+            Q<Label>("random-description").text = card.tooltip;
             card.Q("card-badge")?.SetVisible(false);
             var image = card.Q("card-image");
             image?.SetImage(null);
@@ -281,7 +278,6 @@ namespace MHK.UI
             TrackVariantPrompt.Show(from, track, settingRowTemplate, Lobby == LobbyPick.Vote ? voteConfirm : pickConfirm, key => Pick(track.Id, key));
         }
 
-        // The lobby modes: a vote, the owner's next track or a race against AI ("" = random) with a variant key.
         void Pick(string trackId, string variant)
         {
             switch (Lobby)

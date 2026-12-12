@@ -137,7 +137,6 @@ namespace MHK.UI
         {
             if (inPreset) options.MarkCustom();
             GameRoot.Instance.ApplyGraphicsSettings();
-            UiGlass.Apply(Root);
             RefreshLabels();
         }
 

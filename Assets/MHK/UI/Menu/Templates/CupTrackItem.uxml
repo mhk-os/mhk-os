@@ -1,10 +1,14 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- One track of the cup preview list. Code sets number and track-name. -->
+    <!-- The highlighted race follows the cup's rotating picture. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="cup-track-item">
         <ui:VisualElement class="badge">
             <ui:Label name="number" text="1" class="badge-label" />
         </ui:VisualElement>
-        <ui:Label name="track-name" text="Scribble Blocks" />
+        <ui:VisualElement name="track-picture" class="cup-thumb" picking-mode="Ignore" />
+        <ui:VisualElement class="cup-stop">
+            <ui:Label name="track-name" text="Scribble Blocks" class="cup-track-name" />
+            <ui:Label name="track-variant" class="cup-variant" />
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

@@ -11,8 +11,7 @@ namespace MHK.UI
     /// Title screen (Title.uxml): logo, the built-in mods download while they are missing, the game modes (Time Trials
     /// opens the records hub), Online, mods (dot for updates and downloads) / options / music / quit, the short commit of
     /// the build, the game update link, Credits, the achievements and the online account (username or Log in; a stored login that is
-    /// not online shows whether it reconnects, is offline or was refused, with the reason in the tooltip). Without Quit (mobile, WebGL)
-    /// Music joins Mods and Options in one row; pages shorter than <see cref="compactHeight"/> get a smaller logo.
+    /// not online shows whether it reconnects, is offline or was refused, with the reason in the tooltip).
     /// </summary>
     public class TitleScreen : MenuScreen
     {
@@ -39,6 +38,7 @@ namespace MHK.UI
             Q<Label>("version").text = BuildInfo.Commit;
             var page = Q<VisualElement>("page");
             page.RegisterCallback<GeometryChangedEvent>(_ => page.EnableInClassList("title-compact", page.layout.height < compactHeight));
+            FrameShowcaseIn(Q<VisualElement>("showcase-area"));
             getMods = OnClick("get-mods", () => ModsScreen.OpenModsSection(Flow));
             if (ModSources.BaseGamesMissing && !ModSources.AnyDownloading) FocusTarget = getMods;
             modsDot = Q<VisualElement>("mods-dot");
@@ -83,12 +83,7 @@ namespace MHK.UI
             OnClick("options", () => Flow.Show<OptionsScreen>());
             OnClick("music", () => Flow.Show<MusicScreen>());
             var quit = OnClick("quit", Application.Quit, click: false);
-            if (Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer)
-            {
-                // No Quit: Music joins Mods and Options instead of filling the second row alone.
-                Q<Button>("options").parent.Add(Q<Button>("music"));
-                quit.parent.SetVisible(false);
-            }
+            quit.SetVisible(!Application.isMobilePlatform && Application.platform != RuntimePlatform.WebGLPlayer);
         }
 
         void ShowSources()

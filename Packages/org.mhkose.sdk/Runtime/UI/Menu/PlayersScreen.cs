@@ -291,6 +291,11 @@ namespace MHK.UI
             var rank = row.Q<Label>("pl-rank");
             rank.text = s.rank > 0 ? s.rank.ToString(Invariant) : noRankText;
             rank.SetExclusiveClass(s.rank - 1, MedalClasses);
+            if (ranking && s.rank is >= 1 and <= 3)
+            {
+                row.EnableInClassList("pole", s.rank == 1);
+                UiAnim.AnimateIn(row, (s.rank - 1) * 32L, "from-left");
+            }
             var name = row.Q<Label>("pl-name");
             name.text = s.username;
             var tag = row.Q<Label>("pl-player-rank");

@@ -119,6 +119,17 @@ namespace MHK.Editor.Tracks
                 Mathf.Clamp(Mathf.CeilToInt(bounds.size.x / texel), 1, MaxResolution),
                 Mathf.Clamp(Mathf.CeilToInt(bounds.size.z / texel), 1, MaxResolution));
             Rasterize(parts, raster);
+            foreach (var root in trackScene.GetRootGameObjects())
+            foreach (var sky in root.GetComponentsInChildren<WorldSkyDome>())
+            {
+                if (!sky.sheltered) continue;
+                var lo = sky.region.min;
+                var hi = sky.region.max;
+                lo.y = hi.y;
+                raster.Triangle(lo, new Vector3(lo.x, hi.y, hi.z), hi);
+                raster.Triangle(lo, hi, new Vector3(hi.x, hi.y, lo.z));
+                bounds.Encapsulate(hi);
+            }
             return Save(raster, bounds.min.y, Mathf.Max(bounds.size.y, MinRange), assetPath);
         }
 

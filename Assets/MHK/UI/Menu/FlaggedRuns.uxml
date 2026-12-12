@@ -8,10 +8,11 @@
             <ui:Label name="title" text="Reports" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="trk-columns">
-                    <ui:VisualElement name="fr-panel" class="panel fr-list-panel">
+                    <ui:VisualElement name="fr-panel" class="panel fr-list-panel anim from-left">
                         <ui:VisualElement class="trk-section-head">
+                            <ui:VisualElement class="icon i-flag trk-section-icon" picking-mode="Ignore" />
                             <ui:Label text="Flagged runs" class="trk-section-title" />
                             <ui:VisualElement name="filter" class="tabs fr-filter">
                                 <ui:Instance template="Chip" class="sample-selected">
@@ -52,13 +53,14 @@
                             </ui:Button>
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement name="fr-side" class="panel fr-side">
+                    <ui:VisualElement name="fr-side" class="panel fr-side anim from-right">
                         <ui:VisualElement name="fr-detail-empty" class="lb-state fr-detail-empty">
                             <ui:VisualElement class="icon i-flag lb-state-icon" />
                             <ui:Label text="Pick a run" class="lb-state-label" />
                         </ui:VisualElement>
                         <ui:ScrollView name="fr-detail" mode="Vertical" horizontal-scroller-visibility="Hidden" class="trk-scroll fr-detail">
                             <ui:VisualElement class="fr-run-head">
+                                <ui:VisualElement class="rec-speed" picking-mode="Ignore" />
                                 <ui:Label name="fr-run-title" text="SmokeRacer" class="fr-run-name" />
                                 <ui:Label name="fr-run-time" text="03:21.40" class="fr-run-time" />
                             </ui:VisualElement>

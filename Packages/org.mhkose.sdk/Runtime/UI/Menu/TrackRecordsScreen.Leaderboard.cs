@@ -541,6 +541,11 @@ namespace MHK.UI
             var row = UiTree.Spawn<VisualElement>(leaderRowTemplate, parent);
             if (row == null) return;
             LeaderRows.Fill(row, run, alt, Submitted(run));
+            if (!run.hidden && run.rank is >= 1 and <= 3)
+            {
+                row.EnableInClassList("pole", run.rank == 1);
+                UiAnim.AnimateIn(row, (run.rank - 1) * 32L, "from-left");
+            }
             LeaderRows.AttachPlayer(row, run, ranks, cardOptions);
             globalRows.Add((run, row));
             row.Q<Button>("lb-main").clicked += () =>

@@ -19,10 +19,10 @@ namespace MHK.UI
     {
         [SerializeField, Tooltip("Menu camera. Draws the Menu layer (showcase, fade quad) over the neutral background, or over the race camera's picture while a race shows.")]
         Camera targetCamera;
-        [SerializeField, Tooltip("Colour behind the menu while no race or picture shows (the theme's gray-200).")]
-        Color neutralColor = new(0.804f, 0.82f, 0.839f);
+        [SerializeField, Tooltip("Colour behind the menu while no race or picture shows.")]
+        Color neutralColor = new(0.118f, 0.329f, 0.478f);
         [SerializeField, Tooltip("Colour behind the menu when no content can show a race (ShowEmpty), with the showcase light off.")]
-        Color emptyColor = new(0.16f, 0.16f, 0.17f);
+        Color emptyColor = new(0.1f, 0.28f, 0.434f);
         [SerializeField, Tooltip("Unlit transparent material (URP Unlit) of the full-view fade quad. Colour and texture are set per frame.")]
         Material fadeMaterial;
         [SerializeField, Tooltip("Distance of the fade quad in front of the menu camera (m): behind the showcase, inside the far clip plane.")]
@@ -32,7 +32,7 @@ namespace MHK.UI
         [SerializeField, Tooltip("Flat ambient light of the showcase over every background (the menu camera's MHK/Lit ambient, no bake, no fog).")]
         Color showcaseAmbient = new(0.86f, 0.74f, 0.66f);
         [SerializeField, Tooltip("Share of the neutral colour laid over the race while the showcase shows, so the driver and kart stand out.")]
-        [Range(0f, 1f)] float showcaseVeil = 0.35f;
+        [Range(0f, 1f)] float showcaseVeil = 0.24f;
         [Tooltip("Spun around its up axis (the showcase with the podium top).")]
         public Transform turntable;
         [Tooltip("Turntable spin while playing, degrees per second.")]

@@ -11,15 +11,18 @@
                     <ui:Label name="pl-you" text="You" class="lb-you" />
                     <ui:Label name="pl-country" text="DE" tooltip="Germany" class="lb-country" />
                     <ui:VisualElement name="pl-mod" tooltip="Moderator" class="icon i-shield_person pl-mod" />
+                    <ui:VisualElement name="pl-online" tooltip="Online now" class="pl-online" />
                 </ui:VisualElement>
                 <ui:Label name="pl-sub" text="Registered 26 Oct 2026" class="pl-sub" />
             </ui:VisualElement>
-            <ui:VisualElement name="pl-online" tooltip="Online now" class="pl-online" />
             <ui:VisualElement name="pl-playtime" tooltip="Time played" class="pl-playtime">
                 <ui:VisualElement class="icon i-hourglass_top pl-playtime-icon" />
                 <ui:Label name="pl-playtime-label" text="12 h 34 min" class="pl-playtime-label" />
             </ui:VisualElement>
-            <ui:Label name="pl-score" text="1240" tooltip="Points from online races" class="pl-score" />
+            <ui:VisualElement class="pl-score-box">
+                <ui:VisualElement class="icon i-emoji_events pl-score-icon" picking-mode="Ignore" />
+                <ui:Label name="pl-score" text="1240" tooltip="Points from online races" class="pl-score" />
+            </ui:VisualElement>
         </ui:Button>
         <ui:VisualElement class="row lb-actions">
             <ui:Button name="pl-runs" tooltip="Time trial runs" class="mhk-button small secondary icon-only">

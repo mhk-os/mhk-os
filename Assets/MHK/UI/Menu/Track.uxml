@@ -1,16 +1,16 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Track choice. Code fills title (battles, lobby modes), tabs, card-grid (one picture card per track) and the info panel (hovered or focused card: picture, name, game, laps or arena, records from the save). The current card (class current, thick ring: focused, else the chosen track, else the first) is what next (footer) goes on with; picking a card goes on at once. next is hidden in the lobby modes, where a card (Random included) is the vote or pick. empty (with the built-in mods download while they are missing) replaces the body when no track is loaded. cups (footer) shows only for an online room owner picking between sets of an owner-pick race room and opens the Cup page with the room's cups. Preview classes on page: preview-arena (arena line instead of laps), preview-empty. -->
+    <!-- Next picks the current track. Lobby picks also offer Random. Preview classes on page: preview-arena, preview-empty. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="Chip" src="/Assets/MHK/UI/Menu/Templates/Chip.uxml" />
     <ui:Template name="TrackCard" src="/Assets/MHK/UI/Menu/Templates/TrackCard.uxml" />
-    <ui:VisualElement name="page" class="menu-page">
+    <ui:VisualElement name="page" class="menu-page selection-page">
         <ui:VisualElement class="header anim pop">
             <ui:Label name="title" text="Choose a track" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="browser">
-                    <ui:VisualElement class="browser-list">
+                    <ui:VisualElement class="browser-list anim from-left">
                         <ui:VisualElement name="tabs" class="tabs">
                             <ui:Instance template="Chip" class="sample-selected">
                                 <ui:AttributeOverrides element-name="chip" text="All" />
@@ -92,21 +92,33 @@
                             </ui:VisualElement>
                         </ui:ScrollView>
                     </ui:VisualElement>
-                    <ui:VisualElement name="info-panel" class="panel browser-preview">
-                        <ui:VisualElement name="info-image" class="browser-image" style="background-image: url(&quot;/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png&quot;);" />
-                        <ui:Label name="info-name" text="Scribble Blocks" class="browser-name" />
-                        <ui:Label name="info-game" text="Moorhuhn Kart Extra" class="info-game" />
-                        <ui:VisualElement class="fact-list">
-                            <ui:VisualElement name="info-arena" class="fact-row">
+                    <ui:VisualElement name="alternate-preview" class="browser-preview random-preview">
+                        <ui:VisualElement class="icon i-shuffle" picking-mode="Ignore" />
+                        <ui:Label name="random-name" class="info-name" />
+                        <ui:Label name="random-description" class="random-description" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="info-panel" class="browser-preview anim from-right">
+                        <ui:VisualElement class="preview-photo">
+                            <ui:VisualElement name="info-image" class="browser-image" style="background-image: url(&quot;/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png&quot;);" />
+                            <ui:VisualElement name="info-arena" class="photo-stamp">
                                 <ui:VisualElement class="icon i-swords" />
-                                <ui:Label text="Arena" class="fact-caption" />
-                                <ui:Label text="Battles only" class="fact-value" />
+                                <ui:Label text="Arena" class="stamp-label" />
+                                <ui:Label text="Battles only" class="stamp-value" />
                             </ui:VisualElement>
-                            <ui:VisualElement name="info-laps" class="fact-row">
+                            <ui:VisualElement name="info-laps" class="photo-stamp">
                                 <ui:VisualElement class="icon i-flag" />
-                                <ui:Label text="Length" class="fact-caption" />
-                                <ui:Label name="info-laps-text" text="3 laps" class="fact-value" />
+                                <ui:Label text="Length" class="stamp-label" />
+                                <ui:Label name="info-laps-text" text="3 laps" class="stamp-value" />
                             </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement class="plate-head">
+                            <ui:VisualElement class="plate-stripe" picking-mode="Ignore" />
+                            <ui:VisualElement class="preview-title">
+                                <ui:Label name="info-name" text="Scribble Blocks" class="info-name" />
+                                <ui:Label name="info-game" text="Moorhuhn Kart Extra" class="info-game" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement class="track-records">
                             <ui:VisualElement class="fact-row">
                                 <ui:VisualElement class="icon i-timer" />
                                 <ui:Label text="Best lap" class="fact-caption" />

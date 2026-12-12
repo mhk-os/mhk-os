@@ -218,6 +218,7 @@ namespace MHK.UI
             var what = setup.Length > 0 ? setup + " · " + ClassLabel(run.engineClass) : ClassLabel(run.engineClass);
             LeaderRows.Fill(row, run, alt, string.Format(Invariant, rowFormat, what, uploaded));
             row.AddToClassList("pr-row");
+            row.EnableInClassList("pole", !run.hidden && run.rank == 1);
             // The player is this page's: no card or account action per row.
             row.Q("lb-profile").SetVisible(false);
             row.Q("lb-account").SetVisible(false);

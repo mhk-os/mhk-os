@@ -7,10 +7,10 @@
             <ui:Label name="title" text="Time trial runs" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="trk-columns">
-                    <ui:VisualElement name="pr-panel" class="panel pl-panel">
-                        <ui:VisualElement class="trk-section-head">
+                    <ui:VisualElement name="pr-panel" class="panel pl-panel anim from-left">
+                        <ui:VisualElement class="trk-section-head pr-header">
                             <ui:VisualElement class="icon i-person pr-head-icon" />
                             <ui:Label name="pr-name" text="SmokeRacer" class="trk-section-title" />
                             <ui:Label name="pr-rank" text="#12" class="player-rank" />

@@ -16,6 +16,7 @@ namespace MHK.Race
         [Tooltip("Speed pad: turns the kart to the zone's forward axis (in battles it keeps its heading and is boosted the way it faces), applies 'effectId' and raises its speed to its current top speed including that effect's multiplier (MHK3 SpeedUp), along the ground (horizontally for a kart in the air). An effect with gravityMultiplier = maxSpeedMultiplier² keeps the kart on the arcs it takes at its normal top speed over crests and jumps.")] Boost = 3,
         [Tooltip("Push: karts inside drift along the zone's forward axis at 'value' m/s on top of their own motion (conveyor belts, fans with 'pushFalloff').")] Push = 4,
         [Tooltip("Effect: karts inside have 'effectId' (re-applied whenever it has run out, so a short effect lasts while the kart stays inside: oil slicks).")] Effect = 5,
+        [Tooltip("Portal: cross the centre plane along local +Z to leave at respawnPoint, facing along its local +Z. Use a second, opposed trigger for the return trip.")] Portal = 6,
     }
 
     /// <summary>
@@ -30,7 +31,7 @@ namespace MHK.Race
         [Tooltip("Push: drift speed (m/s) along the zone's forward axis, added to the kart's own motion (TINcan conveyor belts " +
                  "and fans move the robot's position, whatever its speed).")]
         public float value = 20f;
-        [Tooltip("RespawnPoint: pose karts respawn at after entering the zone.")]
+        [Tooltip("RespawnPoint: respawn pose. Portal: exit frame with +Z pointing out of the destination gate.")]
         public Transform respawnPoint;
         [Tooltip("Boost / Effect: status effect id applied (resolved through the content registry).")]
         public string effectId;
@@ -104,15 +105,23 @@ namespace MHK.Race
                 case TrackZoneKind.Boost:
                     Boost(kart);
                     break;
+                case TrackZoneKind.Portal:
+                    CrossPortal(kart);
+                    break;
             }
         }
 
         void OnTriggerStay(Collider other)
         {
-            if (kind != TrackZoneKind.Push && kind != TrackZoneKind.Effect) return;
+            if (kind != TrackZoneKind.Push && kind != TrackZoneKind.Effect && kind != TrackZoneKind.Portal) return;
             var kart = Kart.FromCollider(other);
             // Ghost karts (eliminated online karts that drive on) still get pushed and track effects.
             if (kart == null || (kart.Eliminated && !kart.IsGhost) || kart.IsRemote) return;
+            if (kind == TrackZoneKind.Portal)
+            {
+                CrossPortal(kart);
+                return;
+            }
             if (kind == TrackZoneKind.Effect)
             {
                 if (Effect != null && !kart.Effects.Has(Effect)) kart.Effects.Apply(Effect);
@@ -123,6 +132,24 @@ namespace MHK.Race
             var rb = kart.Physics.Body;
             var target = pushFalloff ? value / Mathf.Max(pushFalloffMinDistance, Vector3.Distance(kart.transform.position, transform.position)) : value;
             rb.position += transform.forward * (Mathf.Min(target, pushMaxSpeed) * Time.fixedDeltaTime);
+        }
+
+        // The axles can touch the trigger before the driver reaches the aperture. Use the body centre, not the
+        // first collider contact. Keep the overshoot, drift, vertical speed and spin in the new frame. The box
+        // must be deeper than a physics step at top speed. A second collider callback sees the body at the exit.
+        void CrossPortal(Kart kart)
+        {
+            if (respawnPoint == null || (kart.Eliminated && !kart.IsGhost)) return;
+            var body = kart.Physics.Body;
+            var offset = body.position - transform.position;
+            var forward = transform.forward;
+            if (Vector3.Dot(offset, forward) < 0f || Vector3.Dot(body.linearVelocity, forward) <= 0f || !Contains(body.position)) return;
+            var turn = respawnPoint.rotation * Quaternion.Inverse(transform.rotation);
+            body.position = respawnPoint.position + turn * offset;
+            body.rotation = turn * body.rotation;
+            body.linearVelocity = turn * body.linearVelocity;
+            body.angularVelocity = turn * body.angularVelocity;
+            kart.Progress.ResetProjection();
         }
 
         void FixedUpdate()

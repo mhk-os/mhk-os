@@ -46,11 +46,14 @@ namespace MHK.UI
         {
             var h = e.header;
             row.EnableInClassList("other", !e.IsCurrent);
+            row.EnableInClassList("personal-best", e.kind == GhostKind.Best);
             row.SetText("ghost-time", UiText.Clock(h.finishTime));
             row.SetText("ghost-player", PlayerName(e));
             row.SetText("ghost-date", h.Date.ToLocalTime().ToString("d"));
             var setup = UiText.VariantAndLaps(h.trackId, h.variant, h.laps, ghostLapsFormat);
-            row.SetText("ghost-class", setup.Length > 0 ? h.engineClassLabel + " · " + setup : h.engineClassLabel);
+            var details = row.Q<Label>("ghost-class");
+            details.text = setup.Length > 0 ? h.engineClassLabel + UiText.Separator + setup : h.engineClassLabel;
+            details.tooltip = details.text;
             ContentDisplay.SetDriver(row, h.characterId, h.kartId);
             var kind = row.Q("ghost-kind");
             kind.SetExclusiveClass((int)e.kind, KindClasses);

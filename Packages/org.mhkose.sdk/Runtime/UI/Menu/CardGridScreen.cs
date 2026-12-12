@@ -7,15 +7,12 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// A selection page: game filter chips (<c>tabs</c>), a grid of content cards (<c>card-scroll</c>, <c>card-grid</c>),
-    /// the info panel of the hovered or focused card (<c>info-panel</c>) and a one-line empty state (<c>empty</c>).
-    /// An optional <c>showcase-area</c> frames the 3D turntable. Picking a card goes on at once. The current card (class
-    /// <c>current</c>: the focused card, else the current choice, else the first) is what the info panel returns to,
-    /// and an optional footer button <c>next</c> goes on with it. Subclasses list, describe, pick and decorate the items.
+    /// Filters content by game and previews the hovered or focused card. Picking a card goes on at once.
+    /// Next picks the focused card, or the current choice or first card if the grid hasn't had focus yet.
     /// </summary>
     public abstract class CardGridScreen<T> : MenuScreen where T : ContentDefinition
     {
-        [SerializeField, Tooltip("Game filter chip (Templates/Chip.uxml: a Button with class chip).")]
+        [SerializeField, Tooltip("Game filter button (Templates/Chip.uxml).")]
         protected VisualTreeAsset chipTemplate;
         [SerializeField, Tooltip("Content card (Templates/PortraitCard.uxml or TrackCard.uxml).")]
         protected VisualTreeAsset cardTemplate;
@@ -23,21 +20,20 @@ namespace MHK.UI
         protected float cardStep = 0.025f;
         [SerializeField, Tooltip("Entry animation delay of the first card, seconds.")]
         protected float cardFirst = 0.12f;
-        [SerializeField, Tooltip("Scale the info panel pops from when it shows another card (1 = no pop).")]
+        [SerializeField, Tooltip("Scale the name pops from when the preview changes (1 = no pop).")]
         float infoPopScale = 1.03f;
         [SerializeField, Tooltip("Milliseconds after the pointer left a card before the info panel shows the focused card again. Moving straight onto the next card keeps the panel from flickering.")]
         int hoverRestoreMs = 120;
 
         const string AllGamesLabel = "All";
         const string CurrentClass = "current";
-        const int InfoPopMs = 220;
+        const int InfoPopMs = 160;
 
-        VisualElement grid, tabs, info, infoImage, current;
+        VisualElement grid, tabs, info, infoImage, current, alternatePreview;
         Label infoName, infoGame;
         IVisualElementScheduledItem restore;
         bool filterShown;
-        // Resting: the card the panel returns to (focused, else the selected or first one), marked current. Shown: the
-        // described card.
+        // Hover changes the preview but not the card Next will pick.
         T resting, shown;
 
         /// <summary>Every item the page lists (before the game filter), in display order.</summary>
@@ -82,6 +78,7 @@ namespace MHK.UI
             infoName = Q<Label>("info-name");
             infoGame = Q<Label>("info-game");
             infoImage = Root.Q("info-image");
+            alternatePreview = Root.Q("alternate-preview");
             resting = shown = null;
             current = null;
             BindPage();
@@ -104,7 +101,6 @@ namespace MHK.UI
                 };
             KeepFocusedInView(Q<ScrollView>("card-scroll"), grid);
             grid.RegisterCallback<NavigationMoveEvent>(OnGridNavigate);
-            grid.RegisterCallback<FocusInEvent>(OnGridFocusIn);
             tabs.RegisterCallback<NavigationMoveEvent>(OnTabsNavigate);
             restore = grid.schedule.Execute(() => Show(resting));
             restore.Pause();
@@ -149,13 +145,17 @@ namespace MHK.UI
             if (item == shown) return;
             shown = item;
             info.SetVisible(item != null);
+            alternatePreview?.SetVisible(item == null);
             if (item == null) return;
             infoName.text = item.DisplayName;
+            infoName.tooltip = infoName.text;
             infoGame.text = InfoGame(item);
+            infoGame.tooltip = infoGame.text;
+            infoGame.SetVisible(!string.IsNullOrEmpty(infoGame.text));
             infoImage?.SetImage(CardImage(item));
             Describe(item);
             OnShown(item);
-            if (infoPopScale != 1f) UiAnim.Pop(info, infoPopScale, InfoPopMs);
+            if (infoPopScale != 1f) UiAnim.Pop(infoName, infoPopScale, InfoPopMs);
         }
 
         void OnCardFocused(T item, VisualElement card)
@@ -174,10 +174,12 @@ namespace MHK.UI
             current?.AddToClassList(CurrentClass);
         }
 
-        // A grid card without an item (the lobby's Random track) has the focus: no item card is current then.
-        void OnGridFocusIn(FocusInEvent e)
+        protected void BindPreview(Button card, T item)
         {
-            if (e.target is VisualElement card && card.parent == grid && card.userData is not T) SetCurrent(null);
+            card.userData = item;
+            card.RegisterCallback<FocusInEvent>(_ => OnCardFocused(item, card));
+            card.RegisterCallback<PointerEnterEvent>(_ => OnCardHovered(item));
+            card.RegisterCallback<PointerLeaveEvent>(_ => restore.ExecuteLater(hoverRestoreMs));
         }
 
         void OnCardHovered(T item)
@@ -256,7 +258,7 @@ namespace MHK.UI
                 }
                 OnCardSpawned(card, item);
             }
-            UiAnim.Stagger(grid, cardStep, cardFirst, "pop");
+            UiAnim.Stagger(grid, cardStep, cardFirst, "pop", maxSteps: 6);
             resting = selectedItem != null ? selectedItem : first;
             var restingCard = selected ?? (grid.childCount > 0 && first != null ? CardOf(first) : null);
             SetCurrent(restingCard);
@@ -290,11 +292,26 @@ namespace MHK.UI
                 Click();
                 Pick(item);
             };
-            card.userData = item;
-            card.RegisterCallback<FocusInEvent>(_ => OnCardFocused(item, card));
-            card.RegisterCallback<PointerEnterEvent>(_ => OnCardHovered(item));
-            card.RegisterCallback<PointerLeaveEvent>(_ => restore.ExecuteLater(hoverRestoreMs));
+            BindPreview(card, item);
             return card;
+        }
+    }
+
+    internal static class SelectionScroll
+    {
+        public static void ReachFrom(VisualElement grid, ScrollView details)
+        {
+            var bar = details.verticalScroller;
+            grid.RegisterCallback<NavigationMoveEvent>(e =>
+            {
+                if (e.direction == NavigationMoveEvent.Direction.Right && e.target == grid[grid.childCount - 1]
+                    && bar.highValue > 0 && bar.slider.layout.height > 0)
+                    CardGridNavigation.Move(e, bar.slider);
+            }, TrickleDown.TrickleDown);
+            bar.RegisterCallback<NavigationMoveEvent>(e =>
+            {
+                if (e.direction == NavigationMoveEvent.Direction.Left) CardGridNavigation.Move(e, grid[grid.childCount - 1]);
+            }, TrickleDown.TrickleDown);
         }
     }
 }

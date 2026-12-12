@@ -58,7 +58,6 @@ namespace MHK.UI
                     Click();
                     g.SetPreset(preset);
                     GameRoot.Instance.ApplyGraphicsSettings();
-                    UiGlass.Apply(Root);
                     MarkChoice();
                 };
                 if (g.preset == preset) FocusTarget = button;

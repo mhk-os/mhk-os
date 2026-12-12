@@ -222,8 +222,8 @@ namespace MHK.AI
         // each other within the driver's warning time (a train coming the other way is seen from much further). One that
         // runs along the road, such as a train on a railroad, is passed at the road's edge on the kart's side of it (the
         // other edge when that side is too narrow), so a kart off its lane still clears it. The side compares road lanes,
-        // as the racing line swings across the road between the kart and the hazard in a bend. One crossing the road is
-        // dodged by the least swerve.
+        // as the racing line swings across the road between the kart and the hazard in a bend. For a crossing hazard,
+        // aim past the lane it will occupy when the kart gets there.
         float AvoidTrackHazards(Kart kart, float speed, float range, float roadShift, float u, ref bool urgent)
         {
             var hazards = TrackHazard.Avoided;
@@ -255,8 +255,20 @@ namespace MHK.AI
                         continue;
                     }
                 }
-                if (Mathf.Abs(u - at.Lane) >= half) continue;
-                u = DodgeLane(u, at.Lane, half, shift);
+                var lane = at.Lane;
+                if (!along && h.kind == HazardKind.Touch && at.Ahead > 0f && speed > MinAlongSpeed)
+                {
+                    var tangent = line.Tangent(at.Ahead, PadTangentSmoothing);
+                    var lateral = velocity.x * tangent.z - velocity.z * tangent.x;
+                    if (Mathf.Abs(lateral) > MinAlongSpeed)
+                    {
+                        var closing = speed - Vector3.Dot(velocity, tangent);
+                        if (at.Ahead > closing * warning) continue;
+                        lane += lateral * (at.Ahead / closing) / at.Width;
+                    }
+                }
+                if (Mathf.Abs(u - lane) >= half) continue;
+                u = DodgeLane(u, lane, half, shift);
                 urgent = true;
             }
             return u;

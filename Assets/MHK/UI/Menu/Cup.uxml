@@ -4,14 +4,14 @@
     <ui:Template name="Chip" src="/Assets/MHK/UI/Menu/Templates/Chip.uxml" />
     <ui:Template name="TrackCard" src="/Assets/MHK/UI/Menu/Templates/TrackCard.uxml" />
     <ui:Template name="CupTrackItem" src="/Assets/MHK/UI/Menu/Templates/CupTrackItem.uxml" />
-    <ui:VisualElement name="page" class="menu-page">
+    <ui:VisualElement name="page" class="menu-page selection-page">
         <ui:VisualElement class="header anim pop">
             <ui:Label name="title" text="Choose a championship" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="browser">
-                    <ui:VisualElement class="browser-list">
+                    <ui:VisualElement class="browser-list anim from-left">
                         <ui:VisualElement name="tabs" class="tabs">
                             <ui:Instance template="Chip" class="sample-selected">
                                 <ui:AttributeOverrides element-name="chip" text="All" />
@@ -73,11 +73,22 @@
                             </ui:VisualElement>
                         </ui:ScrollView>
                     </ui:VisualElement>
-                    <ui:VisualElement name="info-panel" class="panel browser-preview">
-                        <ui:VisualElement name="info-image" class="browser-image" style="background-image: url(&quot;/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png&quot;);" />
-                        <ui:Label name="info-name" text="Extra Cup" class="browser-name" />
-                        <ui:Label name="info-game" text="Moorhuhn Kart Extra | 5 races" class="info-game" />
-                        <ui:VisualElement name="cup-tracks" class="fact-list">
+                    <ui:VisualElement name="info-panel" class="browser-preview cup-preview anim from-right">
+                        <ui:VisualElement class="preview-photo">
+                            <ui:VisualElement name="info-image" class="browser-image" style="background-image: url(&quot;/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png&quot;);" />
+                            <ui:VisualElement name="info-won" class="photo-stamp">
+                                <ui:VisualElement class="icon i-emoji_events" />
+                                <ui:Label text="Won!" class="stamp-value" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement class="plate-head">
+                            <ui:VisualElement class="plate-stripe" picking-mode="Ignore" />
+                            <ui:VisualElement class="preview-title">
+                                <ui:Label name="info-name" text="Extra Cup" class="info-name" />
+                                <ui:Label name="info-game" text="Moorhuhn Kart Extra | 5 races" class="info-game" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:ScrollView name="cup-tracks" mode="Vertical" horizontal-scroller-visibility="Hidden" class="cup-itinerary">
                             <ui:Instance template="CupTrackItem">
                                 <ui:AttributeOverrides element-name="number" text="1" />
                                 <ui:AttributeOverrides element-name="track-name" text="Scribble Blocks" />
@@ -98,11 +109,7 @@
                                 <ui:AttributeOverrides element-name="number" text="5" />
                                 <ui:AttributeOverrides element-name="track-name" text="Booo!" />
                             </ui:Instance>
-                        </ui:VisualElement>
-                        <ui:VisualElement name="info-won" class="info-line">
-                            <ui:VisualElement class="icon i-emoji_events" />
-                            <ui:Label text="Won!" />
-                        </ui:VisualElement>
+                        </ui:ScrollView>
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

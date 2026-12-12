@@ -1,0 +1,187 @@
+/* Results and the standings table shared with Pause. */
+.screen.hud-results { background-color: rgba(8, 20, 42, .65); }
+.hud-results .finish-spray {
+    position: absolute;
+    left: 0; right: 0; top: 0; bottom: 0;
+    background-image: url("Textures/pit_spray.png");
+    background-size: 100% 100%;
+}
+.hud-results .hud-results-column { max-width: 1152px; }
+.hud-results .hud-results-column.cup-finale, .hud-results.preview-champion .hud-results-column { max-width: 1440px; }
+.hud-results .hud-res-header { margin-bottom: 18px; }
+.hud-results .page-title.hud-res-title {
+    font-size: 74px;
+    width: 100%;
+    -unity-text-align: middle-center;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.hud-results .hud-res-subtitle {
+    max-width: 100%;
+    font-size: 23px;
+    border-radius: 12px 2px 12px 2px;
+    padding: 3px 22px 6px 22px;
+    color: var(--pit-ink);
+    background-color: var(--pit-gold);
+    white-space: normal;
+}
+.hud-results .hud-results-chips { border-radius: 16px 2px 16px 2px; background-color: var(--pit-paper); }
+.hud-results .hud-results-buttons { margin-top: 20px; }
+.hud-results .mhk-button .hud-res-countdown { color: var(--pit-ink); background-color: var(--pit-mint); }
+
+.hud-standings { flex-direction: row; align-items: stretch; min-height: 0; flex-shrink: 1; }
+.hud-standings > .pit-scorecard { flex-grow: 1; flex-basis: 0; }
+.hud-results-panel.pit-scorecard {
+    min-width: 0;
+    min-height: 0;
+    flex-shrink: 1;
+    align-items: stretch;
+    background-color: var(--pit-paper);
+    border-radius: 30px 4px 30px 4px;
+    border-width: 0;
+    padding: 14px 18px 16px 18px;
+}
+.pit-scorecard .checker-strip.hud-results-checker {
+    opacity: .7;
+    height: 12px;
+    margin: 0 8px 10px 8px;
+    border-radius: 4px 0 4px 0;
+    -unity-background-image-tint-color: var(--pit-blue);
+}
+.pit-scorecard .hud-std-info { font-size: 22px; color: var(--pit-blue); white-space: normal; }
+.pit-scorecard .hud-results-head, .pit-scorecard .hud-lapres-head {
+    height: 40px;
+    border-bottom-width: 0;
+    padding: 0 16px 2px 14px;
+    border-radius: 14px 2px 14px 2px;
+    background-color: var(--pit-ink);
+}
+.pit-scorecard .hud-res-head { color: var(--pit-paper); font-size: 19px; letter-spacing: 1px; }
+.pit-scorecard .hud-res-head.hud-res-points, .pit-scorecard .hud-res-head.hud-std-total-cell { color: var(--pit-gold); }
+.pit-scorecard .hud-results-row, .pit-scorecard .hud-lapres-row {
+    background-color: #FFFFFF;
+    margin: 3px 0;
+    border-radius: 15px 2px 15px 2px;
+    border-width: 0;
+    border-left-width: 6px;
+    border-left-color: var(--mhk-gray-200);
+    padding-right: 16px;
+    flex-shrink: 0;
+}
+.pit-scorecard .hud-results-row.gold { border-left-color: var(--pit-gold); }
+.pit-scorecard .hud-results-row.silver { border-left-color: var(--mhk-gray-400); }
+.pit-scorecard .hud-results-row.bronze { border-left-color: var(--mhk-bronze); }
+.pit-scorecard .hud-res-cell.hud-res-name { font-size: 29px; }
+.pit-scorecard .hud-res-cell.hud-res-clock { font-size: 27px; }
+.pit-scorecard .hud-res-gap, .pit-scorecard .hud-res-cell.hud-res-best, .pit-scorecard .hud-res-cell.hud-std-gain { color: var(--pit-blue); }
+.pit-scorecard .hud-res-cell.hud-res-best.good { color: var(--mhk-good-ink); }
+.pit-scorecard .hud-res-cell.hud-res-best.bad { color: var(--mhk-bad-ink); }
+.pit-scorecard .hud-res-gap { font-size: 17px; }
+.pit-scorecard .hud-res-gain, .pit-scorecard .hud-std-total {
+    border-width: 0;
+    border-radius: 11px 2px 11px 2px;
+    background-color: var(--mhk-gray-100);
+    color: var(--pit-ink);
+}
+.pit-scorecard .hud-res-gain { background-color: var(--pit-blue); color: var(--pit-paper); }
+.pit-scorecard .hud-std-move { border-radius: 9px 2px 9px 2px; }
+.pit-scorecard .hud-std-row.leader { background-color: #FFE59C; border-left-color: var(--mhk-accent-deep); }
+.pit-scorecard .hud-std-row.leader .hud-std-total, .pit-scorecard .hud-results-row.gold .hud-res-gain {
+    background-color: var(--pit-gold);
+    color: var(--pit-ink);
+    border-width: 0;
+}
+.pit-scorecard .hud-results-row.me, .pit-scorecard .hud-results-row.me.leader, .pit-scorecard .sample-me > .hud-results-row {
+    background-color: var(--pit-mint);
+    border-left-color: var(--pit-ink);
+}
+.pit-scorecard .hud-results-row.me .hud-res-gain, .pit-scorecard .hud-std-row.me .hud-std-total {
+    color: var(--pit-paper);
+    background-color: var(--pit-ink);
+}
+.pit-scorecard .hud-res-driver .driver-icon.driver-portrait { border-radius: 12px 3px 12px 3px; }
+.pit-scorecard .hud-res-driver .driver-icon.driver-kart { right: -9px; bottom: -4px; background-color: var(--pit-paper); }
+
+.hud-results.preview-time-trial #rows-scroll { display: none; }
+.pit-scorecard .hud-tt { min-height: 0; flex-shrink: 1; }
+.pit-scorecard .hud-tt-record {
+    border-radius: 18px 2px 18px 2px;
+    border-width: 0;
+    padding: 5px 32px 7px 26px;
+    background-color: var(--pit-gold);
+}
+.pit-scorecard .hud-lapres-row.best, .pit-scorecard .sample-best > .hud-lapres-row { background-color: #FFF0B4; border-left-color: var(--pit-gold); }
+.pit-scorecard .hud-lapres-row.total, .pit-scorecard .sample-total > .hud-lapres-row { background-color: var(--pit-ink); border-left-color: var(--pit-mint); }
+.pit-scorecard .hud-lapres-row.total .hud-res-cell, .pit-scorecard .sample-total > .hud-lapres-row .hud-res-cell { color: var(--pit-paper); }
+.pit-scorecard .hud-lapres-row.total .hud-res-cell.good { color: var(--pit-mint); }
+.pit-scorecard .hud-lapres-row.total .hud-res-cell.bad { color: #FF9090; }
+.pit-scorecard .hud-tt-note { font-size: 20px; color: var(--pit-blue); flex-shrink: 0; }
+
+/* The image fits a square transparent camera target, leaving room for the trophy on either side of a spin. */
+.hud-standings .hud-std-champion {
+    width: 36%;
+    align-self: stretch;
+    align-items: stretch;
+    justify-content: center;
+    margin: 0 18px 0 0;
+    padding: 16px 14px 20px 14px;
+    border-width: 0;
+    border-radius: 36px 5px 36px 5px;
+    background-color: var(--pit-blue);
+    overflow: hidden;
+}
+.hud-std-champion .victory-banner {
+    justify-content: center;
+    flex-shrink: 0;
+    height: 66px;
+    padding: 0 36px 5px 46px;
+    background-image: url("Textures/pit_header.png");
+    background-size: 100% 100%;
+}
+.victory-banner .icon.hud-std-champion-trophy { width: 37px; height: 37px; -unity-background-image-tint-color: var(--pit-gold); }
+.victory-banner .hud-std-champion-caption {
+    -unity-font-definition: var(--font-display);
+    font-size: 34px;
+    letter-spacing: .8px;
+    color: var(--pit-gold);
+    width: 75%;
+    -unity-text-align: middle-left;
+    flex-shrink: 1;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.hud-std-champion .hud-std-champion-pic {
+    width: auto;
+    min-height: 140px;
+    height: 406px;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0;
+}
+.hud-std-champion-pic .victory-rays { width: 135%; height: 135%; left: -17.5%; top: -17.5%; opacity: .51; }
+.hud-std-champion-pic .victory-render {
+    position: absolute;
+    left: 0; right: 0; top: 0; bottom: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.hud-std-champion-pic.dancing .hud-std-champion-portrait { display: none; }
+.hud-std-champion-pic .driver-icon.hud-std-champion-portrait { width: 154px; height: 154px; border-radius: 77px; }
+.hud-std-champion .hud-std-champion-text {
+    align-items: center;
+    flex-shrink: 0;
+    padding: 7px 20px 12px 20px;
+    background-image: url("Textures/pit_hot.png");
+    -unity-slice-left: 52; -unity-slice-right: 52;
+    -unity-slice-top: 36; -unity-slice-bottom: 36;
+    -unity-slice-scale: 0.5px;
+}
+.hud-std-champion.me .hud-std-champion-text { background-image: url("Textures/pit_go.png"); }
+.hud-std-champion-text .hud-std-champion-name {
+    width: 100%;
+    margin: 0;
+    -unity-text-align: middle-center;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.hud-std-champion-text .victory-score { justify-content: center; }
+.victory-score .driver-icon.hud-std-champion-kart { position: relative; right: auto; bottom: auto; width: 38px; height: 38px; margin: 0 8px 0 0; background-color: transparent; }
+.victory-score .hud-std-champion-points { margin: 0; font-size: 24px; color: var(--pit-ink); }

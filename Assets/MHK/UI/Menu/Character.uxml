@@ -1,9 +1,9 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Driver choice. Code fills tabs, card-grid (one card per character, no tags: class no-tags) and the info panel (hovered or focused card) at the bottom centre of the side. showcase-area frames the 3D turntable above the panel. The current card (class current, thick ring: focused, else the chosen driver, else the first) is what next (footer) goes on with; picking a card goes on at once. empty (with the built-in mods download while they are missing) replaces the body when no driver is loaded (preview class on page: preview-empty). Samples: the first open, Hank selected and focused. -->
+    <!-- Next picks the current card. In UI Builder, preview-empty on page shows the download prompt. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="Chip" src="/Assets/MHK/UI/Menu/Templates/Chip.uxml" />
     <ui:Template name="PortraitCard" src="/Assets/MHK/UI/Menu/Templates/PortraitCard.uxml" />
-    <ui:VisualElement name="page" class="menu-page">
+    <ui:VisualElement name="page" class="menu-page selection-page">
         <ui:VisualElement class="header anim pop">
             <ui:Label name="title" text="Choose your driver" class="page-title" />
         </ui:VisualElement>
@@ -65,13 +65,16 @@
                 </ui:ScrollView>
             </ui:VisualElement>
             <ui:VisualElement name="side" class="page-side select-side" picking-mode="Ignore">
-                <ui:VisualElement name="showcase-area" class="select-stage" picking-mode="Ignore" />
-                <ui:VisualElement name="info-panel" class="panel info-plate driver-plate select-info driver-info anim">
+                <ui:VisualElement name="showcase-area" class="select-stage" picking-mode="Ignore">
+                    <ui:VisualElement class="turn-mark turn-left icon i-chevron_left" picking-mode="Ignore" />
+                    <ui:VisualElement class="turn-mark turn-right icon i-chevron_right" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="info-panel" class="select-info driver-info anim from-right">
                     <ui:VisualElement class="plate-head">
+                        <ui:VisualElement class="plate-stripe" picking-mode="Ignore" />
                         <ui:Label name="info-name" text="Hank" class="info-name" />
                         <ui:Label name="info-game" text="Moorhuhn Kart 2" class="info-game" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="plate-divider" />
                     <ui:VisualElement class="plate-facts">
                         <ui:VisualElement name="info-special" class="fact">
                             <ui:VisualElement name="info-special-thumb" class="fact-thumb">

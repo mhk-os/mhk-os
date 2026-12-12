@@ -127,7 +127,14 @@ namespace MHK.UI
                 hubClass = (Difficulty)index;
                 ShowBests();
                 ShowWorldRecords();
+                MarkClass(Q<VisualElement>("rec-classes"));
             });
+        }
+
+        void MarkClass(VisualElement classes)
+        {
+            for (var i = 0; i < classes.childCount; i++)
+                classes[i].EnableInClassList("selected", i == (int)hubClass);
         }
 
         // Arrow keys: Right from a track goes to the side panel's toggle and Left back, Down from the class chips goes to
@@ -337,6 +344,7 @@ namespace MHK.UI
                 line.Add(world);
                 classes.Add(line);
             }
+            MarkClass(classes);
             var chips = Q<VisualElement>("rec-chips");
             chips.Clear();
             InfoChips.Add(chips, "inventory_2", entries.Count.ToString(CultureInfo.InvariantCulture), storedGhostsTip);

@@ -316,7 +316,7 @@ namespace MHK.Effects
         {
             if (material == null || mesh == null) return;
             var cam = targetCamera != null ? targetCamera : Camera.main;
-            if (cam == null || !cam.isActiveAndEnabled)
+            if (cam == null || !cam.isActiveAndEnabled || WorldSkyDome.Sheltered)
             {
                 lastCamera = null;
                 Hide();

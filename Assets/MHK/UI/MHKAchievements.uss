@@ -5,7 +5,7 @@
 /* Page: toolbar (count, sync note), then the card grid. */
 .list-panel.ach-panel { max-width: 1400px; flex-grow: 1; padding: 14px 16px 16px 16px; }
 .ach-toolbar { flex-direction: row; align-items: center; margin: 0 4px 10px 4px; }
-.ach-count { -unity-font-definition: var(--font-display); font-size: 30px; color: var(--mhk-gray-900); padding: 0; margin: 0 16px 0 0; flex-shrink: 0; }
+.ach-count { -unity-font-definition: var(--font-display); font-size: 32px; color: var(--pit-gold); background-color: var(--pit-ink); border-radius: 4px 18px; padding: 4px 22px 6px; margin: 0 16px 0 0; flex-shrink: 0; }
 .ach-sync { flex-direction: row; align-items: center; flex-grow: 1; flex-shrink: 1; justify-content: flex-end; }
 .icon.ach-sync-icon { width: 24px; height: 24px; margin-right: 8px; -unity-background-image-tint-color: var(--mhk-gray-500); }
 .ach-sync.synced .ach-sync-icon { -unity-background-image-tint-color: var(--mhk-good-ink); }
@@ -19,12 +19,12 @@
 .ach-card {
     width: 49.4%; flex-direction: row; align-items: center;
     padding: 12px 16px 12px 12px; margin-bottom: 10px;
-    border-radius: 12px; border-width: 2px; border-color: transparent;
-    background-color: var(--mhk-row);
+    border-radius: 4px 22px; border-left-width: 7px; border-color: var(--mhk-gray-300);
+    background-color: var(--mhk-gray-100);
+    transition-property: background-color, translate; transition-duration: 0.14s;
 }
-.ach-card:hover { background-color: var(--mhk-row-hover); }
-.ach-card:focus { border-color: var(--mhk-accent); }
-.ach-card.unlocked, TemplateContainer.sample-unlocked > .ach-card { background-color: var(--mhk-accent-soft); }
+.ach-card.unlocked, TemplateContainer.sample-unlocked > .ach-card { background-color: var(--mhk-white); border-color: var(--pit-mint); }
+.ach-card:hover, .ach-card:focus { background-color: var(--mhk-accent-soft); border-color: var(--pit-red); translate: 0 -3px; }
 .ach-medal {
     width: 72px; height: 72px; flex-shrink: 0; margin-right: 14px;
     border-radius: 36px; align-items: center; justify-content: center;

@@ -8,10 +8,11 @@
             <ui:Label name="title" text="Players" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="trk-columns">
-                    <ui:VisualElement name="pl-panel" class="panel pl-panel">
+                    <ui:VisualElement name="pl-panel" class="panel pl-panel anim from-left">
                         <ui:VisualElement name="pl-toolbar" class="trk-section-head pl-toolbar">
+                            <ui:VisualElement class="icon i-emoji_events pl-heading-icon" picking-mode="Ignore" />
                             <ui:VisualElement name="pl-tabs" class="tabs fr-filter">
                                 <ui:Instance template="Chip" class="sample-selected">
                                     <ui:AttributeOverrides element-name="chip" text="Ranking" />

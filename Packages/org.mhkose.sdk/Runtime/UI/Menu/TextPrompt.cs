@@ -74,7 +74,6 @@ namespace MHK.UI
             AddButton(row, confirmLabel, danger ? "danger" : "go", Confirm);
             Register();
             host.Add(overlay);
-            UiGlass.Apply(host);
             field.Focus();
             overlay.schedule.Execute(() =>
             {
