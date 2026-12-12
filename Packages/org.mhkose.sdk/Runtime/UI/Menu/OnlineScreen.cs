@@ -270,7 +270,7 @@ namespace MHK.UI
             mode.SetIcon(battle ? "swords" : "sports_score");
             mode.tooltip = battle ? "Battles" : "Races";
             row.SetText("row-instance", "#" + l.instance.ToString(CultureInfo.InvariantCulture));
-            row.SetText("row-set", OnlineUi.SetName(l.packs));
+            OnlineUi.PackChips(row.Q<Label>("row-set"), l.packs);
             row.Q("row-set").tooltip = OnlineUi.SetTooltip(l.packs);
             OnlineUi.FillLogos(row.Q("row-logos"), l.packs);
             var ac = row.Q("row-ac");
@@ -287,10 +287,11 @@ namespace MHK.UI
             var full = l.players >= l.maxPlayers;
             row.EnableInClassList("full", full);
             var (icon, phase) = PhaseOf(l.phase);
+            var phaseInfo = row.Q<Label>("row-phase");
+            InfoChips.Set(phaseInfo, phase);
             if (l.setRace > 0 && l.phase is LobbyPhase.Loading or LobbyPhase.Countdown or LobbyPhase.Racing or LobbyPhase.Results)
-                phase += string.Format(CultureInfo.InvariantCulture, " \u00b7 race {0}/{1}", l.setRace, l.setSize);
+                InfoChips.AddFormat(phaseInfo, "Race {0}/{1}", l.setRace, l.setSize);
             row.Q("row-phase-icon").SetIcon(icon);
-            row.SetText("row-phase", phase);
             row.SetText("row-join", full ? "Full" : "Join");
             row.tooltip = OnlineLobby.ContentProblem(l.packs) ?? "";
             row.RegisterCallback<FocusInEvent>(_ => focusedLobby = l.lobbyId);

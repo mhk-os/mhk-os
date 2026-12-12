@@ -12,6 +12,8 @@ namespace MHK.Race
     {
         [Tooltip("One-shot clip.")]
         public AudioClip clip;
+        [Tooltip("Optional event clock shared with this sound's prop.")]
+        public TrackEvent startEvent;
         [Tooltip("Cycle length (s).")]
         [Min(0.01f)] public float period = 1f;
         [Tooltip("The sound starts when the cycle time passes this (s).")]
@@ -30,7 +32,9 @@ namespace MHK.Race
 
         void Update()
         {
-            var phase = RaceClock.Cycle(RaceClock.RenderSeconds, period, false);
+            var seconds = RaceClock.RenderSeconds;
+            if (startEvent != null) seconds -= startEvent.StartSeconds;
+            var phase = RaceClock.Cycle(seconds, period, false);
             var now = phase > windowStart && phase < windowEnd;
             if (now && !inside) AudioManager.PlaySfx(clip, transform.position, volume, 1f, range);
             inside = now;

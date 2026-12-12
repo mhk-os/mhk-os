@@ -27,6 +27,7 @@ namespace MHK.UI
         readonly Func<int, string> text, tip;
         readonly Action<int> select;
         readonly Action click;
+        bool metadataShown;
 
         /// <summary>The row's value button.</summary>
         public Button Button { get; }
@@ -36,6 +37,8 @@ namespace MHK.UI
         /// varies, or compact dropdowns side by side such as leaderboard filters).
         /// </summary>
         public bool AlwaysList { get; set; }
+
+        public Func<int, string[]> Metadata { get; set; }
 
         bool IsDropdown => AlwaysList || count() > MaxCycleValues;
 
@@ -69,7 +72,23 @@ namespace MHK.UI
         {
             row.EnableInClassList(DropdownClass, IsDropdown);
             var i = index();
-            label.text = text(i);
+            if (Metadata != null)
+            {
+                InfoChips.Set(label, Metadata(i));
+                metadataShown = true;
+            }
+            else
+            {
+                if (metadataShown)
+                {
+                    label.Clear();
+                    label.RemoveFromClassList(InfoChips.ContainerClass);
+                    label.RemoveFromClassList(InfoChips.MetadataClass);
+                    label.SetVisible(true);
+                    metadataShown = false;
+                }
+                label.text = text(i);
+            }
             if (tip != null) Button.tooltip = tip(i);
         }
 
@@ -123,7 +142,7 @@ namespace MHK.UI
         void OpenList()
         {
             click?.Invoke();
-            ChoiceList.Open(host, Button, count(), index(), text, tip, Chosen);
+            ChoiceList.Open(host, Button, count(), index(), text, tip, Chosen, Metadata);
         }
 
         void Chosen(int value)

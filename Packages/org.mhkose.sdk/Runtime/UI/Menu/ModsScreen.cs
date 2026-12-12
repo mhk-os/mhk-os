@@ -203,7 +203,7 @@ namespace MHK.UI
                 if (row == null) break;
                 var p = packs[i];
                 SetLogo(row.Q("mod-logo"), p.icon, "palette");
-                row.SetText("mod-title", string.IsNullOrEmpty(p.title) ? p.id : p.title);
+                InfoChips.Set(row.Q<Label>("mod-title"), string.IsNullOrEmpty(p.title) ? p.id : p.title);
                 SetDescription(row, p.description);
                 BindInstalledSource(row, p.id);
                 var toggle = row.Q<Button>("mod-toggle");
@@ -235,7 +235,9 @@ namespace MHK.UI
         {
             row.userData = pack;
             SetLogo(row.Q("mod-logo"), pack.logo, "extension");
-            row.SetText("mod-title", string.IsNullOrEmpty(pack.version) ? pack.title : string.Format(titleFormat, pack.title, pack.version));
+            var title = row.Q<Label>("mod-title");
+            if (string.IsNullOrEmpty(pack.version)) InfoChips.Set(title, pack.title);
+            else InfoChips.SetFormat(title, titleFormat, pack.title, pack.version);
             SetDescription(row, pack.description);
             var replaced = ReplacedCount(pack);
             if (replaced > 0) row.tooltip = string.Format(replacedTip, replaced);
@@ -333,7 +335,7 @@ namespace MHK.UI
             {
                 var enabled = !disabled.Contains(id);
                 var state = enabled ? enabledText : disabledText;
-                toggle.tooltip = note == null ? state : state + UiText.Separator + note;
+                toggle.tooltip = note == null ? state : state + "\n" + note;
                 toggle.EnableInClassList("on", enabled);
                 toggle.EnableInClassList("off", !enabled);
             }

@@ -15,6 +15,7 @@ namespace MHK.AI
     internal sealed class AIItemBrain
     {
         const float FirstUseMin = 1f, FirstUseSpread = 3f;
+        const float MaxBoxLeadFactor = 1.5f;
         const float PlantTimeout = 35f;
         const float MinReaction = 0.6f, MaxReaction = 1.4f, RandomFireChance = 0.3f;
         const float SlowAimInterval = 0.3f, FastAimInterval = 0.1f;
@@ -86,7 +87,7 @@ namespace MHK.AI
                 return;
             }
             if (sinceUse < ChargeSpacing(item)) return;
-            if (UseDue(kart, inv, cfg))
+            if (UseDue(kart, inv))
             {
                 BlindUse(kart, inv, item, ref input);
                 return;
@@ -124,12 +125,18 @@ namespace MHK.AI
             if (plantNarrow && heldTime > PlantTimeout) plantNarrow = false;
         }
 
-        static float UseBy(Kart kart, GameConfig cfg)
+        // Roll the last charge's deadline once per pickup. Leave at least the configured lead, but stagger drops
+        // along the approach instead of lining them up in front of ordinary and character-special boxes.
+        float UseBy(Kart kart, GameConfig cfg)
         {
             var race = RaceManager.Current;
+            if (race == null || race.IsBattle) return float.PositiveInfinity;
             var path = AIKartQueries.MainPath();
-            if (race == null || race.IsBattle || path == null) return float.PositiveInfinity;
-            return kart.Progress.RaceDistance + AIItemBoxes.ToNextCluster(path, kart.Progress.PathDistance, cfg.aiItemBoxClusterGap);
+            if (path == null) return float.PositiveInfinity;
+            var ahead = AIItemBoxes.ToNextCluster(path, kart.Progress.PathDistance, cfg.aiItemBoxClusterGap);
+            if (float.IsPositiveInfinity(ahead)) return ahead;
+            var lead = cfg.aiItemUseBeforeBoxes * rng.Range(1f, MaxBoxLeadFactor);
+            return kart.Progress.RaceDistance + ahead - lead;
         }
 
         static float MaxHold(GameConfig cfg)
@@ -138,13 +145,14 @@ namespace MHK.AI
             return race != null && race.IsBattle ? cfg.aiBattleItemMaxHoldSeconds : float.PositiveInfinity;
         }
 
-        bool UseDue(Kart kart, PowerupInventory inv, GameConfig cfg)
+        bool UseDue(Kart kart, PowerupInventory inv)
         {
             if (heldTime >= maxHold) return true;
             if (float.IsPositiveInfinity(useBy)) return false;
+            var remaining = useBy - kart.Progress.RaceDistance;
+            if (inv.Charges == 1) return remaining <= 0f;
             var spacing = Mathf.Max(heldDef.useCooldown, ChargeSpacing(held));
-            var lead = cfg.aiItemUseBeforeBoxes + Mathf.Max(0f, kart.Physics.ForwardSpeed) * (inv.Charges - 1) * spacing;
-            return useBy - kart.Progress.RaceDistance < lead;
+            return remaining <= Mathf.Max(0f, kart.Physics.ForwardSpeed) * (inv.Charges - 1) * spacing;
         }
 
         static float ChargeSpacing(AIItemProfile item) => item.Kind == AIItemKind.Self ? SelfChargeSpacing : 0f;

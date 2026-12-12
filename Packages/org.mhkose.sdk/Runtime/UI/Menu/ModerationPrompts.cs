@@ -74,16 +74,17 @@ namespace MHK.UI
         {
             var name = string.IsNullOrEmpty(info.account?.username) ? username : info.account.username;
             var id = (long)info.account.id;
-            var stats = string.Format(Invariant, AccountStatsFormat,
+            var stats = InfoChips.FormatParts(AccountStatsFormat,
                 info.runs == 1 ? OneRunText : string.Format(Invariant, RunsFormat, info.runs), info.hiddenRuns,
                 info.cheatKicks == 1 ? OneCheatKickText : string.Format(Invariant, CheatKicksFormat, info.cheatKicks));
             if (info.disabled)
-                ConfirmPrompt.Show(from, string.Format(EnableQuestionFormat, name, info.disabledReason, stats), EnableText,
-                    () => Apply(OnlineModeration.EnableAccount(id), string.Format(EnabledFormat, name), report, done).LogExceptionsAndForget());
+                ConfirmPrompt.Show(from, string.Format(EnableQuestionFormat, name, info.disabledReason, ""), EnableText,
+                    () => Apply(OnlineModeration.EnableAccount(id), string.Format(EnabledFormat, name), report, done).LogExceptionsAndForget(),
+                    metadata: stats);
             else
-                TextPrompt.Show(from, string.Format(DisableQuestionFormat, name, stats), DisableText,
+                TextPrompt.Show(from, string.Format(DisableQuestionFormat, name, ""), DisableText,
                     reason => Apply(OnlineModeration.DisableAccount(id, reason), string.Format(DisabledFormat, name), report, done).LogExceptionsAndForget(),
-                    ModAccountInfo.MaxReason, hint: DisableReasonHint);
+                    ModAccountInfo.MaxReason, hint: DisableReasonHint, metadata: stats);
         }
 
         static async Awaitable Apply(Task<OnlineResult> call, string success, Action<string, bool> report, Action done)

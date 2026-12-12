@@ -400,7 +400,7 @@ namespace MHK.UI
                 variantRows.Clear();
                 return;
             }
-            Q<Label>("setup-race").text = string.Format(CultureInfo.InvariantCulture, raceFormat, index + 1, races[index].DisplayName);
+            InfoChips.SetFormat(Q<Label>("setup-race"), raceFormat, index + 1, races[index].DisplayName);
             variantRows.ShowSetup(races[index], selected, randomText);
             lapsInput.Refresh();
             Q<VisualElement>("setup-laps").tooltip = string.Format(CultureInfo.InvariantCulture, lapsTipFormat, races[index].defaultLaps);
@@ -438,7 +438,7 @@ namespace MHK.UI
                 }
             if (random) parts.Add(randomText);
             parts.Add(LapsText(setup.laps > 0 ? setup.laps : track.defaultLaps));
-            row.SetText("tl-setup", string.Join(" · ", parts));
+            InfoChips.Set(row.Q<Label>("tl-setup"), parts.ToArray());
             var main = row.Q("tl-main");
             if (main != null) main.tooltip = tip.ToString();
         }

@@ -105,15 +105,15 @@ namespace MHK.UI
         protected override void OnImported(int imported, int failed)
         {
             if (status == null) return;
-            var text = imported + failed == 0 ? nothingNewText : string.Format(importedCountFormat, imported);
-            if (failed > 0) text += UiText.Separator + string.Format(unreadableFormat, failed);
-            SetStatus(text);
+            InfoChips.Set(status, imported + failed == 0 ? nothingNewText : string.Format(importedCountFormat, imported));
+            if (failed > 0) InfoChips.AddFormat(status, unreadableFormat, failed);
             ShowBests();
             ShowSummary();
         }
 
         void SetStatus(string text)
         {
+            status.Clear();
             status.text = text;
             status.SetVisible(!string.IsNullOrEmpty(text));
         }
@@ -263,7 +263,8 @@ namespace MHK.UI
             }
         }
 
-        string PlayersTip(int players) => players == 1 ? worldOnePlayerTip : string.Format(CultureInfo.InvariantCulture, worldPlayersTip, players);
+        string PlayersTip(int players) => string.Join("\n", players == 1
+            ? InfoChips.FormatParts(worldOnePlayerTip) : InfoChips.FormatParts(worldPlayersTip, players));
 
         // One request for every track (cached for a minute); the chip says when it loads or the server is out of reach.
         void LoadWorldRecords() => LoadWorldRecordsAsync().LogExceptionsAndForget();

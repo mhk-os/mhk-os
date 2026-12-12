@@ -11,7 +11,10 @@
         <ui:VisualElement name="mod-logo" class="mod-logo" />
         <ui:VisualElement class="mod-info">
             <ui:VisualElement class="mod-title-row">
-                <ui:Label name="mod-title" text="Moorhuhn Kart" class="mod-title" />
+                <ui:Label name="mod-title" class="mod-title info-chips metadata-chips">
+                    <ui:VisualElement class="info-chip"><ui:Label name="mod-title-name" text="Moorhuhn Kart" class="info-chip-label" /></ui:VisualElement>
+                    <ui:VisualElement class="info-chip"><ui:Label name="mod-title-version" text="4b69b07" class="info-chip-label" /></ui:VisualElement>
+                </ui:Label>
                 <ui:Button name="mod-github" class="icon-link mod-github">
                     <ui:VisualElement class="icon i-github" picking-mode="Ignore" />
                 </ui:Button>
@@ -24,7 +27,10 @@
             <ui:VisualElement name="mod-status" class="src-status" style="display: none;">
                 <ui:VisualElement name="mod-source" class="src-state src-good">
                     <ui:VisualElement class="icon i-cloud_done" />
-                    <ui:Label text="Up to date | 4b69b07" class="src-state-label" />
+                    <ui:Label class="src-state-label info-chips metadata-chips">
+                        <ui:VisualElement class="info-chip"><ui:Label text="Up to date" class="info-chip-label" /></ui:VisualElement>
+                        <ui:VisualElement class="info-chip"><ui:Label text="4b69b07" class="info-chip-label" /></ui:VisualElement>
+                    </ui:Label>
                 </ui:VisualElement>
                 <ui:VisualElement name="mod-progress" class="src-progress" style="display: none;">
                     <ui:Button name="mod-pause" tooltip="Pause" class="mhk-button small secondary icon-only src-pause">

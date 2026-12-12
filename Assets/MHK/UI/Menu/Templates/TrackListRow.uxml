@@ -10,7 +10,11 @@
             <ui:VisualElement name="tl-image" class="tl-image" picking-mode="Ignore" style="background-image: url(&quot;/Assets/MHK/UI/Samples/mhk2_moorhuhn_x_preview.png&quot;);" />
             <ui:Label name="tl-name" text="Moorhuhn X" class="song-title" picking-mode="Ignore" />
             <ui:Label name="tl-game" text="Moorhuhn Kart 2" class="song-game tl-game" picking-mode="Ignore" />
-            <ui:Label name="tl-setup" text="Random · 3 laps" class="tl-setup" picking-mode="Ignore" />
+            <ui:Label name="tl-setup" class="tl-setup info-chips metadata-chips" picking-mode="Ignore">
+                <ui:VisualElement class="info-chip"><ui:Label name="tl-setup-option" text="Random" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip"><ui:Label name="tl-setup-laps" text="3 laps" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip metadata-extra"><ui:Label name="tl-setup-extra" text="Rain" class="info-chip-label" /></ui:VisualElement>
+            </ui:Label>
         </ui:Button>
         <ui:VisualElement class="row song-actions">
             <ui:Button name="tl-add" tooltip="Add to the list" class="mhk-button small secondary icon-only tl-add">

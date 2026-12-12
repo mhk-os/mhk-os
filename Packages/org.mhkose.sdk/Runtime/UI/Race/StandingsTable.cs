@@ -69,7 +69,7 @@ namespace MHK.UI
         /// already awarded) and returns the page title and info line (the results screen shows both in its header). The
         /// places moved show from the second race on, the champion after the last race.
         /// </summary>
-        public (string title, string info) FillAfterCupRace(VisualElement page, GameSession session, IReadOnlyList<RaceResult> results, UnityEngine.Object context)
+        public (string title, string[] info) FillAfterCupRace(VisualElement page, GameSession session, IReadOnlyList<RaceResult> results, UnityEngine.Object context)
         {
             var gained = new Dictionary<RacerSetup, int>();
             foreach (var result in results)
@@ -85,8 +85,8 @@ namespace MHK.UI
                 return line;
             }).ToList();
             var final = !session.HasNextRace;
-            var info = WithTrack(UiText.RaceOfCup(session, afterRaceFormat), session);
-            Fill(page, context, info, lines, true, session.raceIndex > 0, final);
+            var info = CupInfo(session, afterRaceFormat);
+            Fill(page, context, null, lines, true, session.raceIndex > 0, final);
             return (final ? finalTitleText : titleText, info);
         }
 
@@ -94,7 +94,7 @@ namespace MHK.UI
         public string FillBeforeCupRace(VisualElement page, GameSession session, UnityEngine.Object context)
         {
             var lines = session.Standings().Select((s, i) => OfRacer(s, i + 1)).ToList();
-            Fill(page, context, WithTrack(UiText.RaceOfCup(session, beforeRaceFormat), session), lines, false, false, false);
+            Fill(page, context, CupInfo(session, beforeRaceFormat), lines, false, false, false);
             return titleText;
         }
 
@@ -104,7 +104,7 @@ namespace MHK.UI
         /// page title and info line. Racers with the same points share their place, because the server breaks ties by
         /// who joined first and the race does not know that. The set winner is the lobby's to announce.
         /// </summary>
-        public (string title, string info) FillAfterSetRace(VisualElement page, IReadOnlyList<RaceResult> results, int setRace, int setSize, UnityEngine.Object context)
+        public (string title, string[] info) FillAfterSetRace(VisualElement page, IReadOnlyList<RaceResult> results, int setRace, int setSize, UnityEngine.Object context)
         {
             var lines = results.Select(r => new Line
             {
@@ -120,8 +120,8 @@ namespace MHK.UI
             }
             // Tied racers keep this race's order.
             lines = lines.OrderBy(l => l.rank).ToList();
-            var info = string.Format(afterSetRaceFormat, setRace, setSize);
-            Fill(page, context, info, lines, true, setRace > 1, false);
+            var info = InfoChips.FormatParts(afterSetRaceFormat, setRace, setSize);
+            Fill(page, context, null, lines, true, setRace > 1, false);
             return (setRace >= setSize ? finalTitleText : titleText, info);
         }
 
@@ -142,12 +142,18 @@ namespace MHK.UI
             if (name != null) name.schedule.Execute(() => UiAnim.Pop(name, ChampionPopScale, ChampionPopMs)).ExecuteLater(delay);
         }
 
-        static string WithTrack(string info, GameSession session)
+        static string[] CupInfo(GameSession session, string format)
         {
+            var parts = new List<string>(InfoChips.FormatParts(format, session.raceIndex + 1, session.trackIds.Count));
+            var cup = GameRoot.Instance.Content.Get<CupDefinition>(session.cupId);
+            if (cup != null) parts.Add(cup.DisplayName);
             var track = GameRoot.Instance.Content.Get<TrackDefinition>(session.CurrentTrackId);
-            if (track == null) return info;
-            var variant = UiText.VariantLabel(track.Id, session.CurrentVariantKey);
-            return info + UiText.Separator + (variant.Length > 0 ? track.DisplayName + UiText.Separator + variant : track.DisplayName);
+            if (track != null)
+            {
+                parts.Add(track.DisplayName);
+                parts.AddRange(InfoChips.VariantLabels(TrackVariants.Resolve(track, session.CurrentVariantKey)));
+            }
+            return parts.ToArray();
         }
 
         /// <summary>
@@ -188,12 +194,13 @@ namespace MHK.UI
             return ranks;
         }
 
-        void Fill(VisualElement page, UnityEngine.Object context, string info, List<Line> lines, bool showGain, bool showMove, bool final)
+        void Fill(VisualElement page, UnityEngine.Object context, string[] info, List<Line> lines, bool showGain, bool showMove, bool final)
         {
             var panel = UiTree.Require<VisualElement>(page, "standings-panel", context);
             panel.EnableInClassList("no-gain", !showGain);
             panel.EnableInClassList("no-move", !showMove);
-            panel.SetText("standings-info", info);
+            // Results already show these chips in the header. Only Pause needs them on the scorecard.
+            if (info != null) InfoChips.Set(panel.Q("standings-info"), info);
             var rows = UiTree.Require<VisualElement>(page, "standings-rows", context);
             rows.Clear();
             VisualElement me = null;

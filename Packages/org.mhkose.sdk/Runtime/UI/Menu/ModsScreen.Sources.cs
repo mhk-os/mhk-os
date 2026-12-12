@@ -289,9 +289,13 @@ namespace MHK.UI
         void ShowSource(VisualElement row, ModSources.Source source)
         {
             row.SetText("src-title", string.IsNullOrEmpty(source.title) ? source.repo : source.title);
-            var details = sourceTexts.Details(source);
+            var details = row.Q<Label>("src-details");
+            InfoChips.Set(details, source.repo);
+            if (!string.IsNullOrEmpty(source.installedCommit)) InfoChips.AddFormat(details, sourceTexts.installedFormat, source.installedCommit);
+            if (!string.IsNullOrEmpty(source.latestCommit) && source.latestCommit != source.installedCommit)
+                InfoChips.AddFormat(details, sourceTexts.latestFormat, source.latestCommit);
             var size = sourceTexts.Size(source.downloadBytes);
-            row.SetText("src-details", size != null ? details + sourceTexts.separator + size : details);
+            if (size != null) InfoChips.Add(details, null, size);
             var state = row.Q("src-state");
             sourceTexts.ShowState(state, source);
             if (source.installed && !ModSourceTexts.InProgress(source)) ShowAwaitingLoad(state, downloadedText, "cloud_done", downloadedTip);
@@ -311,7 +315,7 @@ namespace MHK.UI
         // An install the content has not loaded yet.
         static void ShowAwaitingLoad(VisualElement state, string text, string icon, string tip)
         {
-            state.SetText(null, text);
+            InfoChips.Set(state.Q<Label>(), text);
             state.Q(className: "icon")?.SetIcon(icon);
             state.RemoveFromClassList("src-muted");
             state.RemoveFromClassList("src-accent");
@@ -334,7 +338,7 @@ namespace MHK.UI
             else
             {
                 if (!string.IsNullOrEmpty(source.installedCommit) && !ModSourceTexts.InProgress(source))
-                    state.SetText(null, sourceTexts.State(source) + sourceTexts.separator + source.installedCommit);
+                    InfoChips.Set(state.Q<Label>(), sourceTexts.State(source), source.installedCommit);
                 state.tooltip = sourceTexts.StateTip(source) ?? source.repo;
             }
             sourceTexts.ShowProgress(row.Q("mod-progress"), source);

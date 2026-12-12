@@ -94,11 +94,12 @@ namespace MHK.UI
 
         protected override string GameName(string game) => Lobby ? OnlineUi.PackName(game) : UiText.GameName(game);
 
-        protected override string CardTag(CupDefinition c) => string.Format(racesFormat, GameName(c.SourceGame), c.tracks.Count);
+        protected override string CardTag(CupDefinition c) => GameName(c.SourceGame);
 
         protected override Texture2D CardImage(CupDefinition c) => pictures[c].Count > 0 ? pictures[c][0] : null;
 
-        protected override string InfoGame(CupDefinition c) => CardTag(c);
+        protected override void OnShown(CupDefinition c) =>
+            InfoChips.SetFormat(Q<Label>("info-game"), racesFormat, GameName(c.SourceGame), c.tracks.Count);
 
         protected override void OnGridCleared()
         {
@@ -109,6 +110,7 @@ namespace MHK.UI
 
         protected override void OnCardSpawned(Button card, CupDefinition c)
         {
+            InfoChips.SetFormat(card.Q<Label>("card-tag"), racesFormat, GameName(c.SourceGame), c.tracks.Count);
             card.Q("card-badge")?.SetVisible(GameRoot.Instance.Save.wonCups.Contains(c.Id));
             var image = card.Q("card-image");
             if (image == null) return;
@@ -156,8 +158,9 @@ namespace MHK.UI
                 item.SetText("number", count.ToString());
                 item.SetText("track-name", t.DisplayName);
                 var variant = item.Q<Label>("track-variant");
-                variant.text = c.VariantAt(i)?.Label();
-                variant.SetVisible(!string.IsNullOrEmpty(variant.text));
+                InfoChips.Clear(variant);
+                InfoChips.AddVariant(variant, c.VariantAt(i));
+                variant.SetVisible(variant.childCount > 0);
                 var picture = item.Q("track-picture");
                 var image = t.Picture;
                 picture.SetImage(image);

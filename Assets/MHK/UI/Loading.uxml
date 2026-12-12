@@ -1,6 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <!-- Loading screen (LoadingScreen, a child of the GameRoot, shown by SceneFlow while scenes load). Sample: before a single race on Island, 62 % loaded.
-         Code fills the backdrop and the framed preview (the track picture), track, game (game | variant), the two chips (icon + text per mode), the progress bar
+         Code fills the backdrop and the framed preview (the track picture), track, game and variant chips, the mode chips, the progress bar
          (bar-fill width, percent), tip and the logo (generic variant), and scrolls the stripes (strip) in the bar. Code sets square-art on page for square
          pictures (cropped past an MHK2-style black border, only mod tracks with square art get it because the bundled previews are 16:9) and menu-variant for the generic variant.
          Preview class on page: preview-menu (generic variant while the menu loads: the flat menu gray and the logo instead of the race parts). -->
@@ -28,7 +28,10 @@
                         <ui:Label name="title" text="Get ready!" class="ribbon-label loading-ribbon-label" />
                     </ui:VisualElement>
                     <ui:Label name="track" text="Island" class="loading-track" />
-                    <ui:Label name="game" text="Moorhuhn Kart 2" class="loading-game" />
+                    <ui:VisualElement name="game" class="info-chips metadata-chips loading-game">
+                        <ui:VisualElement class="info-chip"><ui:Label text="Moorhuhn Kart 2" class="info-chip-label" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="cup" class="info-chips metadata-chips loading-cup" />
                     <ui:VisualElement name="info" class="loading-info">
                         <ui:VisualElement name="chip-mode" class="row loading-chip">
                             <ui:VisualElement class="loading-chip-badge">

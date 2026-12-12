@@ -24,11 +24,13 @@
                                     <ui:Label text="2 runs" class="pr-group-count" />
                                 </ui:VisualElement>
                                 <ui:Instance template="LeaderRow" class="sample-gold">
-                                    <ui:AttributeOverrides element-name="lb-sub" text="150cc | 26 Oct 2026" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="150cc" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="26 Oct 2026" />
                                 </ui:Instance>
                                 <ui:Instance template="LeaderRow">
                                     <ui:AttributeOverrides element-name="lb-rank" text="-" />
-                                    <ui:AttributeOverrides element-name="lb-sub" text="150cc | 20 Oct 2026" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="150cc" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="20 Oct 2026" />
                                     <ui:AttributeOverrides element-name="lb-time" text="03:25.02" />
                                 </ui:Instance>
                             </ui:VisualElement>

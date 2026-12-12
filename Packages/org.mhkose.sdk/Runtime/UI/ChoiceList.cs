@@ -35,10 +35,11 @@ namespace MHK.UI
         /// <paramref name="chosen"/> receives the picked value (not called when the list closes unchanged).
         /// </summary>
         public static void Open(VisualElement host, VisualElement anchor, int count, int current, Func<int, string> text,
-            Func<int, string> tip, Action<int> chosen) => new ChoiceList(host, anchor, count, current, text, tip, chosen);
+            Func<int, string> tip, Action<int> chosen, Func<int, string[]> metadata = null) =>
+            new ChoiceList(host, anchor, count, current, text, tip, chosen, metadata);
 
         ChoiceList(VisualElement host, VisualElement anchor, int count, int current, Func<int, string> text,
-            Func<int, string> tip, Action<int> chosen)
+            Func<int, string> tip, Action<int> chosen, Func<int, string[]> metadata)
         {
             this.host = host;
             this.anchor = anchor;
@@ -52,20 +53,21 @@ namespace MHK.UI
             scroll = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             scroll.AddToClassList(ScrollClass);
             scroll.verticalScroller.slider.focusable = false;
-            for (var i = 0; i < count; i++) scroll.Add(Item(i, text(i), tip?.Invoke(i)));
+            for (var i = 0; i < count; i++) scroll.Add(Item(i, metadata == null ? text(i) : "", tip?.Invoke(i), metadata?.Invoke(i)));
             list.Add(scroll);
             overlay.Add(list);
             Register();
             host.Add(overlay);
         }
 
-        Button Item(int value, string text, string tooltip)
+        Button Item(int value, string text, string tooltip, string[] metadata)
         {
             var item = new Button { userData = value, tooltip = tooltip };
             item.AddToClassList(ItemClass);
             item.EnableInClassList(SelectedClass, value == current);
             var label = new Label(text);
             label.AddToClassList(ItemLabelClass);
+            if (metadata != null) InfoChips.Set(label, metadata);
             item.Add(label);
             var check = new VisualElement();
             check.AddToClassList("icon");

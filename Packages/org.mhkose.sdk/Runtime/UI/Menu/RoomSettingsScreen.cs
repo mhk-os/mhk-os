@@ -475,7 +475,9 @@ namespace MHK.UI
                 preview.trackIds = RoomTrackIds();
             }
             OnlineUi.SettingsChips(summary, preview, true);
-            summary.Insert(0, InfoChips.Add(null, "extension", OnlineUi.SetName(settings.packs), OnlineUi.SetTooltip(settings.packs)));
+            var packs = new VisualElement { tooltip = OnlineUi.SetTooltip(settings.packs) };
+            OnlineUi.PackChips(packs, settings.packs);
+            summary.Insert(0, packs);
             InfoChips.Add(summary, "group", settings.maxPlayers.ToString(CultureInfo.InvariantCulture), "Players");
         }
 

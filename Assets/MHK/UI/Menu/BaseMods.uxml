@@ -18,7 +18,10 @@
                     <ui:VisualElement class="base-total-row">
                         <ui:VisualElement name="base-total" class="src-state src-muted">
                             <ui:VisualElement class="icon i-cloud_download" />
-                            <ui:Label name="base-total-label" text="5 mods | 452 MB" class="src-state-label" />
+                            <ui:Label name="base-total-label" class="src-state-label info-chips metadata-chips">
+                                <ui:VisualElement class="info-chip"><ui:Label text="5 mods" class="info-chip-label" /></ui:VisualElement>
+                                <ui:VisualElement class="info-chip"><ui:Label text="452 MB" class="info-chip-label" /></ui:VisualElement>
+                            </ui:Label>
                         </ui:VisualElement>
                         <ui:VisualElement name="base-total-bar" class="src-bar base-total-bar">
                             <ui:VisualElement class="src-bar-fill" style="width: 25%;" />

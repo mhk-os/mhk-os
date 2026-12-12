@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using MHK.Core;
-using MHK.Modding;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -101,55 +100,6 @@ namespace MHK.UI
                     if (string.Equals(p.packId, id, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(p.title))
                         return p.title;
             return id;
-        }
-
-        /// <summary>
-        /// The game name of <paramref name="variant"/>'s track, plus <paramref name="variantFormat"/> ({0} = the variant's
-        /// <see cref="TrackVariant.Label"/>) when the label names something (not for the default, nor for a course alone).
-        /// </summary>
-        public static string GameWithVariant(TrackVariant variant, string variantFormat)
-        {
-            var game = GameName(variant.Track.SourceGame);
-            var label = variant.Label();
-            return label.Length == 0 ? game : game + string.Format(variantFormat, label);
-        }
-
-        /// <summary>
-        /// Label of variant <paramref name="variantKey"/> of track <paramref name="trackId"/> (a record's or ghost's): its
-        /// <see cref="TrackVariant.Label"/>, "" for the default variant, the key itself while the track or an option of it is
-        /// not installed.
-        /// </summary>
-        public static string VariantLabel(string trackId, string variantKey)
-        {
-            if (string.IsNullOrEmpty(variantKey)) return "";
-            var track = GameRoot.Instance != null ? GameRoot.Instance.Content.Get<TrackDefinition>(trackId) : null;
-            var variant = track != null ? TrackVariants.Resolve(track, variantKey) : null;
-            return variant != null ? variant.Label() : variantKey;
-        }
-
-        /// <summary>
-        /// The parts of a record's setup that are not the track's usual race, joined by <paramref name="separator"/>: the
-        /// variant (<see cref="VariantLabel"/>) and <paramref name="lapsFormat"/> ({0} = laps) when <paramref name="laps"/>
-        /// differs from the track's laps (always while the track is not installed). "" for the default variant and laps.
-        /// </summary>
-        public static string VariantAndLaps(string trackId, string variantKey, int laps, string lapsFormat, string separator = " · ")
-        {
-            var variant = VariantLabel(trackId, variantKey);
-            var track = GameRoot.Instance != null ? GameRoot.Instance.Content.Get<TrackDefinition>(trackId) : null;
-            var lapsText = track != null && track.defaultLaps == laps ? "" : string.Format(Invariant, lapsFormat, laps);
-            if (variant.Length == 0) return lapsText;
-            return lapsText.Length == 0 ? variant : variant + separator + lapsText;
-        }
-
-        /// <summary>Separator between parts of one line of UI text ("Race 2 of 4 | Cup name").</summary>
-        public const string Separator = " | ";
-
-        /// <summary>"Race 2 of 4 | Cup name" (<paramref name="format"/> gets the race number and the race count).</summary>
-        public static string RaceOfCup(GameSession session, string format)
-        {
-            var text = string.Format(format, session.raceIndex + 1, session.trackIds.Count);
-            var cup = GameRoot.Instance.Content.Get<CupDefinition>(session.cupId);
-            return cup != null ? text + Separator + cup.DisplayName : text;
         }
 
         /// <summary>Frame-rate cap text: <paramref name="format"/> ({0} = fps), or <paramref name="unlimited"/> for 0.</summary>

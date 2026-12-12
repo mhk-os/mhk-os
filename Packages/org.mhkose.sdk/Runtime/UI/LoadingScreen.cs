@@ -13,8 +13,6 @@ namespace MHK.UI
     public class LoadingScreen : UiScreen
     {
         [Header("Race")]
-        [SerializeField, Tooltip("Appended to the game name when the race is not the track's default variant. {0} = the variant's options (e.g. \"Reverse · Night\").")]
-        string variantFormat = " | {0}";
         [SerializeField, Tooltip("Chip text in battles.")]
         string battleText = "Battle";
         [SerializeField, Tooltip("Chip text in Last Man Standing.")]
@@ -117,6 +115,7 @@ namespace MHK.UI
             writtenWidth = -1f;
             shownPercent = -1;
             page = Q<VisualElement>("page");
+            page.RegisterCallback<GeometryChangedEvent>(e => page.EnableInClassList("compact", e.newRect.width < 1600f));
             strip = GameRoot.Instance.Settings.graphics.animateUi ? Q<VisualElement>("strip") : null;
             barFill = Q<VisualElement>("bar-fill");
             percent = Q<Label>("percent");
@@ -151,18 +150,30 @@ namespace MHK.UI
 
         void FillRace()
         {
-            Q<Label>("track").text = track.DisplayName;
+            var trackLabel = Q<Label>("track");
+            trackLabel.text = track.DisplayName;
+            trackLabel.tooltip = track.DisplayName;
             var variant = TrackVariants.Resolve(track, session != null ? session.CurrentVariantKey : "");
-            Q<Label>("game").text = variant != null ? UiText.GameWithVariant(variant, variantFormat) : UiText.GameName(track.SourceGame);
+            var game = Q<VisualElement>("game");
+            InfoChips.Set(game, UiText.GameName(track.SourceGame));
+            InfoChips.AddVariant(game, variant);
             ShowTrackPicture(track.Picture);
             var mode = session != null ? session.mode : GameMode.SingleRace;
             var laps = RaceManager.LapsFor(session, track);
             if (mode == GameMode.Battle) SetChip("mode", "swords", battleText);
             else if (mode == GameMode.LastManStanding) SetChip("mode", "person", lastManStandingText);
             else SetChip("mode", "flag", laps == 1 ? oneLapText : string.Format(lapsFormat, laps));
+            InfoChips.Clear(Q<VisualElement>("cup"));
+            Q<VisualElement>("cup").SetVisible(false);
             Q<VisualElement>("chip-session").SetVisible(session != null);
             if (session == null) return;
-            if (session.mode == GameMode.Championship) SetChip("session", "emoji_events", UiText.RaceOfCup(session, raceOfCupFormat));
+            if (session.mode == GameMode.Championship)
+            {
+                SetChip("session", "flag", string.Format(raceOfCupFormat, session.raceIndex + 1, session.trackIds.Count));
+                var cup = GameRoot.Instance.Content.Get<CupDefinition>(session.cupId);
+                var cupInfo = Q<VisualElement>("cup");
+                InfoChips.Set(cupInfo, cup != null ? cup.DisplayName : "");
+            }
             else if (session.mode == GameMode.TimeTrial) SetChip("session", "timer", timeTrialText);
             else SetChip("session", "sports_motorsports", string.Format(racersFormat, session.racers.Count));
         }

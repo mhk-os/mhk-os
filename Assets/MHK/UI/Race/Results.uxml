@@ -14,8 +14,11 @@
         <ui:VisualElement name="column" class="hud-results-column">
             <ui:VisualElement name="header" class="hud-res-header anim pop">
                 <ui:Label name="title" text="Island" class="page-title hud-res-title" />
-                <ui:Label name="info" text="Race 2 of 4 | Moorhuhn Cup" class="hud-res-subtitle" />
-                <ui:VisualElement name="online-chips" class="info-chips hud-results-chips" />
+                <ui:VisualElement name="info" class="info-chips metadata-chips hud-res-subtitle">
+                    <ui:VisualElement class="info-chip"><ui:Label text="Race 2 of 4" class="info-chip-label" /></ui:VisualElement>
+                    <ui:VisualElement class="info-chip"><ui:Label text="Moorhuhn Cup" class="info-chip-label" /></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="online-chips" class="info-chips metadata-chips hud-results-chips" />
             </ui:VisualElement>
             <ui:VisualElement name="panel" class="hud-results-panel pit-scorecard anim pop" style="transition-delay: 80ms;">
                 <ui:VisualElement class="checker-strip hud-results-checker" />

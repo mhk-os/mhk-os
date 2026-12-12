@@ -149,9 +149,9 @@ namespace MHK.UI
             if (item == null) return;
             infoName.text = item.DisplayName;
             infoName.tooltip = infoName.text;
-            infoGame.text = InfoGame(item);
-            infoGame.tooltip = infoGame.text;
-            infoGame.SetVisible(!string.IsNullOrEmpty(infoGame.text));
+            var game = InfoGame(item);
+            InfoChips.Set(infoGame, game);
+            infoGame.tooltip = game;
             infoImage?.SetImage(CardImage(item));
             Describe(item);
             OnShown(item);
@@ -284,8 +284,7 @@ namespace MHK.UI
             if (tag != null)
             {
                 var text = CardTag(item);
-                tag.text = text;
-                tag.SetVisible(!string.IsNullOrEmpty(text));
+                InfoChips.Set(tag, text);
             }
             card.clicked += () =>
             {

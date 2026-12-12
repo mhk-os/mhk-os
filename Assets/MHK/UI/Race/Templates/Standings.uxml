@@ -25,7 +25,11 @@
         </ui:VisualElement>
         <ui:VisualElement class="hud-results-panel pit-scorecard">
             <ui:VisualElement class="checker-strip hud-results-checker" />
-            <ui:Label name="standings-info" text="After race 2 of 4 | Moorhuhn Cup | Island" class="hud-std-info" />
+            <ui:VisualElement name="standings-info" class="info-chips metadata-chips hud-std-info">
+                <ui:VisualElement class="info-chip"><ui:Label text="After race 2 of 4" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip"><ui:Label text="Moorhuhn Cup" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip"><ui:Label text="Island" class="info-chip-label" /></ui:VisualElement>
+            </ui:VisualElement>
             <ui:VisualElement class="row hud-results-head">
                 <ui:Label text="Pos" class="hud-res-head hud-res-pos" />
                 <ui:Label text="Racer" class="hud-res-head hud-res-racer" />

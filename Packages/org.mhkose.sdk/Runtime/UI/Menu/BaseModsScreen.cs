@@ -245,7 +245,7 @@ namespace MHK.UI
             texts.ShowState(state, s);
             if (present)
             {
-                state.SetText(null, installedText);
+                InfoChips.Set(state.Q<Label>(), installedText);
                 state.Q(className: "icon")?.SetIcon("cloud_done");
                 state.SetExclusiveClass(Array.IndexOf(Tones, "src-good"), Tones);
                 state.tooltip = null;
@@ -286,10 +286,12 @@ namespace MHK.UI
             var bar = Q<VisualElement>("base-total-bar");
             bar.SetVisible(downloading);
             string text, icon, tone;
+            string[] parts = null;
             if (downloading)
             {
                 var progress = OverallProgress();
-                (text, icon, tone) = (string.Format(progressFormat, finished.Count, targets.Count, UiText.Percent(Mathf.Round(progress * 100f))), "download", "src-accent");
+                parts = InfoChips.FormatParts(progressFormat, finished.Count, targets.Count, UiText.Percent(Mathf.Round(progress * 100f)));
+                (text, icon, tone) = ("", "download", "src-accent");
                 bar.Q(className: "src-bar-fill").style.width = Length.Percent(progress * 100f);
             }
             else if (Failed(true)) (text, icon, tone) = (offlineLine, "cloud_off", "src-bad");
@@ -299,9 +301,10 @@ namespace MHK.UI
             else
             {
                 var size = texts.Size(bytes);
-                (text, icon, tone) = (size != null ? string.Format(readyFormat, needed, size) : string.Format(readyNoSizeFormat, needed), "cloud_download", "src-muted");
+                parts = size != null ? InfoChips.FormatParts(readyFormat, needed, size) : InfoChips.FormatParts(readyNoSizeFormat, needed);
+                (text, icon, tone) = ("", "cloud_download", "src-muted");
             }
-            total.SetText("base-total-label", text);
+            InfoChips.Set(total.Q<Label>("base-total-label"), parts ?? new[] { text });
             total.Q(className: "icon")?.SetIcon(icon);
             total.SetExclusiveClass(Array.IndexOf(Tones, tone), Tones);
         }

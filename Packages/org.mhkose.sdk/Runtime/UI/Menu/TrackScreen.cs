@@ -171,8 +171,8 @@ namespace MHK.UI
 
         static string VoterText(string name, Online.LobbyVote vote)
         {
-            var label = TrackVariants.Resolve(Content.Get<TrackDefinition>(vote.trackId), vote.variant)?.Label() ?? "";
-            return label.Length > 0 ? name + UiText.Separator + label : name;
+            var label = TrackVariants.Resolve(Content.Get<TrackDefinition>(vote.trackId), vote.variant)?.Label("\n") ?? "";
+            return label.Length > 0 ? name + "\n" + label : name;
         }
 
         VisualElement AddVoteBadge(Button card, string trackId)
@@ -249,12 +249,15 @@ namespace MHK.UI
             lapsLine.SetVisible(!arena);
             if (!arena) lapsText.text = string.Format(t.defaultLaps == 1 ? lapFormat : lapsFormat, t.defaultLaps);
             var rec = GameRoot.Instance.Save.records.Find(r => r.trackId == t.Id);
-            bestLap.text = rec != null ? Record(rec.bestLap, rec.bestLapCharacter) : noRecord;
-            bestRace.text = rec != null ? Record(rec.bestRace, rec.bestRaceCharacter) : noRecord;
+            ShowRecord(bestLap, rec != null ? rec.bestLap : 0f, rec?.bestLapCharacter);
+            ShowRecord(bestRace, rec != null ? rec.bestRace : 0f, rec?.bestRaceCharacter);
         }
 
-        string Record(float time, string characterId) =>
-            time > 0 ? string.Format(recordFormat, UiText.Clock(time), DriverName(characterId)) : noRecord;
+        void ShowRecord(Label label, float time, string characterId)
+        {
+            if (time > 0f) InfoChips.SetFormat(label, recordFormat, UiText.Clock(time), DriverName(characterId));
+            else InfoChips.Set(label, noRecord);
+        }
 
         static string DriverName(string characterId)
         {

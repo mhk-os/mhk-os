@@ -7,7 +7,10 @@
         </ui:VisualElement>
         <ui:VisualElement class="card-caption" picking-mode="Ignore">
             <ui:Label name="card-title" text="Scribble Blocks" class="card-label" picking-mode="Ignore" />
-            <ui:Label name="card-tag" text="Moorhuhn Kart Extra" class="card-tag" picking-mode="Ignore" />
+            <ui:Label name="card-tag" class="card-tag info-chips metadata-chips" picking-mode="Ignore">
+                <ui:VisualElement class="info-chip"><ui:Label name="card-tag-game" text="Moorhuhn Kart Extra" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip card-races"><ui:Label name="card-tag-races" text="4 races" class="info-chip-label" /></ui:VisualElement>
+            </ui:Label>
         </ui:VisualElement>
         <ui:VisualElement name="card-badge" class="card-badge" picking-mode="Ignore">
             <ui:VisualElement class="icon i-emoji_events" picking-mode="Ignore" />

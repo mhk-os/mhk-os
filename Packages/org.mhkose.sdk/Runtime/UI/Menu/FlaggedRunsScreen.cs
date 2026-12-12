@@ -248,7 +248,10 @@ namespace MHK.UI
         {
             var row = UiTree.Spawn<VisualElement>(rowTemplate, list);
             if (row == null) return;
-            LeaderRows.Fill(row, run, alt, string.Format(reportRowFormat, TrackText(run), ClassLabel(run.engineClass)));
+            LeaderRows.Fill(row, run, alt);
+            var summary = row.Q<Label>("lb-sub");
+            InfoChips.SetFormat(summary, reportRowFormat, ContentDisplay.TrackName(run.trackId), ClassLabel(run.engineClass));
+            InfoChips.AddSetup(summary, run.trackId, run.variant, run.laps, lapsFormat);
             rows.Add((run, row));
             LeaderRows.AttachPlayer(row, run, ranks, cardOptions);
             var main = row.Q<Button>("lb-main");
@@ -286,14 +289,6 @@ namespace MHK.UI
             return engineClass >= 0 && engineClass < classes.Length ? classes[engineClass].label : engineClass.ToString(Invariant);
         }
 
-        // The track's name, plus the run's variant and laps when they are not the track's usual race.
-        string TrackText(RunEntry run)
-        {
-            var setup = UiText.VariantAndLaps(run.trackId, run.variant, run.laps, lapsFormat);
-            var name = ContentDisplay.TrackName(run.trackId);
-            return setup.Length > 0 ? name + " · " + setup : name;
-        }
-
         void MarkShown()
         {
             foreach (var (run, row) in rows) row.EnableInClassList("selected", shown != null && run.runId == shown.runId);
@@ -311,7 +306,9 @@ namespace MHK.UI
             Q<Label>("fr-run-time").text = UiText.Clock(run.finishMs / 1000f);
             var chips = Q<VisualElement>("fr-run-chips");
             chips.Clear();
-            InfoChips.Add(chips, "map", TrackText(run), trackTip);
+            chips.AddToClassList("metadata-chips");
+            InfoChips.Add(chips, "map", ContentDisplay.TrackName(run.trackId), trackTip);
+            InfoChips.AddSetup(chips, run.trackId, run.variant, run.laps, lapsFormat);
             InfoChips.Add(chips, "speed", ClassLabel(run.engineClass), classTip);
             InfoChips.Add(chips, "upload", Date(run.uploaded), uploadedTip);
             InfoChips.Add(chips, "flag", run.flags.ToString(Invariant), flagsTip, run.flags > 0 ? InfoChipState.Bad : InfoChipState.Normal);

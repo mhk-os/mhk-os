@@ -13,18 +13,22 @@
     font-size: 74px;
     width: 100%;
     -unity-text-align: middle-center;
-    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    white-space: normal; flex-shrink: 0;
+    max-height: 240px; overflow: hidden; text-overflow: ellipsis;
 }
 .hud-results .hud-res-subtitle {
-    max-width: 100%;
+    width: 100%;
     font-size: 23px;
-    border-radius: 12px 2px 12px 2px;
-    padding: 3px 22px 6px 22px;
+    justify-content: center;
+    padding: 0;
     color: var(--pit-ink);
-    background-color: var(--pit-gold);
+    background-color: transparent;
     white-space: normal;
 }
 .hud-results .hud-results-chips { border-radius: 16px 2px 16px 2px; background-color: var(--pit-paper); }
+.hud-results .hud-res-subtitle > .metadata-chips { width: 100%; justify-content: center; }
+.hud-results .hud-res-subtitle .info-chip { background-color: var(--pit-gold); }
+.hud-results .hud-res-subtitle .info-chip-label { font-size: 21px; color: var(--pit-ink); }
 .hud-results .hud-results-buttons { margin-top: 20px; }
 .hud-results .mhk-button .hud-res-countdown { color: var(--pit-ink); background-color: var(--pit-mint); }
 

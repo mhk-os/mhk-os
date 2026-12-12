@@ -26,11 +26,13 @@
                         <ui:ScrollView name="fr-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="trk-scroll">
                             <ui:VisualElement name="fr-list" class="lb-list lb-list-reports lb-list-mod">
                                 <ui:Instance template="LeaderRow" class="sample-flagged sample-selected">
-                                    <ui:AttributeOverrides element-name="lb-sub" text="Scribble Blocks | 150cc | Moorhuhn" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="Scribble Blocks" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="150cc" />
                                 </ui:Instance>
                                 <ui:Instance template="LeaderRow" class="sample-flagged sample-hidden">
                                     <ui:AttributeOverrides element-name="lb-name" text="Speedy" />
-                                    <ui:AttributeOverrides element-name="lb-sub" text="Island | 100cc | Hank" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="Island" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="100cc" />
                                     <ui:AttributeOverrides element-name="lb-time" text="00:41.02" />
                                 </ui:Instance>
                             </ui:VisualElement>

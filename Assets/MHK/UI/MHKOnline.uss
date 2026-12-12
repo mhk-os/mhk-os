@@ -29,6 +29,28 @@
 .info-chip.dark .info-chip-icon { -unity-background-image-tint-color: var(--mhk-white); }
 .info-chip.dark .info-chip-label { color: var(--mhk-white); }
 
+.metadata-chips {
+    flex-direction: row; flex-wrap: wrap; align-items: center;
+    min-width: 0; max-width: 100%; height: auto; flex-shrink: 1;
+    white-space: normal; padding: 0;
+}
+.metadata-chips .info-chip {
+    min-width: 0; max-width: 100%; height: auto; min-height: 30px;
+    flex-shrink: 1; padding-top: 4px; padding-bottom: 4px;
+}
+.metadata-chips .info-chip-label {
+    min-width: 0; flex-shrink: 1; white-space: normal;
+    overflow: hidden; -unity-text-align: middle-left;
+}
+.metadata-chips .info-chip-icon { flex-shrink: 0; }
+.setting-value-label.metadata-chips, .choice-item-label.metadata-chips {
+    min-width: 0; flex-grow: 1; flex-shrink: 1; white-space: normal; overflow: visible;
+}
+.setting-value-label.metadata-chips .info-chip, .choice-item-label.metadata-chips .info-chip {
+    min-height: 24px; padding: 2px 7px;
+}
+.setting-value-label.metadata-chips .info-chip-label, .choice-item-label.metadata-chips .info-chip-label { font-size: 15px; }
+
 /* Icons of the online pages (Material Symbols Rounded, rendered like the theme's). */
 .i-shield { background-image: url("Icons/shield.png"); }
 .i-remove_moderator { background-image: url("Icons/remove_moderator.png"); }
@@ -114,6 +136,11 @@
 .onl-col-phase { width: 232px; flex-shrink: 0; flex-direction: row; align-items: center; padding-left: 8px; }
 .icon.onl-row-phase-icon { width: 24px; height: 24px; margin-right: 8px; flex-shrink: 0; -unity-background-image-tint-color: var(--mhk-gray-600); }
 .onl-row-phase { -unity-font-definition: var(--font-bold); font-size: 18px; color: var(--mhk-gray-700); -unity-text-align: middle-left; }
+.onl-row .onl-row-set.metadata-chips, .onl-row .onl-row-phase.metadata-chips {
+    min-width: 0; flex-shrink: 1; white-space: normal; overflow: visible;
+}
+.onl-row .metadata-chips .info-chip { min-height: 25px; padding: 2px 7px; margin: 3px 4px 3px 0; }
+.onl-row .metadata-chips .info-chip-label { font-size: 15px; }
 .onl-col-join { width: 112px; flex-shrink: 0; align-items: flex-end; }
 .onl-join-pill { flex-direction: row; align-items: center; height: 36px; padding: 0 16px 0 12px; border-radius: 18px; background-color: var(--mhk-gray-800); }
 .onl-join-pill .icon { width: 22px; height: 22px; margin-right: 6px; -unity-background-image-tint-color: var(--mhk-accent); }

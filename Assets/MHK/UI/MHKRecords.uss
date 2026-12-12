@@ -308,6 +308,13 @@ TemplateContainer.sample-uploaded > .ghost-row .ghost-upload { display: none; }
 .lb-you { display: none; background-color: var(--pit-ink); color: var(--pit-mint); }
 .lb-country { color: var(--pit-blue); background-color: rgba(32, 70, 108, 0.12); }
 .lb-sub { display: none; font-size: 15px; color: var(--mhk-gray-600); }
+.lb-row .lb-sub.metadata-chips, .ghost-list-records .ghost-class.metadata-chips {
+    white-space: normal; overflow: visible; max-height: none;
+}
+.lb-row .metadata-chips .info-chip, .ghost-list-records .metadata-chips .info-chip {
+    min-height: 24px; padding: 2px 7px; margin: 2px 5px 2px 0;
+}
+.lb-row .metadata-chips .info-chip-label, .ghost-list-records .metadata-chips .info-chip-label { font-size: 14px; }
 .lb-badges { flex-direction: row; align-items: center; flex-shrink: 0; margin: 0 6px; }
 .lb-badge { display: none; flex-direction: row; align-items: center; height: 28px; min-width: 28px; padding: 0 5px; margin-left: 4px; border-radius: 8px 3px 8px 3px; justify-content: center; }
 .lb-badge .icon { width: 17px; height: 17px; -unity-background-image-tint-color: var(--mhk-white); }

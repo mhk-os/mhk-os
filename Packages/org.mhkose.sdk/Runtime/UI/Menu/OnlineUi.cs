@@ -74,17 +74,22 @@ namespace MHK.UI
         /// Short name of a set of packs: the four original games are "MHK", others are added by name ("MHK + TINcan"),
         /// more than two names become "N mods". <see cref="SetTooltip"/> lists them all.
         /// </summary>
-        public static string SetName(IReadOnlyList<string> packs)
+        public static string SetName(IReadOnlyList<string> packs) => string.Join(" + ", SetNames(packs));
+
+        public static void PackChips(VisualElement parent, IReadOnlyList<string> packs) =>
+            InfoChips.Set(parent, SetNames(packs).ToArray());
+
+        static List<string> SetNames(IReadOnlyList<string> packs)
         {
-            if (packs == null || packs.Count == 0) return "-";
+            if (packs == null || packs.Count == 0) return new List<string> { "-" };
             var names = new List<string>();
             var hasBase = Array.TrueForAll(BaseGames, g => Contains(packs, g));
             if (hasBase) names.Add("MHK");
             foreach (var p in packs)
                 if (!(hasBase && Array.IndexOf(BaseGames, p.ToLowerInvariant()) >= 0)) names.Add(PackName(p));
             if (names.Count > MaxNamedPacks)
-                return hasBase ? $"MHK + {names.Count - 1} mods" : $"{names.Count} mods";
-            return string.Join(" + ", names);
+                return hasBase ? new List<string> { "MHK", $"{names.Count - 1} mods" } : new List<string> { $"{names.Count} mods" };
+            return names;
         }
 
         /// <summary>Every pack of the set by name, one per line (tooltips).</summary>
@@ -159,7 +164,7 @@ namespace MHK.UI
         /// </summary>
         public static void SettingsChips(VisualElement row, RoomSettings s, bool detailed)
         {
-            row.Clear();
+            InfoChips.Clear(row);
             var (modeIcon, modeText) = Mode(s);
             InfoChips.Add(row, modeIcon, modeText, s.mode == RoomMode.Championship ? "Championship" : null);
             AnticheatChip(row, s.anticheat);

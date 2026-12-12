@@ -31,44 +31,47 @@
                         </ui:VisualElement>
                         <ui:ScrollView name="card-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="list-scroll">
                             <ui:VisualElement name="card-grid" class="card-grid">
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="Extra Cup" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart Extra | 5 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart Extra" />
+                                    <ui:AttributeOverrides element-name="card-tag-races" text="5 races" />
                                 </ui:Instance>
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="Classic Cup" />
                                     <ui:AttributeOverrides element-name="card-image" image="/Assets/MHK/UI/Samples/mhke_outdoor_preview.png" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart Extra | 5 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart Extra" />
+                                    <ui:AttributeOverrides element-name="card-tag-races" text="5 races" />
                                 </ui:Instance>
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="Championship 1" />
                                     <ui:AttributeOverrides element-name="card-image" image="/Assets/MHK/UI/Samples/mhk2_moorhuhn_x_preview.png" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart 2 | 4 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart 2" />
                                 </ui:Instance>
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="Championship 2" />
                                     <ui:AttributeOverrides element-name="card-image" image="/Assets/MHK/UI/Samples/mhk2_factory_preview.png" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart 2 | 4 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart 2" />
                                 </ui:Instance>
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="Championship 1" />
                                     <ui:AttributeOverrides element-name="card-image" image="/Assets/MHK/UI/Samples/mhk3_stone_age_preview.png" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart 3 | 4 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart 3" />
                                 </ui:Instance>
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="Championship 2" />
                                     <ui:AttributeOverrides element-name="card-image" image="/Assets/MHK/UI/Samples/mhk3_pirate_island_preview.png" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart 3 | 4 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart 3" />
                                 </ui:Instance>
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="World Tour 1" />
                                     <ui:AttributeOverrides element-name="card-image" image="/Assets/MHK/UI/Samples/mhkt_dubai_preview.png" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart Thunder | 4 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart Thunder" />
                                 </ui:Instance>
-                                <ui:Instance template="TrackCard">
+                                <ui:Instance template="TrackCard" class="sample-cup">
                                     <ui:AttributeOverrides element-name="card-title" text="World Tour 2" />
                                     <ui:AttributeOverrides element-name="card-image" image="/Assets/MHK/UI/Samples/mhkt_macao_preview.png" />
-                                    <ui:AttributeOverrides element-name="card-tag" text="Moorhuhn Kart Thunder | 5 races" />
+                                    <ui:AttributeOverrides element-name="card-tag-game" text="Moorhuhn Kart Thunder" />
+                                    <ui:AttributeOverrides element-name="card-tag-races" text="5 races" />
                                 </ui:Instance>
                             </ui:VisualElement>
                         </ui:ScrollView>
@@ -85,7 +88,10 @@
                             <ui:VisualElement class="plate-stripe" picking-mode="Ignore" />
                             <ui:VisualElement class="preview-title">
                                 <ui:Label name="info-name" text="Extra Cup" class="info-name" />
-                                <ui:Label name="info-game" text="Moorhuhn Kart Extra | 5 races" class="info-game" />
+                                <ui:Label name="info-game" class="info-game info-chips metadata-chips">
+                                    <ui:VisualElement class="info-chip"><ui:Label text="Moorhuhn Kart Extra" class="info-chip-label" /></ui:VisualElement>
+                                    <ui:VisualElement class="info-chip"><ui:Label text="5 races" class="info-chip-label" /></ui:VisualElement>
+                                </ui:Label>
                             </ui:VisualElement>
                         </ui:VisualElement>
                         <ui:ScrollView name="cup-tracks" mode="Vertical" horizontal-scroller-visibility="Hidden" class="cup-itinerary">

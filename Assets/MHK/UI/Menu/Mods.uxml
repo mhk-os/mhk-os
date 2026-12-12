@@ -49,7 +49,7 @@
                         <ui:VisualElement name="mod-list">
                             <ui:Instance template="ModRow" />
                             <ui:Instance template="ModRow" class="sample-off">
-                                <ui:AttributeOverrides element-name="mod-title" text="TINcan Race | 4b69b07" />
+                                <ui:AttributeOverrides element-name="mod-title-name" text="TINcan Race" />
                                 <ui:AttributeOverrides element-name="mod-text" text="Adds content from TINcan Race." />
                                 <ui:AttributeOverrides element-name="mod-toggle" text="Disabled" />
                             </ui:Instance>

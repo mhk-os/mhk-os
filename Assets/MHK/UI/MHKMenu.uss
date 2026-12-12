@@ -353,7 +353,7 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .mod-row.src-update { border-color: var(--pit-gold); }
 .mod-row.mod-reportable { border-color: var(--pit-red); }
 .mod-logo { width: 72px; height: 72px; margin-right: 14px; background-size: contain; }
-.mod-info { flex-grow: 1; flex-shrink: 1; }
+.mod-info { min-width: 0; flex-grow: 1; flex-shrink: 1; }
 .mod-title { -unity-font-definition: var(--font-display); font-size: 24px; color: var(--mhk-gray-900); }
 .mod-text { font-size: 16px; white-space: normal; color: var(--mhk-gray-600); }
 .mods-empty { display: none; margin: 18px 0; -unity-text-align: middle-center; color: var(--mhk-gray-500); }
@@ -362,12 +362,17 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .mhk-button.mod-move:disabled { opacity: 0.3; }
 .mod-title-row { flex-direction: row; align-items: center; }
 .mod-title-row .mod-title { flex-shrink: 1; }
+.mod-title-row .mod-title.metadata-chips .info-chip-label { font-size: 21px; }
+.mod-info .mod-text.metadata-chips { margin-top: 4px; }
+.src-state.src-good .metadata-chips .info-chip-label { color: var(--mhk-good-ink); }
+.src-state.src-accent .metadata-chips .info-chip-label { color: var(--mhk-accent-deep); }
+.src-state.src-bad .metadata-chips .info-chip-label { color: var(--mhk-bad-ink); }
 .icon-link.mod-github { display: none; }
 .mod-row.src-linked .icon-link.mod-github { display: flex; }
 .switch-space { width: 72px; flex-shrink: 0; margin-right: 14px; }
 .mod-logo.src-logo { width: 56px; height: 56px; }
 .src-status { flex-direction: row; align-items: center; margin-top: 4px; }
-.src-state { flex-direction: row; align-items: center; flex-shrink: 0; }
+.src-state { flex-direction: row; align-items: center; min-width: 0; flex-shrink: 1; }
 .src-state .icon { width: 22px; height: 22px; margin-right: 6px; }
 .src-state-label { font-size: 16px; padding: 0; margin: 0; }
 .src-state.src-muted .icon { -unity-background-image-tint-color: var(--mhk-gray-500); }
@@ -568,6 +573,13 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .tl-setups .tl-list-races .song-main.tl-main:hover { background-color: var(--mhk-row-hover); }
 .tl-setups .tl-list-races .tl-row.selected, .tl-setups .tl-list-races TemplateContainer.sample-selected > .tl-row { background-color: var(--mhk-accent-soft); }
 .tl-setup-race { margin: 0 4px 8px 4px; font-size: 18px; color: var(--mhk-gray-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-setups .tl-setup.metadata-chips, .tl-setup-panel .tl-setup-race.metadata-chips {
+    white-space: normal; overflow: visible; max-height: none;
+}
+.tl-setups .tl-setup.metadata-chips .info-chip { min-height: 24px; padding: 2px 6px; }
+.tl-setups .tl-setup.metadata-chips .info-chip-label { font-size: 14px; }
+.tl-setup .metadata-extra { display: none; }
+.sample-extra .tl-setup .metadata-extra { display: flex; }
 .tl-setup-panel .setting-row { min-width: 0; flex-direction: column; align-items: stretch; padding: 6px 8px; }
 .tl-setup-panel .setting-label { margin-bottom: 4px; }
 .tl-setup-panel .setting-row .mhk-button.setting-value { min-width: 0; }

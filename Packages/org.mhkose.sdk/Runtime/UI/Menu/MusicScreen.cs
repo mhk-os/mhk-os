@@ -234,7 +234,7 @@ namespace MHK.UI
                 if (card == null) break;
                 card.Q("card-image")?.SetImage(t.Picture);
                 card.SetText("card-title", t.DisplayName);
-                card.SetText("card-tag", UiText.GameName(t.SourceGame));
+                InfoChips.Set(card.Q<Label>("card-tag"), UiText.GameName(t.SourceGame));
                 card.userData = t.Id;
                 card.EnableInClassList("selected", t.Id == trackId);
                 var id = t.Id;

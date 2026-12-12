@@ -43,6 +43,18 @@
 .selection-page .card-grid .card-label { -unity-font-definition: var(--font-display); color: var(--pit-paper); font-size: 24px; max-height: 64px; overflow: hidden; text-overflow: ellipsis; }
 .selection-page .card-grid .card-tag { font-size: 15px; color: var(--mhk-gray-100); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .selection-page .no-tags .card-tag { display: none; }
+.selection-page .card-grid .card-tag.metadata-chips {
+    justify-content: center; white-space: normal; overflow: visible;
+}
+.selection-page .card-grid .card-tag.metadata-chips .info-chip {
+    min-height: 22px; padding: 2px 6px; margin: 2px 3px;
+    background-color: var(--pit-paper);
+}
+.selection-page .card-grid .card-tag.metadata-chips .info-chip-label {
+    font-size: 13px; color: var(--pit-ink); -unity-text-align: middle-center;
+}
+.card-tag .card-races { display: none; }
+.sample-cup .card-tag .card-races { display: flex; }
 .selection-page .card-grid .card.current,
 .selection-page .card-grid .card:focus,
 .selection-page .card-grid .card:hover,
@@ -103,6 +115,12 @@
     transform-origin: left center;
 }
 .selection-page .plate-head .info-game { -unity-font-definition: var(--font-bold); font-size: 18px; }
+.selection-page .plate-head .info-game.metadata-chips {
+    white-space: normal; overflow: visible; max-height: none;
+    width: auto; padding: 0; background-color: transparent;
+}
+.selection-page .plate-head .info-game.metadata-chips .info-chip-label { font-size: 17px; }
+.selection-page .select-info .info-game.metadata-chips { max-width: 45%; flex-shrink: 1; }
 .selection-page .select-info .info-name { flex-grow: 1; }
 .selection-page .select-info .info-game {
     align-self: center; flex-shrink: 0; width: 198px; margin-left: 12px; padding: 5px 10px;

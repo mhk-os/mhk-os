@@ -231,15 +231,15 @@ namespace MHK.UI
         protected override void OnImported(int imported, int failed)
         {
             if (ghostList == null) return;
-            var text = imported + failed == 0 ? nothingNewText : string.Format(importedCountFormat, imported);
-            if (failed > 0) text += UiText.Separator + string.Format(unreadableFormat, failed);
-            SetStatus(text);
+            InfoChips.Set(status, imported + failed == 0 ? nothingNewText : string.Format(importedCountFormat, imported));
+            if (failed > 0) InfoChips.AddFormat(status, unreadableFormat, failed);
             FillLocal();
         }
 
         void SetStatus(string text)
         {
             if (status == null) return;
+            status.Clear();
             status.text = text ?? "";
             status.SetVisible(!string.IsNullOrEmpty(text));
         }

@@ -34,13 +34,14 @@ namespace MHK.UI
         /// red button's text (Delete, Reset, ...), <paramref name="onConfirm"/> runs when it is chosen, <paramref name="onCancel"/>
         /// on Cancel, Back or a tap outside. Null when <paramref name="from"/> is not shown.
         /// </summary>
-        public static ConfirmPrompt Show(VisualElement from, string message, string confirmLabel, Action onConfirm, Action onCancel = null)
+        public static ConfirmPrompt Show(VisualElement from, string message, string confirmLabel, Action onConfirm, Action onCancel = null,
+            string[] metadata = null)
         {
             var host = ScreenOf(from);
-            return host == null ? null : new ConfirmPrompt(from, host, message, confirmLabel, onConfirm, onCancel);
+            return host == null ? null : new ConfirmPrompt(from, host, message, confirmLabel, onConfirm, onCancel, metadata);
         }
 
-        ConfirmPrompt(VisualElement from, VisualElement host, string message, string confirmLabel, Action onConfirm, Action onCancel)
+        ConfirmPrompt(VisualElement from, VisualElement host, string message, string confirmLabel, Action onConfirm, Action onCancel, string[] metadata)
         {
             this.from = from;
             this.host = host;
@@ -53,6 +54,12 @@ namespace MHK.UI
             var text = new Label(message);
             text.AddToClassList(MessageClass);
             panel.Add(text);
+            if (metadata != null)
+            {
+                var chips = new VisualElement();
+                InfoChips.Set(chips, metadata);
+                panel.Add(chips);
+            }
             var row = new VisualElement();
             row.AddToClassList(ButtonsClass);
             panel.Add(row);
