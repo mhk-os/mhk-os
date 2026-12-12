@@ -32,8 +32,12 @@ namespace MHK.Powerups
         {
             results.Clear();
             using var pooled = ListPool<Kart>.Get(out var others);
-            foreach (var k in Kart.All)
+            var karts = Kart.All;
+            for (var i = 0; i < karts.Count; i++)
+            {
+                var k = karts[i];
                 if (k != owner && k.isActiveAndEnabled && !k.IsGhost && (includeGhosts || !k.Effects.Ghost)) others.Add(k);
+            }
             if (others.Count == 0) return;
             var myPosition = owner.Progress.Position;
             switch (selection)
@@ -45,8 +49,8 @@ namespace MHK.Powerups
                         if (k.Progress.Position < myPosition) results.Add(k);
                     break;
                 case TargetSelection.AllOthers: results.AddRange(others); break;
-                case TargetSelection.NearestInFront: AddIfAny(results, Nearest(owner, others, true, maxDistance)); break;
-                case TargetSelection.Nearest: AddIfAny(results, Nearest(owner, others, false, 0f)); break;
+                case TargetSelection.NearestInFront: AddIfAny(results, Nearest(owner, others, true, maxDistance, includeGhosts)); break;
+                case TargetSelection.Nearest: AddIfAny(results, Nearest(owner, others, false, 0f, includeGhosts)); break;
             }
         }
 
@@ -93,7 +97,7 @@ namespace MHK.Powerups
             return best;
         }
 
-        static Kart Nearest(Kart owner, List<Kart> others, bool inFront, float maxDistance)
+        static Kart Nearest(Kart owner, List<Kart> others, bool inFront, float maxDistance, bool projectile)
         {
             var origin = owner.transform.position;
             var forward = owner.transform.forward;
@@ -102,6 +106,7 @@ namespace MHK.Powerups
             foreach (var k in others)
             {
                 var p = k.transform.position;
+                if (projectile) ItemSweep.Unfold(origin, ref p);
                 var distance = Vector3.Distance(p, origin);
                 if (inFront && (Vector3.Angle(forward, p - origin) >= FrontConeHalfAngle || distance >= maxDistance)) continue;
                 if (best != null && distance >= bestDistance) continue;

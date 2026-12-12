@@ -6,6 +6,9 @@ Shader "MHK/Portal"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry-10" }
         Pass
         {
+            // Clamp depth after rasterization. Clamping clip Z per vertex puts the middle of a tilted
+            // window behind the far plane as soon as its rim passes behind the eye.
+            ZClip Off
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -27,15 +30,8 @@ Shader "MHK/Portal"
             {
                 Varyings o;
                 float4 world = float4(TransformObjectToWorld(positionOS), 1.0);
-                float4 p = TransformWorldToHClip(world.xyz);
                 o.uv = float2(dot(world, _GateU), dot(world, _GateV));
-                // Keep the disc over the near clip until the eye itself crosses the plane.
-                #if UNITY_REVERSED_Z
-                    p.z = min(p.z, p.w);
-                #else
-                    p.z = max(p.z, UNITY_NEAR_CLIP_VALUE * p.w);
-                #endif
-                o.positionCS = p;
+                o.positionCS = TransformWorldToHClip(world.xyz);
                 return o;
             }
 

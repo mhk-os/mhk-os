@@ -115,6 +115,8 @@ namespace MHK.Powerups
         void FollowOwner()
         {
             if (!followOwner || Owner == null) return;
+            var destination = Owner.transform.position;
+            if (ItemSweep.Unfold(transform.position, ref destination) != null) ClearTrails();
             if (coneAngle < 360f) transform.SetPositionAndRotation(Owner.transform.position, Owner.transform.rotation);
             else transform.position = Owner.transform.position;
         }

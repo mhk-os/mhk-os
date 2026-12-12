@@ -171,7 +171,18 @@ namespace MHK.Powerups
         {
             var body = Owner.Physics.Body;
             var settle = Core.Smoothing.Factor(AlignSettle / Mathf.Max(MinTime, alignTime), dt);
-            Advance(speed * dt * stretch);
+            var metres = speed * dt * stretch;
+            var gate = ItemSweep.Ahead(line, lineDistance, direction * metres, out var approach);
+            if (gate != null && gate.TryCrossing(body.position, body.position + gate.transform.forward * metres, out _))
+            {
+                // With collisions suspended the kart cannot receive the normal trigger callback.
+                gate.Transport(Owner);
+                groundNormal = gate.PortalRotation * groundNormal;
+                lastRail = gate.ThroughPortal(lastRail);
+                lineDistance = line.Project(gate.respawnPoint.position);
+                metres -= approach;
+            }
+            Advance(metres);
             var maxLateral = Mathf.Max(0f, 0.5f * line.GetWidth(lineDistance) - edgeMargin);
             lateral = Mathf.Lerp(lateral, Mathf.Clamp(keptLateral, -maxLateral, maxLateral), settle);
             var rail = Rail();

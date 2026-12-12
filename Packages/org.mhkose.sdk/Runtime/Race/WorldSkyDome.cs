@@ -37,6 +37,8 @@ namespace MHK.Race
         public Renderer[] exterior;
         [Tooltip("Keep the region dry in the cover map and stop precipitation and storm sounds when the camera enters.")]
         public bool sheltered;
+        [Tooltip("Panoramas: horizontal turns, vertical scale (horizon to zenith), U and V offset. Zero turns keeps mesh UVs.")]
+        public Vector4 exteriorPanorama, interiorPanorama;
         bool inside, viewSet;
         [AutoStaticsCleanup] static WorldSkyDome shelter;
 
@@ -98,11 +100,12 @@ namespace MHK.Race
                         follow.RestorePlacement();
                         Destroy(follow);
                     }
-                foreach (var dome in root.GetComponentsInChildren<WorldSkyDome>(true)) dome.Prepare(runtime, lit);
+                foreach (var dome in root.GetComponentsInChildren<WorldSkyDome>(true))
+                    dome.Prepare(runtime, lit, config != null ? config.horizonShader : null);
             }
         }
 
-        void Prepare(TrackRuntime runtime, Shader lit)
+        void Prepare(TrackRuntime runtime, Shader lit, Shader horizon)
         {
             var renderers = GetComponentsInChildren<MeshRenderer>();
             if (renderers.Length == 0) return;
@@ -119,7 +122,22 @@ namespace MHK.Race
             {
                 var overlay = IsOverlay(r.bounds, widest);
                 var materials = r.sharedMaterials;
-                for (var i = 0; i < materials.Length; i++) materials[i] = SkyMaterial(materials[i], overlay, lit, made);
+                var projection = interior != null && Array.IndexOf(interior, r) >= 0 ? interiorPanorama : exteriorPanorama;
+                for (var i = 0; i < materials.Length; i++)
+                {
+                    var source = materials[i];
+                    if (projection.x == 0f || horizon == null || !horizon.isSupported || source == null)
+                    {
+                        materials[i] = SkyMaterial(source, overlay, lit, made);
+                        continue;
+                    }
+                    // Read the active weather/night material, not the original day asset. The depth shell stays fixed;
+                    // each camera (including a linked camera outside this shell) samples only by ray direction.
+                    var panorama = new Material(horizon) { mainTexture = source.mainTexture, color = source.color };
+                    panorama.SetVector("_Horizon", projection);
+                    copies.Add(panorama);
+                    materials[i] = panorama;
+                }
                 r.sharedMaterials = materials;
             }
         }

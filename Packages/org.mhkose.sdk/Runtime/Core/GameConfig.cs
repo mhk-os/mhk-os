@@ -46,6 +46,8 @@ namespace MHK.Core
         public Shader litShader;
         [Tooltip("MHK/Portal. Projects a linked camera onto a TrackZone window. Without it the authored material stays in place.")]
         public Shader portalShader;
+        [Tooltip("MHK/Horizon. Infinite-distance panoramas on depth-writing regional sky meshes.")]
+        public Shader horizonShader;
         [Tooltip("MHK/Water. Track water bodies switch to it at race start (TrackWater) when the graphics options show HD " +
                  "water. Empty means tracks keep their own water.")]
         public Shader waterShader;

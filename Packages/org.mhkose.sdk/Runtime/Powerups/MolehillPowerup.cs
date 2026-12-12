@@ -311,7 +311,20 @@ namespace MHK.Powerups
             var move = clear >= reach - 1e-4f ? advance : Mathf.Clamp(clear - surfaceClearance, 0f, advance);
             var pose = tunnel.Advance(move);
             travelled += move;
-            tunnel.SetHead(pose);
+            var sweep = new ItemSweep(tunnel.Ground, pose.position);
+            if (sweep.Gate != null)
+            {
+                do
+                {
+                    var gate = sweep.Gate;
+                    gate.Transport(Owner);
+                    pose.rotation = gate.PortalRotation * pose.rotation;
+                    sweep.Next();
+                } while (sweep.Gate != null);
+                pose.position = sweep.To;
+                RestartTunnel(pose);
+            }
+            else tunnel.SetHead(pose);
             DriveBodyTo(pose, dt);
 
             if (mound != null)
@@ -326,16 +339,26 @@ namespace MHK.Powerups
             if (ended && phaseTime >= sinkTime) Surface(pose);
         }
 
+        void RestartTunnel(Pose pose)
+        {
+            tunnel.Restart(pose);
+            if (mound != null) mound.Begin(tunnel.Ground, tunnel.Normal, tunnel.Forward, CaptureArea(), tunnel.Heading);
+            ClearTrails();
+        }
+
         // A remote racer digs on its own client: here the mound follows its stand-in, which its states move underground.
         // It surfaces after the dig distance or once those states no longer list the tunnel effect.
         void FollowRemoteOwner(float dt)
         {
             var kt = Owner.transform;
             var pose = new Pose(kt.position - kt.up * rideHeight, kt.rotation);
-            var moved = pose.position - tunnel.Ground;
+            var local = pose.position;
+            var gate = ItemSweep.Unfold(tunnel.Ground, ref local);
+            var moved = local - tunnel.Ground;
             moved.y = 0f;
             travelled += moved.magnitude;
-            tunnel.SetHead(pose);
+            if (gate != null) RestartTunnel(pose);
+            else tunnel.SetHead(pose);
             if (mound != null)
             {
                 if (mound.NeedsCapture(tunnel.Ground)) mound.Capture(CaptureArea(), tunnel.Heading);

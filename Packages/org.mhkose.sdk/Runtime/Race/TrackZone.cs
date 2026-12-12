@@ -35,6 +35,8 @@ namespace MHK.Race
         public Transform respawnPoint;
         [Tooltip("Optional portal aperture centred in the trigger's XY plane, facing local -Z. It shows the view through the exit, including crossing karts.")]
         public MeshRenderer portalWindow;
+        [Tooltip("Optional bridge through the void for clients that do not support portals. Removed from play when this gate takes over.")]
+        public GameObject transferBridge;
         [Tooltip("Boost / Effect: status effect id applied (resolved through the content registry).")]
         public string effectId;
         [Tooltip("Push: the push speed falls off with the distance to the zone's origin: value / max(pushFalloffMinDistance, distance) (fans).")]
@@ -62,6 +64,8 @@ namespace MHK.Race
         {
             if (kind == TrackZoneKind.Boost) speedPads.Add(this);
             if (kind == TrackZoneKind.Kill) killZones.Add(this);
+            if (kind == TrackZoneKind.Portal && transferBridge != null && respawnPoint != null)
+                transferBridge.SetActive(false);
         }
 
         void OnDisable()
@@ -160,18 +164,47 @@ namespace MHK.Race
             var offset = body.position - transform.position;
             var forward = transform.forward;
             if (Vector3.Dot(offset, forward) < 0f || Vector3.Dot(body.linearVelocity, forward) <= 0f || !Contains(body.position)) return;
+            Transport(kart);
+        }
+
+        /// <summary>Transfer a kart after a crossing, preserving overshoot, drift and spin. Also used by scripted kart motion.</summary>
+        public void Transport(Kart kart)
+        {
+            var body = kart.Physics.Body;
             var turn = PortalRotation;
-            body.position = respawnPoint.position + turn * offset;
-            body.rotation = turn * body.rotation;
+            var position = ThroughPortal(body.position);
+            var rotation = turn * body.rotation;
+            body.position = position;
+            body.rotation = rotation;
+            body.transform.SetPositionAndRotation(position, rotation);
             body.linearVelocity = turn * body.linearVelocity;
             body.angularVelocity = turn * body.angularVelocity;
             kart.Progress.ResetProjection();
+            var chase = RaceManager.Current != null ? RaceManager.Current.ChaseCamera : null;
+            if (chase != null && ReferenceEquals(chase.Target, kart)) chase.ThroughPortal(this);
         }
 
-        internal Quaternion PortalRotation => respawnPoint.rotation * Quaternion.Inverse(transform.rotation);
+        /// <summary>Rotate directions, orientations and velocities from the entry into the exit frame.</summary>
+        public Quaternion PortalRotation => respawnPoint.rotation * Quaternion.Inverse(transform.rotation);
 
-        internal Vector3 ThroughPortal(Vector3 point) =>
+        /// <summary>Map a world point through this gate, including any travel beyond the entry plane.</summary>
+        public Vector3 ThroughPortal(Vector3 point) =>
             respawnPoint.position + PortalRotation * (point - transform.position);
+
+        /// <summary>Test a forward sweep against the trigger's centre plane, even if neither endpoint is inside the box.</summary>
+        public bool TryCrossing(Vector3 from, Vector3 to, out float fraction)
+        {
+            fraction = 0f;
+            if (!isActiveAndEnabled || kind != TrackZoneKind.Portal || respawnPoint == null) return false;
+            var normal = transform.forward;
+            var distance = Vector3.Dot(transform.position - from, normal);
+            var approach = Vector3.Dot(to - from, normal);
+            if (distance < 0f || approach <= 0f || distance > approach) return false;
+            var t = distance / approach;
+            if (!Contains(Vector3.LerpUnclamped(from, to, t)) || !box.enabled) return false;
+            fraction = t;
+            return true;
+        }
 
         void FixedUpdate()
         {

@@ -85,14 +85,29 @@ namespace MHK.Powerups
             var climb = settings.stepTolerance + settings.maxClimb * step;
             var p = Ground;
             var n = Normal;
+            var frame = Quaternion.identity;
+            var local = Ground;
             for (var i = 1; i <= count; i++)
             {
-                var origin = new Vector3(p.x + Heading.x * step, p.y + climb + ProbeLift, p.z + Heading.z * step);
+                var sweep = new ItemSweep(p, p + frame * Heading * step);
+                while (sweep.Gate != null)
+                {
+                    if (Blocked(sweep.From, sweep.To, n, n)) return (i - 1) * step;
+                    var turn = sweep.Gate.PortalRotation;
+                    frame = turn * frame;
+                    n = turn * n;
+                    sweep.Next();
+                }
+                var origin = sweep.To + Vector3.up * (climb + ProbeLift);
                 if (!ItemPhysics.Raycast(origin, Vector3.down, 2f * climb + ProbeLift, out var hit, settings.groundMask)
-                    || !Diggable(hit, p, n)) return (i - 1) * step;
+                    || !Diggable(hit, sweep.From, n)) return (i - 1) * step;
                 p = hit.point;
                 n = Vector3.Slerp(n, hit.normal, 0.5f).normalized;
-                probe.Add(new Pose(p, Quaternion.LookRotation(FlatForward(n), n)));
+                // Keep probe interpolation in the starting frame until the head actually crosses.
+                var inverse = Quaternion.Inverse(frame);
+                local += Heading * step + inverse * (p - sweep.To);
+                var normal = inverse * n;
+                probe.Add(new Pose(local, Quaternion.LookRotation(FlatForward(normal), normal)));
             }
             return reach;
         }
@@ -104,8 +119,19 @@ namespace MHK.Powerups
             var surface = hit.collider.GetComponentInParent<TrackSurface>();
             if (surface != null && (surface.kind == SurfaceKind.Deadly || surface.kind == SurfaceKind.Drop
                                     || surface.kind == SurfaceKind.Wall || surface.kind == SurfaceKind.Water)) return false;
-            return !ItemPhysics.Linecast(from + fromNormal * settings.wallCheckHeight, hit.point + hit.normal * settings.wallCheckHeight,
+            return !Blocked(from, hit.point, fromNormal, hit.normal);
+        }
+
+        bool Blocked(Vector3 from, Vector3 to, Vector3 fromNormal, Vector3 toNormal) =>
+            ItemPhysics.Linecast(from + fromNormal * settings.wallCheckHeight, to + toNormal * settings.wallCheckHeight,
                 out _, settings.groundMask);
+
+        public void Restart(Pose pose)
+        {
+            SetHead(pose);
+            Heading = Vector3.ProjectOnPlane(Forward, Vector3.up).normalized;
+            trail.Clear();
+            trail.Add(pose);
         }
 
         /// <summary>Pose <paramref name="move"/> metres along the checked probe (interpolated). The probe poses passed join the trail.</summary>

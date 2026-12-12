@@ -249,6 +249,13 @@ namespace MHK.Cameras
             initialised = false;
         }
 
+        internal void ThroughPortal(TrackZone gate)
+        {
+            lastKartPos = gate.ThroughPortal(lastKartPos);
+            var forward = gate.PortalRotation * Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+        }
+
         void UpdateHeading(Transform kt, ViewPreset preset, float targetYaw, float dt)
         {
             if (!initialised) ResetFollowState(kt, preset, targetYaw);

@@ -7,8 +7,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// The race minimap. It draws the track once per race with Painter2D from the main racing line only, so alternative
-    /// routes and shortcuts stay off the map, plus a dot per kart and <see cref="MinimapBlip"/>. Call <see cref="Tick"/> once per frame.
+    /// The race minimap. Shows the followed racer's <see cref="TrackMinimap"/> segment, with a dot per kart and
+    /// <see cref="MinimapBlip"/> on it. Alternative routes and shortcuts stay off the map. Call <see cref="Tick"/> once per frame.
     /// </summary>
     [UxmlElement]
     public partial class Minimap : VisualElement
@@ -20,7 +20,7 @@ namespace MHK.UI
 
         // Largest map box at scale 1 and the space kept free above it, in reference-resolution (1920x1080) panel pixels.
         const float BaseWidth = 300f, BaseHeight = 220f, TopReserve = 260f, MinBoxHeight = 80f;
-        // Road stroke: the median drivable width in map pixels, clamped (per-node widths would draw blobs at forks).
+        // Clamp the median road width in map pixels. Per-node widths would draw blobs at forks.
         const float MinStrokePx = 5f, MaxStrokePx = 12f, AbsoluteMinStrokePx = 3f;
         const float OutlinePx = 2.5f, ShadowPx = 2f, ShadowOffsetPx = 3f;
         const float DefaultWidth = 8f, UnsetWidth = 1.01f, MinPxPerMetre = 0.01f;
@@ -38,11 +38,15 @@ namespace MHK.UI
         Color playerColor = new(0.2f, 0.92f, 0.25f, 1f), opponentColor = new(0.95f, 0.15f, 0.12f, 1f);
         Color dotBorderColor = new(0.09f, 0.098f, 0.114f, 0.95f), ringFillColor = new(0.09f, 0.098f, 0.114f, 0.35f);
 
-        struct Line
+        sealed class Line
         {
             /// <summary>Rotated top-down coordinates in metres.</summary>
             public Vector2[] points;
             public bool closed;
+            public float cos, sin;
+            public Vector2 center;
+
+            public Vector2 Rotate(Vector2 p) => new(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
         }
 
         sealed class Dot
@@ -62,8 +66,10 @@ namespace MHK.UI
 
         TrackRuntime source;
         int sourceNodes = -1;
-        float cos = 1f, sin;
-        float minX, minY, maxX, maxY, medianWidth = DefaultWidth;
+        TrackMinimap layoutMap;
+        int segment;
+        Vector2 extent;
+        float medianWidth = DefaultWidth;
         float pxPerMetre, pad, strokePx, width, height, dotSize;
         Vector2 appliedScale = -Vector2.one;
         float appliedAvailable = -1f;
@@ -103,7 +109,7 @@ namespace MHK.UI
             for (var i = 0; i < dots.Count; i++) dots[i].color = Color.clear;
         }
 
-        /// <summary>Touch controls on (<c>.touch</c>): placed above the touch buttons by default, larger kart dots.</summary>
+        /// <summary>Touch mode (<c>.touch</c>) enlarges kart dots and places the map above the touch buttons by default.</summary>
         [UxmlAttribute]
         public bool TouchMode
         {
@@ -120,7 +126,9 @@ namespace MHK.UI
         /// <summary>Per-frame update. <paramref name="scale"/> is the map box size per axis (UI layout, 1 = default size).</summary>
         public void Tick(Vector2 scale)
         {
-            var track = TrackRuntime.Current;
+            // The scene is current before overlays load and the reverse variant reorders the same nodes.
+            var race = RaceManager.Current;
+            var track = race != null && race.Phase == RacePhase.Loading ? null : TrackRuntime.Current;
             if (track != source || CountNodes(track) != sourceNodes) Generate(track);
             if (lines.Count == 0)
             {
@@ -128,11 +136,12 @@ namespace MHK.UI
                 return;
             }
             SetShown(true);
+            if (lines.Count > 1 && race != null) FollowRacer(race);
             Fit(scale);
             UpdateDots();
         }
 
-        /// <summary>Per-frame update in the UI Layout screen: a sample track with a few karts, box size <paramref name="scale"/>.</summary>
+        /// <summary>Draws the sample track and karts in the UI Layout screen each frame at box size <paramref name="scale"/>.</summary>
         public void TickSample(Vector2 scale)
         {
             if (source != null || sourceNodes != SampleNodes) GenerateSample();
@@ -143,6 +152,7 @@ namespace MHK.UI
                 var p = SamplePoint(SampleKarts[i]);
                 SetDot(i, new Vector3(p.x, 0f, p.y), i == SampleKarts.Length - 1 ? playerColor : opponentColor, dotSize);
             }
+            HideUnusedDots(SampleKarts.Length);
         }
 
         void Fit(Vector2 scale)
@@ -171,16 +181,29 @@ namespace MHK.UI
             sourceNodes = CountNodes(track);
             lines.Clear();
             appliedScale = -Vector2.one;
-            if (track == null) return;
-            AddPath(track.MainPath);
-            medianWidth = MedianWidth(track.MainPath);
-            if (lines.Count > 0) FitLines();
+            layoutMap = null;
+            if (sourceNodes < 2) return;
+            var path = track.MainPath;
+            layoutMap = new TrackMinimap(path, track.Portals);
+            for (var l = 0; l < layoutMap.SegmentCount; l++)
+            {
+                var points = new Vector2[layoutMap.PointCount(l)];
+                for (var i = 0; i < points.Length; i++)
+                {
+                    var p = layoutMap.GetPoint(l, i);
+                    points[i] = new Vector2(p.x, p.z);
+                }
+                lines.Add(new Line { points = points, closed = layoutMap.Closed });
+            }
+            medianWidth = MedianWidth(path);
+            FitLines();
         }
 
         void GenerateSample()
         {
             source = null;
             sourceNodes = SampleNodes;
+            layoutMap = null;
             lines.Clear();
             appliedScale = -Vector2.one;
             var points = new Vector2[SamplePoints];
@@ -195,27 +218,19 @@ namespace MHK.UI
 
         void FitLines()
         {
-            ChooseRotation();
-            for (var l = 0; l < lines.Count; l++)
+            // Orient each page once. A common box and pixels per metre keep the HUD still through a crossing.
+            segment = 0;
+            extent = Vector2.zero;
+            foreach (var line in lines)
             {
-                var pts = lines[l].points;
-                for (var i = 0; i < pts.Length; i++) pts[i] = Rotate(pts[i]);
+                ChooseRotation(line);
+                var pts = line.points;
+                for (var i = 0; i < pts.Length; i++) pts[i] = line.Rotate(pts[i]);
+                Bounds(pts, 1f, 0f, out var x0, out var y0, out var x1, out var y1);
+                line.center = new Vector2(x0 + x1, y0 + y1) * 0.5f;
+                extent = Vector2.Max(extent, new Vector2(x1 - x0, y1 - y0));
             }
-            Bounds(1f, 0f, out minX, out minY, out maxX, out maxY);
             trackLayer.MarkDirtyRepaint();
-        }
-
-        void AddPath(TrackPath path)
-        {
-            if (path == null || path.Count < 2) return;
-            var n = path.Count;
-            var line = new Line { points = new Vector2[n], closed = path.closed };
-            for (var i = 0; i < n; i++)
-            {
-                var p = path.GetNodePosition(i);
-                line.points[i] = new Vector2(p.x, p.z);
-            }
-            lines.Add(line);
         }
 
         static float MedianWidth(TrackPath path)
@@ -232,14 +247,14 @@ namespace MHK.UI
             return widths[widths.Count / 2];
         }
 
-        void ChooseRotation()
+        void ChooseRotation(Line line)
         {
             var bestFit = 0f;
             for (var step = 0; step < RotationSteps; step++)
             {
                 // -87..90 degrees (+180 would only flip the map). Near-equal fits prefer north-up below.
                 var a = StepDegrees(step) * Mathf.Deg2Rad;
-                Bounds(Mathf.Cos(a), Mathf.Sin(a), out var x0, out var y0, out var x1, out var y1);
+                Bounds(line.points, Mathf.Cos(a), Mathf.Sin(a), out var x0, out var y0, out var x1, out var y1);
                 var fit = Mathf.Min(BaseWidth / Mathf.Max(x1 - x0, 1f), BaseHeight / Mathf.Max(y1 - y0, 1f));
                 fits[step] = fit;
                 bestFit = Mathf.Max(bestFit, fit);
@@ -253,40 +268,34 @@ namespace MHK.UI
                 bestAbs = Mathf.Abs(deg);
                 bestAngle = deg;
             }
-            cos = Mathf.Cos(bestAngle * Mathf.Deg2Rad);
-            sin = Mathf.Sin(bestAngle * Mathf.Deg2Rad);
+            line.cos = Mathf.Cos(bestAngle * Mathf.Deg2Rad);
+            line.sin = Mathf.Sin(bestAngle * Mathf.Deg2Rad);
         }
 
         static float StepDegrees(int step) => step * RotationStepDeg + RotationStartDeg;
 
-        void Bounds(float c, float s, out float x0, out float y0, out float x1, out float y1)
+        static void Bounds(Vector2[] pts, float c, float s, out float x0, out float y0, out float x1, out float y1)
         {
             x0 = y0 = float.MaxValue;
             x1 = y1 = float.MinValue;
-            for (var l = 0; l < lines.Count; l++)
+            for (var i = 0; i < pts.Length; i++)
             {
-                var pts = lines[l].points;
-                for (var i = 0; i < pts.Length; i++)
-                {
-                    var p = pts[i];
-                    var rx = p.x * c - p.y * s;
-                    var ry = p.x * s + p.y * c;
-                    x0 = Mathf.Min(x0, rx);
-                    x1 = Mathf.Max(x1, rx);
-                    y0 = Mathf.Min(y0, ry);
-                    y1 = Mathf.Max(y1, ry);
-                }
+                var p = pts[i];
+                var rx = p.x * c - p.y * s;
+                var ry = p.x * s + p.y * c;
+                x0 = Mathf.Min(x0, rx);
+                x1 = Mathf.Max(x1, rx);
+                y0 = Mathf.Min(y0, ry);
+                y1 = Mathf.Max(y1, ry);
             }
         }
-
-        Vector2 Rotate(Vector2 p) => new(p.x * cos - p.y * sin, p.x * sin + p.y * cos);
 
         void Relayout(Vector2 scale, float available)
         {
             appliedScale = scale;
             appliedAvailable = available;
-            var w = Mathf.Max(maxX - minX, 1f);
-            var h = Mathf.Max(maxY - minY, 1f);
+            var w = Mathf.Max(extent.x, 1f);
+            var h = Mathf.Max(extent.y, 1f);
             var boxW = BaseWidth * scale.x;
             var boxH = BaseHeight * scale.y;
             if (available > 0f) boxH = Mathf.Min(boxH, Mathf.Max(MinBoxHeight, available - BottomAndFrame() - TopReserve));
@@ -313,7 +322,12 @@ namespace MHK.UI
             return bottom + frame;
         }
 
-        Vector2 MapRotated(Vector2 r) => new((r.x - minX) * pxPerMetre + pad, (maxY - r.y) * pxPerMetre + pad);
+        Vector2 MapRotated(Vector2 r)
+        {
+            var center = lines[segment].center;
+            return new Vector2((r.x - center.x + extent.x * 0.5f) * pxPerMetre + pad,
+                (center.y - r.y + extent.y * 0.5f) * pxPerMetre + pad);
+        }
 
         void DrawTrack(MeshGenerationContext ctx)
         {
@@ -321,22 +335,17 @@ namespace MHK.UI
             var painter = ctx.painter2D;
             painter.lineCap = LineCap.Round;
             painter.lineJoin = LineJoin.Round;
-            // Each pass covers every line before the next starts, so crossings and branches merge cleanly.
             var outline = strokePx + 2f * OutlinePx;
-            StrokeLines(painter, shadowColor, outline + 2f * ShadowPx, ShadowOffsetPx);
-            StrokeLines(painter, outlineColor, outline, 0f);
-            StrokeLines(painter, trackColor, strokePx, 0f);
+            StrokeLine(painter, shadowColor, outline + 2f * ShadowPx, ShadowOffsetPx);
+            StrokeLine(painter, outlineColor, outline, 0f);
+            StrokeLine(painter, trackColor, strokePx, 0f);
         }
 
-        void StrokeLines(Painter2D painter, Color color, float lineWidth, float dy)
+        void StrokeLine(Painter2D painter, Color color, float lineWidth, float dy)
         {
             painter.strokeColor = color;
             painter.lineWidth = lineWidth;
-            for (var l = 0; l < lines.Count; l++) StrokeLine(painter, lines[l], dy);
-        }
-
-        void StrokeLine(Painter2D painter, in Line line, float dy)
-        {
+            var line = lines[segment];
             var pts = line.points;
             var offset = new Vector2(0f, dy);
             painter.BeginPath();
@@ -346,6 +355,26 @@ namespace MHK.UI
             painter.Stroke();
         }
 
+        // The camera itself can still be on the previous side. The target also covers spectators and ghost replays.
+        void FollowRacer(RaceManager race)
+        {
+            var target = race.ChaseCamera != null ? race.ChaseCamera.Target : null;
+            if (target == null || target is Object obj && obj == null)
+            {
+                if (race.TimeTrial != null && race.TimeTrial.Spectated != null) target = race.TimeTrial.Spectated;
+                else if (race.LocalPlayer != null) target = race.LocalPlayer;
+                else return;
+            }
+            var position = target is Kart kart ? KartPosition(kart) : target.transform.position;
+            var next = layoutMap.SegmentAt(position);
+            if (next < 0 || next == segment) return;
+            segment = next;
+            trackLayer.MarkDirtyRepaint();
+        }
+
+        // Interpolated transforms can still show the approach on the physics tick that moves the kart.
+        Vector3 KartPosition(Kart kart) => layoutMap.Closed ? kart.transform.position : kart.Physics.Body.position;
+
         void UpdateDots()
         {
             var used = 0;
@@ -354,7 +383,9 @@ namespace MHK.UI
             {
                 var b = blips[i];
                 if (b == null) continue;
-                SetDot(used++, b.transform.position, b.color, dotSize * Mathf.Max(MinBlipScale, b.size), b.ring);
+                var position = b.transform.position;
+                if (layoutMap.SegmentAt(position) != segment) continue;
+                SetDot(used++, position, b.color, dotSize * Mathf.Max(MinBlipScale, b.size), b.ring);
             }
             // Opponents first, humans last so the player's dot is drawn on top.
             var karts = Kart.All;
@@ -365,11 +396,18 @@ namespace MHK.UI
                 {
                     var k = karts[i];
                     if (k == null || k.IsHuman != humans) continue;
+                    var position = KartPosition(k);
+                    if (layoutMap.SegmentAt(position) != segment) continue;
                     var c = humans ? playerColor : opponentColor;
                     if (k.Eliminated) c.a = EliminatedAlpha;
-                    SetDot(used++, k.transform.position, c, dotSize);
+                    SetDot(used++, position, c, dotSize);
                 }
             }
+            HideUnusedDots(used);
+        }
+
+        void HideUnusedDots(int used)
+        {
             for (var i = used; i < dots.Count; i++)
             {
                 var d = dots[i];
@@ -391,7 +429,7 @@ namespace MHK.UI
             d.ring = ring;
             if (restyle || !Mathf.Approximately(d.size, size)) ApplyDotSize(d, size, ring);
             if (restyle || d.color != color) ApplyDotColor(d, color, ring);
-            var m = MapRotated(Rotate(new Vector2(world.x, world.z)));
+            var m = MapRotated(lines[segment].Rotate(new Vector2(world.x, world.z)));
             m.x = Mathf.Clamp(m.x, 0f, width);
             m.y = Mathf.Clamp(m.y, 0f, height);
             d.element.style.translate = new Translate(m.x - size * 0.5f, m.y - size * 0.5f);

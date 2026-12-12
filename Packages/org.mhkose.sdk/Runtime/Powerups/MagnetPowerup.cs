@@ -133,6 +133,13 @@ namespace MHK.Powerups
             if (!MovesHere(victim)) return;
             var body = victim.Physics.Body;
             var centre = transform.position;
+            var position = body.position;
+            if (ItemSweep.Unfold(centre, ref position) != null)
+            {
+                // The planted magnet stays on the approach. Never drag a kart back across the missing road.
+                Remove();
+                return;
+            }
             var next = body.position + body.linearVelocity * h;
             var off = new Vector3(next.x - centre.x, 0f, next.z - centre.z);
             var dist = off.magnitude;

@@ -190,7 +190,9 @@ namespace MHK.Powerups
             if (p == null) return;
             var ahead = Mathf.Max(0, race.Tick - m.tick) * Time.fixedDeltaTime;
             var position = m.pos + m.vel * ahead;
-            if (Finite(position)) p.Correct(position, m.vel);
+            if (!Finite(position)) return;
+            position = ItemSweep.Map(m.pos, position, out var turn);
+            p.Correct(position, turn * m.vel);
         }
 
         /// <summary>Reports live projectiles every 0.5 s and announces the end of the local racer's projectiles. Once per step.</summary>
@@ -271,9 +273,20 @@ namespace MHK.Powerups
             foreach (var b in use.parts)
             {
                 if (!Alive(b)) continue;
-                var reach = b.NetHitReach + NetHitSlack;
-                var d = (b.NetHitPosition - at).sqrMagnitude;
-                if (b.NetHitReach <= 0f || d > reach * reach || d >= best) continue;
+                var radius = b.NetHitReach;
+                if (radius <= 0f) continue;
+                var reach = radius + NetHitSlack;
+                var victimPosition = at;
+                var position = b.NetHitPosition;
+                if (b is INetProjectile shot && shot.Flying)
+                {
+                    position = shot.NetPosition;
+                    // The remote kart can still be drawn on the approach when the exit-side hit arrives.
+                    if (ItemSweep.Unfold(position, ref victimPosition) == null)
+                        ItemSweep.Unfold(at, ref position);
+                }
+                var d = (position - victimPosition).sqrMagnitude;
+                if (d > reach * reach || d >= best) continue;
                 best = d;
                 hitter = b;
             }

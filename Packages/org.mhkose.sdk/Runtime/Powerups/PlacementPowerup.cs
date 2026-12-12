@@ -65,6 +65,7 @@ namespace MHK.Powerups
         [SerializeField] AudioClip failSound;
 
         Vector3 velocity;
+        ExplosiveCharge charge;
         bool flying;
         float flightTime, lastBounce = -1f;
         Effects.EffectLoopSound loop;
@@ -78,7 +79,7 @@ namespace MHK.Powerups
         public void Correct(Vector3 position, Vector3 newVelocity)
         {
             if (!flying) return;
-            BeginCorrection(position);
+            BeginCorrection(position, ref newVelocity);
             velocity = newVelocity;
         }
 
@@ -96,7 +97,9 @@ namespace MHK.Powerups
         {
             var back = transform.rotation * Vector3.back;
             var distance = dropClearOfChassis ? Mathf.Max(0f, OwnerChassisReach(back)) + dropGap + MeshReach(-back) : dropDistance;
-            var point = Owner.transform.position + back * distance;
+            var origin = Owner.transform.position;
+            var point = ItemSweep.Map(origin, origin + back * distance, out var turn);
+            transform.rotation = turn * transform.rotation;
             if (!ItemPhysics.TryGroundBelow(point, dropProbeUp, dropProbeDown, out var hit, groundMask)
                 || (Vector3.Angle(hit.normal, Vector3.up) > maxGroundSlope && DiscardsOnSteepGround))
             {
@@ -115,6 +118,8 @@ namespace MHK.Powerups
             if (backwards) transform.rotation = Quaternion.Euler(0, t.eulerAngles.y + 180f, 0);
             transform.position = t.position + dir * ThrowOriginForward + Vector3.up * ThrowOriginUp;
             velocity = dir * throwSpeed + Vector3.up * throwUpSpeed + kartVel;
+            MapRelease(t.position);
+            TryGetComponent(out charge);
             flying = true;
             loop = Effects.EffectLoopSound.Play(gameObject, flightLoop);
             InterpolatePose();
@@ -135,17 +140,25 @@ namespace MHK.Powerups
             return reach;
         }
 
+        internal override void CrossPortal(Race.TrackZone gate, Vector3 exit)
+        {
+            velocity = gate.PortalRotation * velocity;
+            base.CrossPortal(gate, exit);
+        }
+
         protected override void Step(float dt)
         {
             if (!flying) return;
             ApplyCorrection();
             flightTime += dt;
             velocity += Vector3.down * (gravity * dt);
-            var next = transform.position + velocity * dt;
-            if (TryResolveContact(next)) return;
-            transform.position = next;
-            var track = Race.TrackRuntime.Current;
-            if (track != null && next.y < track.killHeight)
+            var sweep = new ItemSweep(transform.position, transform.position + velocity * dt);
+            do
+            {
+                if (TryResolveContact(sweep.To)) return;
+                transform.position = sweep.To;
+            } while (sweep.Next(this));
+            if (Race.TrackRuntime.IsBelowKillHeight(sweep.To))
             {
                 Lose();
                 return;
@@ -156,8 +169,10 @@ namespace MHK.Powerups
         // Fall zones are not solid for items (ItemPhysics): a trap thrown over a chasm falls into it.
         bool TryResolveContact(Vector3 next)
         {
-            if (!ItemPhysics.Linecast(transform.position + Vector3.up * ContactLift, next + Vector3.down * ContactDrop, out var hit, groundMask))
-                return false;
+            var from = transform.position;
+            var blocked = ItemPhysics.Linecast(from + Vector3.up * ContactLift, next + Vector3.down * ContactDrop, out var hit, groundMask);
+            if (charge != null && charge.isActiveAndEnabled && charge.TryContact(from, blocked ? hit.point : next)) return true;
+            if (!blocked) return false;
             if (Vector3.Angle(hit.normal, Vector3.up) <= maxGroundSlope) Land(hit.point, hit.normal, true);
             else if (DiscardsOnSteepGround) Lose();
             else Bounce(hit);

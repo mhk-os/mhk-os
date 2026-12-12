@@ -134,6 +134,9 @@ namespace MHK.Powerups
         {
             transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             transform.localScale = Vector3.one;
+            // The new head must not stitch a strip of ground back to the previous portal.
+            sections.Clear();
+            groundPoints.Clear();
             active = true;
             released = false;
             headTarget = 1f;

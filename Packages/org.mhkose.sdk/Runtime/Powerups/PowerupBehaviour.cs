@@ -3,6 +3,7 @@ using MHK.Karts;
 using MHK.Modding;
 using MHK.Race;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace MHK.Powerups
 {
@@ -190,20 +191,78 @@ namespace MHK.Powerups
         /// <summary>The owner's speed (m/s) along the unit vector <paramref name="direction"/>.</summary>
         protected float OwnerSpeedAlong(Vector3 direction) => Vector3.Dot(OwnerVelocity, direction);
 
-        /// <summary>
-        /// Starts moving the simulated position towards <paramref name="target"/> over the next steps
-        /// (<see cref="ApplyCorrection"/>), so an online correction never makes the object jump.
-        /// </summary>
-        protected void BeginCorrection(Vector3 target) => correction = target - SimulatedPosition;
+        // A release point can already be through the aperture while the kart itself is still on the approach.
+        internal void MapRelease(Vector3 origin)
+        {
+            var sweep = new ItemSweep(origin, transform.position);
+            if (sweep.Gate == null) return;
+            while (sweep.Next(this)) { }
+            transform.position = sweep.To;
+        }
 
-        /// <summary>Moves the transform a share of the remaining correction (<see cref="BeginCorrection"/>). Call at the start of a step.</summary>
+        internal virtual void CrossPortal(TrackZone gate, Vector3 exit)
+        {
+            correction = gate.PortalRotation * correction;
+            transform.SetPositionAndRotation(exit, gate.PortalRotation * transform.rotation);
+            if (interpolation != null) interpolation.Snap();
+            ClearTrails();
+        }
+
+        internal void ClearTrails()
+        {
+            using (ListPool<TrailRenderer>.Get(out var trails))
+            {
+                GetComponentsInChildren(true, trails);
+                foreach (var trail in trails) trail.Clear();
+            }
+            using (ListPool<ParticleSystem>.Get(out var particles))
+            {
+                GetComponentsInChildren(true, particles);
+                foreach (var ps in particles)
+                    if (ps.trails.enabled || ps.emission.rateOverDistanceMultiplier > 0f) ps.Clear(false);
+            }
+        }
+
+        // Blend in the item's local stretch of road, even if the authoritative shot is already past the gate.
+        internal static Vector3 CorrectionDelta(Vector3 from, Vector3 target, ref Vector3 velocity)
+        {
+            var gate = ItemSweep.Aim(from, ref target, out _);
+            if (gate != null) velocity = Quaternion.Inverse(gate.PortalRotation) * velocity;
+            else
+            {
+                // A late entrance-side report may arrive after a one-way crossing.
+                var local = from;
+                var previous = ItemSweep.Unfold(target, ref local);
+                if (previous != null)
+                {
+                    target = previous.ThroughPortal(target);
+                    velocity = previous.PortalRotation * velocity;
+                }
+            }
+            return target - from;
+        }
+
+        /// <summary>Start a position correction for a shot that keeps its current heading.</summary>
+        protected void BeginCorrection(Vector3 target)
+        {
+            var velocity = Vector3.zero;
+            BeginCorrection(target, ref velocity);
+        }
+
+        /// <summary>Also express the corrected velocity in the shot's current portal frame.</summary>
+        protected void BeginCorrection(Vector3 target, ref Vector3 velocity) =>
+            correction = CorrectionDelta(SimulatedPosition, target, ref velocity);
+
+        /// <summary>Moves the transform a share of the remaining correction. Call at the start of a step.</summary>
         protected void ApplyCorrection()
         {
             if (correction == Vector3.zero) return;
             var move = correction * CorrectionShare;
-            transform.position += move;
             correction -= move;
             if (correction.sqrMagnitude < CorrectionDoneSqr) correction = Vector3.zero;
+            var sweep = new ItemSweep(transform.position, transform.position + move);
+            while (sweep.Next(this)) { }
+            transform.position = sweep.To;
         }
 
         /// <summary>The definition's held mount, or <paramref name="fallback"/> without a definition.</summary>

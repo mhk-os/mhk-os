@@ -60,6 +60,8 @@ namespace MHK.Powerups
         [SerializeField] AudioClip landSound;
 
         Vector3 start, target, targetNormal = Vector3.up;
+        Vector3 arcUp = Vector3.up;
+        TrackZone destinationGate;
         Quaternion landRotation = Quaternion.identity;
         float t, distance, duration, apex;
         bool flying;
@@ -75,6 +77,7 @@ namespace MHK.Powerups
             duration = Mathf.Max(MinDuration, flightTime + flightTimePerMetre * distance);
             apex = arcHeight + arcHeightPerMetre * distance;
             transform.SetPositionAndRotation(start, Quaternion.Euler(0f, o.eulerAngles.y, 0f));
+            MapRelease(o.position);
             SetEnabled(activateOnLanding, false);
             if (flightVisual != null) flightVisual.SetActive(true);
             if (landedVisual != null) landedVisual.SetActive(false);
@@ -96,6 +99,14 @@ namespace MHK.Powerups
             }
             var yaw = Quaternion.LookRotation(flatForward, Vector3.up);
             landRotation = alignToGround ? Quaternion.FromToRotation(Vector3.up, targetNormal) * yaw : yaw;
+            // Plan the parabola in a single frame. Neither its apex nor its duration includes the gap.
+            if (destinationGate != null)
+            {
+                var inverse = Quaternion.Inverse(destinationGate.PortalRotation);
+                target = ItemSweep.Before(destinationGate, target);
+                targetNormal = inverse * targetNormal;
+                landRotation = inverse * landRotation;
+            }
             distance = Vector3.Distance(start, target);
         }
 
@@ -103,10 +114,10 @@ namespace MHK.Powerups
         Vector3 TargetOnPath(TrackPath path)
         {
             var o = Owner.transform;
-            var d0 = Owner.Progress.PathDistance;
+            var d0 = Owner.IsRemote ? path.Project(o.position) : Owner.Progress.PathDistance;
             var sign = Vector3.Dot(path.GetTangent(d0, TangentSmoothing), o.forward) < 0f ? -1f : 1f;
             var lateral = SignedLateral(path, d0, o.position) * sign;
-            var d1 = d0 + sign * ThrowDistance();
+            var d1 = ItemSweep.Destination(path, d0, sign * ThrowDistance(), out destinationGate);
             var flatForward = GeometryUtil.FlatNormalized(path.GetTangent(d1, TangentSmoothing) * sign, o.forward, FlatMinSqr);
             var side = Vector3.Cross(Vector3.up, flatForward);
             var halfWidth = path.GetWidth(d1) * 0.5f * maxLateralShare;
@@ -119,7 +130,10 @@ namespace MHK.Powerups
             var o = Owner.transform;
             var flatForward = GeometryUtil.FlatNormalized(o.forward, Vector3.forward, FlatMinSqr);
             target = o.position + flatForward * ThrowDistance();
-            return flatForward;
+            destinationGate = new ItemSweep(o.position, target).Gate;
+            if (destinationGate == null) return flatForward;
+            target = destinationGate.ThroughPortal(target);
+            return destinationGate.PortalRotation * flatForward;
         }
 
         float ThrowDistance()
@@ -134,13 +148,30 @@ namespace MHK.Powerups
             return Vector3.Dot(position - path.GetPoint(d), side);
         }
 
+        internal override void CrossPortal(TrackZone gate, Vector3 exit)
+        {
+            if (gate == destinationGate) destinationGate = null;
+            start = gate.ThroughPortal(start);
+            target = gate.ThroughPortal(target);
+            arcUp = gate.PortalRotation * arcUp;
+            targetNormal = gate.PortalRotation * targetNormal;
+            landRotation = gate.PortalRotation * landRotation;
+            base.CrossPortal(gate, exit);
+        }
+
         protected override void Step(float dt)
         {
             if (!flying) return;
             t += dt;
             var s = Mathf.Clamp01(t / duration);
-            transform.position = Vector3.Lerp(start, target, s) + Vector3.up * (apex * 4f * s * (1f - s));
-            if (s >= 1f) Land();
+            var next = Vector3.Lerp(start, target, s) + arcUp * (apex * 4f * s * (1f - s));
+            var sweep = new ItemSweep(transform.position, next);
+            while (sweep.Next(this)) { }
+            transform.position = sweep.To;
+            if (s < 1f) return;
+            // An arc over the top of the aperture never reached the planned piece of road.
+            if (destinationGate != null) Remove();
+            else Land();
         }
 
         // The tumble is visual only: it follows frame time.

@@ -92,7 +92,7 @@ namespace MHK.Powerups
         public void Correct(Vector3 position, Vector3 newVelocity)
         {
             // Base ApplyCorrection moves without a collision query. Keep this correction swept too, even while waiting.
-            flightCorrection = position - SimulatedPosition;
+            flightCorrection = CorrectionDelta(SimulatedPosition, position, ref newVelocity);
             newVelocity.y = 0f;
             if (newVelocity.sqrMagnitude > 0.01f) direction = newVelocity.normalized;
         }
@@ -139,10 +139,7 @@ namespace MHK.Powerups
             if (direction.sqrMagnitude < 0.01f) direction = Vector3.forward;
             var liftFrom = Owner.transform.position + Vector3.up * (collisionRadius + Skin);
             SweepMove(liftFrom, transform.position, out var lifted, out _);
-            var from = lifted;
-            var to = Hover(from + direction * spawnDistance, out _);
-            var clear = FlyTo(from, to, out to, out var wallNormal);
-            transform.SetPositionAndRotation(to, Quaternion.LookRotation(direction, Vector3.up));
+            var clear = Fly(lifted, direction * spawnDistance, null, out var wallNormal);
             if (!clear && main != null) BeginWallRecovery(wallNormal);
             if (visual != null) visualRotation = visual.localRotation;
             PlayLaunch();
@@ -163,12 +160,11 @@ namespace MHK.Powerups
             var targetReady = target != null && !target.Effects.HasRespawnPending && !target.Effects.RespawnProtected;
             if (flightCorrection.sqrMagnitude > 0.000001f)
             {
-                var from = transform.position;
                 var move = flightCorrection * 0.2f;
-                var clear = SweepMove(from, from + move, out var corrected, out _);
-                transform.position = corrected;
-                flightCorrection = clear ? flightCorrection - move : Vector3.zero;
-                if (targetReady && TryHitLeader(target, from, corrected)) return;
+                flightCorrection -= move;
+                if (!Fly(transform.position, move, targetReady ? target : null, out _, correcting: true))
+                    flightCorrection = Vector3.zero;
+                if (spent) return;
             }
             if (!ownerCleared && !LeaderContact(Owner, transform.position, transform.position, out _)) ownerCleared = true;
             // Contact is decisive even while stationary, waiting, or already exactly on the steering aim point.
@@ -228,16 +224,9 @@ namespace MHK.Powerups
                     if (intercepting) turn = Mathf.Max(0f, turn - turnStep);
                     travelSpeed *= Mathf.Clamp01(1f - turn / 100f);
                 }
-                var from = transform.position;
-                var step = travelSpeed * subDt;
-                var to = Hover(from + direction * step, out var overGap);
-                // Follow a drop down no steeper than it advances, like a falling kart, rather than in one step.
-                to.y = Mathf.Max(to.y, from.y - step);
-                var clear = FlyTo(from, to, out var reached, out var wallNormal);
-                transform.SetPositionAndRotation(reached, Quaternion.LookRotation(direction, Vector3.up));
-                velocity = (reached - from) / subDt;
-                gapRun = overGap ? gapRun + Vector3.ProjectOnPlane(reached - from, Vector3.up).magnitude : 0f;
-                if (targetReady && TryHitLeader(target, from, reached)) return;
+                var clear = Fly(transform.position, direction * (travelSpeed * subDt),
+                    targetReady ? target : null, out var wallNormal, subDt);
+                if (spent) return;
                 if (clear) continue;
                 // Native opponent driving records repeated collision flags before entering timed stuck recovery.
                 // Keep that visible hesitation, but bound it and sweep the escape instead of reproducing a pin.
@@ -246,6 +235,56 @@ namespace MHK.Powerups
                 velocity = Vector3.zero;
                 break;
             }
+        }
+
+        bool Fly(Vector3 from, Vector3 move, Kart target, out Vector3 wallNormal, float dt = 0f, bool correcting = false)
+        {
+            var sweep = new ItemSweep(from, from + move);
+            var travelled = Vector3.zero;
+            do
+            {
+                var to = sweep.To;
+                var overGap = false;
+                if (!correcting && sweep.Gate == null)
+                {
+                    to = Hover(to, out overGap);
+                    // Follow a drop no steeper than the distance advanced.
+                    if (dt > 0f) to.y = Mathf.Max(to.y, sweep.From.y - (sweep.To - sweep.From).magnitude);
+                }
+                Vector3 reached;
+                var clear = correcting
+                    ? SweepMove(sweep.From, to, out reached, out wallNormal)
+                    : FlyTo(sweep.From, to, out reached, out wallNormal);
+                transform.SetPositionAndRotation(reached, Quaternion.LookRotation(direction, Vector3.up));
+                if (target != null && TryHitLeader(target, sweep.From, reached)) return false;
+                if (dt > 0f)
+                {
+                    var delta = reached - sweep.From;
+                    travelled += delta;
+                    if (sweep.Gate != null) travelled = sweep.Gate.PortalRotation * travelled;
+                    gapRun = overGap ? gapRun + Vector3.ProjectOnPlane(delta, Vector3.up).magnitude : 0f;
+                }
+                if (!clear) return false;
+            } while (sweep.Next(this));
+            if (dt > 0f) velocity = travelled / dt;
+            return true;
+        }
+
+        internal override void CrossPortal(TrackZone gate, Vector3 exit)
+        {
+            var turn = gate.PortalRotation;
+            direction = turn * direction;
+            recoveryDirection = turn * recoveryDirection;
+            flightCorrection = turn * flightCorrection;
+            base.CrossPortal(gate, exit);
+            if (main == null) return;
+            // A normal projection walks a few neighbouring nodes and penalises discontinuities. Start a fresh
+            // projection at the exit while keeping the unwrapped lap and the leader's race-distance convention.
+            var before = mainDistance;
+            DropRoute();
+            mainHint = -1;
+            AdoptLaunchRoute();
+            raceDistance += main.WrapDistance(mainDistance - before);
         }
 
         void BeginWallRecovery(Vector3 normal)
@@ -446,11 +485,13 @@ namespace MHK.Powerups
         {
             var path = FollowedPath;
             var d = FollowedDistance;
+            intercepting = false;
+            if (d >= 0f && ItemSweep.Ahead(path, d, lookAhead, out var distance) is { } gate)
+                return path.GetPoint(d + distance) + gate.transform.forward * (lookAhead - distance);
             var samePath = target != null && target.Progress.CurrentBranch == (routeIndex >= 0 ? path : null);
             var td = samePath ? (routeIndex >= 0 ? target.Progress.BranchDistance : target.Progress.PathDistance) : 0f;
             var rootGap = samePath ? path.Delta(d, td) : float.PositiveInfinity;
             var gap = rootGap - rearReach;
-            intercepting = false;
             if (samePath && Mathf.Abs(rootGap) <= leaderInterceptDistance)
             {
                 var delta = Vector3.ProjectOnPlane(target.transform.position - transform.position, Vector3.up);

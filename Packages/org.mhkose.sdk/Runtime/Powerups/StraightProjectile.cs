@@ -60,7 +60,7 @@ namespace MHK.Powerups
         [SerializeField] float joinDistance = 6f;
 
         Vector3 direction;
-        bool launched;
+        bool launched, corrected;
         readonly HashSet<Kart> hitKarts = new();
         Vector3 visualRest, joinOffset;
         float flown;
@@ -83,6 +83,13 @@ namespace MHK.Powerups
             if (aim == ProjectileAim.TrackDirection)
             {
                 var tangent = owner.Progress.LineTangent(tangentSmoothing);
+                if (TrackRuntime.TryGetMainPath(out var path) && owner.Progress.CurrentBranch == null)
+                {
+                    var distance = owner.Progress.PathDistance;
+                    var gate = ItemSweep.Ahead(path, distance, tangentSmoothing, out _)
+                               ?? ItemSweep.Ahead(path, distance, -tangentSmoothing, out _);
+                    if (gate != null) tangent = gate.transform.forward;
+                }
                 if (tangent.sqrMagnitude > 0.5f) dir = Vector3.Dot(tangent, forward) < 0f ? -tangent.normalized : tangent.normalized;
             }
             return backwards ? -dir : dir;
@@ -98,8 +105,12 @@ namespace MHK.Powerups
 
         public void Correct(Vector3 position, Vector3 velocity)
         {
-            BeginCorrection(position);
-            if (velocity.sqrMagnitude > MinCorrectSpeedSqr) direction = velocity.normalized;
+            BeginCorrection(position, ref velocity);
+            if (velocity.sqrMagnitude > MinCorrectSpeedSqr)
+            {
+                direction = velocity.normalized;
+                corrected = true;
+            }
         }
 
         protected internal override float NetHitReach => hitRadius;
@@ -123,6 +134,7 @@ namespace MHK.Powerups
                 speed = Mathf.Max(speed, OwnerSpeedAlong(direction) + minSpeedOverOwner);
             launched = true;
             StartAtHeldItem();
+            MapRelease(t.position);
             PlayLaunch();
             InterpolatePose();
         }
@@ -147,13 +159,34 @@ namespace MHK.Powerups
             if (k <= 0f) joining = false;
         }
 
+        internal override void CrossPortal(TrackZone gate, Vector3 exit)
+        {
+            direction = gate.PortalRotation * direction;
+            joinOffset = gate.PortalRotation * joinOffset;
+            base.CrossPortal(gate, exit);
+        }
+
         protected override void Step(float dt)
         {
             if (!launched || TickLifetime(dt, expireVfx)) return;
+            if (corrected)
+            {
+                transform.rotation = Quaternion.FromToRotation(transform.forward, direction) * transform.rotation;
+                corrected = false;
+            }
             ApplyCorrection();
             Decelerate(dt);
-            var from = transform.position;
-            var stepLength = speed * dt;
+            var sweep = new ItemSweep(transform.position, transform.position + direction * (speed * dt));
+            do
+            {
+                if (Fly(sweep.From, sweep.To)) return;
+            } while (sweep.Next(this));
+            if (joining) UpdateJoin();
+        }
+
+        bool Fly(Vector3 from, Vector3 to)
+        {
+            var stepLength = (to - from).magnitude;
             var wall = default(RaycastHit);
             var blocked = !passThroughWorld && ItemPhysics.SphereCast(from, collisionRadius, direction, stepLength, out wall, worldMask);
             if (explodeOnProps && !passThroughWorld && ItemPhysics.SphereCastProp(from, collisionRadius, direction, stepLength, out var prop, worldMask)
@@ -162,18 +195,17 @@ namespace MHK.Powerups
                 wall = prop;
                 blocked = true;
             }
-            var to = blocked ? from + direction * wall.distance : from + direction * stepLength;
-            if (CheckHits(from, to)) return;
+            if (blocked) to = from + direction * wall.distance;
+            if (CheckHits(from, to)) return true;
             if (blocked)
             {
                 BlastProps(wall.point);
                 Despawn(terrainVfx, wall.point, terrainSound);
-                return;
+                return true;
             }
             transform.position = to;
-            if (!joining) return;
-            flown += (to - from).magnitude;
-            UpdateJoin();
+            if (joining) flown += stepLength;
+            return false;
         }
 
         bool CheckHits(Vector3 from, Vector3 to)

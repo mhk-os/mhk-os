@@ -234,6 +234,12 @@ namespace MHK.Effects
 
         void Start() => BuildCover();
 
+        internal void HideForPortal(bool hide)
+        {
+            if (meshRenderer != null) meshRenderer.forceRenderingOff = hide;
+            if (splashRenderer != null) splashRenderer.forceRenderingOff = hide;
+        }
+
         void OnDisable()
         {
             if (meshRenderer != null) Hide();

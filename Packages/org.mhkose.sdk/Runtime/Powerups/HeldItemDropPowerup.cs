@@ -47,7 +47,8 @@ namespace MHK.Powerups
             model.transform.GetPositionAndRotation(out var modelPosition, out var modelRotation);
             var rest = RestPointOfLastFrame(modelPosition);
             model.transform.SetPositionAndRotation(modelPosition, modelRotation);
-            SnapToGround(rest, yaw, modelPosition, modelRotation);
+            var ground = ItemSweep.Map(Owner.transform.position, rest, out var turn);
+            SnapToGround(ground, turn * yaw, ground + turn * (modelPosition - rest), turn * modelRotation);
         }
 
         // Bottom centre of the renderers in the clip's last frame, on the original's flat ground.

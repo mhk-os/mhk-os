@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using MHK.Cameras;
 using MHK.Core;
+using MHK.Effects;
 using MHK.Karts;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -30,6 +31,8 @@ namespace MHK.Race
         readonly Vector3[] polygon = new Vector3[8], scratch = new Vector3[8];
         readonly List<Window> windows = new();
         readonly Plane[] frustum = new Plane[6];
+        readonly Vector3[] nearCorners = new Vector3[4];
+        WeatherEffect[] weather;
         readonly List<Renderer> parts = new();
         readonly List<Material> materials = new();
         readonly List<Mesh> poses = new();
@@ -44,9 +47,9 @@ namespace MHK.Race
         {
             if (camera == null || shader == null || !shader.isSupported) return;
             PortalViews views = null;
-            foreach (var gate in track.GetComponentsInChildren<TrackZone>())
+            foreach (var gate in track.Portals)
             {
-                if (gate.kind != TrackZoneKind.Portal || gate.portalWindow == null || gate.respawnPoint == null) continue;
+                if (gate.portalWindow == null) continue;
                 if (views == null)
                 {
                     views = track.gameObject.AddComponent<PortalViews>();
@@ -72,6 +75,8 @@ namespace MHK.Race
                 sky = dome;
                 break;
             }
+            if (sky != null && sky.sheltered)
+                weather = FindObjectsByType<WeatherEffect>(FindObjectsInactive.Include);
             var go = new GameObject("Portal view");
             go.transform.SetParent(transform, false);
             linked = go.AddComponent<Camera>();
@@ -137,14 +142,31 @@ namespace MHK.Race
             foreach (var window in windows)
             {
                 var gate = window.gate;
-                if (!gate.isActiveAndEnabled) continue;
-                var plane = new Plane(gate.transform.forward, gate.transform.position);
-                if (!plane.GetSide(eye.position) || plane.GetSide(focus)) continue;
-                var ray = new Ray(focus, eye.position - focus);
-                if (!plane.Raycast(ray, out var distance) || !gate.Contains(ray.GetPoint(distance))) continue;
+                if (!gate.TryCrossing(focus, eye.position, out _)) continue;
                 eye.SetPositionAndRotation(gate.ThroughPortal(eye.position), gate.PortalRotation * eye.rotation);
                 break;
             }
+
+            // The whole visible frustum can already be in the next world. Hand it off before the off-axis
+            // projection collapses at zero eye distance, without advancing the camera by a single centimetre.
+            foreach (var window in windows)
+            {
+                var gate = window.gate;
+                var depth = Vector3.Dot(gate.transform.forward, gate.transform.position - eye.position);
+                if (depth < 0f || depth > viewer.nearClipPlane || !NearPlaneThrough(gate)) continue;
+                eye.SetPositionAndRotation(gate.ThroughPortal(eye.position), gate.PortalRotation * eye.rotation);
+                break;
+            }
+        }
+
+        bool NearPlaneThrough(TrackZone gate)
+        {
+            viewer.CalculateFrustumCorners(new Rect(0f, 0f, 1f, 1f), viewer.nearClipPlane,
+                Camera.MonoOrStereoscopicEye.Mono, nearCorners);
+            var eye = viewer.transform;
+            foreach (var corner in nearCorners)
+                if (!gate.TryCrossing(eye.position, eye.TransformPoint(corner), out _)) return false;
+            return true;
         }
 
         // Intersect the window with the sides of the driving frustum. Don't clip against its near plane:
@@ -245,6 +267,10 @@ namespace MHK.Race
             linked.targetTexture = window.texture;
             // No recursion. The window itself must not sample a texture while it is being written.
             gate.portalWindow.forceRenderingOff = true;
+            // Weather meshes follow the main eye in LateUpdate, after this offscreen pass. Never reuse the
+            // preceding city frame's streaks or splashes when viewing a sheltered exit through a window.
+            var dry = weather != null && sky.region.Contains(exit.position);
+            if (dry) foreach (var effect in weather) effect.HideForPortal(true);
             try
             {
                 if (sky != null) sky.SetView(exit.position);
@@ -253,6 +279,7 @@ namespace MHK.Race
             finally
             {
                 gate.portalWindow.forceRenderingOff = false;
+                if (dry) foreach (var effect in weather) effect.HideForPortal(false);
                 if (sky != null) sky.SetView(eye.position);
                 linked.targetTexture = null;
             }
