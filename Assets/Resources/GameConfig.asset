@@ -21,6 +21,7 @@ MonoBehaviour:
   uiGlassShader: {fileID: 4800000, guid: 937669cacd9e0409fb216d79508d1b9c, type: 3}
   achievementToasts: {fileID: 2417615474815187642, guid: a1057a9db64404245b002e8b2e844bea, type: 3}
   litShader: {fileID: 4800000, guid: 168435bd04a614963bc0c3cf91cb4b34, type: 3}
+  portalShader: {fileID: 4800000, guid: f4a559235f5a4354ae105c36fe032ac6, type: 3}
   waterShader: {fileID: 4800000, guid: 3a1ac371cbcf543d9aebb4fa3f46b61d, type: 3}
   waterWaves: {fileID: 2800000, guid: 278b6edbfe3074ba183e45fccb747d41, type: 3}
   glitchStaticShader: {fileID: 4800000, guid: d160346f2c5864098a283caf05057998, type: 3}

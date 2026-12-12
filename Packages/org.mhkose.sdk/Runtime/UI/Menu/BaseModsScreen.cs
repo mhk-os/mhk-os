@@ -81,7 +81,7 @@ namespace MHK.UI
                 };
                 ModSourceTexts.BindPause(row.Q("base-progress"), repo, Click);
             }
-            UiAnim.Stagger(list, rowStep, rowFirst, "from-left");
+            if (Settings.graphics.animateUi) UiAnim.Stagger(list, rowStep, rowFirst, "from-left");
             list.RegisterCallback<NavigationMoveEvent>(OnRowsNavigate);
             download = OnClick("download", DownloadAll);
             OnClick("skip", Continue);

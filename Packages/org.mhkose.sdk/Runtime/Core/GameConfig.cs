@@ -44,6 +44,8 @@ namespace MHK.Core
         [Tooltip("MHK/Lit as built with the game. World sky domes (WorldSkyDome) switch to it, so their fog can be turned " +
                  "off also when a mod bundle carries an older copy of the shader. Empty: they keep their own shader.")]
         public Shader litShader;
+        [Tooltip("MHK/Portal. Projects a linked camera onto a TrackZone window. Without it the authored material stays in place.")]
+        public Shader portalShader;
         [Tooltip("MHK/Water. Track water bodies switch to it at race start (TrackWater) when the graphics options show HD " +
                  "water. Empty means tracks keep their own water.")]
         public Shader waterShader;

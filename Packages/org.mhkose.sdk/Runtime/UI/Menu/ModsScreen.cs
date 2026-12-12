@@ -178,7 +178,7 @@ namespace MHK.UI
             Root.SetText("open-mods-label", packsShown ? packsFolderText : modsFolderText);
             Q<Button>("reload").tooltip = packsShown ? packsReloadTip : modsReloadTip;
             ShowTools();
-            if (animate) UiAnim.Stagger(list, rowStep, rowFirst, "from-left");
+            if (animate && Settings.graphics.animateUi) UiAnim.Stagger(list, rowStep, rowFirst, "from-left");
         }
 
         void FillMods()

@@ -294,7 +294,7 @@ namespace MHK.UI
             if (ranking && s.rank is >= 1 and <= 3)
             {
                 row.EnableInClassList("pole", s.rank == 1);
-                UiAnim.AnimateIn(row, (s.rank - 1) * 32L, "from-left");
+                if (Settings.graphics.animateUi) UiAnim.AnimateIn(row, (s.rank - 1) * 32L, "from-left");
             }
             var name = row.Q<Label>("pl-name");
             name.text = s.username;

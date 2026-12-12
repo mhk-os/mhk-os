@@ -32,7 +32,9 @@
     border-top-width: 5px;
     border-color: var(--pit-gold);
 }
-.page-footer .checker-strip { position: absolute; left: 0; right: 0; top: -17px; }
+.page-footer .checker-strip { position: absolute; left: 0; right: -12px; top: -17px; }
+.menu-dots { position: absolute; right: 0; top: 0; width: 552px; height: 306px; overflow: hidden; }
+.menu-dots-field { position: absolute; right: -24px; top: -24px; width: 576px; height: 330px; }
 .page-footer > Label, .page-footer .muted { color: var(--pit-paper); }
 .footer-left, .footer-right { flex-grow: 1; flex-basis: 0; flex-direction: row; align-items: center; }
 .footer-right { justify-content: flex-end; }
@@ -47,17 +49,20 @@
 }
 .title-wing {
     position: absolute; left: 0; top: 0; bottom: 0; width: 52%; min-width: 850px;
+}
+.title-stripes {
+    position: absolute; left: -12px; top: 0; bottom: 0; right: 0;
     background-image: url("Textures/pit_wing.png"); background-size: 100% 100%;
 }
 .title-body { flex-grow: 1; flex-basis: 0; min-height: 0; flex-direction: row; padding: 14px 52px 22px 64px; }
 .title-left { width: 39%; min-width: 590px; max-width: 760px; align-items: center; justify-content: center; }
 .title-stage { flex-grow: 1; margin: 6% 0 0 4%; }
-.logo { width: 570px; height: 292px; background-size: contain; }
-.logo-text { font-size: 70px; white-space: normal; }
-#logo-wrap { rotate: -4deg; margin-bottom: 20px; flex-shrink: 1; }
-.title-buttons { width: 564px; max-height: 70%; flex-shrink: 1; rotate: -2deg; margin-right: 7%; }
+.title-page #logo-wrap { width: 100%; height: 28%; max-height: 268px; flex-shrink: 0; margin-bottom: 42px; align-items: center; }
+.title-page .logo { width: 570px; height: 100%; background-size: contain; }
+.title-page .logo-text { font-size: 64px; white-space: normal; margin-bottom: 42px; }
+.title-buttons { width: 564px; flex-shrink: 1; min-height: 0; }
 .mode-strip {
-    height: 86px; min-height: 54px; flex-shrink: 1;
+    height: 80px; min-height: 0; flex-shrink: 1;
     flex-direction: row; align-items: center; justify-content: flex-start;
     padding: 0 58px 6px 36px; margin: 2px 0;
     border-width: 0; background-color: transparent;
@@ -68,24 +73,33 @@
 .mode-strip.network, .mode-strip.download { background-image: url("Textures/pit_mode_online.png"); }
 .mode-strip .icon { width: 44px; height: 44px; margin-right: 44px; -unity-background-image-tint-color: var(--pit-gold); }
 .mode-strip.network .icon, .mode-strip.download .icon { -unity-background-image-tint-color: var(--pit-mint); }
-.mode-strip.anim { transition-duration: 0.13s, 0.18s, 0.13s; }
-.mode-strip#championship { transition-delay: 50ms; }
-.mode-strip#single-race { transition-delay: 80ms; }
-.mode-strip#time-trials { transition-delay: 110ms; }
-.mode-strip#battle { transition-delay: 140ms; }
-.mode-strip#last-man-standing { transition-delay: 170ms; }
-.mode-strip#online { transition-delay: 200ms; }
-#page .mode-strip:hover, #page .mode-strip:focus, #page .mode-strip:active { transition-delay: 0ms; }
-.mode-strip:hover, .mode-strip:focus, .mode-strip:active {
+.mode-strip.anim { transition-duration: 130ms, 170ms, 140ms; transition-timing-function: ease-out, ease-out-cubic, ease-out-back; }
+.mode-strip#championship { transition-delay: 30ms, 0ms, 0ms; }
+.mode-strip#single-race { transition-delay: 55ms, 0ms, 0ms; }
+.mode-strip#time-trials { transition-delay: 80ms, 0ms, 0ms; }
+.mode-strip#battle { transition-delay: 105ms, 0ms, 0ms; }
+.mode-strip#last-man-standing { transition-delay: 130ms, 0ms, 0ms; }
+.mode-strip#online { transition-delay: 155ms, 0ms, 0ms; }
+.mode-strip#quit { transition-delay: 180ms, 0ms, 0ms; }
+.mode-strip:hover, .mode-strip:focus, .mode-strip:active, .mode-strip#championship, .mode-strip#quit {
     background-image: url("Textures/pit_mode_hot.png"); color: var(--pit-ink);
-    translate: 24px 0; scale: 1.035 1.035;
 }
-.mode-strip:hover .icon, .mode-strip:focus .icon { -unity-background-image-tint-color: var(--pit-ink); }
-.mode-strip:active { scale: 0.97 0.97; translate: 18px 3px; }
-.mode-strip.anim.enter.from-left { translate: -130px 12px; }
-.title-compact .logo { width: 410px; height: 202px; }
-.title-compact #logo-wrap { margin-bottom: 8px; }
-.title-compact .mode-strip { height: 68px; font-size: 34px; }
+.mode-strip:hover .icon, .mode-strip:focus .icon, .mode-strip:active .icon, .mode-strip#championship .icon { -unity-background-image-tint-color: var(--pit-ink); }
+.mode-strip#championship { height: 90px; margin: 2px -14px 4px; font-size: 42px; }
+.mode-strip#quit { -unity-background-image-tint-color: #CD3151; color: var(--mhk-white); }
+.mode-strip#quit .icon { -unity-background-image-tint-color: var(--mhk-white); }
+.mode-strip .focus-pointer {
+    position: absolute; left: -38px; width: 46px; height: 46px; background-size: contain;
+    -unity-background-image-tint-color: var(--pit-paper); opacity: 0;
+}
+.mode-strip:hover .focus-pointer, .mode-strip:focus .focus-pointer { opacity: 1; }
+.mode-strip:hover, .mode-strip:focus { translate: 14px 0; scale: 1.025 1.025; }
+.mode-strip.anim.enter.from-left { translate: -130px 0; }
+.title-compact .logo { width: 410px; }
+.title-compact #logo-wrap { max-height: 198px; margin-bottom: 32px; }
+.title-compact .mode-strip { height: 66px; font-size: 33px; }
+.title-compact .mode-strip#championship { height: 74px; font-size: 37px; }
+.title-compact .mode-strip .icon { width: 34px; height: 34px; margin-right: 54px; }
 .title-page > .page-footer { margin: 0; }
 .title-page .page-footer .mhk-button.small { padding: 4px 24px 8px; margin: 0 5px; font-size: 25px; min-height: 70px; }
 .title-page .footer-left { flex-basis: auto; flex-grow: 0; }
@@ -175,6 +189,8 @@
 }
 
 .settings-panel { min-width: 640px; }
+.settings-panel.graphics-panel { flex-shrink: 1; min-height: 0; max-height: 100%; }
+.graphics-panel .setting-row { flex-shrink: 0; margin-right: 8px; }
 .mhk-button.setting-value, .mhk-button.ctl-key { background-image: var(--button-secondary); color: var(--button-secondary-ink); }
 .setting-row .mhk-button.setting-value { min-width: 220px; padding-left: 0; padding-right: 0; }
 .mhk-button.setting-value:hover, .mhk-button.setting-value:focus, .mhk-button.ctl-key:hover, .mhk-button.ctl-key:focus { background-image: var(--button-hot); color: var(--button-hot-ink); }
@@ -200,9 +216,10 @@
 .setting-row.rule-row { min-width: 0; min-height: 56px; margin: 0; padding: 4px 4px 4px 8px; justify-content: flex-start; border-radius: 4px 14px; }
 .menu-page .setting-row { transition-property: background-color; transition-duration: 0.12s; }
 .menu-page .setting-label { -unity-font-definition: var(--font-bold); }
-.menu-page .setting-link .setting-value { background-image: var(--button-go); color: var(--pit-ink); }
-.menu-page .setting-link .setting-value:hover, .menu-page .setting-link .setting-value:focus { background-image: var(--button-hot); }
-.menu-page .setting-link .setting-arrow .icon { -unity-background-image-tint-color: var(--pit-ink); }
+.menu-page .setting-link .mhk-button.setting-value { background-image: url("Textures/pit_go.png"); }
+.menu-page .setting-link .mhk-button.setting-value:hover, .menu-page .setting-link .mhk-button.setting-value:focus { background-image: url("Textures/pit_hot.png"); }
+.menu-page .setting-link .setting-value .button-label { color: var(--pit-ink); }
+.menu-page .setting-link .setting-value .setting-arrow .icon { -unity-background-image-tint-color: var(--pit-ink); }
 .icon.rule-icon { width: 28px; height: 28px; margin-right: 14px; flex-shrink: 0; -unity-background-image-tint-color: var(--mhk-gray-600); }
 .setting-label.rule-label { flex-grow: 1; flex-shrink: 1; min-width: 0; margin: 0 12px 0 0; padding: 0; -unity-font-definition: var(--font-bold); font-size: 21px; color: var(--mhk-gray-800); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setting-row.rule-row .mhk-button.setting-value { width: 300px; min-width: 0; min-height: 44px; flex-shrink: 0; margin: 0; }

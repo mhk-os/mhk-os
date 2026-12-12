@@ -1,7 +1,9 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement name="page" class="title-page">
-        <ui:VisualElement class="title-wing anim from-left" picking-mode="Ignore" />
+        <ui:VisualElement class="title-wing anim from-left" picking-mode="Ignore">
+            <ui:VisualElement class="title-stripes" usage-hints="DynamicTransform" picking-mode="Ignore" />
+        </ui:VisualElement>
         <ui:VisualElement class="title-body">
             <ui:VisualElement class="title-left">
                 <ui:VisualElement name="logo-wrap" class="anim pop">
@@ -15,6 +17,7 @@
                     </ui:Button>
                     <ui:Button name="championship" class="mode-strip anim from-left">
                         <ui:VisualElement class="icon i-emoji_events" />
+                        <ui:VisualElement class="focus-pointer i-chevron_right" picking-mode="Ignore" />
                         <ui:Label text="Championship" class="button-label" />
                     </ui:Button>
                     <ui:Button name="single-race" class="mode-strip anim from-left">
@@ -37,6 +40,11 @@
                         <ui:VisualElement class="icon i-public" />
                         <ui:Label text="Online" class="button-label" />
                     </ui:Button>
+                    <ui:Button name="quit" class="mode-strip desktop-only anim from-left">
+                        <ui:VisualElement class="icon i-door_open" />
+                        <ui:VisualElement class="focus-pointer i-chevron_right" picking-mode="Ignore" />
+                        <ui:Label text="Quit" class="button-label" />
+                    </ui:Button>
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="showcase-area" class="title-stage" />
@@ -56,10 +64,6 @@
                 <ui:Button name="music" class="mhk-button small secondary">
                     <ui:VisualElement class="icon i-music_note" />
                     <ui:Label text="Music" class="button-label" />
-                </ui:Button>
-                <ui:Button name="quit" class="mhk-button small secondary desktop-only">
-                    <ui:VisualElement class="icon i-door_open" />
-                    <ui:Label text="Quit" class="button-label" />
                 </ui:Button>
             </ui:VisualElement>
             <ui:VisualElement class="footer-right">

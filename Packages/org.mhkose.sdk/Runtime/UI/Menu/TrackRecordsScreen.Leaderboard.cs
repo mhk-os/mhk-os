@@ -544,7 +544,7 @@ namespace MHK.UI
             if (!run.hidden && run.rank is >= 1 and <= 3)
             {
                 row.EnableInClassList("pole", run.rank == 1);
-                UiAnim.AnimateIn(row, (run.rank - 1) * 32L, "from-left");
+                if (Settings.graphics.animateUi) UiAnim.AnimateIn(row, (run.rank - 1) * 32L, "from-left");
             }
             LeaderRows.AttachPlayer(row, run, ranks, cardOptions);
             globalRows.Add((run, row));

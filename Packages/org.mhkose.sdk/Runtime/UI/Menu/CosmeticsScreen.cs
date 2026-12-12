@@ -131,7 +131,7 @@ namespace MHK.UI
             AddCard(null);
             foreach (var cosmetic in Content.All<CosmeticDefinition>())
                 if (cosmetic.slot == slot) AddCard(cosmetic);
-            UiAnim.Stagger(grid, cardStep, cardFirst, "pop", maxSteps: 6);
+            if (Settings.graphics.animateUi) UiAnim.Stagger(grid, cardStep, cardFirst, "pop", maxSteps: 6);
             MarkCards();
         }
 

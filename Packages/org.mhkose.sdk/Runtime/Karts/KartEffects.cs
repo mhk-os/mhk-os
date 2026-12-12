@@ -165,7 +165,13 @@ namespace MHK.Karts
         /// Online, a remote kart (another racer's, or an AI kart another client hosts) is never changed by a hit seen
         /// here: its own client decides (<see cref="Powerups.OnlineItems"/>); its own buffs only show.
         /// </summary>
-        public bool Apply(StatusEffectDefinition def, Kart source = null, float durationOverride = -1f, int usage = 0)
+        public bool Apply(StatusEffectDefinition def, Kart source = null, float durationOverride = -1f, int usage = 0) =>
+            Apply(def, source, durationOverride, usage, false);
+
+        // A second pad is a distinct hit even if the kart is still boosted by the first one.
+        internal void ApplySpeedPad(StatusEffectDefinition def) => Apply(def, kart, -1f, 0, true);
+
+        bool Apply(StatusEffectDefinition def, Kart source, float durationOverride, int usage, bool soundOnRefresh)
         {
             if (kart != null && kart.IsRemote) return ApplyToRemote(def, source, durationOverride, usage);
             if (Refuses(def)) return false;
@@ -183,7 +189,7 @@ namespace MHK.Karts
             ApplyImpulses(def);
             ApplyHealthAndInventory(def, source, usage);
             if (def.Spins) StartSpin(def);
-            if (existing == null) PlayApplySound(def);
+            if (existing == null || soundOnRefresh) PlayApplySound(def);
 
             Recalculate();
             // After Recalculate: the top speed includes this effect's maxSpeedMultiplier (within its start grace).

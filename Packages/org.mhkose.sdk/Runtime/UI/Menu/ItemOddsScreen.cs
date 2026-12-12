@@ -104,7 +104,7 @@ namespace MHK.UI
                     if (p != null && p.OwnerPack == pack && !SpawnRow(list, p, i)) return;
                 }
             }
-            UiAnim.Stagger(list, rowStep, rowFirst, "from-left");
+            if (Settings.graphics.animateUi) UiAnim.Stagger(list, rowStep, rowFirst, "from-left");
         }
 
         // Packs of the listed powerups in load order.

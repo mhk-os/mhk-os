@@ -227,6 +227,19 @@
     translate: 0 -1px;
 }
 .mhk-button:active { background-image: var(--button-down); color: var(--button-hot-ink); scale: 0.97 0.97; translate: 0 1px; }
+.menu-page .mhk-button, .title-page .mhk-button { transition-duration: 150ms, 110ms; transition-timing-function: ease-out-back, ease-out-cubic; }
+.menu-page .mhk-button:hover, .menu-page .mhk-button:focus, .title-page .mhk-button:hover, .title-page .mhk-button:focus { translate: 0 -2px; }
+.menu-page .mhk-button > .icon, .title-page .mhk-button > .icon, .mode-strip > .icon {
+    transition-property: scale; transition-duration: 180ms; transition-timing-function: ease-out-back;
+}
+.menu-page .mhk-button:hover > .icon, .menu-page .mhk-button:focus > .icon,
+.title-page .mhk-button:hover > .icon, .title-page .mhk-button:focus > .icon,
+.mode-strip:hover > .icon, .mode-strip:focus > .icon { scale: 1.12 1.12; }
+#page.motion Button:active, #page.motion Button.submitting { scale: 0.96 0.96; translate: 0 2px; transition-duration: 65ms; }
+#page.motion .mode-strip:active, #page.motion .mode-strip.submitting { translate: 10px 2px; }
+#page.motion Button:active > .icon, #page.motion Button.submitting > .icon { scale: 0.92 0.92; transition-duration: 65ms; }
+#page.static-ui * { transition-property: none; }
+#page.static-ui Button, #page.static-ui Button > .icon { scale: 1 1; translate: 0 0; }
 .mhk-button.secondary { background-image: var(--button-secondary); color: var(--button-secondary-ink); }
 .mhk-button.go { background-image: var(--button-go); color: var(--button-go-ink); }
 .mhk-button.secondary:hover, .mhk-button.secondary:focus, .mhk-button.go:hover, .mhk-button.go:focus { background-image: var(--button-hot); color: var(--button-hot-ink); }

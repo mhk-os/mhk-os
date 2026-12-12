@@ -312,6 +312,7 @@ namespace MHK.Race
             TrackWeather.Begin(Variant, environment.Cover);
             WorldSkyDome.Apply(scene, Track, TrackRuntime, GameRoot.Instance.Config);
             SetUpCamera(RaceCamera);
+            PortalViews.Bind(TrackRuntime, RaceCamera, GameRoot.Instance.Config.portalShader);
         }
 
         static TrackOverlay FindOverlay(UnityEngine.SceneManagement.Scene scene)

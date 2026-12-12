@@ -81,6 +81,12 @@ namespace MHK.UI
             if (GraphicsQuality.AmbientOcclusionAvailable) Switch("ambient-occlusion", () => g.ambientOcclusion, on => g.ambientOcclusion = on);
             else SetVisible("ambient-occlusion", false);
             Switch("hd-water", () => g.hdWater, on => g.hdWater = on);
+            Switch("animate-ui", () => g.animateUi, on => g.animateUi = on);
+            var scroll = Q<ScrollView>("settings-panel");
+            scroll.RegisterCallback<FocusInEvent>(e =>
+            {
+                if (e.target is Button button && scroll.contentContainer.Contains(button)) scroll.ScrollTo(button.parent);
+            });
         }
 
         protected override void Unbind()
@@ -137,6 +143,7 @@ namespace MHK.UI
         {
             if (inPreset) options.MarkCustom();
             GameRoot.Instance.ApplyGraphicsSettings();
+            RefreshMotion();
             RefreshLabels();
         }
 

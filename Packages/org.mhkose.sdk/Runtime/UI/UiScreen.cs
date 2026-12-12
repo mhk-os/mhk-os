@@ -15,6 +15,7 @@ namespace MHK.UI
         VisualElement loadedRoot;
         int loadedVersion = -1;
         UiTooltips tooltips;
+        MenuMotion motion;
 
         public PanelRenderer Panel => panel != null ? panel : panel = GetComponent<PanelRenderer>();
 
@@ -86,10 +87,18 @@ namespace MHK.UI
         /// <summary>Named element of this screen's UXML. A missing one is logged and replaced by a detached stand-in.</summary>
         protected internal T Q<T>(string name) where T : VisualElement, new() => UiTree.Require<T>(Root, name, this);
 
+        protected void RefreshMotion() => motion.SetAnimated(Core.GameRoot.Instance.Settings.graphics.animateUi);
+
         void TryBind()
         {
             if (Root != null || loadedRoot == null || !ReadyToBind) return;
             Root = loadedRoot;
+            if (this is MenuScreen || this is LoadingScreen)
+            {
+                var page = Root[0];
+                motion = new MenuMotion(page, this is LoadingScreen ? page.Q(className: "loading-tint") : page);
+                RefreshMotion();
+            }
             if (tooltips == null || tooltips.Root != Root) tooltips = new UiTooltips(Root);
             Bind();
             UiTree.PlayEntry(Root);
@@ -110,6 +119,7 @@ namespace MHK.UI
             if (Root == null) return;
             tooltips?.Hide();
             Unbind();
+            motion = null;
             Root = null;
         }
     }

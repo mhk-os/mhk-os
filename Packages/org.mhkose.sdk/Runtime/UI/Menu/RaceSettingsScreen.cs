@@ -64,7 +64,7 @@ namespace MHK.UI
             Q<VisualElement>("info-mode-icon").SetIcon(ModeIcon(s.mode));
             rules = new RuleRows(Q<VisualElement>("rule-rows"), Root, Click, opponentsRangeFormat);
             BindRows(s, GameRoot.Instance.Config);
-            UiAnim.Stagger(rules.Container, RowStepMs, FirstRowMs, "from-left");
+            if (Settings.graphics.animateUi) UiAnim.Stagger(rules.Container, RowStepMs, FirstRowMs, "from-left");
             OnlineUi.Spatial(Root, rules.Route);
             BindPreview(s);
             // The turntable stands in the free area above the card.

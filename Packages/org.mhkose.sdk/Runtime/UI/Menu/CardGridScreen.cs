@@ -155,7 +155,7 @@ namespace MHK.UI
             infoImage?.SetImage(CardImage(item));
             Describe(item);
             OnShown(item);
-            if (infoPopScale != 1f) UiAnim.Pop(infoName, infoPopScale, InfoPopMs);
+            if (Settings.graphics.animateUi && infoPopScale != 1f) UiAnim.Pop(infoName, infoPopScale, InfoPopMs);
         }
 
         void OnCardFocused(T item, VisualElement card)
@@ -258,7 +258,7 @@ namespace MHK.UI
                 }
                 OnCardSpawned(card, item);
             }
-            UiAnim.Stagger(grid, cardStep, cardFirst, "pop", maxSteps: 6);
+            if (Settings.graphics.animateUi) UiAnim.Stagger(grid, cardStep, cardFirst, "pop", maxSteps: 6);
             resting = selectedItem != null ? selectedItem : first;
             var restingCard = selected ?? (grid.childCount > 0 && first != null ? CardOf(first) : null);
             SetCurrent(restingCard);

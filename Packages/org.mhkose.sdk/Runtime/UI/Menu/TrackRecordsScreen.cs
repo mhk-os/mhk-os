@@ -485,7 +485,7 @@ namespace MHK.UI
             {
                 if (pickOrder.Count >= MaxGhosts)
                 {
-                    UiAnim.Pop(pickCount, 1.4f, 320);
+                    if (Settings.graphics.animateUi) UiAnim.Pop(pickCount, 1.4f, 320);
                     return;
                 }
                 pickOrder.Add(ghostId);

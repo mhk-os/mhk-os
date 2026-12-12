@@ -117,7 +117,7 @@ namespace MHK.UI
             writtenWidth = -1f;
             shownPercent = -1;
             page = Q<VisualElement>("page");
-            strip = Q<VisualElement>("strip");
+            strip = GameRoot.Instance.Settings.graphics.animateUi ? Q<VisualElement>("strip") : null;
             barFill = Q<VisualElement>("bar-fill");
             percent = Q<Label>("percent");
             ShowProgress();
@@ -199,6 +199,7 @@ namespace MHK.UI
             var rate = hiding ? barSmoothing * hideSmoothingFactor : barSmoothing;
             shownProgress = Mathf.Lerp(shownProgress, target, Smoothing.Factor(rate, dt));
             ShowProgress();
+            if (strip == null) return;
             stripOffset = (stripOffset + stripSpeed * dt) % StripePeriod;
             strip.style.translate = new Translate(-stripOffset, 0f);
         }
