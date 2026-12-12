@@ -181,6 +181,9 @@ namespace MHK.Editor.Modding.Import
         public KartDefinition defaultKart;
         [Tooltip("Default kart per character.")]
         public List<CharacterKartMapping> characterKarts = new();
+        [Tooltip("Path from the character model to its own wheels. Keep this branch even if the export hides it " +
+                 "for a separate kart. Empty for ordinary drivers.")]
+        public string characterWheelRoot;
         [Tooltip("CharacterDefinition.modelScale of imported characters (character.json \"modelScale\" wins).")]
         public float characterScale = 1f;
         [Tooltip("Portrait picture of characters without a \"portrait\" entry, relative to the export folder. {0} = the " +
