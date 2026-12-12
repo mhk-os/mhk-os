@@ -104,9 +104,8 @@ namespace MHK.Core
                  "partly driven by the kart's actual turning, so it follows what the kart does instead of snapping with " +
                  "the steering key.")]
         public KartDriverAnimation.TurnPoseSettings kartTurnPose = new();
-        [Tooltip("Spin-out of effects that spin (StatusEffectDefinition.Spins): average full turns per second of the kart " +
-                 "model. Each effect sets how long its spin lasts (StatusEffectDefinition.spinSeconds), rounded to whole " +
-                 "turns so the kart ends facing forward. Visual only, the kart's heading and motion are unchanged.")]
+        [Tooltip("Default full turns per second of the kart model while a spin-out effect is active. Effects can override " +
+                 "the speed and choose to ease out or snap forward at the end. The kart's heading and motion are unchanged.")]
         [Min(0.5f)] public float spinTurnsPerSecond = 2f;
 
         [Header("Race (defaults = Moorhuhn Kart 2 rules)")]

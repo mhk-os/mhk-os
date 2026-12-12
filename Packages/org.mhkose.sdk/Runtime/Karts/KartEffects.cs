@@ -50,10 +50,8 @@ namespace MHK.Karts
         readonly List<ActiveEffect> expired = new();
         readonly List<StatusEffectDefinition> landingEffects = new();
         Kart kart;
-        // The spin-out's seconds since it started, its length (0 = not spinning), the angle it started at, how far it turns
-        // and whether it keeps one speed (StatusEffectDefinition.steadySpin).
-        float spinTime, spinSeconds, spinFrom, spinSweep;
-        bool spinSteady;
+        StatusEffectDefinition spin;
+        float spinSpeed, spinDeceleration;
 
         public IReadOnlyList<ActiveEffect> Active => active;
 
@@ -143,12 +141,7 @@ namespace MHK.Karts
         public event Action<StatusEffectDefinition, Kart> Started;
         public event Action<StatusEffectDefinition> Ended;
 
-        void Awake()
-        {
-            kart = GetComponent<Kart>();
-            // A respawn puts the kart down facing forward: the teleport hides the cut.
-            if (kart != null) kart.Respawned += _ => StopSpin();
-        }
+        void Awake() => kart = GetComponent<Kart>();
 
         /// <summary>Hostile effects are blocked: shield, ghost or respawn protection.</summary>
         public bool IsProtected => Shielded || Ghost || RespawnProtected;
@@ -188,7 +181,6 @@ namespace MHK.Karts
 
             ApplyImpulses(def);
             ApplyHealthAndInventory(def, source, usage);
-            if (def.Spins) StartSpin(def);
             if (existing == null || soundOnRefresh) PlayApplySound(def);
 
             Recalculate();
@@ -236,7 +228,6 @@ namespace MHK.Karts
                 active.Add(new ActiveEffect(def, duration, SpawnAttachedVfx(def), usage));
                 PlayApplySound(def);
             }
-            if (def.Spins) StartSpin(def);
             Recalculate();
             Applied?.Invoke(def, source);
             if (existing == null) Started?.Invoke(def, source);
@@ -273,7 +264,7 @@ namespace MHK.Karts
             if (usage == 0) return;
             for (var i = active.Count - 1; i >= 0; i--)
                 if (active[i].Usage == usage) End(i, false);
-            Recalculate();
+            Recalculate(cancelled: true);
         }
 
         /// <summary>
@@ -395,13 +386,14 @@ namespace MHK.Karts
         {
             for (var i = active.Count - 1; i >= 0; i--)
                 if (Same(active[i].Definition, def)) End(i, false);
-            Recalculate();
+            Recalculate(cancelled: true);
         }
 
         /// <summary>Ends all effects without triggering their end-of-effect respawn (eliminations).</summary>
         public void ClearAll()
         {
             for (var i = active.Count - 1; i >= 0; i--) End(i, false);
+            StopSpin();
             Recalculate();
         }
 
@@ -411,8 +403,12 @@ namespace MHK.Karts
         /// (<see cref="StatusEffectDefinition.endOnRespawn"/>), without their end-of-effect respawn. Other hostile effects
         /// run on with the time they have left: a forced respawn (kill zone, fall, AI recovery) never shortens a hit.
         /// </summary>
-        public void ClearForRespawn() =>
+        public void ClearForRespawn()
+        {
+            // The teleport cuts to forward. A hit that survives it still spins for its remaining time.
+            StopSpin();
             EndWhere(e => !e.Definition.hostile || e.Definition.respawnOnEnd || e.Definition.endOnRespawn);
+        }
 
         /// <summary>Ends exclusive buffs (MHK2: using any item ends shield / blue light / turbo).</summary>
         public void EndExclusiveBuffs() => EndWhere(e => e.Definition.exclusiveBuff);
@@ -421,7 +417,7 @@ namespace MHK.Karts
         {
             for (var i = active.Count - 1; i >= 0; i--)
                 if (match(active[i])) End(i, false);
-            Recalculate();
+            Recalculate(cancelled: true);
         }
 
         void End(int index, bool natural)
@@ -440,8 +436,11 @@ namespace MHK.Karts
 
         void FixedUpdate()
         {
-            if (active.Count == 0) return;
-            var dt = Time.fixedDeltaTime;
+            if (active.Count != 0) Tick(Time.fixedDeltaTime);
+        }
+
+        void Tick(float dt)
+        {
             TickTimers(dt);
             if (kart != null && kart.Physics != null && kart.Physics.JustLanded) Land();
             Recalculate();
@@ -519,45 +518,63 @@ namespace MHK.Karts
 
         void Update()
         {
-            if (spinSeconds <= 0f) return;
-            spinTime += Time.deltaTime;
-            if (spinTime >= spinSeconds)
+            if (spinSpeed > 0f) AdvanceSpin(Time.deltaTime);
+        }
+
+        void AdvanceSpin(float dt)
+        {
+            var nextSpeed = spinSpeed - spinDeceleration * dt;
+            if (nextSpeed <= 0f)
             {
                 StopSpin();
                 return;
             }
-            // A steady spin keeps one speed to the end, the others start fast and slow down to a stop. Both end on a whole
-            // turn (spinFrom + spinSweep), facing forward.
-            var t = spinTime / spinSeconds;
-            var turned = spinSteady ? t : 1f - (1f - t) * (1f - t);
-            SpinAngle = Mathf.Repeat(spinFrom + turned * spinSweep, 360f);
-        }
-
-        // The spin-out of def (its spinSeconds, whole turns at GameConfig.spinTurnsPerSecond) runs on after the effect
-        // ended and is independent of the effect's timer. A new one during a spin continues from the current angle and
-        // stops facing forward.
-        void StartSpin(StatusEffectDefinition def)
-        {
-            var turns = Mathf.Max(1, Mathf.RoundToInt(def.spinSeconds * Core.GameRoot.Instance.Config.spinTurnsPerSecond));
-            spinFrom = SpinAngle;
-            spinSweep = turns * 360f - spinFrom;
-            spinSeconds = def.spinSeconds;
-            spinSteady = def.steadySpin;
-            spinTime = 0f;
+            SpinAngle = Mathf.Repeat(SpinAngle + (spinSpeed + nextSpeed) * (0.5f * dt), 360f);
+            spinSpeed = nextSpeed;
         }
 
         void StopSpin()
         {
-            spinSeconds = 0f;
-            SpinAngle = 0f;
+            spin = null;
+            spinSpeed = spinDeceleration = SpinAngle = 0f;
         }
 
-        void Recalculate()
+        void SetSpin(StatusEffectDefinition next, bool cancelled)
+        {
+            if (spin == next) return;
+            if (next != null)
+            {
+                // A new hit, even during ease-out, carries on from the angle already on screen.
+                spinSpeed = 360f * (next.spinTurnsPerSecond > 0f ? next.spinTurnsPerSecond : Core.GameRoot.Instance.Config.spinTurnsPerSecond);
+                spinDeceleration = 0f;
+            }
+            else if (cancelled || spin.steadySpin) StopSpin();
+            else
+            {
+                // With constant braking, distance = initial speed × time / 2. Pick the nearest forward
+                // finish in the direction of travel and solve for braking, keeping the release speed.
+                var aim = SpinAngle + spinSpeed * (0.5f * spin.spinSeconds);
+                var finish = Mathf.Max(1f, Mathf.Round(aim / 360f)) * 360f;
+                spinDeceleration = spinSpeed * spinSpeed / (2f * (finish - SpinAngle));
+            }
+            spin = next;
+        }
+
+        void Recalculate(bool cancelled = false)
         {
             var forwardSpeed = kart != null && kart.Physics != null ? kart.Physics.ForwardSpeedOriginal : 0f;
             var m = StatusModifiers.Identity;
-            foreach (var e in active) m.Accumulate(e, forwardSpeed);
+            StatusEffectDefinition nextSpin = null;
+            foreach (var e in active)
+            {
+                m.Accumulate(e, forwardSpeed);
+                // Only a spinning hit drives yaw. This includes a partial lock (Thunder banana), but not
+                // an unrelated stun or freeze that happens to outlast a spin.
+                var d = e.Definition;
+                if (d.Spins && (nextSpin == null || d.steadySpin)) nextSpin = d;
+            }
             Modifiers = m;
+            SetSpin(nextSpin, cancelled);
         }
 
         /// <summary>

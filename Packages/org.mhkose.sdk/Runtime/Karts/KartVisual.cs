@@ -302,6 +302,8 @@ namespace MHK.Karts
         {
             if (view == null) return;
             var dt = Time.deltaTime;
+            // A pose hold (melting) freezes the model, not its spin about the kart or its return to forward.
+            UpdateBodyRotation(posePauses == 0 ? dt : 0f);
             if (posePauses == 0)
             {
                 UpdateShownSteering(dt);
@@ -321,7 +323,7 @@ namespace MHK.Karts
             }
         }
 
-        void UpdateBodyPose(float dt)
+        void UpdateBodyRotation(float dt)
         {
             var visualRotation = Quaternion.Euler(0f, view.SpinAngle, 0f);
             // MHK2 drop: the frozen kart's pitch/roll is levelled out over the anim (× (1 − 4·animTime), drop plays ×1.25).
@@ -334,6 +336,10 @@ namespace MHK.Karts
             }
             else dropTime = 0f;
             transform.localRotation = visualRotation;
+        }
+
+        void UpdateBodyPose(float dt)
+        {
             var targetScale = Vector3.one * view.ScaleMultiplier;
             targetScale.y *= view.VerticalScale;
             transform.localScale = Vector3.Lerp(transform.localScale, targetScale, Smoothing.Factor(ScaleFollowRate, dt));

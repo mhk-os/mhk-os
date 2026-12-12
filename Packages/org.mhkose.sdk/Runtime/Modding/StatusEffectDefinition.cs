@@ -67,17 +67,18 @@ namespace MHK.Modding
         /// crushed or falling never drives on. Physics and visuals read this instead of <see cref="freezeKart"/>.
         /// </summary>
         public bool HoldsKart => freezeKart || (useCharacterAnimation && characterAnimation.IsKnockout());
-        [Tooltip("Above 0: the kart model spins out when this effect starts or is re-applied (for spinSeconds, at " +
-                 "GameConfig.spinTurnsPerSecond). The number itself does not matter. Visual only.")]
+        [Tooltip("Above 0: spin the kart model for as long as this effect runs, including refreshes. The number itself " +
+                 "does not set the speed. Visual only: lockControls and the driving modifiers still decide the control loss.")]
         public float spinTurns;
         /// <summary>The effect spins the kart model out (<see cref="spinTurns"/> above 0).</summary>
         public bool Spins => spinTurns > 0f;
-        [Tooltip("Length of the spin-out (s), however long the effect lasts: short for a ram (0.5), longer for a shell or " +
-                 "a star (1), longest for slips such as bananas (1.5). The kart turns whole times at about " +
-                 "GameConfig.spinTurnsPerSecond and ends facing forward.")]
+        [Tooltip("Full turns per second while spinning. 0 uses GameConfig.spinTurnsPerSecond.")]
+        [Min(0f)] public float spinTurnsPerSecond;
+        [Tooltip("Preferred ease-out time (s) after the last spin effect ends. Adjusted to come to rest facing forward " +
+                 "without a jump in speed. Ignored for a steady spin.")]
         [Min(0.1f)] public float spinSeconds = 1.5f;
-        [Tooltip("The spin-out turns at one speed and stops at once facing forward (MHK Extra water bomb), instead of " +
-                 "starting fast and slowing down to a stop.")]
+        [Tooltip("When the last spin effect ends: on = snap forward immediately (MHK Extra water bomb), off = ease out " +
+                 "to face forward. A steady spin takes priority while it overlaps another spin.")]
         public bool steadySpin;
         [Tooltip("Launch upwards (m/s) e.g. for explosions.")]
         public float upwardImpulse;
