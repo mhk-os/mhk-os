@@ -19,6 +19,7 @@ namespace MHK.Race
         sealed class Window
         {
             public TrackZone gate;
+            public BoxCollider box;
             public Material preview, surface;
             public RenderTexture texture;
             public Rect rect;
@@ -43,7 +44,8 @@ namespace MHK.Race
         Camera viewer, linked;
         ChaseCamera chase;
         int poseCount;
-        bool liveView, linkedInside;
+        bool liveView, linkedInside, separateSkies;
+        Window occluder;
 
         internal static void Bind(TrackRuntime track, Camera camera, Shader shader)
         {
@@ -62,7 +64,10 @@ namespace MHK.Race
                 var bounds = gate.portalWindow.localBounds;
                 bounds.Expand(camera.nearClipPlane * 2f);
                 gate.portalWindow.localBounds = bounds;
-                views.windows.Add(new Window { gate = gate, preview = gate.portalWindow.sharedMaterial, surface = surface });
+                views.windows.Add(new Window
+                {
+                    gate = gate, box = gate.GetComponent<BoxCollider>(), preview = gate.portalWindow.sharedMaterial, surface = surface
+                });
             }
         }
 
@@ -79,11 +84,9 @@ namespace MHK.Race
             }
             if (sky != null && sky.sheltered)
                 weather = FindObjectsByType<WeatherEffect>(FindObjectsInactive.Include);
-            if (sky != null && sky.interiorPanorama.x != 0f && sky.exteriorPanorama.x != 0f)
-            {
-                RenderPipelineManager.beginCameraRendering += CullOtherWorld;
-                RenderPipelineManager.endCameraRendering += RestoreKarts;
-            }
+            separateSkies = sky != null && sky.interiorPanorama.x != 0f && sky.exteriorPanorama.x != 0f;
+            RenderPipelineManager.beginCameraRendering += CullOtherWorld;
+            RenderPipelineManager.endCameraRendering += RestoreKarts;
             var go = new GameObject("Portal view");
             go.transform.SetParent(transform, false);
             linked = go.AddComponent<Camera>();
@@ -96,23 +99,59 @@ namespace MHK.Race
             properties = new MaterialPropertyBlock();
         }
 
-        // The depth shell hides distant karts but doesn't stop both cameras submitting their meshes.
+        // A sky shell or the portal surface can hide a whole second copy of the pack from the main camera.
         void CullOtherWorld(ScriptableRenderContext context, Camera camera)
         {
             if (!liveView || (camera != viewer && camera != linked)) return;
-            var inside = camera == linked ? linkedInside : sky.region.Contains(camera.transform.position);
+            if (!separateSkies && (camera != viewer || occluder == null)) return;
+            var eye = camera.transform.position;
+            var inside = separateSkies && (camera == linked ? linkedInside : sky.region.Contains(eye));
             for (var i = 0; i < Kart.All.Count; i++)
             {
                 var kart = Kart.All[i];
-                if (sky.region.Contains(kart.transform.position) == inside) continue;
+                var centre = kart.transform.position;
+                if (separateSkies ? sky.region.Contains(centre) == inside : !occluder.gate.TryCrossing(eye, centre, out _)) continue;
                 kart.GetComponentsInChildren(false, parts);
                 foreach (var part in parts)
                 {
                     if (!part.enabled || part.forceRenderingOff) continue;
+                    if (!separateSkies && !BehindWindow(part.bounds, eye)) continue;
                     part.forceRenderingOff = true;
                     occluded.Add(part);
                 }
             }
+        }
+
+        // Reject only bounds wholly behind the plane and inside the cone through the inscribed rectangle.
+        // Keep parts that straddle the rim. DrawCrossings submits their other halves separately.
+        bool BehindWindow(Bounds bounds, Vector3 eye)
+        {
+            var delta = bounds.center - eye;
+            var depth = Vector3.Dot(delta, gateNormal);
+            return depth - Radius(bounds, gateNormal) > gateDistance
+                && Vector3.Dot(delta, left) > Radius(bounds, left) && Vector3.Dot(delta, right) > Radius(bounds, right)
+                && Vector3.Dot(delta, bottom) > Radius(bounds, bottom) && Vector3.Dot(delta, top) > Radius(bounds, top);
+        }
+
+        Vector3 gateNormal, left, right, bottom, top;
+        float gateDistance;
+
+        void SetOccluder(Window window, Vector3 eye)
+        {
+            occluder = window;
+            if (window == null) return;
+            var entry = window.gate.transform;
+            var box = window.box;
+            var half = Vector3.Scale(box.size, entry.lossyScale) * (0.5f / Mathf.Sqrt(2f));
+            var delta = entry.TransformPoint(box.center) - eye;
+            gateNormal = entry.forward;
+            gateDistance = Vector3.Dot(entry.position - eye, gateNormal);
+            var x = entry.right * gateDistance - gateNormal * Vector3.Dot(delta, entry.right);
+            var y = entry.up * gateDistance - gateNormal * Vector3.Dot(delta, entry.up);
+            left = gateNormal * half.x + x;
+            right = gateNormal * half.x - x;
+            bottom = gateNormal * half.y + y;
+            top = gateNormal * half.y - y;
         }
 
         void RestoreKarts(ScriptableRenderContext context, Camera camera)
@@ -153,6 +192,8 @@ namespace MHK.Race
             }
             poseCount = 0;
             liveView = largest != null;
+            if (!separateSkies) SetOccluder(low ? largest : null, eye);
+
             foreach (var window in windows)
             {
                 var live = low ? window == largest : window.rect.width > 0f;
