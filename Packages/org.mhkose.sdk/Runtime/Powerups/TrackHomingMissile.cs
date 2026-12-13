@@ -80,7 +80,11 @@ namespace MHK.Powerups
         public void Correct(Vector3 position, Vector3 velocity)
         {
             BeginCorrection(position, ref velocity);
-            if (velocity.sqrMagnitude > MinCorrectSpeedSqr) travel = velocity.normalized;
+            if (velocity.sqrMagnitude > MinCorrectSpeedSqr)
+            {
+                currentSpeed = velocity.magnitude;
+                travel = velocity / currentSpeed;
+            }
         }
 
         protected internal override void OnNetHit(Kart victim) => DespawnOnHit(impactVfx, SimulatedPosition, hitSound, endSoundRange);

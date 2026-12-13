@@ -121,9 +121,6 @@
 .onl-col-inst { width: 48px; flex-shrink: 0; -unity-font-definition: var(--font-display); font-size: 22px; color: var(--mhk-gray-500); -unity-text-align: middle-left; }
 .onl-col-set { flex-grow: 1; flex-shrink: 1; min-width: 0; flex-direction: row; align-items: center; overflow: hidden; }
 .onl-row-set { width: 168px; -unity-font-definition: var(--font-display); font-size: 24px; color: var(--mhk-gray-900); flex-shrink: 0; -unity-text-align: middle-left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.onl-col-ac { width: 64px; flex-shrink: 0; align-items: center; }
-.icon.onl-row-ac { width: 28px; height: 28px; -unity-background-image-tint-color: var(--mhk-good-ink); }
-.icon.onl-row-ac.off { -unity-background-image-tint-color: var(--mhk-gray-400); }
 .onl-col-ai { width: 64px; flex-shrink: 0; align-items: center; }
 .icon.onl-row-ai { width: 28px; height: 28px; -unity-background-image-tint-color: var(--mhk-gray-900); }
 .icon.onl-row-ai.off { -unity-background-image-tint-color: var(--mhk-gray-400); opacity: 0.5; }

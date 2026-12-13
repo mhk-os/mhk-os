@@ -40,6 +40,7 @@ namespace MHK.AI
         readonly AIPassPlanner traffic;
         readonly int rollSeed;
         readonly float noiseSeed;
+        readonly float laneRate;
         float time;
         // The last plan's lane wish, the road width it was planned for and whether it was urgent.
         float wish, wishWidth = MinRoadWidth;
@@ -55,7 +56,8 @@ namespace MHK.AI
             this.rams = rams;
             // Rolled once per driver and race (the roll seed is new every race).
             var seekFlatten = AIRolls.Roll01(rollSeed ^ AIRolls.FlattenSalt, 0) < difficulty.aiFlattenSeekChance;
-            traffic = new AIPassPlanner(line, feelers, seekFlatten);
+            laneRate = Mathf.Lerp(SlowLaneChange, FastLaneChange, difficulty.aiPrecision);
+            traffic = new AIPassPlanner(line, feelers, seekFlatten, laneRate, laneU < AILanes.Centre ? -1f : 1f, ClearOfHazards);
             this.rollSeed = rollSeed;
             this.noiseSeed = noiseSeed;
             Lane = wish = laneU;
@@ -69,6 +71,7 @@ namespace MHK.AI
 
         /// <summary>Speed (m/s) that keeps the kart behind a kart ahead it cannot pass, infinity when the way is free.</summary>
         public float FollowSpeed => traffic.FollowSpeed;
+        public float SteerAhead => traffic.SteerAhead;
 
         /// <summary>Advances the clock of the lane wobble by one physics step.</summary>
         public void Advance(float dt) => time += dt;
@@ -87,16 +90,30 @@ namespace MHK.AI
             var urgent = false;
             var desired = Wish(kart, range, roadShift, capSpeed);
             if (difficulty.aiAvoidHammerChance > 0f) desired = AvoidMelee(kart, speed, width, roadShift, desired);
-            desired = traffic.Plan(kart, speed, capSpeed, width, roadShift, dt, cfg, ref urgent, desired);
+            desired = traffic.Plan(kart, speed, capSpeed, width, roadShift, range, dt, cfg, ref urgent, desired);
             desired = AvoidRam(width, roadShift, desired, ref urgent);
-            desired = AvoidHazards(kart, range, desired, ref urgent);
-            desired = AvoidTrackHazards(kart, speed, range, roadShift, desired, ref urgent);
+            desired = DodgeHazards(kart, speed, range, roadShift, desired, ref urgent);
             desired = feelers.ChooseLane(Mathf.Clamp(desired, AILanes.DriveMin - roadShift, AILanes.DriveMax - roadShift), width, out var clear,
                 out var obstructed);
+            traffic.Finish(desired);
             wish = desired;
             wishWidth = width;
             wishUrgent = urgent || obstructed;
             return clear;
+        }
+
+        // Reject a passing side that this driver would immediately dodge out of. The same per-object rolls apply.
+        bool ClearOfHazards(Kart kart, float speed, float range, float roadShift, float lane)
+        {
+            var dodge = false;
+            DodgeHazards(kart, speed, range, roadShift, lane, ref dodge);
+            return !dodge;
+        }
+
+        float DodgeHazards(Kart kart, float speed, float range, float roadShift, float lane, ref bool urgent)
+        {
+            lane = AvoidHazards(kart, range, lane, ref urgent);
+            return AvoidTrackHazards(kart, speed, range, roadShift, lane, ref urgent);
         }
 
         /// <summary>Moves the lane one physics step of <paramref name="dt"/> towards the last <see cref="Plan"/>'s wish.</summary>
@@ -124,7 +141,9 @@ namespace MHK.AI
         float SeekWake(Kart kart, float range, float desired)
         {
             var leader = kart.Slipstream.Aim;
-            if (leader == null || !line.TryLocate(leader.transform.position, range, out var at)
+            if (leader == null || leader.Physics.BrakeAmount > 0f || leader.Physics.ForwardSpeed <= 0f
+                || kart.Physics.ForwardSpeed - leader.Physics.ForwardSpeed >= AIPassPlanner.MinClosing
+                || !line.TryLocate(leader.transform.position, range, out var at)
                 || at.RoadLane < AILanes.TargetMin || at.RoadLane > AILanes.TargetMax) return desired;
             var skill = Mathf.Clamp01(difficulty.aiPrecision * Mathf.InverseLerp(60f, 125f, difficulty.topSpeedKmh));
             if (Mathf.Abs(at.Lane - Lane) * at.Width > Mathf.Lerp(1.5f, 4f, skill)) return desired;
@@ -137,8 +156,7 @@ namespace MHK.AI
         void Glide(float desired, float width, bool urgent, bool exact, float dt, GameConfig cfg)
         {
             if (!urgent && !exact && Mathf.Abs(desired - Lane) * width < Mathf.Min(cfg.aiLaneTolerance, LaneToleranceShare * width)) desired = Lane;
-            var rate = cfg.aiLaneChangeSpeed / width * Mathf.Lerp(SlowLaneChange, FastLaneChange, difficulty.aiPrecision)
-                       * (urgent ? cfg.aiLaneUrgentFactor : 1f);
+            var rate = cfg.aiLaneChangeSpeed / width * laneRate * (urgent ? cfg.aiLaneUrgentFactor : 1f);
             Lane = Mathf.MoveTowards(Lane, desired, dt * rate);
         }
 

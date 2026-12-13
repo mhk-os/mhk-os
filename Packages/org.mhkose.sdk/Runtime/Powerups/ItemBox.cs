@@ -35,6 +35,9 @@ namespace MHK.Powerups
         [SerializeField] AudioClip pickupSound;
 
         float hiddenTimer;
+        int respawnTick;
+        const int TenthsPerSecond = 10;
+        internal int RespawnTenths => Mathf.RoundToInt(RespawnSeconds * TenthsPerSecond);
         AudioClip resolvedPickupSound;
 
         [AutoStaticsCleanup] static readonly List<ItemBox> active = new();
@@ -42,7 +45,7 @@ namespace MHK.Powerups
         public static IReadOnlyList<ItemBox> Active => active;
 
         /// <summary>Can be collected now (not waiting to reappear).</summary>
-        public bool Available => hiddenTimer <= 0f;
+        public bool Available => hiddenTimer <= 0f && respawnTick == 0;
         /// <summary>Index in the track's <see cref="StableOrder"/> online, -1 offline.</summary>
         public int NetId { get; internal set; } = -1;
         /// <summary>Respawn delay in seconds, at least <see cref="GameConfig.battleItemBoxRespawnSeconds"/> in battles.</summary>
@@ -89,6 +92,12 @@ namespace MHK.Powerups
 
         void FixedUpdate()
         {
+            if (respawnTick != 0)
+            {
+                if (Race.RaceClock.Ticks < respawnTick) return;
+                respawnTick = 0;
+                Show(true);
+            }
             if (hiddenTimer > 0f)
             {
                 hiddenTimer -= Time.fixedDeltaTime;
@@ -110,17 +119,24 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Another racer got this box <paramref name="ticksAgo"/> physics steps ago online.</summary>
-        internal void HideTaken(int ticksAgo)
+        // Confirm predictions and remote takes on the same timeline, without replaying local pickup effects.
+        internal void HideTaken(int tick)
         {
-            Collect();
-            hiddenTimer -= Mathf.Max(0, ticksAgo) * Time.fixedDeltaTime;
-            if (hiddenTimer <= 0f) Restore();
+            var until = tick + RespawnTenths * (RaceProtocol.TickRate / TenthsPerSecond);
+            if (until <= Race.RaceClock.Ticks)
+            {
+                Restore();
+                return;
+            }
+            if (Available) Collect();
+            hiddenTimer = 0f;
+            respawnTick = until;
         }
 
-        /// <summary>Show the box again after the server refused the local kart's pickup.</summary>
+        /// <summary>Undo only our prediction. A confirmed pickup by another kart still hides this box.</summary>
         internal void Restore()
         {
+            if (respawnTick != 0) return;
             hiddenTimer = 0f;
             Show(true);
         }

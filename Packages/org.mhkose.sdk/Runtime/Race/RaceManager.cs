@@ -141,6 +141,7 @@ namespace MHK.Race
         int finishCounter;
         Vector3 defaultGravity;
         Camera raceCamera;
+        MirrorView mirrorView;
         float playbackSpeed = 1f;
         TrackEnvironment.State environment;
         readonly List<UnityEngine.SceneManagement.Scene> overlayScenes = new();
@@ -160,6 +161,7 @@ namespace MHK.Race
             foreach (var d in humanDrivers) d.Dispose();
             Time.timeScale = 1f;
             environment?.Release();
+            mirrorView?.Release();
             TrackWeather.End();
             TrackWater.End();
             TrackLights.End();
@@ -332,6 +334,7 @@ namespace MHK.Race
             cam.nearClipPlane = NearClip;
             cam.clearFlags = RenderSettings.skybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             cam.backgroundColor = TrackRuntime.backgroundColor;
+            if (Variant.Mirror) mirrorView = new MirrorView(cam);
         }
 
         void AttachModeRules()

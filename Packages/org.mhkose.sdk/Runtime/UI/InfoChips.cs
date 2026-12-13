@@ -20,7 +20,7 @@ namespace MHK.UI
     }
 
     /// <summary>
-    /// Compact icon + short label chips that summarize settings and states (anticheat, engine class, laps, items, AI,
+    /// Compact icon + short label chips that summarize settings and states (engine class, laps, items, AI,
     /// players) in the same look on every screen. Explanations go into the tooltip. Styles: MHKOnline.uss, family
     /// <c>.info-chips</c> (row container), <c>.info-chip</c>, <c>.info-chip-icon</c>, <c>.info-chip-label</c>, variants
     /// <c>.on</c> <c>.off</c> <c>.good</c> <c>.bad</c>, sizes <c>.big</c>, and <c>.dark</c> on dark plates (HUD).

@@ -62,10 +62,10 @@ namespace MHK.Tests
 
             Assert.Less(selection.championshipOpponents, 0);
             Assert.AreEqual(Difficulty.VeryHard, selection.difficulty);
-            Assert.IsTrue(selection.slipstream);
+            Assert.IsFalse(selection.slipstream);
             var room = settings.RoomFor(RoomMode.BattleSet);
             Assert.AreEqual(6, room.maxAi);
-            Assert.IsTrue(room.slipstream);
+            Assert.IsFalse(room.slipstream);
         }
 
         [Test]

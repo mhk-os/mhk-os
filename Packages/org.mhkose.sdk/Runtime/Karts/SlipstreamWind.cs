@@ -4,86 +4,138 @@ using UnityEngine.Rendering;
 
 namespace MHK.Karts
 {
-    /// <summary>Rotating ribbons around the kart or just beyond the camera's near plane. The centre stays clear.</summary>
-    internal sealed class SlipstreamWind
+    /// <summary>One set of tapered white ribbons shared by all racers and views for the race.</summary>
+    internal sealed class SlipstreamWind : System.IDisposable
     {
-        const float Turn = 2f * Mathf.PI;
-        static readonly Color Blue = new(0.13f, 0.79f, 1f), Ice = new(0.86f, 0.98f, 1f), Gold = new(1f, 0.76f, 0.19f);
-        readonly Transform root, rotor;
-        readonly LineRenderer[] ribbons;
-        float phase;
+        enum Shape { Flecks, Tunnel, Rim }
 
-        internal SlipstreamWind(Transform parent, bool screen)
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        readonly MaterialPropertyBlock tint = new();
+        readonly Material material;
+        readonly bool low = GraphicsQuality.Tier == GraphicsPreset.Low;
+        Mesh flecks, tunnel, rim;
+
+        internal SlipstreamWind()
         {
-            root = new GameObject(screen ? "Slipstream rim" : "Slipstream wind").transform;
-            root.SetParent(parent, false);
-            rotor = new GameObject("Twist").transform;
-            rotor.SetParent(root, false);
             var cfg = GameRoot.Instance.Config;
-            var material = cfg.engineArcMaterial != null ? cfg.engineArcMaterial : cfg.engineSparkMaterial;
-            var taper = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.27f, 1f), new Keyframe(1f, 0f));
-            ribbons = new LineRenderer[screen ? 6 : 3];
-            var points = new Vector3[screen ? 18 : 32];
-            for (var i = 0; i < ribbons.Length; i++)
+            material = cfg.engineArcMaterial != null ? cfg.engineArcMaterial : cfg.engineSparkMaterial;
+        }
+
+        public void Dispose()
+        {
+            Object.Destroy(flecks);
+            Object.Destroy(tunnel);
+            Object.Destroy(rim);
+        }
+
+        internal void ShowFlecks(Camera cam, Transform kart, float strength)
+        {
+            flecks ??= Build(Shape.Flecks, low ? 3 : 5, 4);
+            var pose = kart.localToWorldMatrix;
+            // Two staggered flights slip from the road ahead towards the nose, never behind the driver.
+            for (var i = 0; i < 2; i++)
             {
-                var go = new GameObject("Ribbon") { layer = screen ? GameLayers.Default : parent.gameObject.layer };
-                go.transform.SetParent(rotor, false);
-                var line = ribbons[i] = go.AddComponent<LineRenderer>();
-                line.useWorldSpace = false;
-                line.sharedMaterial = material;
-                line.shadowCastingMode = ShadowCastingMode.Off;
-                line.receiveShadows = false;
-                line.widthCurve = taper;
-                line.positionCount = points.Length;
-                for (var j = 0; j < points.Length; j++)
-                {
-                    var t = (float)j / (points.Length - 1);
-                    var angle = Turn * ((float)i / ribbons.Length + t * (screen ? 0.16f : 0.77f));
-                    var radius = screen ? 0.75f + 0.43f * t + (i % 2) * 0.09f : 0.82f + 0.32f * t;
-                    points[j] = new Vector3(radius * Mathf.Cos(angle), radius * Mathf.Sin(angle), screen ? 0f : 1.3f - 3.6f * t);
-                }
-                line.SetPositions(points);
+                var t = Mathf.Repeat(Time.time * 3.2f + i * 0.5f, 1f);
+                var offset = new Vector3(0f, 0.76f, 3.9f - 2.45f * t);
+                var roll = Quaternion.AngleAxis(32f * i + 17f * t, Vector3.forward);
+                var scale = new Vector3(0.82f + 0.45f * t, 0.53f, 1f);
+                Draw(cam, flecks, pose * Matrix4x4.TRS(offset, Quaternion.identity, scale) * Matrix4x4.Rotate(roll),
+                    strength * 4f * t * (1f - t), GameLayers.Kart);
             }
         }
 
-        internal void Hide()
+        internal void ShowTunnel(Camera cam, Transform kart, float strength)
         {
-            if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
+            tunnel ??= Build(Shape.Tunnel, low ? 4 : 7, low ? 14 : 24);
+            var pose = kart.localToWorldMatrix * Matrix4x4.TRS(Vector3.up * 0.72f, Quaternion.identity, new Vector3(1.13f, 0.8f, 1f));
+            Draw(cam, tunnel, pose * Spin(410f), strength, GameLayers.Kart);
         }
 
-        internal void ShowKart(KartSlipstream wake)
+        internal void ShowRim(Camera cam, float strength)
         {
-            root.localPosition = Vector3.up * 0.6f;
-            root.localScale = new Vector3(1.05f, 0.76f, wake.Boosting ? 1.35f : 1f);
-            Spin(wake, 0.083f, 1f);
-        }
-
-        internal void ShowScreen(Camera cam, KartSlipstream wake)
-        {
-            var depth = cam.nearClipPlane * 2f;
+            rim ??= Build(Shape.Rim, low ? 8 : 14, low ? 8 : 14);
+            var depth = cam.nearClipPlane * 1.5f;
             var halfHeight = depth * Mathf.Tan(0.5f * Mathf.Deg2Rad * cam.fieldOfView);
-            root.localPosition = Vector3.forward * depth;
-            root.localScale = new Vector3(halfHeight * cam.aspect, halfHeight, 1f);
-            Spin(wake, halfHeight * 0.034f, 0.55f);
+            var scale = new Vector3(halfHeight * cam.aspect, halfHeight, 1f);
+            // Spin in viewport space before stretching to the view's aspect so the inner ellipse stays clear.
+            var pose = cam.transform.localToWorldMatrix * Matrix4x4.TRS(Vector3.forward * depth, Quaternion.identity, scale);
+            Draw(cam, rim, pose * Spin(195f), strength * 0.82f, GameLayers.Default);
         }
 
-        void Spin(KartSlipstream wake, float width, float rate)
+        static Matrix4x4 Spin(float rate) => Matrix4x4.Rotate(Quaternion.AngleAxis(-Time.time * rate, Vector3.forward));
+
+        void Draw(Camera cam, Mesh mesh, Matrix4x4 pose, float alpha, int layer)
         {
-            if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
-            var burst = wake.Boosting;
-            var strength = burst ? 1.3f : Mathf.Lerp(0.38f, 1f, wake.Charge);
-            phase = Mathf.Repeat(phase - Time.deltaTime * rate * (burst ? 425f : 150f + 120f * wake.Charge), 360f);
-            rotor.localRotation = Quaternion.AngleAxis(phase, Vector3.forward);
-            for (var i = 0; i < ribbons.Length; i++)
+            tint.SetColor(BaseColor, new Color(1f, 1f, 1f, alpha));
+            var draw = new RenderParams(material)
             {
-                var line = ribbons[i];
-                var color = i % 2 == 0 ? Ice : burst ? Gold : Blue;
-                color.a = 0.7f * strength;
-                line.startColor = color;
-                color.a = 0.08f * strength;
-                line.endColor = color;
-                line.widthMultiplier = width * strength * (i % 2 == 0 ? 1f : 1.4f);
+                camera = cam, layer = layer, matProps = tint,
+                shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false,
+            };
+            Graphics.RenderMesh(draw, mesh, 0, pose);
+        }
+
+        static Mesh Build(Shape shape, int count, int steps)
+        {
+            var vertices = new Vector3[count * (steps + 1) * 2];
+            var uv = new Vector2[vertices.Length];
+            var colors = new Color32[vertices.Length];
+            var triangles = new int[count * steps * 6];
+            var v = 0;
+            var index = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var fine = (i & 1) != 0;
+                var start = (float)i / count;
+                for (var j = 0; j <= steps; j++)
+                {
+                    var t = (float)j / steps;
+                    float sweep, radius, depth, width;
+                    switch (shape)
+                    {
+                        case Shape.Flecks:
+                            sweep = 0.035f;
+                            radius = 0.78f + 0.24f * t;
+                            depth = 0.19f * (i % 3) - (fine ? 0.36f : 0.56f) * t;
+                            width = 0.036f;
+                            break;
+                        case Shape.Tunnel:
+                            sweep = fine ? 0.4f : 0.62f;
+                            radius = 0.91f + 0.42f * t;
+                            depth = 2.5f - (fine ? 3.9f : 5.3f) * t;
+                            width = 0.075f;
+                            break;
+                        default:
+                            sweep = fine ? 0.065f : 0.14f;
+                            radius = (fine ? 0.65f : 0.76f) + 0.62f * t;
+                            depth = 0f;
+                            width = 0.028f;
+                            break;
+                    }
+                    var angle = 2f * Mathf.PI * (start + t * sweep);
+                    var radial = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+                    var centre = radial * radius + Vector3.forward * depth;
+                    var edge = radial * (width * (fine ? 0.48f : 1f) * Mathf.Sin(Mathf.PI * t));
+                    vertices[v] = centre - edge;
+                    vertices[v + 1] = centre + edge;
+                    uv[v] = new Vector2(t, 0f);
+                    uv[v + 1] = new Vector2(t, 1f);
+                    colors[v] = colors[v + 1] = new Color(1f, 1f, 1f, 1f - t * t);
+                    if (j > 0)
+                    {
+                        triangles[index++] = v - 2;
+                        triangles[index++] = v - 1;
+                        triangles[index++] = v;
+                        triangles[index++] = v;
+                        triangles[index++] = v - 1;
+                        triangles[index++] = v + 1;
+                    }
+                    v += 2;
+                }
             }
+            var mesh = new Mesh { name = $"Slipstream {shape}", vertices = vertices, uv = uv, colors32 = colors, triangles = triangles };
+            mesh.UploadMeshData(true);
+            return mesh;
         }
     }
 }

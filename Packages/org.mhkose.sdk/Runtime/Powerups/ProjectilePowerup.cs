@@ -85,7 +85,13 @@ namespace MHK.Powerups
         public void Correct(Vector3 position, Vector3 velocity)
         {
             BeginCorrection(position, ref velocity);
-            if (velocity.sqrMagnitude > MinCorrectSpeedSqr) direction = velocity.normalized;
+            if (velocity.sqrMagnitude > MinCorrectSpeedSqr)
+            {
+                var correctedSpeed = velocity.magnitude;
+                direction = velocity / correctedSpeed;
+                if (locked) lockedSpeed = correctedSpeed;
+                else speed = correctedSpeed;
+            }
         }
 
         protected internal override void OnNetHit(Kart victim)

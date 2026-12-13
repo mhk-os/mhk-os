@@ -85,9 +85,24 @@ namespace MHK.Powerups
 
         public void Correct(Vector3 position, Vector3 velocity)
         {
-            if (!Flying) return;
+            // Contact timing can freeze a remote copy while the owner's ball is still rolling.
+            if (body == null || done) return;
+            if (body.isKinematic)
+            {
+                body.isKinematic = false;
+                Effects.EffectLoopSound.Stop(ref loop);
+                loop = Effects.EffectLoopSound.Play(gameObject, flightLoop);
+            }
             bodyCorrection = CorrectionDelta(body.position, position, ref velocity);
             body.linearVelocity = velocity;
+        }
+
+        internal override void SettleRemote(Vector3 position)
+        {
+            if (Flying) Freeze();
+            bodyCorrection = Vector3.zero;
+            body.position = sweptFrom = lastPosition = position;
+            base.SettleRemote(position);
         }
 
         // A rigidbody moves through the physics step: a remote use cannot be caught up step by step.

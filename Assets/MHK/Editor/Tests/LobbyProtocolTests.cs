@@ -15,9 +15,9 @@ namespace MHK.Tests
     public class LobbyProtocolTests
     {
         // internal/proto lobby_test.go vectors (pinHex) written by the Go codec.
-        const string SettingsHex = "016e" + "02" + "010170" + "01" + "02" + "03" + "00" + "01" + "0178" + "0000c842" + "09" + "0a" + "00" + "02" + "00"
+        const string SettingsHex = "016e" + "02" + "010170" + "02" + "03" + "00" + "01" + "0178" + "0000c842" + "09" + "0a" + "00" + "02" + "00"
                                    + "02" + "03612e62" + "03612e63" + "2d00" + "01" + "00" + "01";
-        const string SummaryHex = "0100000000000000" + "01" + "00" + "0200" + "016e" + "01" + "01" + "010170" + "03" + "04" + "05" + "fbffffff"
+        const string SummaryHex = "0100000000000000" + "01" + "00" + "0200" + "016e" + "01" + "010170" + "03" + "04" + "05" + "fbffffff"
                                   + "01" + "02" + "10" + "03";
         const string AiRowHex = "01" + "0000000000000000" + "00" + "03" + "04000000" + "05000000" + "06000000" + "01" + "01" + "0163" + "02";
         const string HelloHex = "07000000" + "02" + "0467616d65" + "03616263" + "046d686b32" + "00";
@@ -44,9 +44,9 @@ namespace MHK.Tests
         {
             var s = new RoomSettings
             {
-                name = "n", mode = RoomMode.Championship, packs = new List<string> { "p" }, anticheat = true, engineClass = 2, laps = 3,
+                name = "n", mode = RoomMode.Championship, packs = new List<string> { "p" }, engineClass = 2, laps = 3,
                 items = false, itemOdds = new List<PowerupOdds> { new("x", 1.5f) }, maxAi = 9, maxPlayers = 10, trackPick = 0, racesPerSet = 2,
-                cupId = "", trackIds = new List<string> { "a.b", "a.c" }, finishWait = 45, endAtLine = true, ghostItems = false,
+                cupId = "", trackIds = new List<string> { "a.b", "a.c" }, finishWait = 45, endAtLine = true, ghostItems = false, slipstream = true,
             };
             Assert.AreEqual(SettingsHex, Hex(s.Write));
             var back = RoomSettings.Read(Reader(SettingsHex));
@@ -73,7 +73,6 @@ namespace MHK.Tests
             // A Last Man Standing set with the longest wait round trips.
             s.mode = RoomMode.LastManStandingSet;
             s.finishWait = RoomSettings.MaxFinishWait;
-            s.slipstream = false;
             s.itemOdds.Add(new PowerupOdds("off", 0f));
             var back = RoomSettings.Read(Reader(Hex(s.Write)));
             Assert.AreEqual(RoomMode.LastManStandingSet, back.mode);
@@ -88,7 +87,7 @@ namespace MHK.Tests
         {
             var summary = new LobbySummary
             {
-                lobbyId = 1, isPublic = false, category = 0, instance = 2, name = "n", mode = RoomMode.BattleSet, anticheat = true,
+                lobbyId = 1, isPublic = false, category = 0, instance = 2, name = "n", mode = RoomMode.BattleSet,
                 packs = new List<string> { "p" }, players = 3, maxPlayers = 4, phase = LobbyPhase.Results, rulesVersion = -5, engineClass = 1,
                 setRace = 2, setSize = 16, maxAi = 3,
             };
@@ -124,7 +123,7 @@ namespace MHK.Tests
         public void LobbyStateAndResultsMatchGo()
         {
             // The minimal state of lobby_test.go: everything empty or zero but one AI driver and the owner's cup.
-            var stateHex = new string('0', 2 * 27) + "00" + new string('0', 2 * 19) + "00" + new string('0', 2 * 8) + "00" + "00" + "00" + "00" + "00"
+            var stateHex = new string('0', 2 * 26) + "00" + new string('0', 2 * 18) + "00" + new string('0', 2 * 8) + "00" + "00" + "00" + "00" + "00"
                            + new string('0', 2 * 8) + "00" + "01" + "0163" + "016b" + "ffffffff" + "0163" + "01" + "0174";
             var state = LobbyState.Read(Reader(stateHex));
             Assert.AreEqual(stateHex, Hex(state.Write));
@@ -137,7 +136,7 @@ namespace MHK.Tests
             state.votes.Add(new LobbyVote(9, "t", "core.reverse"));
             state.trackId = "t";
             state.variant = "core.reverse";
-            var votedHex = new string('0', 2 * 27) + "00" + new string('0', 2 * 19) + "00" + new string('0', 2 * 8) + "00" + "00"
+            var votedHex = new string('0', 2 * 26) + "00" + new string('0', 2 * 18) + "00" + new string('0', 2 * 8) + "00" + "00"
                            + "01" + "0900000000000000" + TrackChoiceHex + TrackChoiceHex
                            + new string('0', 2 * 8) + "00" + "01" + "0163" + "016b" + "ffffffff" + "0163" + "01" + "0174";
             Assert.AreEqual(votedHex, Hex(state.Write));

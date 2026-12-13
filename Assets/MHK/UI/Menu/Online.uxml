@@ -1,5 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Online play. Logged out (class onl-logged-out on page): onl-login with Log in (the Account page). Logged in: one table of every public lobby (onl-head names the columns; lobby-list holds one Templates/OnlineInstanceRow.uxml per lobby, sorted races first, then mod set, anticheat on first, then number; a row joins its lobby). The side panel joins a private room by code (code field, join-code) and creates one (create). onl-status shows content warnings and errors (class good for progress). Footer: Back, the account, Players (the ranking and players list), Refresh. -->
+    <!-- Online play. Logged out (class onl-logged-out on page): onl-login with Log in (the Account page). Logged in: one table of every public lobby (onl-head names the columns; lobby-list holds one Templates/OnlineInstanceRow.uxml per lobby, sorted races first, then mod set, without AI first, then number; a row joins its lobby). The side panel joins a private room by code (code field, join-code) and creates one (create). onl-status shows content warnings and errors (class good for progress). Footer: Back, the account, Players (the ranking and players list), Refresh. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="OnlineInstanceRow" src="/Assets/MHK/UI/Menu/Templates/OnlineInstanceRow.uxml" />
     <ui:VisualElement name="page" class="menu-page">
@@ -22,9 +22,6 @@
                             <ui:VisualElement class="onl-col-mode" />
                             <ui:Label text="#" class="onl-head-label onl-col-inst" />
                             <ui:Label text="Mods" class="onl-head-label onl-col-set" />
-                            <ui:VisualElement class="onl-col-ac" tooltip="Anticheat">
-                                <ui:VisualElement class="icon i-shield" />
-                            </ui:VisualElement>
                             <ui:VisualElement class="onl-col-ai" tooltip="Computer drivers">
                                 <ui:VisualElement class="icon i-smart_toy" />
                             </ui:VisualElement>

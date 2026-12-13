@@ -115,10 +115,10 @@ namespace MHK.UI
         string autoReturnTip = "Back to the lobby by itself when the countdown ends.";
         [SerializeField, Tooltip("Info line while the server's result has not come (the player left the race or lost it).")]
         string noResultText = "No result";
-        [SerializeField, Tooltip("Outcome badges of the online results: DNF, left, kicked for cheating, removed by a moderator, desync.")]
-        string dnfText = "DNF", leftText = "Left", kickedText = "Kicked", removedText = "Removed", desyncText = "Desync";
+        [SerializeField, Tooltip("Outcome badges of the online results: DNF, left, removed by a moderator, desync.")]
+        string dnfText = "DNF", leftText = "Left", removedText = "Removed", desyncText = "Desync";
         [SerializeField, Tooltip("Outcome tooltips, in the same order.")]
-        string dnfTip = "Did not finish in time.", leftTip = "Left the race.", kickedTip = "Removed: the other players' checks found cheating.",
+        string dnfTip = "Did not finish in time.", leftTip = "Left the race.",
             removedTip = "Removed by a moderator.", desyncTip = "This racer's game data differed from the others'.";
 
         [Header("Timing (seconds)")]
@@ -442,7 +442,6 @@ namespace MHK.UI
         {
             Online.RaceOutcome.Dnf when !battle => ("flag", dnfText, dnfTip),
             Online.RaceOutcome.Left => ("logout", leftText, leftTip),
-            Online.RaceOutcome.KickedCheating => ("gavel", kickedText, kickedTip),
             Online.RaceOutcome.KickedModerator => ("shield_person", removedText, removedTip),
             Online.RaceOutcome.Desync => ("sync_problem", desyncText, desyncTip),
             _ => (null, null, null),

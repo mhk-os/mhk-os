@@ -846,7 +846,6 @@ MonoBehaviour:
     ttBestTip: Best leaderboard rank
     disabledText: Disabled
     disabledTipFormat: 'Disabled: {0}'
-    cheatKicksTip: Kicked from races for cheating
     hiddenRunsTip: Hidden runs
     flaggedRunsTip: Runs other players reported
     loadingText: Loading
@@ -2497,14 +2496,13 @@ MonoBehaviour:
   flagsTip: Players who reported it
   ghostTimeTip: Ghost time of the finding
   reporterTip: Reported by
-  ignoredTip: 'Ignored: the reporter is not trusted'
+  ignoredTip: 'Not counted toward the run’s flags'
   noReports: None
   countryTip: Country
   joinedTip: Joined
   lastLoginTip: Last login
   runsTip: Runs
   hiddenRunsTip: Hidden runs
-  cheatKicksTip: Kicked from races for cheating
   disabledTip: 'Disabled: {0}'
   hideLabel: Hide
   unhideLabel: Unhide

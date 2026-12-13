@@ -71,9 +71,10 @@ namespace MHK.Powerups
         bool revealPending;
         GameObject heldVisual;
         float heldHiddenUntil;
-        // Online: the box whose item the server has not answered yet, and how long the roulette has run for it (s).
         int pendingBox = NoBox;
-        float pendingTime;
+        int pendingTick;
+        int predictedUse;
+        PowerupDefinition predictedItem;
 
         [AutoStaticsCleanup] static int lastUsage;
 
@@ -85,14 +86,13 @@ namespace MHK.Powerups
         public void Give(PowerupDefinition def)
         {
             if (def == null || !CanReceive) return;
-            Take(def, Mathf.Max(1, ChargesOf(def)), 0f);
+            Take(def, Mathf.Max(1, ChargesOf(def)), RaceClock.Ticks);
         }
 
-        // elapsed: seconds since the pickup, already spent waiting for the server or on the AI host. The roulette and the
-        // battle loading run for the rest of their usual time.
-        void Take(PowerupDefinition def, int charges, float elapsed)
+        void Take(PowerupDefinition def, int charges, int tick)
         {
             DestroyHeldVisual();
+            predictedItem = null;
             Held = def;
             Received++;
             Charges = charges;
@@ -100,8 +100,8 @@ namespace MHK.Powerups
             heldHiddenUntil = 0f;
             var roulette = Config.itemRouletteSeconds;
             var load = PowerupRoller.Battle ? Config.battleItemLoadSeconds : 0f;
-            rollUntilTick = RaceClock.Ticks + StepsOf(roulette - elapsed);
-            loadUntilTick = RaceClock.Ticks + StepsOf(roulette + load - elapsed);
+            rollUntilTick = tick + StepsOf(roulette);
+            loadUntilTick = tick + StepsOf(roulette + load);
             loadFromTick = loadUntilTick - StepsOf(load);
             revealPending = true;
             if (!Rolling) Reveal();
@@ -118,15 +118,12 @@ namespace MHK.Powerups
             ShowHeld();
         }
 
-        /// <summary>
-        /// Online: the kart touched item box <paramref name="boxId"/> and asked the server for its item. The held item
-        /// goes (a box replaces it, as offline) and the roulette spins until <see cref="Grant"/> or <see cref="Deny"/>.
-        /// </summary>
+        /// <summary>Hide a replacement until the server confirms the swap. A contested pickup must not cost a charge.</summary>
         public void BeginPending(int boxId)
         {
-            Clear();
+            DestroyHeldVisual();
             pendingBox = boxId;
-            pendingTime = 0f;
+            pendingTick = RaceClock.Ticks;
         }
 
         /// <summary>
@@ -134,41 +131,59 @@ namespace MHK.Powerups
         /// The roulette stops no earlier than <see cref="GameConfig.itemRouletteSeconds"/> after the pickup, and a battle's
         /// loading counts from that moment too.
         /// </summary>
-        public void Grant(int boxId, PowerupDefinition def, int charges)
-        {
-            if (boxId != pendingBox) return;
-            pendingBox = NoBox;
-            if (def != null) Take(def, Mathf.Max(1, charges), pendingTime);
-        }
-
-        /// <summary>Online: the server refused box <paramref name="boxId"/>: the roulette stops empty.</summary>
-        public void Deny(int boxId)
+        public void Grant(int boxId, PowerupDefinition def, int charges, int tick)
         {
             if (boxId == pendingBox) pendingBox = NoBox;
+            if (def != null) Take(def, Mathf.Max(1, charges), tick);
+            else Clear();
+        }
+
+        /// <summary>The request failed. Reveal any previous item still held.</summary>
+        public void Deny(int boxId)
+        {
+            if (!IsPending(boxId)) return;
+            pendingBox = NoBox;
+            if (HasItem) Reveal();
         }
 
         /// <summary>Online: this kart asked the server for box <paramref name="boxId"/> and waits for the answer.</summary>
         public bool IsPending(int boxId) => pendingBox != NoBox && pendingBox == boxId;
 
-        /// <summary>
-        /// Online: a mirrored AI kart (<see cref="OnlineItems.IsMirror"/>) got <paramref name="def"/> from the server, its AI
-        /// host's pickup <paramref name="elapsed"/> seconds ago: its roulette (and battle loading) runs for the rest of the
-        /// usual time.
-        /// </summary>
-        public void ReceiveShared(PowerupDefinition def, int charges, float elapsed)
+        /// <summary>Cancel an unanswered request when another client takes over this kart.</summary>
+        internal int CancelPending()
         {
-            if (def != null) Take(def, Mathf.Max(1, charges), elapsed);
+            var box = pendingBox;
+            Deny(box);
+            return box;
         }
 
-        /// <summary>Online: a mirrored AI kart's use came from the server (its use is replayed): one charge goes.</summary>
-        public void SpendShared()
+        // Never restore a charge over a later use, a replacement grant or an item dropped by a hit.
+        internal void RejectUse(int useId, int reason)
+        {
+            if (predictedItem == null || useId != predictedUse) return;
+            if (pendingBox == Online.RaceProtocol.UseGrantBox) pendingBox = NoBox;
+            if (reason != Online.ItemUseRejected.Cooldown)
+            {
+                Clear();
+                return;
+            }
+            Held = predictedItem;
+            predictedItem = null;
+            Charges++;
+            cooldownUntilTick = 0;
+            heldHiddenUntil = 0f;
+            if (!Rolling) Reveal();
+        }
+
+        /// <summary>A mirrored AI kart's cooldown counts from the host's use tick, not its arrival.</summary>
+        public void SpendShared(int tick)
         {
             if (Held == null) return;
             if (Config.usingItemCancelsBuffs) kart.Effects.EndExclusiveBuffs();
             Charges--;
-            usedAtTick = RaceClock.Ticks;
+            usedAtTick = tick;
             if (Charges <= 0) Clear();
-            else cooldownUntilTick = RaceClock.Ticks + StepsOf(Held.useCooldown);
+            else cooldownUntilTick = tick + StepsOf(Held.useCooldown);
         }
 
         /// <summary>
@@ -194,6 +209,7 @@ namespace MHK.Powerups
         /// <summary>Drops the held item without using it (a pickup waiting for the server stays pending).</summary>
         public void Clear()
         {
+            predictedItem = null;
             Held = null;
             Charges = 0;
             rollUntilTick = 0;
@@ -212,8 +228,7 @@ namespace MHK.Powerups
 
         void FixedUpdate()
         {
-            if (pendingBox != NoBox) pendingTime += Time.fixedDeltaTime;
-            if (pendingBox == Online.RaceProtocol.UseGrantBox && pendingTime > UseGrantTimeout) pendingBox = NoBox;
+            if (pendingBox == Online.RaceProtocol.UseGrantBox && RaceClock.Ticks - pendingTick > StepsOf(UseGrantTimeout)) CancelPending();
             if (revealPending && !Rolling) Reveal();
         }
 
@@ -269,6 +284,11 @@ namespace MHK.Powerups
             usedAtTick = RaceClock.Ticks;
             if (Charges <= 0) Clear();
             else cooldownUntilTick = RaceClock.Ticks + StepsOf(def.useCooldown);
+            if (online)
+            {
+                predictedUse = usage;
+                predictedItem = def;
+            }
         }
     }
 }

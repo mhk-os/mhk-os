@@ -106,9 +106,10 @@ namespace MHK.Powerups
         public void Correct(Vector3 position, Vector3 velocity)
         {
             BeginCorrection(position, ref velocity);
+            speed = velocity.magnitude;
             if (velocity.sqrMagnitude > MinCorrectSpeedSqr)
             {
-                direction = velocity.normalized;
+                direction = velocity / speed;
                 corrected = true;
             }
         }

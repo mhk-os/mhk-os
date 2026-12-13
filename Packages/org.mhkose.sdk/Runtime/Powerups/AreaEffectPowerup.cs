@@ -60,6 +60,7 @@ namespace MHK.Powerups
         Effects.EffectLoopSound loop;
 
         public Vector3 Position => transform.position;
+        internal bool FollowsOwner => followOwner;
         /// <summary>Full width (degrees) of the cone ahead the field acts in, 360 = all around.</summary>
         public float ConeAngle => coneAngle;
         /// <summary>

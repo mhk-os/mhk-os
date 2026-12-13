@@ -174,9 +174,7 @@ namespace MHK.Race
             var turn = PortalRotation;
             var position = ThroughPortal(body.position);
             var rotation = turn * body.rotation;
-            body.position = position;
-            body.rotation = rotation;
-            body.transform.SetPositionAndRotation(position, rotation);
+            kart.Physics.SnapPose(position, rotation);
             body.linearVelocity = turn * body.linearVelocity;
             body.angularVelocity = turn * body.angularVelocity;
             kart.Progress.ResetProjection();

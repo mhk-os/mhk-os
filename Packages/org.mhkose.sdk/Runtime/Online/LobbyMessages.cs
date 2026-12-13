@@ -94,7 +94,6 @@ namespace MHK.Online
         Finished = 0,
         Dnf = 1,
         Left = 2,
-        KickedCheating = 3,
         KickedModerator = 4,
         /// <summary>Content or race data differed from the other racers'.</summary>
         Desync = 5,
@@ -285,7 +284,6 @@ namespace MHK.Online
         public string name = "";
         public RoomMode mode = RoomMode.RaceSet;
         public List<string> packs = new();
-        public bool anticheat = true;
         /// <summary>0-4 (<see cref="Difficulty"/>).</summary>
         public int engineClass = (int)Difficulty.Medium;
         /// <summary>0 = each track's default, else 1-100.</summary>
@@ -310,7 +308,7 @@ namespace MHK.Online
         /// <summary>Eliminated racers (battles, Last Man Standing) pick up light powerups, else they drive through item boxes.</summary>
         public bool ghostItems = true;
         /// <summary>Driving behind another kart can earn a speed boost.</summary>
-        public bool slipstream = true;
+        public bool slipstream;
 
         /// <summary>Room size the Create room screen starts with.</summary>
         public const int DefaultMaxPlayers = 10;
@@ -337,7 +335,6 @@ namespace MHK.Online
             w.String(name, LobbyLimits.RoomName);
             w.U8((byte)mode);
             LobbyWire.Strings(w, packs, LobbyLimits.RoomPacks, LobbyLimits.PackId);
-            w.Bool(anticheat);
             TimeTrialWire.U8(w, engineClass);
             TimeTrialWire.U8(w, laps);
             w.Bool(items);
@@ -357,7 +354,7 @@ namespace MHK.Online
         public static RoomSettings Read(WireReader r) => new()
         {
             name = r.String(LobbyLimits.RoomName), mode = (RoomMode)r.U8(), packs = LobbyWire.Strings(r, LobbyLimits.RoomPacks, LobbyLimits.PackId),
-            anticheat = r.Bool(), engineClass = r.U8(), laps = r.U8(), items = r.Bool(), itemOdds = LobbyWire.Odds(r),
+            engineClass = r.U8(), laps = r.U8(), items = r.Bool(), itemOdds = LobbyWire.Odds(r),
             maxAi = r.U8(), maxPlayers = r.U8(), trackPick = r.U8(), racesPerSet = r.U8(), cupId = r.String(LobbyLimits.ContentId),
             trackIds = LobbyWire.Strings(r, LobbyLimits.TrackIds, LobbyLimits.ContentId), finishWait = r.U16(), endAtLine = r.Bool(), ghostItems = r.Bool(),
             slipstream = r.Bool(),
@@ -368,18 +365,17 @@ namespace MHK.Online
     public sealed class LobbySummary
     {
         // u64 u8 u8 u16, empty name, u8 bool, empty packs, u8 u8 u8 i32 u8 u8 u8 u8.
-        internal const int MinBytes = 8 + 1 + 1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 1 + 1 + 1 + 1;
+        internal const int MinBytes = 8 + 1 + 1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 1 + 1 + 1 + 1;
 
         public long lobbyId;
         /// <summary>False: a private room.</summary>
         public bool isPublic;
-        /// <summary>Public category (1-20), 0 for private rooms.</summary>
+        /// <summary>Public category (1-10), 0 for private rooms.</summary>
         public int category;
         /// <summary>Number within the category (#1, #2, ...).</summary>
         public int instance;
         public string name = "";
         public RoomMode mode;
-        public bool anticheat;
         public List<string> packs = new();
         /// <summary>Humans in the lobby.</summary>
         public int players;
@@ -403,7 +399,6 @@ namespace MHK.Online
             w.U16((ushort)instance);
             w.String(name, LobbyLimits.LobbyName);
             w.U8((byte)mode);
-            w.Bool(anticheat);
             LobbyWire.Strings(w, packs, LobbyLimits.RoomPacks, LobbyLimits.PackId);
             TimeTrialWire.U8(w, players);
             TimeTrialWire.U8(w, maxPlayers);
@@ -418,7 +413,7 @@ namespace MHK.Online
         public static LobbySummary Read(WireReader r) => new()
         {
             lobbyId = r.I64(), isPublic = r.U8() == 0, category = r.U8(), instance = r.U16(), name = r.String(LobbyLimits.LobbyName),
-            mode = (RoomMode)r.U8(), anticheat = r.Bool(), packs = LobbyWire.Strings(r, LobbyLimits.RoomPacks, LobbyLimits.PackId),
+            mode = (RoomMode)r.U8(), packs = LobbyWire.Strings(r, LobbyLimits.RoomPacks, LobbyLimits.PackId),
             players = r.U8(), maxPlayers = r.U8(), phase = (LobbyPhase)r.U8(), rulesVersion = r.I32(), engineClass = r.U8(), setRace = r.U8(),
             setSize = r.U8(), maxAi = r.U8(),
         };

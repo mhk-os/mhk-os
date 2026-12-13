@@ -12,7 +12,7 @@ namespace MHK.Powerups
     /// <summary>
     /// Items in an online race (<see cref="OnlineRace"/>): the server arbitrates item boxes, item uses and hits. A pickup
     /// waits for ItemGranted; uses are announced (ItemUse) and replayed by the others (ItemUsed, fast-forwarded to the
-    /// current tick); every client simulates every use and reports the projectile positions; each racer's client decides
+    /// current tick). Each client simulates the uses and reports only its own shots and drops. Each client decides
     /// the hits on its own kart (HitTaken) and only reports those it sees on other humans (HitSeen). AI karts run on the
     /// AI host, which reports their pickups, uses, hits, eliminations and finishes like its own kart's
     /// (<see cref="IsReported"/>); everywhere else they are stand-ins following its states (<see cref="IsMirror"/>) whose
@@ -126,8 +126,9 @@ namespace MHK.Powerups
                 case ItemBoxTaken m: OnBoxTaken(m); break;
                 case ItemDenied m: OnDenied(m); break;
                 case ItemUsed m: SpawnRemote(m); break;
-                case ItemUseRejected m: RemoveUse(m.useId); break;
+                case ItemUseRejected m: RejectUse(m); break;
                 case ProjectileCorrect m: Correct(m); break;
+                case ProjectileGone m: OnGone(m); break;
                 case HitApplied m: OnHitApplied(m); break;
                 case HitForce m: OnHitForce(m); break;
                 case Eliminated m: OnEliminated(m); break;
@@ -151,28 +152,27 @@ namespace MHK.Powerups
             return true;
         }
 
-        // Own pickups end their roulette; an AI kart's item (sent to everyone) goes into every client's copy of that kart.
+        // Drop any pre-host velocity sample and undo predictions that may never get a reply after handover.
+        internal static void StopHosting(Kart k, int slot)
+        {
+            remoteVelocity[slot] = k.Physics.Body.linearVelocity;
+            var box = BoxOf(k.Inventory.CancelPending());
+            if (box != null) box.Restore();
+        }
+
+        // The picker and all copies of an AI kart get the same grant, including the box's actual pickup tick.
         static void OnGranted(ItemGranted m)
         {
-            var k = race.KartOf(m.slot);
-            if (k == null) return;
-            var def = Content.Get<PowerupDefinition>(m.powerupId);
-            if (!race.IsAiKart(k) || k.Inventory.IsPending(m.boxId))
-            {
-                k.Inventory.Grant(m.boxId, def, m.charges);
-                return;
-            }
-            var ago = Mathf.Max(0, race.Tick - m.tick);
-            k.Inventory.ReceiveShared(def, m.charges, ago * Time.fixedDeltaTime);
             var box = BoxOf(m.boxId);
-            if (box != null) box.HideTaken(ago);
+            if (box != null) box.HideTaken(m.tick);
+            var k = race.KartOf(m.slot);
+            if (k != null) k.Inventory.Grant(m.boxId, Content.Get<PowerupDefinition>(m.powerupId), m.charges, m.tick);
         }
 
         static void OnBoxTaken(ItemBoxTaken m)
         {
             var box = BoxOf(m.boxId);
-            // A take stamped ahead of this client's tick (clock offset) counts as just now.
-            if (box != null) box.HideTaken(Mathf.Max(0, race.Tick - m.tick));
+            if (box != null) box.HideTaken(m.tick);
         }
 
         // A box another racer got first stays hidden, it is not there for anyone. Any other refusal (too far, cannot
@@ -180,7 +180,8 @@ namespace MHK.Powerups
         static void OnDenied(ItemDenied m)
         {
             var k = race.KartOf(m.slot);
-            if (k != null) k.Inventory.Deny(m.boxId);
+            if (k == null || !k.Inventory.IsPending(m.boxId)) return;
+            k.Inventory.Deny(m.boxId);
             var box = BoxOf(m.boxId);
             if (box != null && m.reason != ItemDenied.NotAvailable) box.Restore();
         }

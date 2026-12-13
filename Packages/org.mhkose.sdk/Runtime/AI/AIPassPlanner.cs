@@ -7,349 +7,378 @@ using UnityEngine;
 namespace MHK.AI
 {
     /// <summary>
-    /// Kart traffic of a computer driver: an early passing side for a slower or blocking kart ahead (driven out alongside
-    /// and past it at full speed, <see cref="GameConfig.aiPassLookSeconds"/>), a free side line instead of tucking in close
-    /// behind a kart on the same line (held beside its lane until passed or pulled away), a side gap to karts alongside, a
-    /// follow speed only behind a kart that leaves no side free, and a lane straight at a nearby kart it can flatten when
-    /// the driver hunts those (<see cref="DifficultySettings.aiFlattenSeekChance"/>). Karts it can drive through (ghosts,
-    /// flattened or shrunk karts) are no traffic.
+    /// Picks a passing side before the driver catches slower traffic and holds it until clear. Follow speed applies
+    /// when neither side is free or the driver needs time to move out. A driver that hunts shrunk karts steers
+    /// towards one it can flatten (<see cref="DifficultySettings.aiFlattenSeekChance"/>).
     /// </summary>
     internal sealed class AIPassPlanner
     {
-        // A kart ahead closer than BlockGap (m, nose to tail) blocks even at the same speed, slower ones from MinClosing (m/s).
-        // Following keeps FollowGap plus FollowHeadway seconds of the own speed and backs off at FollowBackOff (m/s per m),
-        // but a stopped kart is pushed past at CrawlSpeed, a finished one at speed. Moving out to pass only brakes when even
-        // an urgent lane change (plus LaneLag s for the steering) would not clear the kart before PassSafetyGap.
-        const float MinClosing = 0.5f, BlockGap = 3f;
-        const float ReturnGap = 1.5f, PassClearMargin = 2f, AbortDrop = 2f, AbortSeconds = 0.3f;
-        const float FollowGap = 2.5f, FollowHeadway = 0.25f, FollowBackOff = 1f, PassSafetyGap = 1f, CrawlSpeed = 2f, LaneLag = 0.3f;
-        const float UrgentSeconds = 1f, LostSeconds = 1f;
-        // A kart in the lane ahead closer than ShadowGap (m, nose to tail) that does not pull away is not sat behind: the
-        // side line is taken as for a pass, judged as if closing at ShadowClosing (m/s) and only with ShadowEdgeMargin (m)
-        // to spare from the road edges, and held until the kart is passed or ShadowRelease (m) ahead. No side free: the
-        // kart stays where it is (only real blockers are followed).
+        public const float MinClosing = 0.5f;
+        const float BlockGap = 3f, ReturnGap = 1.5f, PassClearMargin = 2f, AbortDrop = 2f, AbortSeconds = 0.3f;
+        const float FollowGap = 2.5f, FollowHeadway = 0.25f, FollowBackOff = 1f, CrawlSpeed = 2f, LaneLag = 0.3f;
+        const float BrakePreview = 0.8f, UrgentSeconds = 1f, LostSeconds = 1f;
+        // Don't sit directly behind a kart at about our speed if there's a comfortable lane alongside it.
         const float ShadowGap = 8f, ShadowRelease = 14f, ShadowClosing = 2f, ShadowEdgeMargin = 0.5f;
-        // Karts farther than TrafficReach (m) beyond the look-ahead range are no traffic. Each plan gathers the karts within
-        // it once (near), so the traffic checks below look at a handful of karts in a field of 50.
-        const float TrafficReach = 10f;
-        const float EdgeSlack = 0.02f, AlongsideMargin = 1f, DefaultHalfWidth = 0.6f, DefaultHalfLength = 1f;
-        // Flatten hunting: karts up to FlattenReach (m, nose to tail) ahead whose lane is at most FlattenSwerveShare of
-        // their distance sideways, so the kart only leans towards targets on its way.
+        const float TrafficReach = 10f, AlongsideMargin = 1f, DefaultHalfWidth = 0.6f, DefaultHalfLength = 1f;
         const float FlattenReach = 30f, FlattenSwerveShare = 0.5f;
-        // On the run-up to a gap (a jump) within JumpApproachSeconds of driving (at least JumpApproachMin m), traffic never
-        // slows the kart below JumpSpeedShare of its speed without traffic. A kart that slowed on landing ahead would
-        // otherwise make the karts behind brake into the jump, too slow to clear it (MHK2 Winter).
         const float JumpApproachSeconds = 1.5f, JumpApproachMin = 25f, JumpSpeedShare = 0.85f;
+
+        public delegate bool HazardCheck(Kart kart, float speed, float range, float roadShift, float lane);
+
+        // All distances are in metres except the lateral clearance Half, in lanes at the other kart.
+        readonly struct Traffic
+        {
+            public readonly Kart Kart;
+            public readonly LanePosition At;
+            public readonly float Half, Lengths, Speed, Pace;
+            public float Gap => At.Ahead - Lengths;
+            public bool Overlaps(float lane, float sideGap) => Mathf.Abs(At.Lane - lane) < Half - sideGap / At.Width;
+            public bool Between(float from, float to) => (At.Lane - from) * (At.Lane - to) < 0f;
+
+            public Traffic(Kart kart, LanePosition at, float half, float lengths, float speed, float pace)
+            {
+                Kart = kart;
+                At = at;
+                Half = half;
+                Lengths = lengths;
+                Speed = speed;
+                Pace = pace;
+            }
+        }
 
         readonly AIRouteFollower line;
         readonly AIFeelers feelers;
         readonly bool seekFlatten;
-        Kart kart;
+        readonly float laneRate, preferredSide;
+        readonly HazardCheck clearOfHazards;
+        readonly List<Traffic> near = new();
+        Kart kart, target;
         GameConfig cfg;
-        float speed, cap, width, roadShift, myU, halfWidth, halfLength;
-        Vector3 position;
-        bool selfCrushable;
-        readonly List<Kart> near = new();
-        Kart target;
+        float speed, cap, width, roadShift, hazardRange, myU, halfWidth, halfLength;
         float side, lostTime, blockedTime;
         bool shadowing;
+        int targetIndex, passDirection;
 
-        /// <summary><paramref name="seekFlatten"/>: this driver steers into karts it can flatten close ahead.</summary>
-        public AIPassPlanner(AIRouteFollower line, AIFeelers feelers, bool seekFlatten)
+        public AIPassPlanner(AIRouteFollower line, AIFeelers feelers, bool seekFlatten, float laneRate, float preferredSide,
+            HazardCheck clearOfHazards)
         {
             this.line = line;
             this.feelers = feelers;
             this.seekFlatten = seekFlatten;
+            this.laneRate = laneRate;
+            this.preferredSide = preferredSide;
+            this.clearOfHazards = clearOfHazards;
         }
 
-        /// <summary>Speed (m/s) to stay behind a kart that cannot be passed, infinity when the way is free.</summary>
+        /// <summary>Speed limit for traffic in m/s, infinity when the way is free.</summary>
         public float FollowSpeed { get; private set; } = float.PositiveInfinity;
 
-        /// <summary>This step's lane wish keeps clear of a kart or aims at one: small lane corrections count too.</summary>
+        /// <summary>On a late move, aim beside the blocker instead of steering towards a point well past it.</summary>
+        public float SteerAhead { get; private set; } = float.PositiveInfinity;
+
+        /// <summary>Small lane corrections count too while passing or aiming at a kart.</summary>
         public bool Engaged { get; private set; }
 
-        /// <summary>
-        /// Moves the lane wish <paramref name="u"/> onto a kart to flatten, the passing side of a kart ahead or clear of
-        /// karts alongside. <paramref name="capSpeed"/> is the kart's speed without traffic: a kart ahead it could drive
-        /// faster than counts as slower. <paramref name="urgent"/> is set when the lane must change fast to clear or reach
-        /// a kart.
-        /// </summary>
-        public float Plan(Kart self, float kartSpeed, float capSpeed, float roadWidth, float shift, float dt, GameConfig config, ref bool urgent,
-            float u)
+        public float Plan(Kart self, float kartSpeed, float capSpeed, float roadWidth, float shift, float range, float dt,
+            GameConfig config, ref bool urgent, float u)
         {
             FollowSpeed = float.PositiveInfinity;
+            SteerAhead = float.PositiveInfinity;
             Engaged = false;
-            // A kart that other karts pass through (PassedThrough) drives through them too.
+            targetIndex = -1;
+            near.Clear();
             if (Kart.All.Count < 2 || PassedThrough(self))
             {
                 target = null;
                 return u;
             }
-            Begin(self, kartSpeed, capSpeed, roadWidth, shift, config);
-            if (seekFlatten && !selfCrushable) u = SeekFlatten(u, ref urgent);
-            u = KeepPass(u, dt, ref urgent);
-            var blocker = FindBlocker(u, out var gap, out var closing, out var shadow);
-            if (blocker != null && blocker != target) u = StartPass(blocker, u, gap, closing, shadow, ref urgent);
-            u = GiveRoom(u, ref urgent);
-            KeepJumpSpeed();
-            return u;
-        }
-
-        void KeepJumpSpeed()
-        {
-            var floor = Mathf.Min(cap, kart.NormalTopSpeed) * JumpSpeedShare;
-            if (FollowSpeed >= floor || !line.GapWithin(Mathf.Max(JumpApproachMin, speed * JumpApproachSeconds))) return;
-            FollowSpeed = floor;
-        }
-
-        void Begin(Kart self, float kartSpeed, float capSpeed, float roadWidth, float shift, GameConfig config)
-        {
             kart = self;
             speed = kartSpeed;
             cap = Mathf.Max(kartSpeed, capSpeed);
             width = roadWidth;
             roadShift = shift;
+            hazardRange = range;
             cfg = config;
-            position = self.transform.position;
-            myU = line.LaneHere(position);
-            selfCrushable = CrushOnKartContact.IsCrushable(self);
+            myU = line.LaneHere(self.transform.position);
             if (halfWidth <= 0f) HalfSize(self, out halfWidth, out halfLength);
-            GatherNear();
+            u = GatherNear(u, ref urgent);
+            if (targetIndex < 0 || !KeepPass(dt, ref u, ref urgent))
+            {
+                target = null;
+                targetIndex = -1;
+                var blocker = FindBlocker(u, out var shadow);
+                if (blocker >= 0) u = StartPass(blocker, u, shadow, ref urgent);
+            }
+            return GiveRoom(u, ref urgent);
         }
 
-        // The other karts in traffic reach, in Kart.All order.
-        void GatherNear()
+        // A ram dodge or the final wall sweep can put us back behind a kart even after we found a passing lane.
+        public void Finish(float lane)
         {
-            near.Clear();
+            for (var i = 0; i < near.Count; i++)
+            {
+                var o = near[i];
+                if (o.Gap < 0f || !o.Overlaps(lane, cfg.aiPassSideGap) || !Blocks(o)) continue;
+                Follow(o);
+            }
+            // Don't brake into a jump for a kart that slowed on landing (MHK2 Winter).
+            if (float.IsPositiveInfinity(FollowSpeed)) return;
+            var floor = Mathf.Min(cap, kart.NormalTopSpeed) * JumpSpeedShare;
+            if (FollowSpeed < floor && line.GapWithin(Mathf.Max(JumpApproachMin, speed * JumpApproachSeconds))) FollowSpeed = floor;
+        }
+
+        // Project each nearby kart once per plan, including when both sides need several clearance checks.
+        float GatherNear(float u, ref bool urgent)
+        {
+            var position = kart.transform.position;
             var reach = cfg.aiLookAheadRange + TrafficReach;
+            var selfCrushable = CrushOnKartContact.IsCrushable(kart);
+            var best = FlattenReach;
+            var closing = 0f;
             var all = Kart.All;
             for (var i = 0; i < all.Count; i++)
             {
                 var o = all[i];
-                if (o != kart && o != null && (o.transform.position - position).sqrMagnitude <= reach * reach) near.Add(o);
-            }
-        }
-
-        // Nearest kart this one flattens on contact, close ahead in reach of its lane and slower: the wish goes straight at it.
-        float SeekFlatten(float u, ref bool urgent)
-        {
-            var best = FlattenReach;
-            var closing = 0f;
-            var lane = u;
-            var all = near;
-            for (var i = 0; i < all.Count; i++)
-            {
-                var o = all[i];
-                if (!CrushOnKartContact.IsCrushable(o) || PassedThrough(o)) continue;
-                if (!Locate(o, out var otherU, out var along, out _, out var lengths) || along <= 0f) continue;
-                var gap = along - lengths;
-                var road = otherU + roadShift;
-                if (gap > best || road < AILanes.TargetMin || road > AILanes.TargetMax) continue;
-                if (Mathf.Abs(otherU - myU) * width > along * FlattenSwerveShare) continue;
-                var c = cap - o.Physics.ForwardSpeed;
-                if (c < MinClosing) continue;
-                best = gap;
-                closing = c;
-                lane = otherU;
-            }
-            if (closing <= 0f) return u;
-            Engaged = true;
-            if (best < closing * UrgentSeconds) urgent = true;
-            return lane;
-        }
-
-        float KeepPass(float u, float dt, ref bool urgent)
-        {
-            if (target == null) return u;
-            if (!Measure(target, out var otherU, out var along, out var half, out var lengths))
-            {
-                target = null;
-                return u;
-            }
-            var gap = along - lengths;
-            var closing = cap - target.Physics.ForwardSpeed;
-            lostTime = gap > BlockGap && closing < -MinClosing ? lostTime + dt : 0f;
-            if (shadowing && closing >= MinClosing) shadowing = false;
-            if (along < -(lengths + ReturnGap) || gap > cfg.aiLookAheadRange || lostTime > LostSeconds || (shadowing && gap > ShadowRelease))
-            {
-                target = null;
-                return u;
-            }
-            var to = otherU + side * half;
-            blockedTime = Free(to, target, along, lengths, shadowing ? Mathf.Max(closing, ShadowClosing) : closing, shadowing ? ShadowEdgeMargin : 0f)
-                ? 0f : blockedTime + dt;
-            if (blockedTime > AbortSeconds)
-            {
-                // Still behind it: plan again (the other side, else follow). Alongside but not ahead yet: drop back behind
-                // it on this side.
-                if (gap > 0f)
+                if (o == kart || o == null) continue;
+                var p = o.transform.position;
+                if ((p - position).sqrMagnitude > reach * reach || o.Eliminated || !o.isActiveAndEnabled) continue;
+                if (o.Effects.Hidden || PassedThrough(o) || !Locate(o, p, reach, out var at)) continue;
+                var tangent = line.Tangent(at.Ahead, 2f);
+                var forward = o.transform.forward;
+                var alignment = Vector3.Dot(tangent, forward);
+                // Remote bodies are kinematic. Project their reported forward speed onto our road.
+                var v = o.IsRemote ? o.Physics.ForwardSpeed * alignment : Vector3.Dot(o.Physics.Body.linearVelocity, tangent);
+                HalfSize(o, out var w, out var l);
+                var across = Mathf.Abs(tangent.z * forward.x - tangent.x * forward.z);
+                var lengths = halfLength + l * Mathf.Abs(alignment) + w * across;
+                if (!selfCrushable && CrushOnKartContact.IsCrushable(o))
                 {
-                    target = null;
-                    return u;
+                    if (!seekFlatten || at.Ahead <= 0f || at.Ahead - lengths > best || cap - v < MinClosing) continue;
+                    if (at.RoadLane < AILanes.TargetMin || at.RoadLane > AILanes.TargetMax) continue;
+                    if (Mathf.Abs(at.Lane - myU) * at.Width > at.Ahead * FlattenSwerveShare) continue;
+                    best = at.Ahead - lengths;
+                    closing = cap - v;
+                    u = at.Lane;
+                    continue;
                 }
-                if (along > 0f) FollowSpeed = Mathf.Max(0f, target.Physics.ForwardSpeed - AbortDrop);
+                var half = (halfWidth + w * Mathf.Abs(alignment) + l * across + cfg.aiPassSideGap) / at.Width;
+                // Start moving when the brake lights come on. Use the measured speed for actual emergency braking.
+                var pace = v > 0f ? Mathf.Max(0f, v - o.Physics.BrakeAmount * cfg.aiPlanBraking * BrakePreview) : v;
+                if (o == target && line.Direction == passDirection) targetIndex = near.Count;
+                near.Add(new Traffic(o, at, half, lengths, v, pace));
             }
-            Engaged = true;
-            if (gap > 0f) MoveOut(target, otherU, half, gap, ref urgent);
-            return side < 0f ? Mathf.Min(u, to) : Mathf.Max(u, to);
+            if (closing > 0f)
+            {
+                Engaged = true;
+                if (best < closing * UrgentSeconds) urgent = true;
+            }
+            return u;
         }
 
-        // Nearest kart ahead in the lane that is slower or close enough to block, or (shadow) just close in front.
-        Kart FindBlocker(float u, out float gap, out float closing, out bool shadow)
+        // Keep progress around bends and the lap seam. Across forks project onto our road, never the kart's local Z.
+        bool Locate(Kart o, Vector3 position, float reach, out LanePosition at)
         {
-            Kart best = null;
-            gap = float.MaxValue;
-            closing = 0f;
-            shadow = false;
-            var all = near;
-            for (var i = 0; i < all.Count; i++)
+            if (line.TryLaneOf(o, out var lane, out var ahead))
             {
-                var o = all[i];
-                if (!Measure(o, out var otherU, out var along, out var half, out var lengths)) continue;
-                var g = along - lengths;
-                if (g < 0f || g >= gap || (Mathf.Abs(otherU - u) >= half && Mathf.Abs(otherU - myU) >= half)) continue;
-                var c = cap - o.Physics.ForwardSpeed;
-                var blocks = g <= Mathf.Min(cfg.aiLookAheadRange, Mathf.Max(BlockGap, c * cfg.aiPassLookSeconds)) && (g <= BlockGap || c >= MinClosing);
-                if (!blocks && (g > ShadowGap || c <= -MinClosing)) continue;
-                best = o;
-                gap = g;
-                closing = c;
+                at = default;
+                if (Mathf.Abs(ahead) > reach) return false;
+                at = new LanePosition(ahead, lane, lane + line.RoadShift(ahead), line.Width(ahead));
+            }
+            else if (!line.TryLocate(position, -reach, reach, out at)) return false;
+            var road = line.Point(at.Ahead, at.Lane);
+            return (position - road).sqrMagnitude <= AILanes.SameLevelHeight * AILanes.SameLevelHeight;
+        }
+
+        static bool PassedThrough(Kart k) => k.Physics.Intangible || k.Physics.RunOver || k.Effects.Ghost ||
+            k.Effects.RunOverActive || k.Effects.PloughActive;
+
+        bool Blocks(in Traffic o)
+        {
+            var closing = cap - o.Pace;
+            return o.Gap <= cfg.aiLookAheadRange && (o.Gap <= BlockGap || closing >= MinClosing && o.Gap <= closing * cfg.aiPassLookSeconds);
+        }
+
+        int FindBlocker(float u, out bool shadow)
+        {
+            var best = -1;
+            var gap = float.MaxValue;
+            shadow = false;
+            for (var i = 0; i < near.Count; i++)
+            {
+                var o = near[i];
+                if (o.At.Ahead <= 0f || o.Gap >= gap) continue;
+                if (Mathf.Abs(o.At.Lane - u) >= o.Half && Mathf.Abs(o.At.Lane - myU) >= o.Half && !o.Between(myU, u)) continue;
+                // A nose touching the tail can already overlap a little. Karts genuinely alongside get GiveRoom.
+                if (o.Gap < 0f && !o.Overlaps(myU, cfg.aiPassSideGap)) continue;
+                var blocks = Blocks(o);
+                if (!blocks && (o.Gap > ShadowGap || cap - o.Pace <= -MinClosing)) continue;
+                best = i;
+                gap = o.Gap;
                 shadow = !blocks;
             }
             return best;
         }
 
-        // Passes on the cheaper free side. Only a kart with no side free (walls, traps or other karts beside it, or road
-        // too narrow) is followed; a kart just ahead on the same line (shadow) is then left as it is.
-        float StartPass(Kart o, float u, float gap, float closing, bool shadow, ref bool urgent)
+        float StartPass(int index, float u, bool shadow, ref bool urgent)
         {
-            Measure(o, out var otherU, out var along, out var half, out var lengths);
-            var left = otherU - half;
-            var right = otherU + half;
-            var judged = shadow ? Mathf.Max(closing, ShadowClosing) : closing;
-            var margin = shadow ? ShadowEdgeMargin : 0f;
-            var leftFree = Free(left, o, along, lengths, judged, margin);
-            var rightFree = Free(right, o, along, lengths, judged, margin);
+            var o = near[index];
+            shadowing = shadow;
+            var leftFree = TrySide(o, -1f, out var left);
+            var rightFree = TrySide(o, 1f, out var right);
             if (!leftFree && !rightFree)
             {
-                if (!shadow) FollowSpeed = Follow(o, gap, FollowGap + Mathf.Max(0f, speed) * FollowHeadway);
-                target = null;
+                if (!shadow) Follow(o);
                 return u;
             }
-            var leftCost = Mathf.Abs(left - myU) + Mathf.Abs(left - u);
-            var rightCost = Mathf.Abs(right - myU) + Mathf.Abs(right - u);
-            side = !rightFree || (leftFree && leftCost < rightCost) ? -1f : 1f;
-            target = o;
-            shadowing = shadow;
+            // The seeded starting lane breaks close ties. Don't let a pickup wish pull us across the blocker.
+            var leftCost = Mathf.Abs(left - myU) + 0.5f * Mathf.Abs(left - u);
+            var rightCost = Mathf.Abs(right - myU) + 0.5f * Mathf.Abs(right - u);
+            side = !rightFree || leftFree && leftCost + preferredSide * 0.2f / width < rightCost ? -1f : 1f;
+            target = o.Kart;
+            targetIndex = index;
+            passDirection = line.Direction;
             lostTime = blockedTime = 0f;
             Engaged = true;
-            MoveOut(o, otherU, half, gap, ref urgent);
+            MoveOut(o, ref urgent);
             return side < 0f ? left : right;
         }
 
-        // Still (partly) in the lane of kart o ahead: the lane change turns urgent when the normal one would not clear o in
-        // time, and the speed only drops by what even the urgent one cannot make up.
-        void MoveOut(Kart o, float otherU, float half, float gap, ref bool urgent)
+        // Hold one side until clear, even if a different kart or pickup would now win a fresh decision.
+        bool KeepPass(float dt, ref float u, ref bool urgent)
         {
-            var sideways = (half - Mathf.Abs(otherU - myU)) * width;
-            if (sideways <= 0f || o.Progress.Finished) return;
-            var ahead = Mathf.Max(0f, o.Physics.ForwardSpeed);
-            var closing = speed - ahead;
-            if (closing <= 0f) return;
-            var room = Mathf.Max(0f, gap - PassSafetyGap);
-            if ((sideways / cfg.aiLaneChangeSpeed + LaneLag) * closing <= room) return;
+            var o = near[targetIndex];
+            lostTime = o.Gap > BlockGap && o.Pace > cap + MinClosing ? lostTime + dt : 0f;
+            if (Blocks(o)) shadowing = false;
+            if (o.At.Ahead < -(o.Lengths + ReturnGap) || o.Gap > cfg.aiLookAheadRange || lostTime > LostSeconds ||
+                shadowing && o.Gap > ShadowRelease) return false;
+            if (TrySide(o, side, out var lane))
+            {
+                blockedTime = 0f;
+                u = lane;
+                if (o.At.Ahead > 0f) MoveOut(o, ref urgent);
+            }
+            else
+            {
+                blockedTime += dt;
+                if (o.Gap > 0f || o.At.Ahead > 0f && o.Overlaps(myU, cfg.aiPassSideGap))
+                {
+                    if (blockedTime > AbortSeconds) return false;
+                    if (!shadowing) Follow(o);
+                    u = myU;
+                }
+                else
+                {
+                    // Too late to change sides. Stay beside it and drop back if the way stays blocked.
+                    u = o.At.Lane + side * o.Half;
+                    if (o.At.Ahead > 0f && blockedTime > AbortSeconds) FollowSpeed = Mathf.Max(0f, o.Speed - AbortDrop);
+                }
+            }
+            Engaged = true;
+            return true;
+        }
+
+        // Ask for the full side gap, but only brake when even an urgent move would leave the chassis overlapping.
+        void MoveOut(in Traffic o, ref bool urgent)
+        {
+            var sideways = (o.Half - side * (myU - o.At.Lane)) * o.At.Width;
+            if (sideways <= 0f) return;
+            var rate = cfg.aiLaneChangeSpeed * laneRate;
+            if ((sideways / rate + LaneLag) * (cap - o.Pace) < o.Gap && o.Pace >= o.Speed) return;
             urgent = true;
-            var outTime = sideways / (cfg.aiLaneChangeSpeed * cfg.aiLaneUrgentFactor) + LaneLag;
-            if (outTime * closing <= room) return;
-            FollowSpeed = Mathf.Min(FollowSpeed, Mathf.Max(ahead + room / outTime, CrawlSpeed));
+            var overlap = sideways - cfg.aiPassSideGap;
+            if (overlap <= 0f) return;
+            SteerAhead = o.At.Ahead;
+            if (speed <= o.Speed || o.Kart.Progress.Finished) return;
+            // Once the kart is already moving out, don't charge it the steering lag again every tick.
+            var tangent = line.Tangent(0f, 2f);
+            var velocity = kart.Physics.Body.linearVelocity;
+            var outward = side * (velocity.x * tangent.z - velocity.z * tangent.x);
+            var outTime = overlap / (rate * cfg.aiLaneUrgentFactor) + LaneLag * (1f - Mathf.Clamp01(outward / rate));
+            var safe = o.Speed + Mathf.Max(0f, o.Gap) / outTime;
+            if (speed > safe) FollowSpeed = Mathf.Max(safe, CrawlSpeed);
         }
 
-        float Follow(Kart o, float gap, float keep)
+        void Follow(in Traffic o)
         {
-            if (o.Progress.Finished) return float.PositiveInfinity;
-            var ahead = Mathf.Max(0f, o.Physics.ForwardSpeed);
-            var v = gap >= keep ? ahead + Mathf.Sqrt(2f * cfg.aiPlanBraking * (gap - keep)) : ahead - (keep - gap) * FollowBackOff;
-            return Mathf.Max(v, CrawlSpeed);
+            if (o.Kart.Progress.Finished) return;
+            var keep = FollowGap + Mathf.Max(0f, speed) * FollowHeadway;
+            var ahead = Mathf.Max(0f, o.Pace);
+            var v = o.Gap >= keep ? ahead + Mathf.Sqrt(2f * cfg.aiPlanBraking * (o.Gap - keep)) : ahead - (keep - o.Gap) * FollowBackOff;
+            FollowSpeed = Mathf.Min(FollowSpeed, Mathf.Max(v, CrawlSpeed));
         }
 
-        // Karts beside this one: the wish stays on this kart's side of each with the side gap, so neither pushes the other.
         float GiveRoom(float u, ref bool urgent)
         {
-            var all = near;
-            for (var i = 0; i < all.Count; i++)
+            for (var i = 0; i < near.Count; i++)
             {
-                var o = all[i];
-                if (o == target || !Measure(o, out var otherU, out var along, out var half, out var lengths)) continue;
-                if (Mathf.Abs(along) > lengths + AlongsideMargin) continue;
-                var limit = otherU <= myU ? otherU + half : otherU - half;
-                if (otherU <= myU ? u >= limit : u <= limit) continue;
+                var o = near[i];
+                if (i == targetIndex || Mathf.Abs(o.At.Ahead) > o.Lengths + AlongsideMargin) continue;
+                if (o.At.Ahead > 0f && o.Overlaps(myU, cfg.aiPassSideGap)) continue;
+                var limit = o.At.Lane <= myU ? o.At.Lane + o.Half : o.At.Lane - o.Half;
+                if (o.At.Lane <= myU ? u >= limit : u <= limit) continue;
                 u = limit;
                 Engaged = true;
-                if (Mathf.Abs(otherU - myU) < half - cfg.aiPassSideGap / width) urgent = true;
+                if (o.Overlaps(myU, cfg.aiPassSideGap)) urgent = true;
             }
             return u;
         }
 
-        // Road (measured edges, edgeMargin m to spare), feelers free in lane pl for the track driven until clear ahead of the
-        // passed kart, and no third kart there that this kart would reach before.
-        bool Free(float pl, Kart passing, float along, float lengths, float closing, float edgeMargin = 0f)
+        // A kart or obstacle just beside the blocker needn't rule out the whole side of a wide road.
+        bool TrySide(in Traffic o, float sign, out float lane)
         {
-            var road = pl + roadShift;
-            if (road < AILanes.DriveMin - EdgeSlack || road > AILanes.DriveMax + EdgeSlack) return false;
-            var passTime = (along + lengths + ReturnGap) / Mathf.Max(closing, MinClosing);
-            var need = Mathf.Max(along + lengths + PassClearMargin, speed * passTime);
+            var left = AILanes.DriveMin - roadShift;
+            var right = AILanes.DriveMax - roadShift;
+            if (sign < 0f) right = Mathf.Min(right, o.At.Lane - o.Half);
+            else left = Mathf.Max(left, o.At.Lane + o.Half);
+            lane = default;
+            if (left > right) return false;
+            var closing = Mathf.Max(cap - o.Pace, shadowing ? ShadowClosing : MinClosing);
+            var passTime = (o.At.Ahead + o.Lengths + ReturnGap) / closing;
+            var need = Mathf.Max(o.At.Ahead + o.Lengths + PassClearMargin, speed * passTime);
             var reach = Mathf.Min(feelers.Range, need);
-            if (!OnRoad(pl, 0f, edgeMargin) || !OnRoad(pl, reach * 0.5f, edgeMargin) || !OnRoad(pl, reach, edgeMargin)) return false;
-            if (feelers.FreeAhead(pl) < Mathf.Min(feelers.Range - 0.01f, need)) return false;
-            var all = near;
-            for (var i = 0; i < all.Count; i++)
+            var margin = shadowing ? ShadowEdgeMargin : 0f;
+            // A bend can move the racing line across the road. Intersect the drivable bands before trying lanes.
+            if (!FitRoad(0f, margin, ref left, ref right) || !FitRoad(Mathf.Max(0f, o.At.Ahead), margin, ref left, ref right) ||
+                !FitRoad(reach * 0.5f, margin, ref left, ref right) || !FitRoad(reach, margin, ref left, ref right)) return false;
+            lane = sign < 0f ? right : left;
+            var limit = sign < 0f ? left : right;
+            var step = Mathf.Max(halfWidth / width, 0.1f);
+            while (true)
             {
-                var o = all[i];
-                if (o == passing || !Measure(o, out var otherU, out var otherAlong, out var half, out var both)) continue;
-                if (otherAlong <= -both || Mathf.Abs(otherU - pl) >= half) continue;
-                if (otherAlong - both < Mathf.Max(BlockGap, (cap - o.Physics.ForwardSpeed) * passTime)) return false;
+                if (feelers.FreeAhead(lane) >= reach - 0.01f && ClearTraffic(lane, o.Kart, passTime) &&
+                    clearOfHazards(kart, speed, hazardRange, roadShift, lane)) return true;
+                if (lane == limit) return false;
+                lane = Mathf.MoveTowards(lane, limit, step);
             }
-            return true;
         }
 
-        bool OnRoad(float pl, float ahead, float edgeMargin)
+        bool FitRoad(float ahead, float edgeMargin, ref float left, ref float right)
         {
-            line.RoadEdges(ahead, out var left, out var right);
-            var w = (halfWidth + edgeMargin) / width;
-            return pl - w >= left && pl + w <= right;
+            line.RoadEdges(ahead, out var min, out var max);
+            var w = (halfWidth + edgeMargin) / line.Width(ahead);
+            left = Mathf.Max(left, min + w);
+            right = Mathf.Min(right, max - w);
+            return left <= right;
         }
 
-        // Karts this one has to keep clear of. Karts it passes through are left out (PassedThrough), and so are karts it
-        // flattens on contact (two crushable karts flatten each other, so a crushable kart keeps clear of those too).
-        bool Measure(Kart o, out float otherU, out float along, out float half, out float lengths)
+        bool ClearTraffic(float lane, Kart passing, float passTime)
         {
-            otherU = along = half = lengths = 0f;
-            if (o == null || PassedThrough(o) || (!selfCrushable && CrushOnKartContact.IsCrushable(o))) return false;
-            return Locate(o, out otherU, out along, out half, out lengths);
-        }
-
-        // Other karts pass through k while it is a ghost, flattened (run over) or ploughing.
-        static bool PassedThrough(Kart k) => k.Effects.Ghost || k.Effects.RunOverActive || k.Effects.PloughActive;
-
-        // Lane of o (from its track progress, else from where it is seen), centre distance ahead along the road, the lane
-        // distance two karts keep with the side gap and their summed half lengths. False for karts not on the road here.
-        bool Locate(Kart o, out float otherU, out float along, out float half, out float lengths)
-        {
-            otherU = along = half = lengths = 0f;
-            if (o == null || o == kart || o.Eliminated || !o.isActiveAndEnabled || o.Effects.Hidden) return false;
-            var reach = cfg.aiLookAheadRange + TrafficReach;
-            var at = o.transform.position;
-            if ((at - position).sqrMagnitude > reach * reach) return false;
-            var local = kart.transform.InverseTransformPoint(at);
-            if (Mathf.Abs(local.y) > AILanes.SameLevelHeight) return false;
-            if (!line.TryLaneOf(o, out otherU, out along))
+            var changeTime = Mathf.Abs(lane - myU) * width / (cfg.aiLaneChangeSpeed * laneRate) + LaneLag;
+            for (var i = 0; i < near.Count; i++)
             {
-                otherU = myU + local.x / width;
-                along = local.z;
+                var o = near[i];
+                if (o.Kart == passing) continue;
+                var beside = Mathf.Abs(o.At.Lane - lane) < o.Half;
+                var crossing = o.Between(myU, lane) && !o.Overlaps(myU, cfg.aiPassSideGap);
+                if (!beside && !crossing) continue;
+                if (o.At.Ahead < -o.Lengths)
+                {
+                    if ((o.Speed - speed) * changeTime > -o.At.Ahead - o.Lengths) return false;
+                    continue;
+                }
+                var time = beside ? Mathf.Min(passTime, cfg.aiPassLookSeconds) : changeTime;
+                if (o.Gap < Mathf.Max(BlockGap, (cap - o.Pace) * time)) return false;
             }
-            HalfSize(o, out var w, out var l);
-            half = (halfWidth + w + cfg.aiPassSideGap) / width;
-            lengths = halfLength + l;
             return true;
         }
 

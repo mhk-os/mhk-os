@@ -113,6 +113,7 @@ namespace MHK.Cameras
         [SerializeField] private CameraSpeedFeel speedFeel = new();
 
         IKartView target;
+        Camera viewCamera;
         int obstacleRayMask;
         float yaw;
         float pitch, pitchVelocity, pitchGoal;
@@ -161,7 +162,8 @@ namespace MHK.Cameras
 
         void Awake()
         {
-            speedFeel.Bind(GetComponent<Camera>(), GetComponent<SpeedLines>());
+            viewCamera = GetComponent<Camera>();
+            speedFeel.Bind(viewCamera, GetComponent<SpeedLines>());
             obstacleRayMask = obstacleMask.value & ~GameLayers.KartMask;
             View = GameRoot.Instance.Settings.cameraMode;
         }
@@ -190,20 +192,13 @@ namespace MHK.Cameras
             maxDist = BoomUnset;
         }
 
-        SlipstreamWind wind;
-
-        void OnDisable() => wind?.Hide();
-
         void LateUpdate()
         {
             if (HasTarget) PollViewInput();
             UpdatePose(Time.deltaTime);
-            if (HasTarget && target is Kart kart && CurrentMode == Mode.Chase && !kart.CurrentInput.lookBack && kart.Slipstream.Visible)
-            {
-                wind ??= new SlipstreamWind(transform, screen: true);
-                wind.ShowScreen(RaceManager.Current.RaceCamera, kart.Slipstream);
-            }
-            else wind?.Hide();
+            var race = RaceManager.Current;
+            if (HasTarget && race != null && race.Session?.slipstream == true && race.TryGetComponent<SlipstreamField>(out var field))
+                field.DrawWind(viewCamera, this);
         }
 
         void PollViewInput()

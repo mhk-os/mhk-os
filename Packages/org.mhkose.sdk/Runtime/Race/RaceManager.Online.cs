@@ -78,7 +78,6 @@ namespace MHK.Race
         {
             if (Online == null) return;
             gameObject.AddComponent<UI.OnlineNotices>();
-            if (!Online.Solo) gameObject.AddComponent<Validation.LiveValidation>();
             var loaded = new RaceLoaded
             {
                 trackVersion = Variant.ContentVersion,

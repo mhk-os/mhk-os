@@ -61,7 +61,7 @@ namespace MHK.Core
         public Difficulty difficulty = Difficulty.Medium;
         public int laps = 3;
         public bool lapsFromTrack = true;
-        public bool slipstream = true;
+        public bool slipstream;
         public List<RacerSetup> racers = new();
         public List<string> trackIds = new();
         /// <summary>

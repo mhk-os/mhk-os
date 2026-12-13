@@ -35,16 +35,15 @@ namespace MHK.Online
             {
                 this.kart = kart;
                 this.slot = slot;
-                kart.Respawned += OnRespawned;
+                kart.Physics.PoseCut += OnPoseCut;
             }
 
-            /// <summary>Stops watching the kart's respawns (no more states of it go out).</summary>
             public void Release()
             {
-                if (kart != null) kart.Respawned -= OnRespawned;
+                if (kart != null && kart.Physics != null) kart.Physics.PoseCut -= OnPoseCut;
             }
 
-            void OnRespawned(Kart k) => cutPending = CutRepeat;
+            void OnPoseCut() => cutPending = CutRepeat;
         }
 
         readonly List<ProjectileReport> reports = new();
@@ -129,11 +128,19 @@ namespace MHK.Online
             if (tick > 0) lastFreshMs = receivedMs;
         }
 
-        /// <summary>
-        /// Queues a live projectile's position for the next State datagrams (each live projectile every 0.5 s, sent
-        /// with the next state that has room).
-        /// </summary>
-        public void QueueProjectileReport(ProjectileReport r) => reports.Add(r);
+        /// <summary>Queues the newest state of each shot or drop for the next datagram with room.</summary>
+        public void QueueProjectileReport(ProjectileReport r)
+        {
+            if (!Finite(r.pos) || !Finite(r.vel)) return;
+            for (var i = 0; i < reports.Count; i++)
+            {
+                var old = reports[i];
+                if (old.useId != r.useId || ((old.part ^ r.part) & ~ProjectileReport.Settled) != 0) continue;
+                if (r.tick >= old.tick) reports[i] = r;
+                return;
+            }
+            reports.Add(r);
+        }
 
         void WatchLocalKart(Kart kart)
         {
@@ -161,10 +168,16 @@ namespace MHK.Online
                     remote.Release();
                     remotes.Remove(slot);
                 }
-                if (!hostedAi.ContainsKey(slot)) hostedAi.Add(slot, new SentKart(kart, slot));
+                if (!hostedAi.ContainsKey(slot)) hostedAi.Add(slot, new SentKart(kart, slot) { cutPending = followed ? CutRepeat : 0 });
                 return;
             }
-            if (hostedAi.Remove(slot, out var sent)) sent.Release();
+            if (hostedAi.Remove(slot, out var sent))
+            {
+                sent.Release();
+                Powerups.OnlineItems.StopHosting(kart, slot);
+                for (var i = reports.Count - 1; i >= 0; i--)
+                    if ((reports[i].useId >> 24) - 1 == slot) reports.RemoveAt(i);
+            }
             if (!followed) remotes[slot] = RemoteKart.Follow(kart, slot, this);
         }
 
@@ -195,7 +208,7 @@ namespace MHK.Online
             var now = udp.LocalNowMs;
             while (udp.TryReceive(out var r))
             {
-                if (r.slot != LocalSlot)
+                if (r.slot != LocalSlot && !leftSlots.Contains(r.slot) && !(IsAiHost && IsAi(r.slot)))
                 {
                     rttBySlot[r.slot] = r.rttMs;
                     NoteFresh(r.slot, r.state.tick, r.receivedMs);
@@ -213,8 +226,6 @@ namespace MHK.Online
             if (udp == null || localKart == null || LocalLeft) return;
             Fill(localSent);
             var outgoing = localSent.state;
-            // A report with a non-finite value cannot be encoded: dropped, so it never blocks the states behind it.
-            reports.RemoveAll(r => !Finite(r.pos) || !Finite(r.vel));
             var capacity = OnlineRaceUdp.ReportCapacity(outgoing);
             var n = Mathf.Min(reports.Count, Mathf.Min(capacity, byte.MaxValue));
             try
@@ -316,7 +327,7 @@ namespace MHK.Online
             return k;
         }
 
-        void IndexEffects()
+        void IndexEffects(List<string> effectIds)
         {
             effectIndex.Clear();
             for (var i = 0; i < effectIds.Count; i++) effectIndex[effectIds[i]] = i;
@@ -326,6 +337,8 @@ namespace MHK.Online
         public IReadOnlyList<StatusEffectDefinition> EffectsOf(KartState s)
         {
             remoteEffects.Clear();
+            if (Loaded == null) return remoteEffects;
+            var effectIds = Loaded.effects;
             var content = Core.GameRoot.Instance.Content;
             foreach (var index in s.effects)
             {

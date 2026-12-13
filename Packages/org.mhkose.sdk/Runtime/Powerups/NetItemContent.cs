@@ -16,7 +16,6 @@ namespace MHK.Powerups
     public static class NetItemContent
     {
         internal const float WeightStep = 1f / (RaceProtocol.PoolWeights - 1);
-        const float TenthsPerSecond = 10f;
         const float MsPerSecond = 1000f;
 
         /// <summary>
@@ -35,7 +34,7 @@ namespace MHK.Powerups
                 loaded.boxes.Add(new ItemBoxInfo
                 {
                     pos = b.transform.position,
-                    respawnTenths = Mathf.RoundToInt(b.RespawnSeconds * TenthsPerSecond),
+                    respawnTenths = b.RespawnTenths,
                     fixedContent = b.fixedPowerupId ?? "",
                 });
 

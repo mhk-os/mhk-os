@@ -332,7 +332,7 @@ namespace MHK.Online
             try
             {
                 if (type == RaceProtocol.UdpPong) Pong(r);
-                else if (type == RaceProtocol.UdpWorld) World(r);
+                else if (type == RaceProtocol.UdpWorld) World(r, BitConverter.ToUInt32(data, 9));
             }
             catch (WireFormatException)
             {
@@ -374,6 +374,7 @@ namespace MHK.Online
         // Newest tick received per slot (receive thread), -1 before the first state. The server splits a World into
         // several datagrams when it is large, so a datagram that arrives late still carries karts nothing newer came for.
         readonly int[] newestTicks = NewTicks();
+        readonly uint[] gridSequence = new uint[256];
 
         static int[] NewTicks()
         {
@@ -382,9 +383,9 @@ namespace MHK.Online
             return ticks;
         }
 
-        // Each kart's state counts when it is newer than the newest one received for that kart (states before GO are all
-        // tick 0 and always count). Datagram order does not matter.
-        void World(WireReader r)
+        // Before GO each tick is zero. Order those poses by sequence per slot and never let a late grid packet
+        // rewind a racing kart or its launch velocity.
+        void World(WireReader r, uint sequence)
         {
             r.I64(); // serverTime: the race clock comes from the ticks
             var n = r.U8();
@@ -405,12 +406,14 @@ namespace MHK.Online
                     throw;
                 }
                 var tick = e.state.tick;
-                if (tick != 0 && tick <= newestTicks[e.slot])
+                var previous = newestTicks[e.slot];
+                if (tick < previous || (tick == previous && (tick != 0 || sequence <= gridSequence[e.slot])))
                 {
                     pool.Enqueue(e);
                     continue;
                 }
                 newestTicks[e.slot] = tick;
+                if (tick == 0) gridSequence[e.slot] = sequence;
                 e.receivedMs = now;
                 incoming.Enqueue(e);
                 fresh++;

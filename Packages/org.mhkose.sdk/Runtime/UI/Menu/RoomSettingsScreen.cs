@@ -16,7 +16,7 @@ namespace MHK.UI
     /// Standing on race tracks, and championships of a cup or of the owner's own track list, edited on the Track list
     /// page), the mods as toggle cards (any set of the loaded content packs, third-party mods included, at least one must
     /// bring tracks or arenas for the mode), and the rules as <see cref="RuleRows"/> in the look of the race settings.
-    /// Switches for anticheat, end at the line, items and the ghosts' powerups, value pills for engine class, finish wait,
+    /// Switches for end at the line, items and the ghosts' powerups, value pills for engine class, finish wait,
     /// powerup selections limited to the room's packs, the track pick and
     /// the championship's cup, number inputs for laps, players, AI (fills free places up to its count) and races per set.
     /// Rows that do not apply to the mode are left out. A chip row sums the room up.
@@ -355,8 +355,6 @@ namespace MHK.UI
             rules.Clear();
             var championship = settings.mode == RoomMode.Championship;
             var toLine = OnlineUi.RacesToLine(settings.mode);
-            rules.Switch("shield", "Anticheat", "Players' games check each other's karts, cheaters are removed from the race.",
-                () => settings.anticheat, v => settings.anticheat = v);
             var classes = OnlineUi.EngineClassCount;
             rules.Choice("speed", "Engine class", "Kart speed for everyone in the room", () => classes,
                 () => Mathf.Clamp(settings.engineClass, 0, classes - 1), OnlineUi.EngineClassName, i => settings.engineClass = i);

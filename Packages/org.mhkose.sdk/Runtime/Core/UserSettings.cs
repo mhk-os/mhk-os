@@ -28,7 +28,7 @@ namespace MHK.Core
         public GameMode mode;
         public Difficulty difficulty;
         public int opponents;
-        public bool slipstream = true;
+        public bool slipstream;
         public bool aiCosmetics;
         public int laps;
         public string cupId;
@@ -149,7 +149,6 @@ namespace MHK.Core
                 mode = mode,
                 difficulty = trial ? UI.MenuSelection.TimeTrialClass : lastDifficulty,
                 opponents = mode == GameMode.Championship ? -1 : GameSession.DefaultOpponents,
-                slipstream = !trial,
                 aiCosmetics = aiCosmetics,
             };
             raceModes.Add(preferences);

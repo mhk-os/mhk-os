@@ -78,9 +78,25 @@ namespace MHK.Powerups
 
         public void Correct(Vector3 position, Vector3 newVelocity)
         {
-            if (!flying) return;
+            if (!flying)
+            {
+                // A newer airborne report supersedes a predicted landing. Return the attached trap to flight.
+                Landed = false;
+                flying = true;
+                transform.position = position;
+                InterpolatePose();
+                loop = Effects.EffectLoopSound.Play(gameObject, flightLoop);
+            }
             BeginCorrection(position, ref newVelocity);
             velocity = newVelocity;
+        }
+
+        internal override void SettleRemote(Vector3 position)
+        {
+            var normal = ItemPhysics.TryGroundBelow(position, MaxFlightProbeUp, MaxFlightProbeUp, out var ground, groundMask)
+                ? ground.normal : Vector3.up;
+            Land(position - normal * groundOffset, normal, flying);
+            base.SettleRemote(position);
         }
 
         bool DiscardsOnSteepGround => maxGroundSlope < DiscardSlopeLimit;

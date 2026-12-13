@@ -117,7 +117,7 @@ namespace MHK.Editor.Modding
         static bool CheckOverlay(TrackOverlayDefinition o, KnownIds known)
         {
             var ok = true;
-            if (!known.Has<TrackDefinition>(o.trackId))
+            if (!o.IsGlobal && !known.Has<TrackDefinition>(o.trackId))
             {
                 Debug.LogError($"[Mods] Track overlay '{o.Id}': no track '{o.trackId}' in the project or the base content.", o);
                 ok = false;
@@ -128,6 +128,11 @@ namespace MHK.Editor.Modding
                 ok = false;
             }
             if (!o.scene.IsSet) return ok;
+            if (o.IsGlobal)
+            {
+                Debug.LogError($"[Mods] Global track overlay '{o.Id}' cannot load a track-specific scene.", o);
+                return false;
+            }
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(o.scene.Path) == null)
             {
                 Debug.LogError($"[Mods] Track overlay '{o.Id}': its scene {o.scene.Path} is missing.", o);

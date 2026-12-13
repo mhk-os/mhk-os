@@ -158,7 +158,7 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// The rules of a lobby as chips into <paramref name="row"/> (cleared first). Every lobby shows mode, anticheat,
+        /// The rules of a lobby as chips into <paramref name="row"/> (cleared first). Every lobby shows mode,
         /// engine class, laps (races to the line only), items and AI. <paramref name="detailed"/> (private rooms) adds the
         /// finish rules, the ghosts' items, the track pick and the races per set.
         /// </summary>
@@ -167,7 +167,6 @@ namespace MHK.UI
             InfoChips.Clear(row);
             var (modeIcon, modeText) = Mode(s);
             InfoChips.Add(row, modeIcon, modeText, s.mode == RoomMode.Championship ? "Championship" : null);
-            AnticheatChip(row, s.anticheat);
             InfoChips.Add(row, "speed", EngineClassName(s.engineClass), "Engine class");
             var toLine = RacesToLine(s.mode);
             if (toLine) InfoChips.Add(row, "flag", LapsText(s.laps), s.laps == 0 ? "Every track's own lap count" : "Laps per race");
@@ -203,15 +202,10 @@ namespace MHK.UI
                 maxAi > 0 ? $"Computer drivers fill free places, up to {maxAi} per race." : "Humans only, no computer drivers.",
                 maxAi > 0 ? InfoChipState.Normal : InfoChipState.Off);
 
-        public static VisualElement AnticheatChip(VisualElement row, bool on, bool iconOnly = false) =>
-            InfoChips.Add(row, on ? "shield" : "remove_moderator", iconOnly ? null : on ? "Anticheat" : "No anticheat",
-                on ? "Anticheat is on. Players' games check each other's karts, cheaters are removed from the race."
-                    : "No anticheat. Nobody checks the karts.", on ? InfoChipState.Good : InfoChipState.Off);
-
         /// <summary>Ping as signal bars: the icon name for <paramref name="ms"/> (0 = unknown).</summary>
         public static string PingIcon(int ms) => ms <= 0 ? "signal_cellular_alt_1_bar" : ms <= 80 ? "signal_cellular_alt" : ms <= 160 ? "signal_cellular_alt_2_bar" : "signal_cellular_alt_1_bar";
 
-        /// <summary>Ping state: good up to 80 ms, bad above 160 ms (the anticheat stops counting a player at 200 ms).</summary>
+        /// <summary>Ping state: good up to 80 ms, bad above 160 ms.</summary>
         public static InfoChipState PingState(int ms) => ms <= 0 ? InfoChipState.Off : ms <= 80 ? InfoChipState.Good : ms <= 160 ? InfoChipState.Normal : InfoChipState.Bad;
 
         /// <summary>

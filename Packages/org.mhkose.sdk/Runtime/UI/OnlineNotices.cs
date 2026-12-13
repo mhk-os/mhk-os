@@ -17,7 +17,7 @@ namespace MHK.UI
 
     /// <summary>
     /// Online races: short notices stacked at the top centre of the race HUD, above the countdown: racers removed from
-    /// the race (cheating detected, desync, kicked by a moderator, left), the player's own removal, and stand-ins for
+    /// the race (desync, kicked by a moderator, left), the player's own removal, and stand-ins for
     /// content this game does not have. Notices posted before the HUD exists wait for it.
     /// </summary>
     [AddComponentMenu("")]
@@ -75,7 +75,6 @@ namespace MHK.UI
 
         static string OwnText(int outcome) => outcome switch
         {
-            PlayerLeftRace.KickedCheating => "You were removed from the race: cheating detected",
             PlayerLeftRace.KickedModerator => "You were kicked by a moderator",
             PlayerLeftRace.Desync => "You were removed from the race: your game is out of sync with the others (desync)",
             _ => null,
@@ -83,7 +82,6 @@ namespace MHK.UI
 
         static string OtherText(int outcome, string name) => outcome switch
         {
-            PlayerLeftRace.KickedCheating => $"{name} was removed: cheating detected",
             PlayerLeftRace.KickedModerator => $"{name} was kicked by a moderator",
             PlayerLeftRace.Desync => $"{name} was removed: desync",
             PlayerLeftRace.Left => $"{name} left the race",

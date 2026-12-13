@@ -1,11 +1,6 @@
 using System;
-using System.Reflection;
-using MHK.Karts;
-using MHK.Modding;
 using MHK.Online;
-using MHK.Validation;
 using NUnit.Framework;
-using UnityEditor;
 using UnityEngine;
 
 namespace MHK.Tests
@@ -24,7 +19,7 @@ namespace MHK.Tests
         public void HelloMatchesGo()
         {
             var hello = new HelloRequest { gameCommit = "ab", gameBuild = 2, rulesVersion = 3, modApi = 4, platform = "W" };
-            Assert.AreEqual("4d484b4f" + "0800" + "026162" + "02000000" + "03000000" + "04000000" + "0157", Hex(hello.Write));
+            Assert.AreEqual("4d484b4f" + "0900" + "026162" + "02000000" + "03000000" + "04000000" + "0157", Hex(hello.Write));
         }
 
         [Test]
@@ -45,13 +40,13 @@ namespace MHK.Tests
             for (var i = 0; i < key.Length; i++) key[i] = 7;
             var setup = new RaceSetup
             {
-                raceId = 1, lobbyId = 2, trackId = "t", variant = "core.reverse", mode = 0, engineClass = 2, laps = 3, items = true, anticheat = true,
+                raceId = 1, lobbyId = 2, trackId = "t", variant = "core.reverse", mode = 0, engineClass = 2, laps = 3, items = true, slipstream = true,
                 aiHost = 1, seed = 5,
                 yourSlot = 1, udpPort = 7350, udpToken = 0x42, udpKey = key, setRace = 1, setSize = 4, finishWait = 60, endAtLine = true, ghostItems = true,
             };
             setup.grid.Add(new RaceSlot { slot = 0, characterId = "c", kartId = "k", ai = true });
             setup.grid.Add(new RaceSlot { slot = 1, accountId = 9, username = "u", country = "DE", characterId = "c", kartId = "k", platform = 2 });
-            var beforeCosmetics = "0100000000000000" + "0200000000000000" + "0174" + "0c636f72652e72657665727365" + "00" + "02" + "03" + "01" + "00" + "01" + "01"
+            var beforeCosmetics = "0100000000000000" + "0200000000000000" + "0174" + "0c636f72652e72657665727365" + "00" + "02" + "03" + "01" + "00" + "01"
                                   + "0500000000000000" + "02"
                                   + AiSlotHex + HumanSlotHex + "01" + "b61c" + "4200000000000000" + "20" + Repeat("07", 32) + "01" + "04" + "3c00" + "01" + "01" + "01";
             var hex = beforeCosmetics + "02" + "00" + "00";
@@ -107,7 +102,6 @@ namespace MHK.Tests
             var setup = new RaceSetup { raceId = 1, lobbyId = 2, trackId = "t", mode = 2, laps = 4, udpKey = new byte[RaceProtocol.UdpKeySize] };
             Assert.AreEqual(30, setup.finishWait);
             Assert.IsTrue(setup.ghostItems);
-            setup.slipstream = false;
             setup.itemOdds.Add(new RaceOdds { powerupId = "pack.item", percent = 2.5f });
             var back = RaceSetup.Read(Reader(Hex(setup.Write)));
             Assert.AreEqual(2.5f, back.itemOdds[0].percent);
@@ -144,26 +138,6 @@ namespace MHK.Tests
             Assert.AreEqual(2, back.trackVersion);
             Assert.AreEqual("core.night", back.variant);
             Assert.AreEqual(hex, Hex(back.Write));
-        }
-
-        [Test]
-        public void LiveChecksRecognizeSlipstreamAfterALargeModEffectTable()
-        {
-            var pack = AssetDatabase.LoadAssetAtPath<ContentPack>("Packages/org.mhkose.sdk/Settings/Game.asset");
-            var boost = (StatusEffectDefinition)pack.content.Find(d => d != null && d.Id == KartSlipstream.EffectId);
-            var effects = new EffectSet(id => id == KartSlipstream.EffectId ? boost : null);
-            var loaded = new RaceLoaded();
-            for (var i = 0; i < 80; i++) loaded.effects.Add($"a.mod.effect{i}");
-            loaded.effects.Add(KartSlipstream.EffectId);
-
-            var map = typeof(RemoteKartChecks).GetMethod("MapEffectBits", BindingFlags.NonPublic | BindingFlags.Static);
-            var bits = (ulong[])map.Invoke(null, new object[] { effects, loaded.effects });
-            var active = effects.Describe(bits[loaded.effects.Count - 1]);
-            Assert.IsFalse(active.unknown);
-            Assert.IsTrue(active.speedBoost);
-            Assert.Greater(active.maxSpeed, 1f);
-            Assert.Greater(active.acceleration, 1f);
-            Assert.IsTrue(effects.Describe(bits[0]).unknown);
         }
 
         [Test]

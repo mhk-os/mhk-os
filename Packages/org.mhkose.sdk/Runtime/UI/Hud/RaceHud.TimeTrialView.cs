@@ -182,12 +182,9 @@ namespace MHK.UI
                         continue;
                     }
                     UpdateFlags(tag, flags, flagFresh);
-                    // Viewport coordinates, not screen pixels: the race camera may render at a lower resolution than the
-                    // screen (GraphicsQuality render scale), which CameraTransformWorldToPanel's pixel mapping ignores.
-                    var v = cam.WorldToViewportPoint(top);
                     if (!tag.visible) tag.anchor.SetVisible(true);
                     tag.visible = true;
-                    tag.anchor.style.translate = new Translate(v.x * size.x, (1f - v.y) * size.y);
+                    tag.anchor.style.translate = hud.TagPosition(cam, top, size);
                     tag.anchor.style.opacity = Mathf.Clamp01(ghost.Visual != null ? ghost.Visual.ShownOpacity * TagOpacityGain : 1f);
                 }
             }

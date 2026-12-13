@@ -325,10 +325,9 @@ namespace MHK.UI
                         tag.visible = false;
                         continue;
                     }
-                    var v = cam.WorldToViewportPoint(top);
                     if (!tag.visible) tag.anchor.SetVisible(true);
                     tag.visible = true;
-                    tag.anchor.style.translate = new Translate(v.x * size.x, (1f - v.y) * size.y);
+                    tag.anchor.style.translate = hud.TagPosition(cam, top, size);
                     tag.anchor.style.opacity = Mathf.Clamp01(tag.kart.Visual != null ? tag.kart.Visual.ShownOpacity * TagOpacityGain : 1f);
                     var ping = online.RttKnown(tag.slot) ? online.RttMs(tag.slot) : -1;
                     if (ping == tag.shownPing) continue;

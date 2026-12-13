@@ -19,16 +19,16 @@ MonoBehaviour:
   hidden: 0
   reaction: {fileID: 0}
   overrides: []
-  duration: 1.5
+  duration: 2.25
   durationFromAnimation: 0
   refreshOnReapply: 1
   exclusiveBuff: 0
-  accelerationMultiplier: 1.45
-  maxSpeedMultiplier: 1.18
+  accelerationMultiplier: 2
+  maxSpeedMultiplier: 1.45
   modifiersMinSpeed: 0
   steeringMultiplier: 1
   gripMultiplier: 1
-  forwardImpulse: 0
+  forwardImpulse: 10
   velocityRetain: 1
   velocityDamping: 0
   snapToTopSpeed: 0

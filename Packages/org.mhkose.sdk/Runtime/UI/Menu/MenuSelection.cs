@@ -40,7 +40,7 @@ namespace MHK.UI
         public int championshipOpponents = -1;
         public int laps = 3;
         public bool useTrackLaps = true;
-        public bool slipstream = true;
+        public bool slipstream;
         RacePreferences preferences;
         /// <summary>Picking another track restores that track's variant and time trial laps in this mode.</summary>
         public TrackDefinition track

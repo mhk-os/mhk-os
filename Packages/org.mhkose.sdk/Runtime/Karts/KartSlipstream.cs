@@ -22,17 +22,18 @@ namespace MHK.Karts
         public bool Boosting { get; private set; }
         public Kart Leader { get; private set; }
         internal Kart Aim { get; private set; }
-        internal bool Visible => Boosting || Charge > 0f;
+        internal float WindStrength { get; private set; }
+        internal bool Tunnel { get; private set; }
 
         int ticks, cooldown;
         bool moving, cut, remote;
         Vector3 position, forward, right, up;
-        SlipstreamWind wind;
 
         internal void Cut()
         {
             cut = true;
             Boosting = false;
+            WindStrength = 0f;
             ClearCharge();
         }
 
@@ -157,15 +158,15 @@ namespace MHK.Karts
             return true;
         }
 
-        internal void ShowWind(Kart kart, bool seen)
+        // Keep the last shape for the brief fade-out. A broken draft never blossoms into a tunnel.
+        internal void UpdateWind(float dt)
         {
-            if (!seen)
+            if (Boosting || Charge > 0f)
             {
-                wind?.Hide();
-                return;
+                Tunnel = Boosting;
+                WindStrength = Boosting ? 1f : Mathf.Lerp(0.35f, 0.9f, Charge);
             }
-            wind ??= new SlipstreamWind(kart.transform, screen: false);
-            wind.ShowKart(this);
+            else WindStrength = Mathf.MoveTowards(WindStrength, 0f, dt / 0.12f);
         }
 
         internal static int ChargeTicks(float dt) => Mathf.CeilToInt(ChargeSeconds / dt);

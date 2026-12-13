@@ -114,7 +114,7 @@ namespace MHK.UI
             public Pass(Material material)
             {
                 this.material = material;
-                renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
+                renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing + 1; // Sample the mirrored view too.
                 requiresIntermediateTexture = true;
             }
 

@@ -1,3 +1,4 @@
+using MHK.Cameras;
 using MHK.Core;
 using MHK.Modding;
 using MHK.Race;
@@ -12,7 +13,8 @@ namespace MHK.Karts
         const float WindDistance = 45f, LowWindDistance = 20f;
         RaceManager race;
         StatusEffectDefinition boost;
-        bool running, showing;
+        bool running;
+        SlipstreamWind wind;
 
         internal static void Attach(RaceManager race)
         {
@@ -41,22 +43,38 @@ namespace MHK.Karts
 
         void LateUpdate()
         {
-            if (!running && !showing) return;
-            showing = running;
-            var cam = race.RaceCamera;
-            if (cam == null) return;
+            if (!running) return;
+            var field = race.Karts;
+            var dt = Time.deltaTime;
+            for (var i = 0; i < field.Count; i++)
+                if (field[i] != null) field[i].Slipstream.UpdateWind(dt);
+        }
+
+        // Each chase view submits its own geometry after positioning the camera, including in split screen.
+        internal void DrawWind(Camera cam, ChaseCamera view)
+        {
+            if (!running) return;
             var eye = cam.transform.position;
             var reach = GraphicsQuality.Tier == GraphicsPreset.Low ? LowWindDistance : WindDistance;
             var field = race.Karts;
             for (var i = 0; i < field.Count; i++)
             {
                 var kart = field[i];
-                if (kart == null) continue;
-                var seen = running && kart.Slipstream.Visible && !kart.Effects.Hidden && kart.LeaveFade > 0f
-                           && (race.ChaseCamera == null || !race.ChaseCamera.HidesKart(kart))
-                           && (kart.transform.position - eye).sqrMagnitude <= reach * reach;
-                kart.Slipstream.ShowWind(kart, seen);
+                if (kart == null || kart.Slipstream.WindStrength <= 0f || kart.Effects.Hidden || kart.LeaveFade <= 0f
+                    || (kart.transform.position - eye).sqrMagnitude > reach * reach) continue;
+                wind ??= new SlipstreamWind();
+                var strength = kart.Slipstream.WindStrength * kart.LeaveFade;
+                if (!kart.Slipstream.Tunnel)
+                    wind.ShowFlecks(cam, kart.transform, strength);
+                else
+                {
+                    if (!view.HidesKart(kart)) wind.ShowTunnel(cam, kart.transform, strength);
+                    if (ReferenceEquals(view.Target, kart) && view.CurrentMode == ChaseCamera.Mode.Chase && !kart.CurrentInput.lookBack)
+                        wind.ShowRim(cam, strength);
+                }
             }
         }
+
+        void OnDestroy() => wind?.Dispose();
     }
 }

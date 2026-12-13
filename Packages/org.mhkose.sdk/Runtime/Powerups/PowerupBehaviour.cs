@@ -55,12 +55,11 @@ namespace MHK.Powerups
     }
 
     /// <summary>
-    /// A moving powerup object that online clients keep in agreement: every client reports its position
-    /// (ProjectileReport) and the server sends a correction when the reports spread (ProjectileCorrect).
+    /// The owner reports this moving powerup's state. Other clients follow the server's ProjectileCorrect updates.
     /// </summary>
     public interface INetProjectile
     {
-        /// <summary>Still moving (reports stop once it rests or ends).</summary>
+        /// <summary>Still moving. Once the object rests the owner sends its landing position.</summary>
         bool Flying { get; }
         /// <summary>Position of the last simulated step.</summary>
         Vector3 NetPosition { get; }
@@ -322,6 +321,14 @@ namespace MHK.Powerups
         {
             gameObject.SetActive(false);
             Destroy(gameObject);
+        }
+
+        // A reported landing is final, even if the local simulation stopped in a different place.
+        internal virtual void SettleRemote(Vector3 position)
+        {
+            correction = Vector3.zero;
+            transform.position = position;
+            if (interpolation != null) interpolation.Snap();
         }
 
         /// <summary>Removes the object without effects or remains (an online use the server rejected).</summary>

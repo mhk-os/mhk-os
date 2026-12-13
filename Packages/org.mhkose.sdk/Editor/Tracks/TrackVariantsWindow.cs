@@ -223,8 +223,8 @@ namespace MHK.Editor.Tracks
                     EditorGUILayout.LabelField(new GUIContent(row.overlay.isDefault ? name + " (default)" : name, row.overlay.optionId), GUILayout.Width(OptionWidth));
                     using (new EditorGUI.DisabledScope(true))
                         EditorGUILayout.ObjectField(row.overlay, typeof(TrackOverlayDefinition), false);
-                    EditorGUILayout.LabelField(row.overlay.scene.IsSet ? Path.GetFileName(row.overlay.scene.Path) : "no overlay scene", GUILayout.Width(SceneWidth));
-                    using (new EditorGUI.DisabledScope(!CanEdit()))
+                    EditorGUILayout.LabelField(row.overlay.IsGlobal ? "all tracks" : row.overlay.scene.IsSet ? Path.GetFileName(row.overlay.scene.Path) : "no overlay scene", GUILayout.Width(SceneWidth));
+                    using (new EditorGUI.DisabledScope(row.overlay.IsGlobal || !CanEdit()))
                         if (GUILayout.Button(row.overlay.scene.IsSet ? "Edit" : "Add scene", GUILayout.Width(ButtonWidth)))
                         {
                             var overlay = row.overlay;

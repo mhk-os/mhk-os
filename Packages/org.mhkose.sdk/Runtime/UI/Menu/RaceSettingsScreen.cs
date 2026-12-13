@@ -173,6 +173,7 @@ namespace MHK.UI
                 return "compare_arrows";
             if (id.IndexOf("time", StringComparison.OrdinalIgnoreCase) >= 0) return "timer";
             if (id.IndexOf("weather", StringComparison.OrdinalIgnoreCase) >= 0) return "landscape";
+            if (id.IndexOf("mirror", StringComparison.OrdinalIgnoreCase) >= 0) return "visibility";
             return "tune";
         }
 

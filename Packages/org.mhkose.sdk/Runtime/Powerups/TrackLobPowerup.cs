@@ -9,7 +9,7 @@ namespace MHK.Powerups
     /// The faster the thrower drives, the farther it flies. On landing it shows <see cref="landedVisual"/> and/or
     /// <see cref="landedDecal"/> and enables <see cref="activateOnLanding"/> (e.g. the puddle's <see cref="HazardTrap"/>).
     /// </summary>
-    public class TrackLobPowerup : PowerupBehaviour, ILandingPowerup
+    public class TrackLobPowerup : PowerupBehaviour, ILandingPowerup, INetProjectile
     {
         const float TangentSmoothing = 3f;
         const float FlatMinSqr = 1e-4f;
@@ -68,6 +68,28 @@ namespace MHK.Powerups
         Effects.EffectLoopSound loop;
 
         public bool Landed { get; private set; }
+        public bool Flying => flying;
+        public Vector3 NetPosition => SimulatedPosition;
+        public Vector3 NetVelocity => flying ? (target - start + arcUp * (4f * apex * (1f - 2f * t / duration))) / duration : Vector3.zero;
+
+        public void Correct(Vector3 position, Vector3 velocity)
+        {
+            if (!flying) return;
+            // Move the planned arc in its current portal frame so the next scripted step keeps the correction.
+            var delta = CorrectionDelta(SimulatedPosition, position, ref velocity);
+            start += delta;
+            target += delta;
+        }
+
+        internal override void SettleRemote(Vector3 position)
+        {
+            if (flying)
+            {
+                target = position - targetNormal * groundOffset;
+                Land();
+            }
+            base.SettleRemote(position);
+        }
 
         protected override void OnLaunch()
         {
@@ -138,8 +160,8 @@ namespace MHK.Powerups
 
         float ThrowDistance()
         {
-            var speed = Owner.Physics != null ? Mathf.Max(0f, Owner.Physics.ForwardSpeed) : 0f;
-            return throwDistance + distancePerSpeed * speed;
+            var speed = Owner.IsRemote ? OwnerSpeedAlong(Owner.transform.forward) : Owner.Physics != null ? Owner.Physics.ForwardSpeed : 0f;
+            return throwDistance + distancePerSpeed * Mathf.Max(0f, speed);
         }
 
         static float SignedLateral(TrackPath path, float d, Vector3 position)

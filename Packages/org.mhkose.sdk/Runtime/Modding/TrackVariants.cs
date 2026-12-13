@@ -87,6 +87,13 @@ namespace MHK.Modding
                 var winner = winners[pair].overlay;
                 if (winner != overlay && winner.OwnerPack != overlay.OwnerPack) result.Add((overlay, winner));
             }
+            foreach (var pair in winners)
+            {
+                var overlay = pair.Value.overlay;
+                if (!overlay.IsGlobal && winners.TryGetValue((TrackOverlayDefinition.AllTracks, pair.Key.option), out var global)
+                    && global.overlay.OwnerPack != overlay.OwnerPack)
+                    result.Add((global.overlay, overlay));
+            }
             return result;
         }
 
@@ -297,9 +304,8 @@ namespace MHK.Modding
             return variant;
         }
 
-        // For each (track, option) the overlay of the pack registered last wins; options are grouped by modifier, a
-        // modifier's default is its last-registered default overlay, else its first option. Options whose id cannot be part
-        // of a variant key are left out.
+        // A track-specific overlay wins over a global one. Within either scope the pack registered last wins.
+        // A modifier's default is its last-registered default overlay, else its first option.
         static List<TrackModifierChoice> Gather(TrackDefinition track, ContentRegistry registry)
         {
             var result = new List<TrackModifierChoice>();
@@ -307,7 +313,7 @@ namespace MHK.Modding
             var byOption = new Dictionary<string, (TrackOverlayDefinition overlay, TrackOptionDefinition option, int rank)>(StringComparer.OrdinalIgnoreCase);
             foreach (var overlay in registry.All<TrackOverlayDefinition>())
             {
-                if (!string.Equals(overlay.trackId, track.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!overlay.IsGlobal && !string.Equals(overlay.trackId, track.Id, StringComparison.OrdinalIgnoreCase)) continue;
                 var option = registry.Get<TrackOptionDefinition>(overlay.optionId);
                 if (option == null || string.IsNullOrEmpty(option.modifierId)) continue;
                 if (!TrackVariants.IsValidOptionId(option.Id.ToLowerInvariant()))
@@ -317,7 +323,8 @@ namespace MHK.Modding
                     continue;
                 }
                 var rank = RankOf(registry, overlay);
-                if (byOption.TryGetValue(option.Id, out var existing) && existing.rank > rank) continue;
+                if (byOption.TryGetValue(option.Id, out var existing)
+                    && (existing.overlay.IsGlobal != overlay.IsGlobal ? overlay.IsGlobal : existing.rank > rank)) continue;
                 byOption[option.Id] = (overlay, option, rank);
             }
             var byModifier = new Dictionary<string, List<(TrackOverlayDefinition overlay, TrackOptionDefinition option, int rank)>>(StringComparer.OrdinalIgnoreCase);
@@ -399,6 +406,7 @@ namespace MHK.Modding
         /// </summary>
         public bool IsRaceDefault => this == Set.ForMode(Set.Default, false);
         public bool Reverse => Rules.reverse;
+        public bool Mirror => Rules.mirror;
         public bool Headlights => Rules.headlights;
         /// <summary>Windows, lamps and signs of the track light up (<see cref="TrackOptionRules.lightsUp"/>).</summary>
         public bool LightsUp => Rules.lightsUp;

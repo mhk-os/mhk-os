@@ -41,12 +41,12 @@ namespace MHK.UI
         [SerializeField, Tooltip("Tooltips of the run chips: track, class, upload date, flags.")]
         string trackTip = "Track", classTip = "Engine class", uploadedTip = "Uploaded", flagsTip = "Players who reported it";
         [SerializeField, Tooltip("Report chips: tooltip of the ghost time, of the reporter, the mark of an ignored report.")]
-        string ghostTimeTip = "Ghost time of the finding", reporterTip = "Reported by", ignoredTip = "Ignored: the reporter is not trusted";
+        string ghostTimeTip = "Ghost time of the finding", reporterTip = "Reported by", ignoredTip = "Not counted toward the run’s flags";
         [SerializeField, Tooltip("State of a run without reports.")]
         string noReports = "None";
-        [SerializeField, Tooltip("Account chip tooltips: country, joined, last login, runs, hidden runs, cheat kicks, disabled.")]
+        [SerializeField, Tooltip("Account chip tooltips: country, joined, last login, runs, hidden runs, disabled.")]
         string countryTip = "Country", joinedTip = "Joined", lastLoginTip = "Last login", runsTip = "Runs", hiddenRunsTip = "Hidden runs",
-            cheatKicksTip = "Kicked from races for cheating", disabledTip = "Disabled: {0}";
+            disabledTip = "Disabled: {0}";
         [SerializeField, Tooltip("Buttons of the detail: hide / unhide, disable / enable, the disabled chip.")]
         string hideLabel = "Hide", unhideLabel = "Unhide", disableLabel = "Disable", enableLabel = "Enable", disabledLabel = "Disabled";
 
@@ -390,7 +390,6 @@ namespace MHK.UI
             InfoChips.Add(account, "login", Date(info.lastLogin), lastLoginTip);
             InfoChips.Add(account, "inventory_2", info.runs.ToString(Invariant), runsTip);
             InfoChips.Add(account, "visibility_off", info.hiddenRuns.ToString(Invariant), hiddenRunsTip, info.hiddenRuns > 0 ? InfoChipState.Normal : InfoChipState.Off);
-            InfoChips.Add(account, "gavel", info.cheatKicks.ToString(Invariant), cheatKicksTip, info.cheatKicks > 0 ? InfoChipState.Bad : InfoChipState.Off);
             Q<Label>("fr-disable-label").text = info.disabled ? enableLabel : disableLabel;
             disable.SetEnabled(true);
         }

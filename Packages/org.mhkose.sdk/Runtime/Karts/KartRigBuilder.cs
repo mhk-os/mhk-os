@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using MHK.Core;
 using MHK.Cosmetics;
 using MHK.Modding;
+using MHK.Race;
 using UnityEngine;
 
 namespace MHK.Karts
@@ -115,6 +116,7 @@ namespace MHK.Karts
         {
             if (character == null || character.driverPrefab == null) return null;
             var d = Object.Instantiate(character.driverPrefab, seat);
+            TrackWeather.ApplyDriverRain(d);
             d.transform.localScale *= scale;
             var anim = d.GetComponentInChildren<Animator>();
             if (anim == null) anim = d.AddComponent<Animator>();
