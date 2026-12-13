@@ -39,6 +39,9 @@ namespace MHK.Race
         public bool sheltered;
         [Tooltip("Panoramas: horizontal turns, vertical scale (horizon to zenith), U and V offset. Zero turns keeps mesh UVs.")]
         public Vector4 exteriorPanorama, interiorPanorama;
+        [Tooltip("Distances in metres where a full panorama begins and finishes hiding the world. Leave at zero for a solid depth shell.")]
+        public Vector2 panoramaFog;
+        public bool FadesToSky => panoramaFog.y > panoramaFog.x;
 
         /// <summary>A world reached via a portal. Its panorama replaces the main sky inside the bounds.</summary>
         [Serializable]
@@ -180,15 +183,28 @@ namespace MHK.Race
                         materials[i] = SkyMaterial(source, overlay, lit, made);
                         continue;
                     }
-                    // Read the active weather/night material, not the original day asset. The depth shell stays fixed;
-                    // each camera (including a linked camera outside this shell) samples only by ray direction.
-                    var panorama = new Material(horizon) { mainTexture = source.mainTexture, color = source.color };
-                    panorama.SetVector("_Horizon", projection);
+                    var panorama = CreatePanorama(source, horizon, projection);
                     copies.Add(panorama);
                     materials[i] = panorama;
                 }
                 r.sharedMaterials = materials;
             }
+        }
+
+        /// <summary>Creates a camera-relative sky from the active weather material. The caller owns the returned material.</summary>
+        public Material CreatePanorama(Material source, Shader horizon, Vector4 projection)
+        {
+            var panorama = new Material(horizon) { mainTexture = source.mainTexture, color = source.color };
+            panorama.SetVector("_Horizon", projection);
+            if (FadesToSky)
+            {
+                // The opaque depth copy is available just before transparents, including in the exit camera.
+                panorama.renderQueue = (int)RenderQueue.GeometryLast + 1;
+                panorama.EnableKeyword("_PANORAMA_FOG");
+                panorama.SetVector("_PanoramaFog", panoramaFog);
+                panorama.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            }
+            return panorama;
         }
 
         // Draw the shell before the world, with real depth: nearer track geometry covers it, farther geometry cannot.

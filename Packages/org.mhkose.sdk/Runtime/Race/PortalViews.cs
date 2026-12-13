@@ -96,7 +96,7 @@ namespace MHK.Race
             data.renderShadows = false;
             data.renderPostProcessing = false;
             data.requiresColorTexture = false;
-            data.requiresDepthTexture = false;
+            data.requiresDepthTexture = sky != null && sky.FadesToSky;
             properties = new MaterialPropertyBlock();
         }
 
@@ -184,6 +184,7 @@ namespace MHK.Race
                 if (Vector3.Dot(gate.transform.forward, gate.transform.position - eye) <= 0f) continue;
                 if (sky != null && world != sky.RegionAt(gate.transform.position)) continue;
                 var bounds = gate.portalWindow.bounds;
+                if (sky != null && sky.FadesToSky && bounds.SqrDistance(eye) >= sky.panoramaFog.y * sky.panoramaFog.y) continue;
                 if (!GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
                 var area = Aperture(gate.transform, bounds, out var rect);
                 if (area <= 0f || (low && area < 0.032f)) continue;
