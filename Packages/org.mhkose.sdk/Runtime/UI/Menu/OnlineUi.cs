@@ -171,10 +171,13 @@ namespace MHK.UI
             InfoChips.Add(row, "speed", EngineClassName(s.engineClass), "Engine class");
             var toLine = RacesToLine(s.mode);
             if (toLine) InfoChips.Add(row, "flag", LapsText(s.laps), s.laps == 0 ? "Every track's own lap count" : "Laps per race");
-            InfoChips.Add(row, "redeem", s.items ? s.itemOdds.Count > 0 ? "Own odds" : "Items" : "No items",
-                s.items ? s.itemOdds.Count > 0 ? "Items with the room's own odds" : "Items with standard odds" : "No items",
+            InfoChips.Add(row, "redeem", s.items ? s.itemOdds.Count > 0 ? "Custom items" : "Items" : "No items",
+                s.items ? s.itemOdds.Count > 0 ? "The host chose which powerups can appear" : "All powerups enabled" : "No items",
                 s.items ? InfoChipState.Normal : InfoChipState.Off);
             AiChip(row, s.maxAi);
+            InfoChips.Add(row, "bolt", s.slipstream ? "Slipstream" : "No slipstream",
+                s.slipstream ? "Follow a kart closely for a speed boost" : "Following a kart gives no boost",
+                s.slipstream ? InfoChipState.Normal : InfoChipState.Off);
             if (!detailed) return;
             if (toLine)
             {

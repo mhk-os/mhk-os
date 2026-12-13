@@ -75,9 +75,8 @@ namespace MHK.UI
             OnClick("single-race", () => StartMode(GameMode.SingleRace));
             // Time trials start from a track's page in the hub (records, leaderboard, ghosts to race).
             OnClick("time-trials", () => Flow.Show<RecordsScreen>());
-            // Battles and Last Man Standing need someone to beat.
-            OnClick("battle", () => StartModeWithOpponent(GameMode.Battle));
-            OnClick("last-man-standing", () => StartModeWithOpponent(GameMode.LastManStanding));
+            OnClick("battle", () => StartMode(GameMode.Battle));
+            OnClick("last-man-standing", () => StartMode(GameMode.LastManStanding));
             OnClick("online", () => Flow.Show<OnlineScreen>());
             OnClick("mods", () => Flow.Show<ModsScreen>());
             OnClick("options", () => Flow.Show<OptionsScreen>());
@@ -123,15 +122,8 @@ namespace MHK.UI
 
         void StartMode(GameMode mode)
         {
-            Selection.mode = mode;
-            Selection.lobbyPick = LobbyPick.None;
+            Selection.SelectMode(mode, Settings, Content);
             Flow.Show<CharacterScreen>();
-        }
-
-        void StartModeWithOpponent(GameMode mode)
-        {
-            Selection.opponents = Mathf.Max(1, Selection.opponents);
-            StartMode(mode);
         }
     }
 }

@@ -280,10 +280,24 @@ namespace MHK.Validation
             resim = new Resimulator(track);
             this.laps = Mathf.Max(1, laps);
             tick = tickSeconds;
-            effectBits = new ulong[effectIds != null ? effectIds.Count : 0];
-            for (var i = 0; i < effectBits.Length; i++) effectBits[i] = effects.Bit(effectIds[i]);
+            effectBits = MapEffectBits(effects, effectIds);
             // An index outside the table: an effect nothing is known about (the validator allows more for it).
             unknownEffectBit = effects.Bit("?");
+        }
+
+        static ulong[] MapEffectBits(EffectSet effects, IReadOnlyList<string> ids)
+        {
+            if (ids == null || ids.Count == 0) return Array.Empty<ulong>();
+            // Reserve a distinct bit for the shared boost before mod effects can fill the set.
+            for (var i = 0; i < ids.Count; i++)
+            {
+                if (!string.Equals(ids[i], KartSlipstream.EffectId, StringComparison.OrdinalIgnoreCase)) continue;
+                effects.Bit(ids[i]);
+                break;
+            }
+            var bits = new ulong[ids.Count];
+            for (var i = 0; i < bits.Length; i++) bits[i] = effects.Bit(ids[i]);
+            return bits;
         }
 
         public void Dispose() => track.Dispose();

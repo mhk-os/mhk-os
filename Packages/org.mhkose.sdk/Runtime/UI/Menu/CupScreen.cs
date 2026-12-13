@@ -44,11 +44,24 @@ namespace MHK.UI
 
         protected override IEnumerable<CupDefinition> Items => cups;
 
+        RacePreferences championship;
+
+        protected override bool IsSelected(CupDefinition c) => championship != null && c.Id == championship.cupId;
+
+        protected override void AfterBind()
+        {
+            if (championship != null && string.IsNullOrEmpty(championship.cupId) && Settings.customChampionship.Count > 0
+                && Content.All<TrackDefinition>().Any(t => t.HostsRaces))
+                FocusTarget = Q<Button>("custom");
+            base.AfterBind();
+        }
+
         bool Lobby => Selection.lobbyPick == LobbyPick.OwnerPick;
 
         protected override void BindPage()
         {
             var lobby = Lobby;
+            championship = lobby ? null : Settings.RaceFor(GameMode.Championship);
             cups = lobby ? LobbyScreen.LobbyCups() : Content.All<CupDefinition>().OrderBy(c => c.order).ToList();
             pictures.Clear();
             foreach (var c in cups) pictures[c] = PicturesOf(c);
@@ -190,6 +203,7 @@ namespace MHK.UI
                 LobbyScreen.StartCup(Flow, cup);
                 return;
             }
+            championship.cupId = cup.Id;
             var selection = Selection;
             Flow.Get<RaceSettingsScreen>().Open(() => SceneFlow.StartSession(selection.BuildCupSession(cup, selection.ChampionshipOpponents)),
                 cup.DisplayName, CardImage(cup));
@@ -203,6 +217,7 @@ namespace MHK.UI
         static void StoreCustom(List<string> trackIds, List<CustomRaceSetup> setups)
         {
             var settings = GameRoot.Instance.Settings;
+            settings.RaceFor(GameMode.Championship).cupId = "";
             settings.customChampionship.Clear();
             settings.customChampionship.AddRange(trackIds);
             settings.customChampionshipSetups.Clear();

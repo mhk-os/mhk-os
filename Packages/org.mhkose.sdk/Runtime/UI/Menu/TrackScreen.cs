@@ -225,6 +225,8 @@ namespace MHK.UI
 
         protected override Texture2D CardImage(TrackDefinition t) => t.Picture;
 
+        protected override bool IsSelected(TrackDefinition t) => Lobby == LobbyPick.None && t == Selection.track;
+
         // Arenas get the swords badge (the gold won-cup badge of cup cards) with a hover tooltip.
         protected override void OnCardSpawned(Button card, TrackDefinition t)
         {

@@ -153,8 +153,8 @@ namespace MHK.Modding
         [Tooltip("Applied every tick to other karts within auraRadius (Thunder Kröt panzer ram).")]
         public StatusEffectDefinition auraEffect;
         public float auraRadius = 2f;
-        [Tooltip("Plough: other karts pass through the kart and props in its way fly off (as knocksProps). Items and " +
-                 "hazards still hit it, so pair it with blocksHostileEffects to shrug them off (TINcan ram and star).")]
+        [Tooltip("Plough: other karts pass through the kart and props in its way fly off (as knocksProps). " +
+                 "Use blocksHostileEffects for items and hazardBurst for track machines.")]
         public bool ploughsThrough;
         [Tooltip("Props in the kart's way fly off at propKnockSpeed instead of slowing it down. Other karts still collide " +
                  "with it (Thunder tank).")]
@@ -162,6 +162,9 @@ namespace MHK.Modding
         [Tooltip("Speed (m/s) a knocked prop flies off with, away from the kart and a little upwards, on top of the " +
                  "kart's own velocity.")]
         public float propKnockSpeed = 8f;
+        [Tooltip("While set, the kart drives through moving hazards and stompers, playing this burst on contact. " +
+                 "Ordinary walls remain solid.")]
+        public GameObject hazardBurst;
 
         [Header("Presentation")]
         public GameObject attachedVfxPrefab;

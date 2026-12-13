@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace MHK.Tests
 {
-    /// <summary>ListBoards (128), its boards and the run rows of protocol 7 against the bytes the Go codec writes (internal/proto timetrial_test.go) and round trips.</summary>
+    /// <summary>ListBoards (128), its boards and run rows against the bytes the Go codec writes (internal/proto timetrial_test.go) and round trips.</summary>
     public class TimeTrialProtocolTests
     {
         // Track "t", any engine class, rules version 1, any variant.

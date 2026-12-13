@@ -42,6 +42,7 @@ MonoBehaviour:
   finishCheerSound: {fileID: 0}
   finishBooSound: {fileID: 0}
   content:
+  - {fileID: 11400000, guid: 6477af927a3745f5a8944b0d7b8ad3bc, type: 2}
   - {fileID: 11400000, guid: 7553c8db7c3b54b02af265829c3c9f3b, type: 2}
   - {fileID: 11400000, guid: 31ad0b374bb554248a9147ffbaf9813f, type: 2}
   - {fileID: 11400000, guid: c70bb9cfcbf5f43aaba65f494f27895f, type: 2}

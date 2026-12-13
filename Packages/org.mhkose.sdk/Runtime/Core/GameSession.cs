@@ -61,6 +61,7 @@ namespace MHK.Core
         public Difficulty difficulty = Difficulty.Medium;
         public int laps = 3;
         public bool lapsFromTrack = true;
+        public bool slipstream = true;
         public List<RacerSetup> racers = new();
         public List<string> trackIds = new();
         /// <summary>
@@ -76,12 +77,9 @@ namespace MHK.Core
         /// <summary>Championship: the cup raced, empty for a custom championship (the player's own <see cref="trackIds"/>, duplicates allowed).</summary>
         public string cupId;
         public int raceIndex;
-        /// <summary>Item boxes give powerups (all off in time trials, or when every single race odd is 0 %).</summary>
+        /// <summary>No pickups in time trials or races without any eligible items.</summary>
         public bool powerupsEnabled = true;
-        /// <summary>
-        /// Single race and battle: the player's own item odds (<see cref="Powerups.ItemOdds"/>), empty = the default
-        /// odds. Championships ignore it and give the default odds.
-        /// </summary>
+        /// <summary>Item eligibility by ID. An empty list uses the whole pool at its normal position weights.</summary>
         public List<PowerupOdds> powerupOdds = new();
         /// <summary>
         /// Ghost karts (<see cref="Karts.Kart.IsGhost"/>, eliminated online racers that drive on) take light powerups

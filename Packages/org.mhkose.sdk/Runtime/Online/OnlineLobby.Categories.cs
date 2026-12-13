@@ -26,7 +26,7 @@ namespace MHK.Online
 
     /// <summary>
     /// The twenty public lobby categories the server always offers: ten without AI and their AI versions (category + 10).
-    /// Public lobbies race at 150cc with track laps and default item odds.
+    /// Public lobbies race at 150cc with track laps and all powerups enabled.
     /// </summary>
     public static class LobbyCategories
     {

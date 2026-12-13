@@ -121,10 +121,10 @@ namespace MHK.Editor.Tracks
             Rasterize(parts, raster);
             foreach (var root in trackScene.GetRootGameObjects())
             foreach (var sky in root.GetComponentsInChildren<WorldSkyDome>())
+            foreach (var region in sky.ShelteredRegions)
             {
-                if (!sky.sheltered) continue;
-                var lo = sky.region.min;
-                var hi = sky.region.max;
+                var lo = region.min;
+                var hi = region.max;
                 lo.y = hi.y;
                 raster.Triangle(lo, new Vector3(lo.x, hi.y, hi.z), hi);
                 raster.Triangle(lo, hi, new Vector3(hi.x, hi.y, lo.z));

@@ -1112,13 +1112,10 @@ MonoBehaviour:
   allowBack: 1
   groupTemplate: {fileID: 9197481963319205126, guid: 367abbbe2e840444d97f7da754516d19, type: 3}
   rowTemplate: {fileID: 9197481963319205126, guid: bba0722efe13840a2a70a14e58b270d3, type: 3}
-  totalFormat: Total {0}
-  scaledText: ', scaled to 100 % in the race'
-  step: 1
-  repeatMs: {x: 400, y: 70}
+  enabledFormat: '{0} of {1} enabled'
   rowStep: 0.012
   rowFirst: 0.12
-  resetQuestion: Set the item odds back to the defaults?
+  resetQuestion: Reset powerups for all games and mods?
   resetText: Reset
 --- !u!1931382934 &674734893
 PanelRenderer:
@@ -1854,9 +1851,9 @@ MonoBehaviour:
   createLabel: Create room
   saveLabel: Save
   trackLapsText: Track
-  defaultOddsText: Standard
-  ownOddsText: My odds
-  roomOddsText: This room's odds
+  defaultOddsText: All items
+  ownOddsText: My selection
+  roomOddsText: Room selection
   noTracksText: Choose at least one mod with tracks.
   noArenasText: Choose at least one mod with arenas.
   noCupText: The chosen mods have no cup.

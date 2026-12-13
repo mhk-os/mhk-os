@@ -110,10 +110,25 @@ namespace MHK.AI
             var desired = AILanes.Centre + wobble;
             if (WantsItem(kart) && FindPickup(kart, range, out var pickLane)) desired = pickLane;
             else if (board.aimRequested && line.Route == null) desired = line.FollowedRoadLane(board.aimLaneU) - roadShift;
-            else if (capSpeed >= kart.NormalTopSpeed && FindSpeedPad(kart, range, desired, out var padLane)) desired = padLane;
+            else if (capSpeed >= kart.NormalTopSpeed)
+            {
+                if (FindSpeedPad(kart, range, desired, out var padLane)) desired = padLane;
+                else desired = SeekWake(kart, range, desired);
+            }
             if (board.yieldRequested && board.yieldTo != null)
                 desired = (kart.transform.InverseTransformPoint(board.yieldTo.transform.position).x < 0f ? YieldLeftLane : YieldRightLane) - roadShift;
             return desired;
+        }
+
+        // Even a perfect driver still passes a blocker, dodges traps and yields to threats.
+        float SeekWake(Kart kart, float range, float desired)
+        {
+            var leader = kart.Slipstream.Aim;
+            if (leader == null || !line.TryLocate(leader.transform.position, range, out var at)
+                || at.RoadLane < AILanes.TargetMin || at.RoadLane > AILanes.TargetMax) return desired;
+            var skill = Mathf.Clamp01(difficulty.aiPrecision * Mathf.InverseLerp(60f, 125f, difficulty.topSpeedKmh));
+            if (Mathf.Abs(at.Lane - Lane) * at.Width > Mathf.Lerp(1.5f, 4f, skill)) return desired;
+            return Mathf.Lerp(desired, at.Lane, Mathf.Lerp(0.35f, 1f, skill));
         }
 
         // Small lane wishes are ignored (not when keeping clear of a kart) and lane changes glide, so frame-to-frame lane

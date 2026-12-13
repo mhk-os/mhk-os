@@ -12,6 +12,8 @@ namespace MHK.Race
         Touch,
         /// <summary>Squashes only a kart it comes down on from above. Its sides are a solid (moving) wall.</summary>
         Stomp,
+        /// <summary>Moving obstacle that can be driven through with protection but never squashes a kart.</summary>
+        Solid,
     }
 
     /// <summary>
@@ -25,7 +27,7 @@ namespace MHK.Race
     [DefaultExecutionOrder(10)]
     public partial class TrackHazard : MonoBehaviour
     {
-        [Tooltip("Touch: any contact hits. Stomp: only coming down on a kart's roof hits.")]
+        [Tooltip("Touch: any contact hits. Stomp: only coming down on a kart's roof hits. Solid: blocks without damage.")]
         public HazardKind kind = HazardKind.Touch;
         [Tooltip("Status effect id applied to the hit kart (resolved through the content registry). A shared reaction such " +
                  "as core.reaction.flatten, or a track game's own effect based on one (mhk3.hit.crushed).")]
@@ -41,11 +43,15 @@ namespace MHK.Race
 
         [NoAutoStaticsCleanup] static readonly ContactPoint[] Contacts = new ContactPoint[16];
         [AutoStaticsCleanup] static readonly List<TrackHazard> avoided = new();
+        // Pair exclusions must already be in place before the first contact, including newly activated event props.
+        [AutoStaticsCleanup] internal static readonly Dictionary<Collider, Rigidbody> Machines = new();
+        [AutoStaticsCleanup] internal static int Revision;
         // A pose change faster than this between steps is a teleport (GO, a replay seek), not motion.
         const float MaxSpeed = 80f;
 
         Rigidbody body;
         Collider shape;
+        Collider[] shapes;
         StatusEffectDefinition effect;
         bool effectResolved;
         Vector3 stepStartPos;
@@ -66,9 +72,13 @@ namespace MHK.Race
         void Awake()
         {
             body = GetComponent<Rigidbody>();
-            shape = GetComponentInChildren<Collider>();
-            if (kind == HazardKind.Touch)
-                foreach (var c in GetComponentsInChildren<Collider>()) c.isTrigger = true;
+            shapes = GetComponentsInChildren<Collider>(true);
+            foreach (var c in shapes)
+            {
+                if (c.attachedRigidbody != body) continue;
+                if (shape == null) shape = c;
+                if (kind == HazardKind.Touch) c.isTrigger = true;
+            }
             HalfWidth = shape is BoxCollider box ? box.size.x * 0.5f * Mathf.Abs(box.transform.lossyScale.x)
                 : shape != null ? Mathf.Min(shape.bounds.extents.x, shape.bounds.extents.z) : 0.5f;
         }
@@ -79,9 +89,27 @@ namespace MHK.Race
             stepStartRot = body.rotation;
             Velocity = Vector3.zero;
             if (aiAvoids) avoided.Add(this);
+            Register(body, shapes, true);
         }
 
-        void OnDisable() => avoided.Remove(this);
+        void OnDisable()
+        {
+            avoided.Remove(this);
+            Register(body, shapes, false);
+        }
+
+        internal static void Register(Rigidbody owner, Collider[] colliders, bool active)
+        {
+            foreach (var c in colliders)
+            {
+                if (active)
+                {
+                    if (c.attachedRigidbody == owner) Machines[c] = owner;
+                }
+                else if (Machines.TryGetValue(c, out var registered) && registered == owner) Machines.Remove(c);
+            }
+            Revision++;
+        }
 
         // Pose at the start of the physics step. Collision callbacks run after the step and compare against it.
         void FixedUpdate()
@@ -104,7 +132,7 @@ namespace MHK.Race
             }
         }
 
-        // Touch colliders are triggers (Awake), so only stomp hazards get collision callbacks.
+        // Solid machines only block; they do not apply a hit.
         void OnCollisionEnter(Collision c) => Hit(c);
         void OnCollisionStay(Collision c) => Hit(c);
         void OnTriggerEnter(Collider other) => Touch(other);
@@ -125,7 +153,8 @@ namespace MHK.Race
             kart = Kart.FromCollider(other);
             // A remote racer is hit by hazards on its own client (its state shows the effect).
             // Trains keep running past the parked finishers while the results screen is up.
-            def = kart == null || kart.IsRemote || kart.Eliminated || kart.Progress.Finished || kart.Effects.Ghost ? null : Effect;
+            def = kart == null || kart.IsRemote || kart.Eliminated || kart.Progress.Finished || kart.Effects.Ghost
+                || kart.Effects.Modifiers.hazardBurst != null || kart.Physics.PassingHazard(body) ? null : Effect;
             return def != null && !kart.Effects.Has(def) && !kart.Effects.HasRespawnPending;
         }
 

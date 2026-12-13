@@ -1,12 +1,17 @@
 using System;
+using System.Reflection;
+using MHK.Karts;
+using MHK.Modding;
 using MHK.Online;
+using MHK.Validation;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 namespace MHK.Tests
 {
     /// <summary>
-    /// The race messages of protocol 7 against the server: the byte vectors the Go codec pins in internal/proto
+    /// The race messages against the server: the byte vectors the Go codec pins in internal/proto
     /// (udp_test.go TestRaceMessageBytes, lobby_test.go TestRaceSlotBytes): AI slots, the AI host, the slot field of
     /// the notifies the AI host sends for AI karts and its AiStates datagrams.
     /// </summary>
@@ -16,7 +21,11 @@ namespace MHK.Tests
         const string HumanSlotHex = "01" + "0900000000000000" + "0175" + "024445" + "0163" + "016b" + "02" + "00";
 
         [Test]
-        public void ProtocolVersionIsSeven() => Assert.AreEqual(7, Protocol.Version);
+        public void HelloMatchesGo()
+        {
+            var hello = new HelloRequest { gameCommit = "ab", gameBuild = 2, rulesVersion = 3, modApi = 4, platform = "W" };
+            Assert.AreEqual("4d484b4f" + "0800" + "026162" + "02000000" + "03000000" + "04000000" + "0157", Hex(hello.Write));
+        }
 
         [Test]
         public void RaceSlotsMatchGo()
@@ -44,7 +53,7 @@ namespace MHK.Tests
             setup.grid.Add(new RaceSlot { slot = 1, accountId = 9, username = "u", country = "DE", characterId = "c", kartId = "k", platform = 2 });
             var beforeCosmetics = "0100000000000000" + "0200000000000000" + "0174" + "0c636f72652e72657665727365" + "00" + "02" + "03" + "01" + "00" + "01" + "01"
                                   + "0500000000000000" + "02"
-                                  + AiSlotHex + HumanSlotHex + "01" + "b61c" + "4200000000000000" + "20" + Repeat("07", 32) + "01" + "04" + "3c00" + "01" + "01";
+                                  + AiSlotHex + HumanSlotHex + "01" + "b61c" + "4200000000000000" + "20" + Repeat("07", 32) + "01" + "04" + "3c00" + "01" + "01" + "01";
             var hex = beforeCosmetics + "02" + "00" + "00";
             Assert.AreEqual(hex, Hex(setup.Write));
             var back = RaceSetup.Read(Reader(hex));
@@ -52,6 +61,7 @@ namespace MHK.Tests
             Assert.IsTrue(back.grid[0].ai);
             Assert.AreEqual(60, back.finishWait);
             Assert.IsTrue(back.endAtLine);
+            Assert.IsTrue(back.slipstream);
             Assert.IsTrue(back.ghostItems);
             Assert.IsFalse(back.LastManStanding);
             Assert.AreEqual(hex, Hex(back.Write));
@@ -97,12 +107,16 @@ namespace MHK.Tests
             var setup = new RaceSetup { raceId = 1, lobbyId = 2, trackId = "t", mode = 2, laps = 4, udpKey = new byte[RaceProtocol.UdpKeySize] };
             Assert.AreEqual(30, setup.finishWait);
             Assert.IsTrue(setup.ghostItems);
+            setup.slipstream = false;
+            setup.itemOdds.Add(new RaceOdds { powerupId = "pack.item", percent = 2.5f });
             var back = RaceSetup.Read(Reader(Hex(setup.Write)));
+            Assert.AreEqual(2.5f, back.itemOdds[0].percent);
             Assert.IsTrue(back.LastManStanding);
             Assert.IsFalse(back.Battle);
             Assert.AreEqual(4, back.laps);
             Assert.AreEqual(30, back.finishWait);
             Assert.IsFalse(back.endAtLine);
+            Assert.IsFalse(back.slipstream);
             Assert.IsTrue(back.ghostItems);
         }
 
@@ -130,6 +144,26 @@ namespace MHK.Tests
             Assert.AreEqual(2, back.trackVersion);
             Assert.AreEqual("core.night", back.variant);
             Assert.AreEqual(hex, Hex(back.Write));
+        }
+
+        [Test]
+        public void LiveChecksRecognizeSlipstreamAfterALargeModEffectTable()
+        {
+            var pack = AssetDatabase.LoadAssetAtPath<ContentPack>("Packages/org.mhkose.sdk/Settings/Game.asset");
+            var boost = (StatusEffectDefinition)pack.content.Find(d => d != null && d.Id == KartSlipstream.EffectId);
+            var effects = new EffectSet(id => id == KartSlipstream.EffectId ? boost : null);
+            var loaded = new RaceLoaded();
+            for (var i = 0; i < 80; i++) loaded.effects.Add($"a.mod.effect{i}");
+            loaded.effects.Add(KartSlipstream.EffectId);
+
+            var map = typeof(RemoteKartChecks).GetMethod("MapEffectBits", BindingFlags.NonPublic | BindingFlags.Static);
+            var bits = (ulong[])map.Invoke(null, new object[] { effects, loaded.effects });
+            var active = effects.Describe(bits[loaded.effects.Count - 1]);
+            Assert.IsFalse(active.unknown);
+            Assert.IsTrue(active.speedBoost);
+            Assert.Greater(active.maxSpeed, 1f);
+            Assert.Greater(active.acceleration, 1f);
+            Assert.IsTrue(effects.Describe(bits[0]).unknown);
         }
 
         [Test]

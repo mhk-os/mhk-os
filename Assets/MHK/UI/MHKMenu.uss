@@ -441,9 +441,9 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .preview-off #odds-total { display: none; }
 .odds-group { flex-direction: row; align-items: flex-end; padding: 14px 12px 4px 12px; border-bottom-width: 1px; border-color: var(--mhk-divider); margin-bottom: 3px; }
 .odds-group-name { flex-grow: 1; -unity-font-definition: var(--font-bold); font-size: 16px; color: var(--mhk-gray-500); letter-spacing: 1px; }
-.odds-group-total { width: 110px; margin-right: 64px; -unity-font-definition: var(--font-bold); font-size: 16px; color: var(--mhk-gray-500); -unity-text-align: middle-center; }
 .odds-row {
     flex-direction: row; align-items: center;
+    background-image: none; background-color: transparent; min-height: 54px;
     margin: 1px 0; padding: 0 6px 0 10px;
     border-width: 2px; border-color: transparent; border-radius: 10px;
 }
@@ -451,12 +451,10 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .odds-row:hover { background-color: var(--mhk-row-hover); }
 .odds-row:focus { border-color: var(--mhk-accent); background-color: var(--mhk-accent-soft); }
 .odds-icon { width: 44px; height: 44px; flex-shrink: 0; margin-right: 14px; background-size: contain; }
-.odds-name { flex-grow: 1; flex-shrink: 1; font-size: 21px; color: var(--mhk-gray-900); }
-.mhk-button.odds-step { min-width: 64px; min-height: 42px; padding: 2px 12px 6px 12px; margin: 3px 2px; }
-.mhk-button.odds-step .icon { width: 34px; height: 34px; }
-.odds-value { width: 110px; flex-shrink: 0; -unity-font-definition: var(--font-bold); font-size: 22px; color: var(--mhk-gray-900); -unity-text-align: middle-center; }
-.odds-row.zero .odds-name, .odds-row.zero .odds-value, TemplateContainer.sample-zero .odds-name, TemplateContainer.sample-zero .odds-value { color: var(--mhk-gray-400); }
-.odds-row.zero .odds-icon, TemplateContainer.sample-zero .odds-icon { opacity: 0.4; }
+.odds-name { flex-grow: 1; flex-shrink: 1; font-size: 21px; color: var(--mhk-gray-900); -unity-text-align: middle-left; }
+.odds-battle { margin-right: 16px; font-size: 17px; color: var(--mhk-gray-500); }
+.odds-row.off .odds-name, TemplateContainer.sample-off .odds-name { color: var(--mhk-gray-500); }
+.odds-row.off .odds-icon, TemplateContainer.sample-off .odds-icon { opacity: 0.4; }
 
 /* UI Layout: ul-screen is the race screen at full UI size, scaled down (inline) to fit ul-frame. ul-gizmo lies over it at
  * the frame's size, so the picked element's frame (ul-box), its handles (ul-handle, placed by code) and the snap guides keep

@@ -19,6 +19,7 @@ namespace MHK.Karts
             UpdateRunOver(effects != null && effects.RunOverActive, h);
             if (snap)
             {
+                if (kart != null) kart.Slipstream.Cut();
                 Body.position = position;
                 Body.rotation = rotation;
                 transform.SetPositionAndRotation(position, rotation);

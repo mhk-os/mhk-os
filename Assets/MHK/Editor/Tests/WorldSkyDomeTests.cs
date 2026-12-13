@@ -18,6 +18,45 @@ namespace MHK.Tests
         }
 
         [Test]
+        public void PortalRendersDestinationAndThenRestoresViewerSkyAndWeatherCover()
+        {
+            var root = new GameObject("Skies");
+            try
+            {
+                MeshRenderer Shell(string name)
+                {
+                    var child = new GameObject(name);
+                    child.transform.SetParent(root.transform, false);
+                    return child.AddComponent<MeshRenderer>();
+                }
+                var sky = root.AddComponent<WorldSkyDome>();
+                var main = sky.defaultSky = Shell("Outside");
+                var reef = Shell("Reef");
+                var hill = Shell("Hill");
+                var dry = new Bounds(Vector3.left * 10, Vector3.one * 8);
+                var wet = new Bounds(Vector3.right * 10, Vector3.one * 8);
+                sky.regions = new[]
+                {
+                    new WorldSkyDome.Region { bounds = dry, sky = reef, sheltered = true },
+                    new WorldSkyDome.Region { bounds = wet, sky = hill }
+                };
+                sky.SetView(dry.center);
+                Assert.IsTrue(reef.enabled && !hill.enabled && !main.enabled);
+                sky.SetView(wet.center);
+                Assert.IsTrue(hill.enabled && !reef.enabled && !main.enabled);
+                sky.SetView(dry.center);
+                Assert.IsTrue(reef.enabled && !hill.enabled && !main.enabled);
+                sky.SetView(Vector3.zero);
+                Assert.IsTrue(main.enabled && !reef.enabled && !hill.enabled);
+                CollectionAssert.AreEqual(new[] { dry }, sky.ShelteredRegions);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void LegacyFollowerRestoresAuthoredPlacementAfterMovingAndShrinking()
         {
             var dome = new GameObject("Legacy sky");

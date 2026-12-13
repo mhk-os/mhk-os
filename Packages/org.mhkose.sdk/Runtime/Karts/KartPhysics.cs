@@ -248,6 +248,7 @@ namespace MHK.Karts
 
         public void Teleport(Vector3 position, Quaternion rotation)
         {
+            if (kart != null) kart.Slipstream.Cut();
             Body.position = position;
             Body.rotation = rotation;
             transform.SetPositionAndRotation(position, rotation);
@@ -295,7 +296,8 @@ namespace MHK.Karts
             if (profile == null) return;
             physicsScene = gameObject.scene.GetPhysicsScene();
             UpdateIntangible(GhostKart || (effects != null && effects.GhostActive), h);
-            // A ploughing kart lets other karts through like a flattened one. Items and hazards still hit it.
+            UpdateHazardPassage(effects != null ? effects.Modifiers.hazardBurst : null);
+            // A ploughing kart lets other karts through like a flattened one.
             UpdateRunOver(effects != null && (effects.RunOverActive || effects.PloughActive), h);
             UpdatePropKnock(effects != null && !Suspended ? effects.PropKnockSpeed : 0f, h);
             if (Suspended)

@@ -114,22 +114,28 @@ namespace MHK.UI
         {
             var same = id == trackId;
             var track = Content.Get<TrackDefinition>(id);
-            var key = variant ?? (same ? variantKey : "");
+            var saved = Settings.RaceFor(GameMode.TimeTrial).ChoiceFor(id);
+            var key = variant ?? (same ? variantKey : saved?.variant ?? "");
             // Records are races, so an arena's keys name its circuit course.
             if (track != null) key = (TrackVariants.ForMode(track, key, false) ?? TrackVariants.ForMode(track, "", false))?.Key ?? "";
-            var oneLap = (singleLap ?? (same && this.singleLap)) && (track == null || track.defaultLaps > 1);
+            var oneLap = (singleLap ?? (same ? this.singleLap : saved?.singleLap == true)) && (track == null || track.defaultLaps > 1);
             var cls = engineClass ?? (same ? this.engineClass : BestClass(id, key, oneLap));
-            if (!same || cls != this.engineClass || key != variantKey || oneLap != this.singleLap)
+            SetSlot(id, cls, key, oneLap);
+            Flow.Show(this);
+        }
+
+        internal void SetSlot(string id, Difficulty cls, string key, bool oneLap)
+        {
+            if (id != trackId || cls != engineClass || key != variantKey || oneLap != singleLap)
             {
                 trackId = id;
-                this.engineClass = cls;
+                engineClass = cls;
                 variantKey = key;
-                this.singleLap = oneLap;
+                singleLap = oneLap;
                 ClearPicks();
                 PickOwnBest();
                 ResetLeaderboard();
             }
-            Flow.Show(this);
         }
 
         // The time trial session the menu came back from last (so a later return to the menu does not reopen it).
@@ -284,6 +290,10 @@ namespace MHK.UI
         // Another class, variant or lap count: ghosts of different ones are not raced together, records and boards differ.
         void SlotChanged()
         {
+            var trial = Settings.RaceFor(GameMode.TimeTrial);
+            trial.difficulty = engineClass;
+            trial.RememberTrack(trackId, variantKey, singleLap);
+            Flow.Get<RecordsScreen>().FocusTrack(trackId, engineClass);
             ClearPicks();
             PickOwnBest();
             SetStatus("");
@@ -560,15 +570,13 @@ namespace MHK.UI
             // The personal best races as such (the split reference), the other picks follow in pick order.
             var best = Store.Best(track.Id, variantKey, Laps, engineClass);
             var selection = Selection;
-            selection.mode = GameMode.TimeTrial;
-            selection.lobbyPick = LobbyPick.None;
+            selection.SelectMode(GameMode.TimeTrial, Settings, Content);
             selection.track = track;
             selection.variantKey = variantKey;
             selection.timeTrialLaps = singleLap ? 1 : 0;
             selection.difficulty = engineClass;
             selection.trackFixed = true;
             selection.raceOwnBest = best != null && pickOrder.Contains(best.Id);
-            selection.ghostIds.Clear();
             selection.ghostIds.AddRange(pickOrder.Where(id => best == null || id != best.Id));
             Flow.Show<CharacterScreen>();
         }

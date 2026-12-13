@@ -13,7 +13,7 @@ namespace MHK.Race
     /// stay with invisible physics props of the same motion).
     /// </summary>
     [RequireComponent(typeof(Animator))]
-    public class PropAnimator : MonoBehaviour
+    public partial class PropAnimator : MonoBehaviour
     {
         [Tooltip("Clip played on this prop.")]
         public AnimationClip clip;
@@ -62,7 +62,11 @@ namespace MHK.Race
             graph = PlayableGraph.Create(name + ".Prop");
             playable = AnimationClipPlayable.Create(graph, current);
             AnimationPlayableOutput.Create(graph, "Prop", animator).SetSourcePlayable(playable);
-            if (PhysicsDriven) StartPhysicsDriven(animator);
+            if (PhysicsDriven)
+            {
+                StartPhysicsDriven(animator);
+                if (started) RegisterMovingWalls();
+            }
             else StartCosmetic();
         }
 
@@ -143,12 +147,19 @@ namespace MHK.Race
 
         void Update()
         {
-            if (PhysicsDriven || !graph.IsValid() || current == null) return;
-            playable.SetTime(ClipTime(RaceClock.RenderSeconds));
+            if (!graph.IsValid() || current == null) return;
+            if (PhysicsDriven)
+            {
+                if (previews != null) DrawPreviews(RaceClock.RenderSeconds);
+                return;
+            }
+            var now = RaceClock.RenderSeconds;
+            playable.SetTime(ClipTime(now + cosmeticRush.Lead(now)));
         }
 
         void OnDisable()
         {
+            StopPreviews();
             if (graph.IsValid()) graph.Destroy();
         }
     }

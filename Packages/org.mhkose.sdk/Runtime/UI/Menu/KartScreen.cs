@@ -61,7 +61,11 @@ namespace MHK.UI
         {
             Selection.kart = k;
             if (Selection.lobbyPick == LobbyPick.Loadout) LobbyScreen.ChooseLoadout(Flow, Selection.character, k);
-            else Flow.ShowTrackChoice();
+            else
+            {
+                Settings.lastKartId = k.Id;
+                Flow.ShowTrackChoice();
+            }
         }
 
         static void SetFill(VisualElement bar, float value) => bar.style.scale = new Scale(new Vector3(Mathf.Clamp01(value), 1f, 1f));

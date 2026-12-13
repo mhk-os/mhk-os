@@ -44,7 +44,8 @@ namespace MHK.Race
         Camera viewer, linked;
         ChaseCamera chase;
         int poseCount;
-        bool liveView, linkedInside, separateSkies;
+        bool liveView, separateSkies;
+        int linkedRegion;
         Window occluder;
 
         internal static void Bind(TrackRuntime track, Camera camera, Shader shader)
@@ -78,13 +79,13 @@ namespace MHK.Race
             foreach (var root in track.gameObject.scene.GetRootGameObjects())
             {
                 var dome = root.GetComponentInChildren<WorldSkyDome>();
-                if (dome == null || dome.interior == null || dome.interior.Length == 0) continue;
+                if (dome == null || !dome.HasRegions) continue;
                 sky = dome;
                 break;
             }
-            if (sky != null && sky.sheltered)
+            if (sky != null && sky.HasShelter)
                 weather = FindObjectsByType<WeatherEffect>(FindObjectsInactive.Include);
-            separateSkies = sky != null && sky.interiorPanorama.x != 0f && sky.exteriorPanorama.x != 0f;
+            separateSkies = sky != null && sky.exteriorPanorama.x != 0f && (sky.interiorPanorama.x != 0f || sky.regions is { Length: > 0 });
             RenderPipelineManager.beginCameraRendering += CullOtherWorld;
             RenderPipelineManager.endCameraRendering += RestoreKarts;
             var go = new GameObject("Portal view");
@@ -105,12 +106,12 @@ namespace MHK.Race
             if (!liveView || (camera != viewer && camera != linked)) return;
             if (!separateSkies && (camera != viewer || occluder == null)) return;
             var eye = camera.transform.position;
-            var inside = separateSkies && (camera == linked ? linkedInside : sky.region.Contains(eye));
+            var world = !separateSkies ? 0 : camera == linked ? linkedRegion : sky.RegionAt(eye);
             for (var i = 0; i < Kart.All.Count; i++)
             {
                 var kart = Kart.All[i];
                 var centre = kart.transform.position;
-                if (separateSkies ? sky.region.Contains(centre) == inside : !occluder.gate.TryCrossing(eye, centre, out _)) continue;
+                if (separateSkies ? sky.RegionAt(centre) == world : !occluder.gate.TryCrossing(eye, centre, out _)) continue;
                 kart.GetComponentsInChildren(false, parts);
                 foreach (var part in parts)
                 {
@@ -168,6 +169,7 @@ namespace MHK.Race
             PlaceEye();
             var eye = viewer.transform.position;
             if (sky != null) sky.SetView(eye);
+            var world = sky != null ? sky.RegionAt(eye) : 0;
             GeometryUtility.CalculateFrustumPlanes(viewer, frustum);
             var low = GraphicsQuality.Tier == GraphicsPreset.Low;
             // Low can afford one live view. A distant opening keeps the authored view instead of
@@ -180,7 +182,7 @@ namespace MHK.Race
                 var gate = window.gate;
                 if (!gate.isActiveAndEnabled || !gate.portalWindow.enabled) continue;
                 if (Vector3.Dot(gate.transform.forward, gate.transform.position - eye) <= 0f) continue;
-                if (sky != null && sky.region.Contains(eye) != sky.region.Contains(gate.transform.position)) continue;
+                if (sky != null && world != sky.RegionAt(gate.transform.position)) continue;
                 var bounds = gate.portalWindow.bounds;
                 if (!GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
                 var area = Aperture(gate.transform, bounds, out var rect);
@@ -345,8 +347,8 @@ namespace MHK.Race
             gate.portalWindow.forceRenderingOff = true;
             // Weather meshes follow the main eye in LateUpdate, after this offscreen pass. Never reuse the
             // preceding city frame's streaks or splashes when viewing a sheltered exit through a window.
-            linkedInside = sky != null && sky.region.Contains(exit.position);
-            var dry = weather != null && linkedInside;
+            linkedRegion = sky != null ? sky.RegionAt(exit.position) : 0;
+            var dry = weather != null && sky.IsSheltered(linkedRegion);
             if (dry) foreach (var effect in weather) effect.HideForPortal(true);
             try
             {

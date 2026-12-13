@@ -7,7 +7,7 @@
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
             <ui:VisualElement name="main" class="page-main center anim from-left">
-                <ui:VisualElement name="settings-panel" class="panel rule-panel">
+                <ui:ScrollView name="settings-panel" mode="Vertical" horizontal-scroller-visibility="Hidden" class="panel rule-panel" style="flex-grow: 0;">
                     <ui:VisualElement name="rule-rows" class="rule-rows">
                         <ui:VisualElement class="setting-row rule-row setting-dropdown">
                             <ui:VisualElement class="icon rule-icon i-speed" />
@@ -77,7 +77,7 @@
                             </ui:Button>
                         </ui:VisualElement>
                     </ui:VisualElement>
-                </ui:VisualElement>
+                </ui:ScrollView>
             </ui:VisualElement>
             <ui:VisualElement name="side" class="page-side select-side race-side anim from-right" picking-mode="Ignore">
                 <ui:VisualElement name="showcase-area" class="select-stage" picking-mode="Ignore">

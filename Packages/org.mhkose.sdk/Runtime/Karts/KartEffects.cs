@@ -84,7 +84,7 @@ namespace MHK.Karts
         public bool Starred => Modifiers.starred;
         /// <summary>
         /// An effect with <see cref="StatusEffectDefinition.ploughsThrough"/> is active. Other karts pass through the kart
-        /// (<see cref="KartPhysics.RunOver"/>) and it knocks props out of its way. Items and hazards still hit it.
+        /// (<see cref="KartPhysics.RunOver"/>) and it knocks props out of its way. Hazard protection is separate.
         /// </summary>
         public bool PloughActive => Modifiers.plough;
         /// <summary>
@@ -573,6 +573,9 @@ namespace MHK.Karts
                 var d = e.Definition;
                 if (d.Spins && (nextSpin == null || d.steadySpin)) nextSpin = d;
             }
+            // An item can be used after the kart's Step but before PhysX simulates this same tick.
+            if (m.hazardBurst != null && Modifiers.hazardBurst == null && kart != null && !kart.IsRemote && kart.Physics != null)
+                kart.Physics.BeginHazardPassage(m.hazardBurst);
             Modifiers = m;
             SetSpin(nextSpin, cancelled);
         }

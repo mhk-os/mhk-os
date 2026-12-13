@@ -161,8 +161,9 @@ namespace MHK.Online
             w.ListCount(count, LobbyLimits.ItemOdds);
             for (var i = 0; i < count; i++)
             {
-                w.String(odds[i].id, LobbyLimits.ContentId);
-                w.F32(odds[i].percent);
+                var item = odds[i];
+                w.String(item.id, LobbyLimits.ContentId);
+                w.F32(item.Enabled ? 100f : 0f);
             }
         }
 
@@ -290,7 +291,7 @@ namespace MHK.Online
         /// <summary>0 = each track's default, else 1-100.</summary>
         public int laps;
         public bool items = true;
-        /// <summary>Empty = default odds.</summary>
+        /// <summary>Empty = standard pool. Otherwise positive entries enable their usual position-dependent weights.</summary>
         public List<PowerupOdds> itemOdds = new();
         /// <summary>Most AI karts in a race (0 = none, at most <see cref="maxPlayers"/> - 1): humans + min(maxAi, maxPlayers - humans) race.</summary>
         public int maxAi = DefaultMaxPlayers - 1;
@@ -308,6 +309,8 @@ namespace MHK.Online
         public bool endAtLine;
         /// <summary>Eliminated racers (battles, Last Man Standing) pick up light powerups, else they drive through item boxes.</summary>
         public bool ghostItems = true;
+        /// <summary>Driving behind another kart can earn a speed boost.</summary>
+        public bool slipstream = true;
 
         /// <summary>Room size the Create room screen starts with.</summary>
         public const int DefaultMaxPlayers = 10;
@@ -348,6 +351,7 @@ namespace MHK.Online
             w.U16((ushort)Math.Clamp(finishWait, 0, ushort.MaxValue));
             w.Bool(endAtLine);
             w.Bool(ghostItems);
+            w.Bool(slipstream);
         }
 
         public static RoomSettings Read(WireReader r) => new()
@@ -356,6 +360,7 @@ namespace MHK.Online
             anticheat = r.Bool(), engineClass = r.U8(), laps = r.U8(), items = r.Bool(), itemOdds = LobbyWire.Odds(r),
             maxAi = r.U8(), maxPlayers = r.U8(), trackPick = r.U8(), racesPerSet = r.U8(), cupId = r.String(LobbyLimits.ContentId),
             trackIds = LobbyWire.Strings(r, LobbyLimits.TrackIds, LobbyLimits.ContentId), finishWait = r.U16(), endAtLine = r.Bool(), ghostItems = r.Bool(),
+            slipstream = r.Bool(),
         };
     }
 

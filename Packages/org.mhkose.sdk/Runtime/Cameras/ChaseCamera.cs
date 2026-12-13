@@ -155,6 +155,8 @@ namespace MHK.Cameras
 
         bool HasTarget => target is UnityEngine.Object o ? o != null : target != null;
 
+        internal bool HidesKart(Kart kart) => isActiveAndEnabled && kartHidden && ReferenceEquals(target, kart);
+
         bool PitchGrounded => target.GroundContacts >= groundPitchMinWheels;
 
         void Awake()
@@ -188,10 +190,20 @@ namespace MHK.Cameras
             maxDist = BoomUnset;
         }
 
+        SlipstreamWind wind;
+
+        void OnDisable() => wind?.Hide();
+
         void LateUpdate()
         {
             if (HasTarget) PollViewInput();
             UpdatePose(Time.deltaTime);
+            if (HasTarget && target is Kart kart && CurrentMode == Mode.Chase && !kart.CurrentInput.lookBack && kart.Slipstream.Visible)
+            {
+                wind ??= new SlipstreamWind(transform, screen: true);
+                wind.ShowScreen(RaceManager.Current.RaceCamera, kart.Slipstream);
+            }
+            else wind?.Hide();
         }
 
         void PollViewInput()

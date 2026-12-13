@@ -84,6 +84,10 @@ namespace MHK.Core
         {
             Settings = JsonStore.Load<UserSettings>(SettingsFile);
             Settings.graphics.Upgrade();
+            // Legacy saves contain percentages. A positive entry means this item was allowed.
+            PowerupOdds.Normalize(Settings.ownItemOdds);
+            if (Settings.lastRoom != null) PowerupOdds.Normalize(Settings.lastRoom.itemOdds);
+            foreach (var room in Settings.otherRoomModes) PowerupOdds.Normalize(room.itemOdds);
             if (Settings.uiLayout.NeedsUpgrade) Settings.uiLayout.Upgrade(JsonStore.Load<UiLayoutSettings.Legacy>(SettingsFile));
             commandLineGraphics.Apply(Settings);
             ScreenSetup.ApplyAtStartup(Settings.graphics);

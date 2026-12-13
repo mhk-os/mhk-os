@@ -22,7 +22,7 @@ namespace MHK.Tests
             effects = kart.Effects;
             Invoke(effects, "Awake");
 
-            puddle = Spin("mhke.hit.waterbomb", 2f, 3f);
+            puddle = Spin("mhke.hit.waterbomb", 2f, 6f);
             puddle.lockControls = true;
             puddle.steadySpin = true;
             banana = Spin("mhkt.hit.banana", 3f, 2f);
@@ -42,10 +42,11 @@ namespace MHK.Tests
         public void PuddleKeepsFullSpeedUntilUnlockAndSnapsForward()
         {
             effects.Apply(puddle);
+            Assert.That(Turn(0.0625f), Is.EqualTo(135f).Within(0.001f));
             Tick(1.875f);
-            Render(1.875f);
+            Render(1.8125f);
             Assert.IsTrue(effects.ControlsLocked);
-            Assert.That(Turn(0.0625f), Is.EqualTo(67.5f).Within(0.001f));
+            Assert.That(Turn(0.0625f), Is.EqualTo(135f).Within(0.001f));
             Assert.AreNotEqual(0f, effects.SpinAngle);
 
             Tick(0.125f);
@@ -97,7 +98,7 @@ namespace MHK.Tests
             effects.Apply(puddle, durationOverride: 0.25f);
             Assert.AreEqual(before, effects.SpinAngle);
             Tick(0.1875f);
-            Assert.That(Turn(0.0625f), Is.EqualTo(67.5f).Within(0.001f));
+            Assert.That(Turn(0.0625f), Is.EqualTo(135f).Within(0.001f));
 
             before = effects.SpinAngle;
             Tick(0.0625f);
@@ -118,7 +119,7 @@ namespace MHK.Tests
             Assert.AreNotEqual(0f, before);
             effects.Apply(puddle, usage: 7);
             Assert.AreEqual(before, effects.SpinAngle);
-            Assert.That(Turn(0.0625f), Is.EqualTo(67.5f).Within(0.001f));
+            Assert.That(Turn(0.0625f), Is.EqualTo(135f).Within(0.001f));
             effects.RemoveUsage(7);
             Render(0.0625f);
             Assert.AreEqual(0f, effects.SpinAngle);
@@ -166,7 +167,7 @@ namespace MHK.Tests
             effects.SyncRemote(new[] { puddle });
             Assert.AreEqual(before, effects.SpinAngle);
             Tick(0.1875f);
-            Assert.That(Turn(0.0625f), Is.EqualTo(67.5f).Within(0.001f));
+            Assert.That(Turn(0.0625f), Is.EqualTo(135f).Within(0.001f));
             effects.SyncRemote(System.Array.Empty<StatusEffectDefinition>());
             Assert.AreEqual(0f, effects.SpinAngle);
             Assert.IsFalse(effects.ControlsLocked);

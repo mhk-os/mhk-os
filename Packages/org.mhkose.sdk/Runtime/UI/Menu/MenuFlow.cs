@@ -62,10 +62,7 @@ namespace MHK.UI
             MusicPlayer.PlayMenu(menuMusicVolume);
 
             var settings = GameRoot.Instance.Settings;
-            var last = Content.Get<CharacterDefinition>(settings.lastCharacterId);
-            var all = Content.All<CharacterDefinition>();
-            Selection.character = last != null ? last : all.Count > 0 ? all[0] : null;
-            Selection.kart = Content.DefaultKart(Selection.character);
+            Selection.RestoreDriver(settings, Content);
             Selection.difficulty = settings.lastDifficulty;
             ShowcaseSelection();
             var start = settings.graphicsChosen || firstRunScreen == null ? StartScreen() : firstRunScreen;
@@ -76,6 +73,20 @@ namespace MHK.UI
             // A screen asked for (online lobby, mods), else back to the track's records page after a time trial.
             if (reopen != null) Show(GetComponentInChildren(reopen, true) as MenuScreen);
             else TrackRecordsScreen.ReturnAfterRace(this);
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            if (paused) SaveOpenRaceSettings();
+        }
+
+        void OnApplicationQuit() => SaveOpenRaceSettings();
+
+        void SaveOpenRaceSettings()
+        {
+            if (Current is RaceSettingsScreen or RoomSettingsScreen or TrackListScreen or RecordsScreen or TrackRecordsScreen
+                || history.Contains(Get<RaceSettingsScreen>()))
+                GameRoot.Instance.SaveSettings();
         }
 
         // The built-in mods download while they are missing (unless the player skipped it), else the title.

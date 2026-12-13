@@ -133,7 +133,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>One item odd of a race (powerup id, percent).</summary>
+    /// <summary>One item switch. The legacy percent field is zero for off and positive for on.</summary>
     public struct RaceOdds
     {
         public string powerupId;
@@ -212,6 +212,8 @@ namespace MHK.Online
         public bool endAtLine;
         /// <summary>Eliminated racers pick up light powerups (battles, Last Man Standing), else they drive through item boxes.</summary>
         public bool ghostItems = true;
+        /// <summary>Driving behind another kart can earn a speed boost.</summary>
+        public bool slipstream = true;
 
         public ushort Type => RaceProtocol.RaceSetup;
         public long RaceId => raceId;
@@ -252,6 +254,7 @@ namespace MHK.Online
             w.U16((ushort)Mathf.Clamp(finishWait, 0, ushort.MaxValue));
             w.Bool(endAtLine);
             w.Bool(ghostItems);
+            w.Bool(slipstream);
             // The racers' cosmetics, one list per grid entry in grid order, after the fields older readers know.
             w.ListCount(grid.Count, RaceProtocol.MaxRacers);
             foreach (var s in grid) CosmeticWire.Write(w, s.cosmetics, RaceProtocol.MaxContentId);
@@ -277,6 +280,7 @@ namespace MHK.Online
             m.finishWait = r.U16();
             m.endAtLine = r.Bool();
             m.ghostItems = r.Bool();
+            m.slipstream = r.Bool();
             if (r.Remaining > 0) ReadCosmetics(r, m.grid);
             return m;
         }

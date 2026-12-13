@@ -45,6 +45,7 @@ namespace MHK.UI
         // In the lobby the driver's default kart counts only when it is lobby content (the No kart always is).
         KartDefinition DefaultKart(CharacterDefinition c)
         {
+            if (Selection.lobbyPick == LobbyPick.None && c == Selection.character && Selection.kart != null) return Selection.kart;
             var kart = Content.DefaultKart(c);
             return Selection.lobbyPick != LobbyPick.Loadout || (kart != null && kart.IsNoKart)
                    || LobbyScreen.LobbyContent<KartDefinition>().Contains(kart) ? kart : null;
@@ -68,9 +69,13 @@ namespace MHK.UI
 
         protected override void Pick(CharacterDefinition c)
         {
-            Selection.character = c;
-            if (Selection.lobbyPick != LobbyPick.Loadout) Settings.lastCharacterId = c.Id;
             Selection.kart = DefaultKart(c);
+            Selection.character = c;
+            if (Selection.lobbyPick != LobbyPick.Loadout)
+            {
+                Settings.lastCharacterId = c.Id;
+                Settings.lastKartId = Selection.kart?.Id;
+            }
             Flow.Show<KartScreen>();
         }
     }

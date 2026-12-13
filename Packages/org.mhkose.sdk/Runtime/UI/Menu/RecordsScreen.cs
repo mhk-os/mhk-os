@@ -65,8 +65,11 @@ namespace MHK.UI
 
         protected override void Bind()
         {
-            if (!classChosen) hubClass = MenuSelection.TimeTrialClass;
-            classChosen = true;
+            if (!classChosen)
+            {
+                var trial = Settings.RaceFor(GameMode.TimeTrial);
+                FocusTrack(trial.trackId, trial.difficulty);
+            }
             status = Q<Label>("ghost-status");
             open = OnClick("open", OpenTrack, click: false);
             SetStatus("");
@@ -125,6 +128,7 @@ namespace MHK.UI
             {
                 Click();
                 hubClass = (Difficulty)index;
+                Settings.RaceFor(GameMode.TimeTrial).difficulty = hubClass;
                 ShowBests();
                 ShowWorldRecords();
                 MarkClass(Q<VisualElement>("rec-classes"));
@@ -374,6 +378,7 @@ namespace MHK.UI
         {
             if (shownTrackId == null) return;
             Click();
+            Settings.RaceFor(GameMode.TimeTrial).trackId = shownTrackId;
             Flow.Get<TrackRecordsScreen>().Open(shownTrackId, hubClass);
         }
     }

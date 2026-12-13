@@ -380,6 +380,7 @@ namespace MHK.Online
                 powerupsEnabled = s.items,
                 online = true,
                 ghostItems = s.ghostItems,
+                slipstream = s.slipstream,
             };
             session.trackIds.Add(s.trackId);
             session.variants.Add(s.variant);
@@ -448,6 +449,8 @@ namespace MHK.Online
         public void SendLoaded(RaceLoaded loaded)
         {
             loaded.raceId = RaceId;
+            // A disabled boost has no index in kart states or the live validator's effect table.
+            if (!Setup.slipstream) loaded.effects.RemoveAll(id => string.Equals(id, KartSlipstream.EffectId, StringComparison.OrdinalIgnoreCase));
             effectIds.Clear();
             effectIds.AddRange(loaded.effects);
             IndexEffects();
