@@ -57,7 +57,7 @@
                                 <ui:Button class="mhk-button small secondary icon-only number-step">
                                     <ui:VisualElement class="icon i-remove" />
                                 </ui:Button>
-                                <ui:TextField value="Track" class="acc-input number-field" />
+                                <ui:TextField value="3" class="acc-input number-field" />
                                 <ui:Button class="mhk-button small secondary icon-only number-step">
                                     <ui:VisualElement class="icon i-add" />
                                 </ui:Button>

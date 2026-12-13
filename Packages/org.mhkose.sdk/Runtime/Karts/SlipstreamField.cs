@@ -55,23 +55,33 @@ namespace MHK.Karts
         {
             if (!running) return;
             var eye = cam.transform.position;
+            var forward = cam.transform.forward;
             var reach = GraphicsQuality.Tier == GraphicsPreset.Low ? LowWindDistance : WindDistance;
             var field = race.Karts;
             for (var i = 0; i < field.Count; i++)
             {
                 var kart = field[i];
-                if (kart == null || kart.Slipstream.WindStrength <= 0f || kart.Effects.Hidden || kart.LeaveFade <= 0f
-                    || (kart.transform.position - eye).sqrMagnitude > reach * reach) continue;
-                wind ??= new SlipstreamWind();
+                if (kart == null || kart.Slipstream.WindStrength <= 0f || kart.Effects.Hidden || kart.LeaveFade <= 0f) continue;
                 var strength = kart.Slipstream.WindStrength * kart.LeaveFade;
-                if (!kart.Slipstream.Tunnel)
-                    wind.ShowFlecks(cam, kart.transform, strength);
-                else
+                var boosting = kart.Slipstream.Tunnel;
+                var target = ReferenceEquals(view.Target, kart);
+                if (target && view.CurrentMode == ChaseCamera.Mode.Chase && !kart.CurrentInput.lookBack)
                 {
-                    if (!view.HidesKart(kart)) wind.ShowTunnel(cam, kart.transform, strength);
-                    if (ReferenceEquals(view.Target, kart) && view.CurrentMode == ChaseCamera.Mode.Chase && !kart.CurrentInput.lookBack)
-                        wind.ShowRim(cam, strength);
+                    wind ??= new SlipstreamWind();
+                    wind.ShowChase(cam, kart.transform, view.HidesKart(kart), boosting, strength);
+                    continue;
                 }
+
+                var delta = kart.transform.position - eye;
+                if (delta.sqrMagnitude > reach * reach || view.HidesKart(kart)) continue;
+                // A follower can pass right through the leader's chase camera. Don't give that view its tunnel.
+                if (!target)
+                {
+                    strength *= Mathf.InverseLerp(2.2f, 3.8f, Vector3.Dot(delta, forward));
+                    if (strength <= 0f) continue;
+                }
+                wind ??= new SlipstreamWind();
+                wind.ShowWorld(cam, kart.transform, boosting, strength);
             }
         }
 

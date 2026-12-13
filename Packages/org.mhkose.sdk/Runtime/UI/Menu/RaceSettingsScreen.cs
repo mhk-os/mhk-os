@@ -20,8 +20,8 @@ namespace MHK.UI
     /// </summary>
     public class RaceSettingsScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Laps value when the track's own lap count is used (it fits the number field).")]
-        string lapsTrackText = "Track";
+        [SerializeField, Tooltip("Tooltip of the Laps row ({0} = the track's own laps).")]
+        string lapsTipFormat = "Enter 0 to use the track default ({0}).";
         [SerializeField, Tooltip("Powerups value with all items enabled.")]
         string standardText = "Standard";
         [SerializeField, Tooltip("Powerups value with a custom selection.")]
@@ -122,8 +122,11 @@ namespace MHK.UI
             if (racing) BindOpponents(s, battle || lastMan ? 1 : 0, champ);
             var afterVariants = rules.Container.childCount;
             if (single)
-                rules.Number("flag", "Laps", "Track races the track's own lap count", 0, MaxLaps,
-                    () => s.useTrackLaps ? 0 : Mathf.Clamp(s.laps, 1, MaxLaps), v => SelectLaps(s, v), lapsTrackText, lapsRangeFormat);
+            {
+                var row = rules.Row("flag", "Laps", string.Format(lapsTipFormat, s.track.defaultLaps));
+                rules.BindNumber(row, 0, MaxLaps, () => s.useTrackLaps ? 0 : Mathf.Clamp(s.laps, 1, MaxLaps),
+                    v => SelectLaps(s, v), range: lapsRangeFormat).Refresh(s.track.defaultLaps);
+            }
             // Time trials race one lap or the track's laps (MenuSelection.timeTrialLaps 1 or 0).
             if (timeTrialLaps)
                 rules.Choice("flag", "Laps", null, () => 2, () => s.timeTrialLaps == 1 ? 0 : 1,

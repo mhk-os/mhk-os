@@ -12,7 +12,7 @@ namespace MHK.Tests
     {
         const int GroundLayer = 31;
         const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        // The solver uses millimetre probes: isolate by height without losing horizontal float precision.
+        // Isolate the solver's millimetre probes by height without losing horizontal float precision.
         static readonly Vector3 Origin = new(0f, 1000f, 0f);
         readonly List<Kart> karts = new();
         GameObject root;
@@ -208,6 +208,97 @@ namespace MHK.Tests
             Assert.IsTrue(lob.Landed);
             Assert.That(lob.transform.position.x, Is.EqualTo(70f).Within(0.01f));
             Assert.That(lob.transform.position.z, Is.EqualTo(80f).Within(0.01f));
+        }
+
+        [Test]
+        public void HighLobThroughABendFitsTheGateAndOnlyArmsOnTheExitFloor()
+        {
+            PortalRoad();
+            var owner = KartAt(new Vector3(2f, 0f, 4f), 1);
+            // The landing road has already turned away from the aperture. The straight chord misses it.
+            Box(new Vector3(120f, 0.25f, 56f), new Vector3(10f, 0.5f, 12f));
+            Box(new Vector3(120f, 5f, 56f), new Vector3(10f, 0.5f, 12f));
+            var lob = Item<TrackLobPowerup>();
+            var trap = lob.gameObject.AddComponent<HazardTrap>();
+            typeof(TrackLobPowerup).GetField("activateOnLanding", PrivateInstance).SetValue(lob, new Behaviour[] { trap });
+            typeof(TrackLobPowerup).GetField("arcHeight", PrivateInstance).SetValue(lob, 30f);
+            lob.throwDistance = 100f;
+            lob.distancePerSpeed = 0f;
+            Physics.SyncTransforms();
+            var context = new PowerupContext(owner, null, false, 1);
+            lob.Launch(context);
+            trap.Launch(context);
+            Assert.IsFalse(trap.enabled);
+            for (var i = 0; i < Mathf.CeilToInt(2f / Time.fixedDeltaTime) && lob.NetPosition.x < 60f; i++) Tick(lob);
+            Assert.IsTrue(lob.Flying);
+            Assert.IsFalse(trap.enabled);
+            Assert.That(lob.NetPosition.x, Is.InRange(60f, 63f));
+            Assert.That(lob.NetPosition.y - Origin.y, Is.InRange(0f, 10f + lob.NetVelocity.y * Time.fixedDeltaTime));
+            Assert.That(lob.NetVelocity.x, Is.GreaterThan(0f));
+            for (var i = 0; i < Mathf.CeilToInt(2f / Time.fixedDeltaTime) && lob.Flying; i++) Tick(lob);
+            Assert.IsTrue(lob.Landed);
+            Assert.IsTrue(trap.enabled);
+            Assert.That(Vector3.Distance(trap.Position, Origin + new Vector3(119f, 0.53f, 56f)), Is.LessThan(0.01f));
+            Assert.AreEqual(Vector3.zero, lob.NetVelocity);
+        }
+
+        [Test]
+        public void BackwardLobReleasedBeyondTheReturnGateKeepsItsRangeAndExitHeading()
+        {
+            PortalRoad();
+            var owner = KartAt(new Vector3(60.5f, 0f, 80f), 1);
+            owner.transform.rotation = Quaternion.LookRotation(Vector3.right);
+            var lob = Item<TrackLobPowerup>();
+            lob.throwDistance = 15f;
+            lob.distancePerSpeed = 0f;
+            Physics.SyncTransforms();
+            lob.Launch(new PowerupContext(owner, null, true, 1));
+            Assert.That(Vector3.Distance(lob.NetPosition, Origin + new Vector3(0f, 1f, 19.3f)), Is.LessThan(0.002f));
+            Assert.That(lob.NetVelocity.z, Is.LessThan(0f));
+            for (var i = 0; i < Mathf.CeilToInt(1.1f / Time.fixedDeltaTime); i++) Tick(lob);
+            Assert.IsTrue(lob.Landed);
+            Assert.That(Vector3.Distance(lob.NetPosition, Origin + new Vector3(0f, 0.03f, 5.5f)), Is.LessThan(0.002f));
+            Assert.That(lob.transform.forward.z, Is.LessThan(-0.999f));
+        }
+
+        [Test]
+        public void EarlierRemoteLobCrossingCannotPullTheSplashBackToTheEntrance()
+        {
+            PortalRoad();
+            var owner = KartAt(new Vector3(0f, 0f, 16f), 1);
+            var lob = Item<TrackLobPowerup>();
+            lob.throwDistance = 14f;
+            lob.distancePerSpeed = 0f;
+            Physics.SyncTransforms();
+            lob.Launch(new PowerupContext(owner, null, false, 1));
+            lob.Correct(Origin + new Vector3(61f, 4f, 80f), Vector3.right * 14f);
+            Tick(lob);
+            Assert.That(lob.NetPosition.x, Is.GreaterThan(61f));
+            Assert.That(lob.NetVelocity.x, Is.GreaterThan(0f));
+            var settled = Origin + new Vector3(72f, 0.03f, 80f);
+            typeof(TrackLobPowerup).GetMethod("SettleRemote", PrivateInstance).Invoke(lob, new object[] { settled });
+            Tick(lob);
+            Assert.IsTrue(lob.Landed);
+            Assert.AreEqual(settled, lob.NetPosition);
+            Assert.AreEqual(Vector3.zero, lob.NetVelocity);
+        }
+
+        [Test]
+        public void LobSpendsOneFastStepAcrossTwoGatesWithoutUsingEitherGap()
+        {
+            PortalRoad();
+            Gate(new Vector3(63f, 3f, 80f), 90f, new Vector3(100f, 3f, 80f), 90f);
+            var owner = KartAt(new Vector3(0f, 0f, 17f), 1);
+            var lob = Item<TrackLobPowerup>();
+            lob.throwDistance = 16f;
+            lob.distancePerSpeed = 0f;
+            Physics.SyncTransforms();
+            lob.Launch(new PowerupContext(owner, null, false, 1));
+            typeof(TrackLobPowerup).GetMethod("Step", PrivateInstance).Invoke(lob, new object[] { 0.5f });
+            Assert.That(lob.transform.position.x, Is.InRange(100f, 110f));
+            Assert.That(lob.NetVelocity.x, Is.GreaterThan(0f));
+            for (var i = 0; i < Mathf.CeilToInt(0.6f / Time.fixedDeltaTime); i++) Tick(lob);
+            Assert.That(Vector3.Distance(lob.NetPosition, Origin + new Vector3(110f, 0.03f, 80f)), Is.LessThan(0.01f));
         }
 
         T Item<T>() where T : PowerupBehaviour
@@ -955,7 +1046,7 @@ namespace MHK.Tests
         [Test]
         public void LongDropIsFollowedDown()
         {
-            // The road continues 3 m lower: no far edge within a kart jump, so this is no gap.
+            // The road continues 3 m lower with no far edge within a kart jump.
             Object.DestroyImmediate(root.GetComponentInChildren<BoxCollider>().gameObject);
             Box(new Vector3(0, -0.5f, 10), new Vector3(20, 1, 40));
             Box(new Vector3(0, -3.5f, 115), new Vector3(20, 1, 170));
@@ -1041,7 +1132,7 @@ namespace MHK.Tests
         {
             kart.gameObject.layer = MHK.Core.GameLayers.Kart;
             var profile = ScriptableObject.CreateInstance<KartPhysicsProfile>();
-            // Profile axes are forward/up/side; the resulting box is 2m wide and 4m long.
+            // Profile axes are forward/up/side. The resulting box is 2 m wide and 4 m long.
             profile.chassisSize = new Vector3(2f, 0.5f, 1f);
             profile.chassisCollOffset = new Vector3(0.25f, 1.2f, 0f);
             kart.Physics.Profile = profile;

@@ -49,12 +49,10 @@ namespace MHK.UI
         string raceFormat = "Race {0} · {1}";
         [SerializeField, Tooltip("Track option value rolled when the championship starts, and the race row summary of such options.")]
         string randomText = "Random";
-        [SerializeField, Tooltip("Laps value of the track's own lap count (it fits the number field).")]
-        string lapsTrackText = "Track";
         [SerializeField, Tooltip("Range hint of the Laps input ({1} = most, 0 is the track's own count).")]
         string lapsRangeFormat = "1 to {1}";
         [SerializeField, Tooltip("Tooltip of the Laps row ({0} = the track's own laps).")]
-        string lapsTipFormat = "Track races the track's own {0} laps";
+        string lapsTipFormat = "Enter 0 to use the track default ({0}).";
         [SerializeField, Tooltip("Laps value and race row summary of several laps ({0} = laps).")]
         string lapsFormat = "{0} laps";
         [SerializeField, Tooltip("Laps value and race row summary of a single lap.")]
@@ -357,7 +355,7 @@ namespace MHK.UI
                     if (selected == null) return;
                     selected.laps = v;
                     SetupEdited();
-                }, lapsRangeFormat, Click, lapsTrackText);
+                }, lapsRangeFormat, Click);
             raceList.RegisterCallback<FocusInEvent>(e =>
             {
                 var row = RowOf(raceList, e.target as VisualElement);
@@ -402,7 +400,7 @@ namespace MHK.UI
             }
             InfoChips.SetFormat(Q<Label>("setup-race"), raceFormat, index + 1, races[index].DisplayName);
             variantRows.ShowSetup(races[index], selected, randomText);
-            lapsInput.Refresh();
+            lapsInput.Refresh(races[index].defaultLaps);
             Q<VisualElement>("setup-laps").tooltip = string.Format(CultureInfo.InvariantCulture, lapsTipFormat, races[index].defaultLaps);
         }
 

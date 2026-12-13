@@ -7,6 +7,7 @@ using MHK.Online;
 using MHK.UI;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace MHK.Tests
 {
@@ -106,6 +107,85 @@ namespace MHK.Tests
             Assert.AreEqual(7, selection.laps);
             selection.track = coast;
             Assert.AreEqual("memory.night", selection.variantKey);
+        }
+
+        [Test]
+        public void Laps_StepsFromDisplayedCountAndFollowsTheNextTrackWhenRestored()
+        {
+            var stored = 0;
+            var root = new VisualElement();
+            var input = new RuleRows(root, root, null, "1 to {1}").BindNumber(root, 0, CustomRaceSetup.MaxLaps,
+                () => stored, value => stored = value);
+            input.Refresh(2);
+            Assert.AreEqual("2", input.Field.value);
+            input.Step(-1);
+            Assert.AreEqual(1, stored);
+            input.Step(-1);
+            Assert.AreEqual("1", input.Field.value);
+            input.Step(1);
+            Assert.AreEqual(0, stored);
+
+            input.Refresh(7);
+
+            Assert.AreEqual("7", input.Field.value);
+            input.Step(1);
+            Assert.AreEqual(8, stored);
+            input.Commit("7");
+            Assert.AreEqual(0, stored);
+        }
+
+        [Test]
+        public void Laps_ExplicitOverrideSurvivesMatchingDefaultUntilReset()
+        {
+            var stored = 0;
+            var root = new VisualElement();
+            var input = new RuleRows(root, root, null, "1 to {1}").BindNumber(root, 0, LobbyLimits.Laps,
+                () => stored, value => stored = value, "Auto");
+            input.Commit("4");
+            input.Refresh(4);
+            input.Refresh(2);
+            Assert.AreEqual("4", input.Field.value);
+            input.Refresh(4);
+
+            input.Commit("0");
+
+            Assert.AreEqual(0, stored);
+            Assert.AreEqual("4", input.Field.value);
+            input.Refresh(0);
+            Assert.AreEqual("Auto", input.Field.value);
+            input.Step(1);
+            Assert.AreEqual(1, stored);
+            input.Step(-1);
+            Assert.AreEqual(0, stored);
+        }
+
+        [Test]
+        public void DefaultLaps_OnlyKnownUniformOnlineChampionshipsHaveOneCount()
+        {
+            var pack = Make<ContentPack>("memory");
+            var coast = Make<TrackDefinition>("memory.coast");
+            var hill = Make<TrackDefinition>("memory.hill");
+            coast.defaultLaps = hill.defaultLaps = 5;
+            var cup = Make<CupDefinition>("memory.cup");
+            cup.tracks.Add(coast);
+            cup.tracks.Add(hill);
+            pack.content.Add(coast);
+            pack.content.Add(hill);
+            pack.content.Add(cup);
+            var content = new ContentRegistry();
+            content.RegisterRoot(pack);
+            var room = new RoomSettings { mode = RoomMode.Championship, cupId = cup.Id };
+            Assert.AreEqual(5, OnlineUi.DefaultLaps(room, content));
+            hill.defaultLaps = 2;
+            Assert.AreEqual(0, OnlineUi.DefaultLaps(room, content));
+            room.cupId = "";
+            room.trackIds.Add(hill.Id);
+            Assert.AreEqual(2, OnlineUi.DefaultLaps(room, content));
+            room.trackIds.Add(coast.Id);
+            Assert.AreEqual(0, OnlineUi.DefaultLaps(room, content));
+            room.trackIds.RemoveAt(0);
+            room.mode = RoomMode.RaceSet;
+            Assert.AreEqual(0, OnlineUi.DefaultLaps(room, content));
         }
 
         [Test]

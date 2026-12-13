@@ -26,7 +26,7 @@ namespace MHK.UI
         [Header("Texts")]
         [SerializeField] string createTitle = "Create room", editTitle = "Room settings";
         [SerializeField] string createLabel = "Create room", saveLabel = "Save";
-        [SerializeField, Tooltip("Laps value when every track's own lap count is used (it fits the number field).")] string trackLapsText = "Track";
+        [SerializeField, Tooltip("Laps value when the room has no single track default.")] string autoLapsText = "Auto";
         [SerializeField] string defaultOddsText = "All items";
         [SerializeField] string ownOddsText = "My selection";
         [SerializeField] string roomOddsText = "Room selection";
@@ -59,6 +59,7 @@ namespace MHK.UI
         bool ownTracks;
         // The AI row: its input is bound again when the room size changes (its maximum is the size - 1).
         VisualElement aiRow;
+        NumberInput lapsInput;
 
         /// <summary>Opens the screen to create a room from the last room's settings.</summary>
         public void Open()
@@ -169,6 +170,7 @@ namespace MHK.UI
             rules = null;
             statusLabel = null;
             aiRow = null;
+            lapsInput = null;
         }
 
         void RememberRoom()
@@ -358,10 +360,12 @@ namespace MHK.UI
             var classes = OnlineUi.EngineClassCount;
             rules.Choice("speed", "Engine class", "Kart speed for everyone in the room", () => classes,
                 () => Mathf.Clamp(settings.engineClass, 0, classes - 1), OnlineUi.EngineClassName, i => settings.engineClass = i);
+            lapsInput = null;
             if (toLine)
             {
-                rules.Number("flag", "Laps", "Track races every track's own lap count", 0, LobbyLimits.Laps, () => settings.laps,
-                    v => settings.laps = v, trackLapsText, lapsRangeFormat);
+                var row = rules.Row("flag", "Laps", "Enter 0 to use each track's lap count.");
+                lapsInput = rules.BindNumber(row, 0, LobbyLimits.Laps, () => settings.laps, v => settings.laps = v,
+                    autoLapsText, lapsRangeFormat);
                 rules.Choice("hourglass_top", "Finish wait", "How long the race goes on after the first kart finished", () => FinishWaits.Length,
                     () => FinishWaitIndex(settings.finishWait), i => OnlineUi.Duration(FinishWaits[i]), i => settings.finishWait = FinishWaits[i]);
                 rules.Switch("skip_next", "End at the line",
@@ -483,7 +487,10 @@ namespace MHK.UI
                 preview.cupId = "";
                 preview.trackIds = RoomTrackIds();
             }
-            OnlineUi.SettingsChips(summary, preview, true);
+            else if (preview.CustomTracks) preview.trackIds.Clear();
+            var defaultLaps = OnlineUi.DefaultLaps(preview, Registry);
+            lapsInput?.Refresh(defaultLaps);
+            OnlineUi.SettingsChips(summary, preview, true, defaultLaps);
             var packs = new VisualElement { tooltip = OnlineUi.SetTooltip(settings.packs) };
             OnlineUi.PackChips(packs, settings.packs);
             summary.Insert(0, packs);

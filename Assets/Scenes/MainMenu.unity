@@ -1849,7 +1849,7 @@ MonoBehaviour:
   editTitle: Room settings
   createLabel: Create room
   saveLabel: Save
-  trackLapsText: Track
+  autoLapsText: Auto
   defaultOddsText: All items
   ownOddsText: My selection
   roomOddsText: Room selection
@@ -1910,7 +1910,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: MHK.Runtime::MHK.UI.RaceSettingsScreen
   showcaseVisible: 1
   allowBack: 1
-  lapsTrackText: Track
+  lapsTipFormat: Enter 0 to use the track default ({0}).
   standardText: Standard
   customText: Custom
   offText: Off
@@ -3833,9 +3833,8 @@ MonoBehaviour:
   clearConfirm: Clear
   raceFormat: "Race {0} \xB7 {1}"
   randomText: Random
-  lapsTrackText: Track
   lapsRangeFormat: 1 to {1}
-  lapsTipFormat: Track races the track's own {0} laps
+  lapsTipFormat: Enter 0 to use the track default ({0}).
   lapsFormat: '{0} laps'
   oneLapText: 1 lap
   tipLineFormat: '{0}: {1}'
