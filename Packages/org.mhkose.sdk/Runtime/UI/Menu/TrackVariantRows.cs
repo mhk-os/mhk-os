@@ -104,7 +104,7 @@ namespace MHK.UI
             rowTemplate.CloneTree(row);
             row.SetText(LabelName, modifier.DisplayName);
             row.tooltip = modifier.ModifierId == "core.mirror-mode"
-                ? "Flip the view left to right without changing the controls."
+                ? "Flip the view and steering so left still turns left on screen."
                 : modifier.DisplayName;
             if (before != null && before.parent == container) container.Insert(container.IndexOf(before), row);
             else container.Add(row);

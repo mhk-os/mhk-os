@@ -19,6 +19,7 @@ namespace MHK.Input
         readonly InputActionAsset actions;
         readonly InputAction steer, throttle, brake, fire, lookBack, horn, respawn, headlights;
         readonly int playerIndex;
+        readonly float steeringSign;
         // Fire pressed before GO as the auto-accelerate power start press: no item use until it is released.
         bool fireHeldSinceCountdown;
 
@@ -27,9 +28,10 @@ namespace MHK.Input
         public InputAction Camera { get; }
 
         /// <summary>Copies <paramref name="template"/> (the project-wide MHKControls) for player <paramref name="playerIndex"/> and enables its Kart map.</summary>
-        public PlayerKartDriver(InputActionAsset template, int playerIndex)
+        public PlayerKartDriver(InputActionAsset template, int playerIndex, bool mirror)
         {
             this.playerIndex = playerIndex;
+            steeringSign = mirror ? -1f : 1f;
             actions = Object.Instantiate(template);
             // Binding overrides are not serialized, so the copy gets the rebinds itself.
             actions.LoadBindingOverridesFromJson(GameRoot.Instance.Settings.keyBindings);
@@ -75,10 +77,14 @@ namespace MHK.Input
         public void UpdateInput(Kart kart, ref KartInput input)
         {
             var v = VirtualKartInput.ForPlayer(playerIndex);
-            var touchSteer = v.steer;
-            // Without a kart there is no wheel to steer with keys: the viewer takes the analog wish as it is.
-            if (VirtualKartInput.TryGetSteerWish(playerIndex, out var wish)) touchSteer += kart != null ? AnalogSteerKey(kart, wish) : wish;
-            input.steer = Mathf.Clamp(steer.ReadValue<float>() + touchSteer, -1f, 1f);
+            var steering = (steer.ReadValue<float>() + v.steer) * steeringSign;
+            if (VirtualKartInput.TryGetSteerWish(playerIndex, out var wish))
+            {
+                // Mirror the target before comparing it with the kart's physical wheel angle.
+                wish *= steeringSign;
+                steering += kart != null ? AnalogSteerKey(kart, wish) : wish;
+            }
+            input.steer = Mathf.Clamp(steering, -1f, 1f);
             input.brake = Mathf.Clamp01(brake.ReadValue<float>() + v.brake);
             // Throttle wins over brake in the pedal model, so auto-accelerate lets go while braking (and reversing).
             // Not before GO: countdown presses stay the player's own power start attempt, and fire counts as one (items

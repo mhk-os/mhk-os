@@ -92,7 +92,7 @@ namespace MHK.Race
 
         PlayerKartDriver CreatePlayerDriver(int playerIndex)
         {
-            var driver = new PlayerKartDriver(controls, playerIndex);
+            var driver = new PlayerKartDriver(controls, playerIndex, Variant.Mirror);
             humanDrivers.Add(driver);
             return driver;
         }
