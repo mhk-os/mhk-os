@@ -20,16 +20,11 @@ namespace MHK.Online
     [DefaultExecutionOrder(-90)]
     public sealed partial class OnlineRace : MonoBehaviour
     {
-        /// <summary>Observer and observed RTT at most this (server-measured) for a check or report to count (<see cref="Eligible"/>).</summary>
-        public const int EligibleRttMs = 200;
-
         [AutoStaticsCleanup] public static OnlineRace Current { get; private set; }
 
         public RaceSetup Setup { get; private set; }
         public long RaceId => Setup.raceId;
         public int LocalSlot => Setup.yourSlot;
-        /// <summary>Plausibility checks and reports run: an anticheat lobby with other humans to check.</summary>
-        public bool Anticheat => Setup.anticheat && !Solo;
         /// <summary>The local player is the only human of the race (with or without AI): someone may wait to race them.</summary>
         public bool Solo => humans == 1;
         /// <summary>The race counts towards the lobby's set (a solo race in a public lobby does not, and gives no points).</summary>
@@ -47,8 +42,6 @@ namespace MHK.Online
 
         /// <summary>What this client sent as RaceLoaded (null before the track loaded).</summary>
         public RaceLoaded Loaded { get; private set; }
-        /// <summary>Sorted status effect ids: the index table of <see cref="KartState.effects"/> (empty before loading).</summary>
-        public IReadOnlyList<string> EffectIds => effectIds;
 
         /// <summary>The server gave GO (<see cref="GoServerMs"/>).</summary>
         public bool HasGo => goServerMs != 0;
@@ -111,8 +104,6 @@ namespace MHK.Online
         public event Action<int, KartState> RemoteState;
         /// <summary>A race push of this race arrived (after the race's own handling).</summary>
         public event Action<IRacePush> Pushed;
-        /// <summary>A racer left the race (its kart fades out).</summary>
-        public event Action<int> RacerLeft;
         /// <summary>GO: the race ticks count from now.</summary>
         public event Action Going;
         /// <summary>The server's result arrived (<see cref="Results"/>).</summary>
@@ -123,7 +114,6 @@ namespace MHK.Online
         readonly Dictionary<int, Kart> kartsBySlot = new();
         readonly Dictionary<int, int> rttBySlot = new();
         readonly HashSet<int> leftSlots = new();
-        readonly List<string> effectIds = new();
         readonly HashSet<int> aiSlots = new();
         readonly HashSet<Kart> aiKarts = new();
         // AI slots whose finish this client sent (as AI host) and whose finish the server announced.
@@ -165,20 +155,6 @@ namespace MHK.Online
         /// </summary>
         public bool IsLoaded(int slot) => slot == LocalSlot ? Loaded != null : rttBySlot.ContainsKey(slot) && !leftSlots.Contains(slot);
 
-        /// <summary>
-        /// A check of <paramref name="observedSlot"/> by <paramref name="observerSlot"/> for <paramref name="reason"/> counts:
-        /// the observer's RTT is known and at most <see cref="EligibleRttMs"/>, and so is the observed racer's unless the
-        /// reason is a speed or acceleration magnitude, which latency does not change (<see cref="LatencyFree"/>). An AI
-        /// kart's states come from the AI host: the host's RTT stands for it (the server counts such reports against the host).
-        /// </summary>
-        public bool Eligible(int observerSlot, int observedSlot, FlagReason reason) =>
-            RttEligible(observerSlot) && (LatencyFree(reason) || RttEligible(IsAi(observedSlot) ? AiHostSlot : observedSlot));
-
-        /// <summary>Speed and acceleration findings: magnitudes of the received velocities, the same at any latency.</summary>
-        public static bool LatencyFree(FlagReason reason) => reason is FlagReason.Speed or FlagReason.Acceleration;
-
-        bool RttEligible(int slot) => RttKnown(slot) && RttMs(slot) <= EligibleRttMs;
-
         /// <summary>Sends a race notify of this race. Dropped while not connected (the server then removes the racer anyway).</summary>
         public void Notify(IRaceNotify m)
         {
@@ -206,7 +182,7 @@ namespace MHK.Online
         // the race they name.
         static void OnServicePush(ushort type, WireReader body)
         {
-            if (type < RaceProtocol.RaceSetup || type > RaceProtocol.AiHost || type == RaceProtocol.RaceResults) return;
+            if (type != RaceProtocol.ProjectileGone && (type < RaceProtocol.RaceSetup || type > RaceProtocol.AiHost || type == RaceProtocol.RaceResults)) return;
             try
             {
                 if (type == RaceProtocol.RaceSetup)
@@ -232,6 +208,7 @@ namespace MHK.Online
             RaceProtocol.ItemUsed => ItemUsed.Read(r),
             RaceProtocol.ItemUseRejected => ItemUseRejected.Read(r),
             RaceProtocol.ProjectileCorrect => ProjectileCorrect.Read(r),
+            RaceProtocol.ProjectileGone => ProjectileGone.Read(r),
             RaceProtocol.HitApplied => HitApplied.Read(r),
             RaceProtocol.HitForce => HitForce.Read(r),
             RaceProtocol.PlayerFinished => PlayerFinished.Read(r),
@@ -380,6 +357,7 @@ namespace MHK.Online
                 powerupsEnabled = s.items,
                 online = true,
                 ghostItems = s.ghostItems,
+                slipstream = s.slipstream,
             };
             session.trackIds.Add(s.trackId);
             session.variants.Add(s.variant);
@@ -448,10 +426,9 @@ namespace MHK.Online
         public void SendLoaded(RaceLoaded loaded)
         {
             loaded.raceId = RaceId;
-            effectIds.Clear();
-            effectIds.AddRange(loaded.effects);
-            IndexEffects();
+            if (!Setup.slipstream) loaded.effects.RemoveAll(id => string.Equals(id, KartSlipstream.EffectId, StringComparison.OrdinalIgnoreCase));
             Loaded = loaded;
+            IndexEffects(loaded.effects);
             Notify(loaded);
             Debug.Log($"[OnlineRace] Loaded: track version {loaded.trackVersion}, variant '{loaded.variant}', {loaded.laps} laps, {loaded.boxes.Count} boxes, " +
                       $"{loaded.pool.Count} pool entries, {loaded.effects.Count} effects.");
@@ -589,8 +566,7 @@ namespace MHK.Online
         // Laps of a finish by its lap times (an empty list counts as the whole race).
         static int FinishedLaps(PlayerFinished f) => f.lapMs.Count > 0 ? f.lapMs.Count : int.MaxValue;
 
-        // The AI host left or stalled: the new host simulates the AI karts on from where it draws them (and first reports
-        // the finishes the old one never sent); everyone else, a former host too, follows the new host's states.
+        // Start from the latest states and report any finishes the previous host never sent.
         void ChangeAiHost(int slot)
         {
             AiHostSlot = slot;
@@ -624,7 +600,6 @@ namespace MHK.Online
                 leftStats.Add(remote.StatsReport() + " (left)");
                 remote.Leave();
             }
-            RacerLeft?.Invoke(left.slot);
         }
 
         /// <summary>The racer of <paramref name="slot"/> left the race (its kart is not spawned when it left before).</summary>

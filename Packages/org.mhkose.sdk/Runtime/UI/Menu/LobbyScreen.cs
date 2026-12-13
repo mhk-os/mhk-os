@@ -42,7 +42,8 @@ namespace MHK.UI
         [SerializeField] string resultsText = "Results";
         [SerializeField] string setResultsText = "Set results";
         [SerializeField, Tooltip("{0} = race in the set, {1} = races in the set.")] string setRaceFormat = "Race {0} of {1}";
-        [SerializeField, Tooltip("Lobby title of a public lobby. {0} = mod set, {1} = number.")] string publicTitleFormat = "{0} #{1}";
+        [SerializeField] string publicLobbyText = "Online lobby";
+        [SerializeField, Tooltip("Lobby title of a public lobby. {0} = lobby label, {1} = number.")] string publicTitleFormat = "{0} #{1}";
         [SerializeField] string noLoadoutText = "Choose a driver";
         [SerializeField] string readyText = "Ready", notReadyText = "Ready?";
         [SerializeField] string voteText = "Vote", changeVoteText = "Change vote";
@@ -152,14 +153,6 @@ namespace MHK.UI
         {
             Report(flow, OnlineLobby.StartRace(trackId, variant));
             Return(flow);
-        }
-
-        /// <summary>The track's name, with the variant's options when <paramref name="variant"/> is not the track's default.</summary>
-        public static string TrackText(string trackId, string variant)
-        {
-            var name = ContentDisplay.TrackName(trackId);
-            var label = TrackVariants.Resolve(GameRoot.Instance.Content.Get<TrackDefinition>(trackId), variant)?.Label() ?? "";
-            return label.Length > 0 ? name + UiText.Separator + label : name;
         }
 
         /// <summary>Cup page of the room owner: starts <paramref name="cup"/> as the next set and returns to the lobby.</summary>
@@ -282,13 +275,14 @@ namespace MHK.UI
         {
             Q<Label>("title").text = lobby.IsPrivate
                 ? lobby.summary.name
-                : string.Format(publicTitleFormat, OnlineUi.SetName(lobby.settings.packs), lobby.summary.instance);
+                : string.Format(publicTitleFormat, publicLobbyText, lobby.summary.instance);
             var hasCode = !string.IsNullOrEmpty(lobby.code);
             SetVisible("code-box", hasCode);
             if (hasCode) Q<Label>("code").text = lobby.code;
             var chips = Q<VisualElement>("settings-chips");
             OnlineUi.SettingsChips(chips, lobby.settings, lobby.IsPrivate);
-            var mods = InfoChips.Add(null, "extension", OnlineUi.SetName(lobby.settings.packs), OnlineUi.SetTooltip(lobby.settings.packs));
+            var mods = new VisualElement { tooltip = OnlineUi.SetTooltip(lobby.settings.packs) };
+            OnlineUi.PackChips(mods, lobby.settings.packs);
             chips.Insert(0, mods);
             InfoChips.Add(chips, "group", lobby.members.Count.ToString(CultureInfo.InvariantCulture) + "/" + lobby.settings.maxPlayers.ToString(CultureInfo.InvariantCulture), "Players");
             var footer = Q<VisualElement>("footer-chips");
@@ -305,7 +299,7 @@ namespace MHK.UI
                 LobbyPhase.Waiting when alone && !lobby.IsPrivate => (aloneText, "hourglass_top"),
                 LobbyPhase.Waiting => (lobby.IsPrivate ? OnlineLobby.IsOwner ? waitingOwnerText : waitingOthersText : aloneText, "hourglass_top"),
                 LobbyPhase.Voting => (votingText, "how_to_vote"),
-                LobbyPhase.Loading => (string.Format(loadingFormat, TrackText(lobby.trackId, lobby.variant)), "sync"),
+                LobbyPhase.Loading => (string.Format(loadingFormat, ContentDisplay.TrackName(lobby.trackId)), "sync"),
                 LobbyPhase.Countdown => (countdownText, "counter_3"),
                 LobbyPhase.Racing => (me != null && !me.inRace ? sittingOutText : soloRace ? soloRacingText : racingText, "sports_score"),
                 LobbyPhase.Results => (resultsText, "emoji_events"),
@@ -313,14 +307,16 @@ namespace MHK.UI
             };
             Q<Label>("phase").text = text;
             Q<VisualElement>("phase-icon").SetIcon(icon);
-            var parts = new List<string>();
-            if (lobby.setRace > 0) parts.Add(string.Format(setRaceFormat, lobby.setRace, lobby.setSize));
-            if (lobby.RunsCup) parts.Add(OnlineUi.CupName(lobby.cupId));
-            if (!string.IsNullOrEmpty(lobby.trackId) && lobby.Phase is not (LobbyPhase.Loading or LobbyPhase.Waiting or LobbyPhase.Voting))
-                parts.Add(TrackText(lobby.trackId, lobby.variant));
             var sub = Q<Label>("phase-sub");
-            sub.text = string.Join(UiText.Separator, parts);
-            sub.SetVisible(parts.Count > 0);
+            InfoChips.Clear(sub);
+            if (lobby.setRace > 0) InfoChips.AddFormat(sub, setRaceFormat, lobby.setRace, lobby.setSize);
+            if (lobby.RunsCup) InfoChips.Add(sub, "emoji_events", OnlineUi.CupName(lobby.cupId));
+            if (!string.IsNullOrEmpty(lobby.trackId) && lobby.Phase is not (LobbyPhase.Waiting or LobbyPhase.Voting))
+            {
+                if (lobby.Phase != LobbyPhase.Loading) InfoChips.Add(sub, "map", ContentDisplay.TrackName(lobby.trackId));
+                InfoChips.AddVariant(sub, lobby.trackId, lobby.variant);
+            }
+            sub.SetVisible(sub.childCount > 0);
         }
 
         void ShowMembers(LobbyState lobby, LobbyMember me)

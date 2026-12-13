@@ -246,11 +246,24 @@ namespace MHK.Karts
             BrakeAmount = brake ? 1f : 0f;
         }
 
-        public void Teleport(Vector3 position, Quaternion rotation)
+        internal event System.Action PoseCut;
+
+        // A portal keeps momentum, a respawn resets it. Neither should interpolate across the gap.
+        internal void SnapPose(Vector3 position, Quaternion rotation)
         {
+            if (kart != null) kart.Slipstream.Cut();
+            var interpolation = Body.interpolation;
+            Body.interpolation = RigidbodyInterpolation.None;
             Body.position = position;
             Body.rotation = rotation;
             transform.SetPositionAndRotation(position, rotation);
+            Body.interpolation = interpolation;
+            PoseCut?.Invoke();
+        }
+
+        public void Teleport(Vector3 position, Quaternion rotation)
+        {
+            SnapPose(position, rotation);
             Body.linearVelocity = Vector3.zero;
             Body.angularVelocity = Vector3.zero;
             Throttle = 0;
@@ -295,7 +308,8 @@ namespace MHK.Karts
             if (profile == null) return;
             physicsScene = gameObject.scene.GetPhysicsScene();
             UpdateIntangible(GhostKart || (effects != null && effects.GhostActive), h);
-            // A ploughing kart lets other karts through like a flattened one. Items and hazards still hit it.
+            UpdateHazardPassage(effects != null ? effects.Modifiers.hazardBurst : null);
+            // A ploughing kart lets other karts through like a flattened one.
             UpdateRunOver(effects != null && (effects.RunOverActive || effects.PloughActive), h);
             UpdatePropKnock(effects != null && !Suspended ? effects.PropKnockSpeed : 0f, h);
             if (Suspended)

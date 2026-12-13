@@ -6,8 +6,7 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Kart choice (Kart.uxml): a card per kart and the info panel with the three stat bars below the showcase. The
-    /// hovered or focused kart carries the selected driver on the turntable, picking one goes on to the track or cup.
+    /// Kart.uxml puts the hovered or focused kart on the turntable. Pick one to choose a track or cup.
     /// A driver that races without a kart gets the No kart first, shown with its portrait. For the online lobby
     /// (<see cref="LobbyPick.Loadout"/>) it lists the lobby's karts and picking one sets the player's loadout and returns
     /// to the lobby. The hanger beside the turntable opens the <see cref="CosmeticsScreen"/>.
@@ -62,9 +61,13 @@ namespace MHK.UI
         {
             Selection.kart = k;
             if (Selection.lobbyPick == LobbyPick.Loadout) LobbyScreen.ChooseLoadout(Flow, Selection.character, k);
-            else Flow.ShowTrackChoice();
+            else
+            {
+                Settings.lastKartId = k.Id;
+                Flow.ShowTrackChoice();
+            }
         }
 
-        static void SetFill(VisualElement bar, float value) => bar.style.width = Length.Percent(Mathf.Clamp01(value) * 100f);
+        static void SetFill(VisualElement bar, float value) => bar.style.scale = new Scale(new Vector3(Mathf.Clamp01(value), 1f, 1f));
     }
 }

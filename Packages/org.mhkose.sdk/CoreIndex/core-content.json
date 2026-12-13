@@ -381,6 +381,46 @@
             "displayName": "Circuit"
         },
         {
+            "id": "core.mirror-mode",
+            "type": "MHK.Modding.TrackModifierDefinition",
+            "pack": "game",
+            "guid": "474774f8b4fc499d9404decf03c22ec7",
+            "fileId": 11400000,
+            "displayName": "Mirror mode"
+        },
+        {
+            "id": "core.normal",
+            "type": "MHK.Modding.TrackOptionDefinition",
+            "pack": "game",
+            "guid": "d48aeefdb30a4b47b923cfcd98541afb",
+            "fileId": 11400000,
+            "displayName": "Normal"
+        },
+        {
+            "id": "core.mirror",
+            "type": "MHK.Modding.TrackOptionDefinition",
+            "pack": "game",
+            "guid": "20c971d9c12d466faa7f93dfea79317b",
+            "fileId": 11400000,
+            "displayName": "Mirrored"
+        },
+        {
+            "id": "game.global.normal",
+            "type": "MHK.Modding.TrackOverlayDefinition",
+            "pack": "game",
+            "guid": "3caa373ce9cb4d6098f7b150e83cfa87",
+            "fileId": 11400000,
+            "displayName": "Normal view"
+        },
+        {
+            "id": "game.global.mirror",
+            "type": "MHK.Modding.TrackOverlayDefinition",
+            "pack": "game",
+            "guid": "a5d07a96a7d149a5b32b31a1ba2ad9fc",
+            "fileId": 11400000,
+            "displayName": "Mirrored view"
+        },
+        {
             "id": "game.kart.none",
             "type": "MHK.Modding.KartDefinition",
             "pack": "game",

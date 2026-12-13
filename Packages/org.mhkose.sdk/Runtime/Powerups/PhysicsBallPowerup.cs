@@ -85,9 +85,24 @@ namespace MHK.Powerups
 
         public void Correct(Vector3 position, Vector3 velocity)
         {
-            if (!Flying) return;
-            bodyCorrection = position - body.position;
+            // Contact timing can freeze a remote copy while the owner's ball is still rolling.
+            if (body == null || done) return;
+            if (body.isKinematic)
+            {
+                body.isKinematic = false;
+                Effects.EffectLoopSound.Stop(ref loop);
+                loop = Effects.EffectLoopSound.Play(gameObject, flightLoop);
+            }
+            bodyCorrection = CorrectionDelta(body.position, position, ref velocity);
             body.linearVelocity = velocity;
+        }
+
+        internal override void SettleRemote(Vector3 position)
+        {
+            if (Flying) Freeze();
+            bodyCorrection = Vector3.zero;
+            body.position = sweptFrom = lastPosition = position;
+            base.SettleRemote(position);
         }
 
         // A rigidbody moves through the physics step: a remote use cannot be caught up step by step.
@@ -121,12 +136,8 @@ namespace MHK.Powerups
             if (throwAround) dir = Quaternion.AngleAxis(RaceClock.Value01(seed, 2 * Context.shot) * 360f, t.up) * t.forward;
             lifetime = timeout + RaceClock.Value01(seed, 2 * Context.shot + 1) * timeoutJitter;
             var origin = t.position + Vector3.up * spawnHeight;
-            transform.position = ReleasePoint(origin, dir);
-            body.position = transform.position;
             body.linearVelocity = dir * throwSpeed + t.up * throwUp + OwnerVelocity * ownerVelocityShare;
-            lastPosition = body.position;
-            // The first hit test sweeps from the thrower's centre: a kart touching it is caught on the first frame.
-            sweptFrom = origin;
+            if (!Release(origin, dir)) return;
             loop = Effects.EffectLoopSound.Play(gameObject, flightLoop);
         }
 
@@ -138,28 +149,71 @@ namespace MHK.Powerups
             ItemPhysics.IgnorePassThrough(colliders);
         }
 
-        Vector3 ReleasePoint(Vector3 origin, Vector3 dir)
+        bool Release(Vector3 origin, Vector3 dir)
         {
             var reach = Mathf.Max(0f, OwnerChassisReach(dir)) + radius + spawnGap;
-            var distance = reach;
-            if (ItemPhysics.SphereCast(origin, radius, dir, reach, out var hit, mask))
-                distance = Mathf.Max(0f, hit.distance - ReleaseBackoff);
-            return origin + dir * distance;
+            var sweep = new ItemSweep(origin, origin + dir * reach);
+            do
+            {
+                // Sweep from the thrower's centre, so a kart touching it is caught even on the first frame.
+                sweptFrom = sweep.From;
+                var delta = sweep.To - sweep.From;
+                if (ItemPhysics.SphereCast(sweep.From, radius, delta.normalized, delta.magnitude, out var hit, mask))
+                {
+                    lastPosition = sweep.From + delta.normalized * Mathf.Max(0f, hit.distance - ReleaseBackoff);
+                    break;
+                }
+                lastPosition = sweep.To;
+                if (sweep.Gate != null && CheckHits(sweep.To)) return false;
+            } while (sweep.Next(this));
+            body.position = transform.position = lastPosition;
+            return true;
+        }
+
+        internal override void CrossPortal(TrackZone gate, Vector3 exit)
+        {
+            var turn = gate.PortalRotation;
+            var mode = body.interpolation;
+            body.interpolation = RigidbodyInterpolation.None;
+            var rotation = turn * body.rotation;
+            body.position = exit;
+            body.rotation = rotation;
+            transform.SetPositionAndRotation(exit, rotation);
+            body.linearVelocity = turn * body.linearVelocity;
+            body.angularVelocity = turn * body.angularVelocity;
+            body.interpolation = mode;
+            bodyCorrection = turn * bodyCorrection;
+            sweptFrom = lastPosition = exit;
+            ClearTrails();
         }
 
         protected override void Step(float dt)
         {
             if (body == null || done) return;
             timer += dt;
-            if (timer > lifetime || TrackRuntime.IsBelowKillHeight(body.position))
+            if (timer > lifetime)
             {
                 Dissolve();
                 return;
             }
-            CheckHits();
-            if (done || body.isKinematic) return;
-            ApplyBodyCorrection();
-            PreventTunnelling();
+            if (body.isKinematic)
+            {
+                CheckHits(body.position);
+                return;
+            }
+            if (!SweepBody(body.position)) return;
+            if (TrackRuntime.IsBelowKillHeight(body.position))
+            {
+                Dissolve();
+                return;
+            }
+            if (bodyCorrection != Vector3.zero)
+            {
+                var move = bodyCorrection * CorrectionShare;
+                bodyCorrection -= move;
+                if (bodyCorrection.sqrMagnitude < 1e-6f) bodyCorrection = Vector3.zero;
+                if (!SweepBody(body.position + move)) return;
+            }
             if (timer > moveTime) Damp();
             // The original freezes the body 3 s after the damping starts. Here only once it lies on the ground,
             // so a ball that is still falling or rolling over an edge never hangs in mid-air.
@@ -186,48 +240,47 @@ namespace MHK.Powerups
 
         // Continuous collision misses thin two-sided walls at 80 m/s now and then. The centre can never legitimately
         // cross static geometry, so a crossing is undone and the ball bounced off the surface.
-        void PreventTunnelling()
+        bool SweepBody(Vector3 destination)
         {
-            var p = body.position;
-            if (ItemPhysics.Linecast(lastPosition, p, out var hit, mask))
+            var sweep = new ItemSweep(lastPosition, destination);
+            do
             {
-                body.position = hit.point + hit.normal * (radius + TunnelSnapGap);
-                var v = body.linearVelocity;
-                if (Vector3.Dot(v, hit.normal) < 0f)
+                if (ItemPhysics.Linecast(sweep.From, sweep.To, out var hit, mask))
                 {
-                    if (bounceSound != null && -Vector3.Dot(v, hit.normal) >= bounceMinSpeed) PlayBounce(hit.point);
-                    body.linearVelocity = Vector3.Reflect(v, hit.normal) * bounce;
+                    var p = hit.point + hit.normal * (radius + TunnelSnapGap);
+                    if (CheckHits(p)) return false;
+                    body.position = lastPosition = p;
+                    var v = body.linearVelocity;
+                    if (Vector3.Dot(v, hit.normal) < 0f)
+                    {
+                        if (bounceSound != null && -Vector3.Dot(v, hit.normal) >= bounceMinSpeed) PlayBounce(hit.point);
+                        body.linearVelocity = Vector3.Reflect(v, hit.normal) * bounce;
+                    }
+                    return true;
                 }
-            }
-            lastPosition = body.position;
+                if (CheckHits(sweep.To)) return false;
+            } while (sweep.Next(this));
+            lastPosition = sweep.To;
+            if (body.position != lastPosition) body.position = lastPosition;
+            return true;
         }
 
         bool OnGround() =>
             ItemPhysics.Raycast(body.position, Vector3.down, radius + GroundProbeExtra, out var hit, mask) && hit.normal.y > MinGroundNormalY;
 
         // Along the path the ball moved since the last step, so a fast ball cannot skip past a kart.
-        void CheckHits()
+        bool CheckHits(Vector3 p)
         {
-            var p = body.position;
             var r2 = hitRadius * hitRadius;
             var karts = Kart.All;
             for (var i = 0; i < karts.Count; i++)
             {
                 var k = karts[i];
                 if (GeometryUtil.DistanceSqToSegment(k.transform.position, sweptFrom, p, SegmentEpsilon) > r2) continue;
-                if (TryHit(k, p)) return;
+                if (TryHit(k, p)) return true;
             }
             sweptFrom = p;
-        }
-
-        void ApplyBodyCorrection()
-        {
-            if (bodyCorrection == Vector3.zero) return;
-            var move = bodyCorrection * CorrectionShare;
-            body.position += move;
-            lastPosition += move;
-            bodyCorrection -= move;
-            if (bodyCorrection.sqrMagnitude < 1e-6f) bodyCorrection = Vector3.zero;
+            return false;
         }
 
         bool TryHit(Kart k, Vector3 at)
@@ -248,6 +301,9 @@ namespace MHK.Powerups
         void OnCollisionEnter(Collision c)
         {
             if (done) return;
+            // PhysX completed this step in the entrance frame. Contacts past the plane are not on the flight.
+            var track = TrackRuntime.Current;
+            if (track != null && track.TryCrossPortal(lastPosition, body.position, out _, out _)) return;
             // Bouncing off a kart's body is a hit too: the chassis keeps the ball further than hitRadius from its centre.
             if (c.rigidbody != null && c.rigidbody.TryGetComponent<Kart>(out var kart) && TryHit(kart, transform.position)) return;
             if (bounceSound == null || c.contactCount == 0) return;

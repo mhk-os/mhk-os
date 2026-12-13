@@ -52,6 +52,36 @@ namespace MHK.Race
         float[] joinStart;
         float[] joinSpan;
 
+        TrackZone[] portals;
+
+        /// <summary>Directed gate pairs authored under this track, in hierarchy order. Each zone maps into its own exit frame.</summary>
+        public IReadOnlyList<TrackZone> Portals
+        {
+            get
+            {
+                if (portals != null) return portals;
+                var zones = GetComponentsInChildren<TrackZone>(true);
+                portals = System.Array.FindAll(zones, z => z.kind == TrackZoneKind.Portal && z.respawnPoint != null);
+                return portals;
+            }
+        }
+
+        /// <summary>First forward crossing of a gate during a world-space movement. Fraction measures the part before the gate.</summary>
+        public bool TryCrossPortal(Vector3 from, Vector3 to, out TrackZone gate, out float fraction)
+        {
+            gate = null;
+            fraction = 1f;
+            var gates = Portals;
+            for (var i = 0; i < gates.Count; i++)
+            {
+                var candidate = gates[i];
+                if (!candidate.TryCrossing(from, to, out var t) || (gate != null && t >= fraction)) continue;
+                fraction = t;
+                gate = candidate;
+            }
+            return gate != null;
+        }
+
         void Awake() => Current = this;
 
         void OnDestroy()
@@ -167,6 +197,7 @@ namespace MHK.Race
         {
             linesFound = false;
             joinStart = null;
+            portals = null;
         }
 
         // The first closed path is the main line; open paths that cannot be routes are left out (logged in races).

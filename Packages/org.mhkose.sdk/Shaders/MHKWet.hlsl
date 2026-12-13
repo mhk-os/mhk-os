@@ -88,7 +88,7 @@ MHKWetSurface MHKWetSurfaceAt(float3 positionWS, half3 n)
     half3 level = normalize(lerp(n, half3(0, 1, 0), w.puddle));
     w.normal = normalize(level + half3(ripple.x, 0, ripple.y) * MHK_RIPPLE_SLOPE);
     w.gloss = lerp(MHK_WET_GLOSS, MHK_PUDDLE_GLOSS, w.puddle);
-    w.shine = lerp(MHK_WET_SHINE * w.amount, MHK_PUDDLE_SHINE, w.puddle);
+    w.shine = lerp(MHK_WET_SHINE * w.amount, MHK_PUDDLE_SHINE, w.puddle) * _WetShineScale;
     w.crest = ripple.z;
     return w;
 }

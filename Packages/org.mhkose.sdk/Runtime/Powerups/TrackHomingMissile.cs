@@ -79,8 +79,12 @@ namespace MHK.Powerups
 
         public void Correct(Vector3 position, Vector3 velocity)
         {
-            BeginCorrection(position);
-            if (velocity.sqrMagnitude > MinCorrectSpeedSqr) travel = velocity.normalized;
+            BeginCorrection(position, ref velocity);
+            if (velocity.sqrMagnitude > MinCorrectSpeedSqr)
+            {
+                currentSpeed = velocity.magnitude;
+                travel = velocity / currentSpeed;
+            }
         }
 
         protected internal override void OnNetHit(Kart victim) => DespawnOnHit(impactVfx, SimulatedPosition, hitSound, endSoundRange);
@@ -155,7 +159,7 @@ namespace MHK.Powerups
                 var ahead = delta * dir;
                 if (arm <= 0f && ahead >= 0f && ahead < lockDistance) LockOn(leader);
             }
-            return path.GetPoint(myD + dir * cruiseLookAhead) + Vector3.up * cruiseHeight;
+            return ItemSweep.PathAim(path, myD, dir * cruiseLookAhead) + Vector3.up * cruiseHeight;
         }
 
         void LockOn(Kart leader)
@@ -170,6 +174,7 @@ namespace MHK.Powerups
             Hunted = target;
             var tp = target.transform.position;
             aim = new Vector3(tp.x, tp.y + lockedHeight, tp.z);
+            if (ItemSweep.Aim(transform.position, ref aim, out _) != null) return false;
             var v = aim - transform.position;
             v.y *= VerticalWeight;
             if (v.magnitude >= ArriveDistance) return false;
@@ -183,7 +188,16 @@ namespace MHK.Powerups
         {
             Hunted = target;
             var t = target.transform;
-            return t.position - t.forward * waitDistance + Vector3.up * cruiseHeight;
+            var aim = ItemSweep.Map(t.position, t.position - t.forward * waitDistance + Vector3.up * cruiseHeight, out _);
+            ItemSweep.Aim(transform.position, ref aim, out _);
+            return aim;
+        }
+
+        internal override void CrossPortal(TrackZone gate, Vector3 exit)
+        {
+            travel = gate.PortalRotation * travel;
+            segment = -1;
+            base.CrossPortal(gate, exit);
         }
 
         void Fly(Vector3 aim, float dt, bool stopAtAim)
@@ -192,7 +206,21 @@ namespace MHK.Powerups
             if (to.sqrMagnitude > MinTravelSqr) travel = to.normalized;
             var step = currentSpeed * dt;
             if (stopAtAim) step = Mathf.Min(step, to.magnitude);
-            transform.SetPositionAndRotation(transform.position + travel * step, Quaternion.LookRotation(travel, Vector3.up));
+            var sweep = new ItemSweep(transform.position, transform.position + travel * step);
+            transform.rotation = Quaternion.LookRotation(travel, Vector3.up);
+            do
+            {
+                transform.position = sweep.To;
+                if (target == null || stopAtAim) continue;
+                var point = target.transform.position + Vector3.up * lockedHeight;
+                var contact = Core.GeometryUtil.ClosestOnSegment(point, sweep.From, sweep.To, 1e-8f);
+                var delta = point - contact;
+                delta.y *= VerticalWeight;
+                if (delta.sqrMagnitude >= ArriveDistance * ArriveDistance) continue;
+                transform.position = contact;
+                TryStrikeLocked(out _);
+                return;
+            } while (sweep.Next(this));
         }
 
         void Finish(Kart victim)

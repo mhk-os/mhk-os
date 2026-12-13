@@ -12,7 +12,7 @@ namespace MHK.UI
 {
     /// <summary>
     /// Online play (Online.uxml). While logged out: Log in (the Account page). Logged in: one table of every public lobby
-    /// (mode, number, mod set, anticheat, AI, engine class, players, phase; races first, then mod set, anticheat on first,
+    /// (mode, number, mod set, AI, engine class, players, phase; races first, then mod set,
     /// without AI first, then number), a row joins its lobby. The side panel joins a private room by code and creates one. Content warnings (packs that differ from other
     /// players'), refusals and why the player last left a lobby show in the status line. A room link
     /// (<see cref="JoinLinks"/>) opens this page, which joins the room once logged in. The footer opens the Account and
@@ -213,7 +213,7 @@ namespace MHK.UI
 
         bool Joinable(LobbySummary l) => l != null && l.players < l.maxPlayers && OnlineLobby.ContentProblem(l.packs) == null;
 
-        // One row per public lobby: races first, then mod set (category order), anticheat on first, without AI first, then number.
+        // One row per public lobby: races first, then mod set (category order), without AI first, then number.
         void FillRows(bool keepFocus)
         {
             var list = Q<VisualElement>("lobby-list");
@@ -227,7 +227,6 @@ namespace MHK.UI
             {
                 var c = (a.mode == RoomMode.BattleSet).CompareTo(b.mode == RoomMode.BattleSet);
                 if (c == 0) c = SetOrder(a).CompareTo(SetOrder(b));
-                if (c == 0) c = b.anticheat.CompareTo(a.anticheat);
                 if (c == 0) c = (a.maxAi > 0).CompareTo(b.maxAi > 0);
                 return c != 0 ? c : a.instance.CompareTo(b.instance);
             });
@@ -270,14 +269,9 @@ namespace MHK.UI
             mode.SetIcon(battle ? "swords" : "sports_score");
             mode.tooltip = battle ? "Battles" : "Races";
             row.SetText("row-instance", "#" + l.instance.ToString(CultureInfo.InvariantCulture));
-            row.SetText("row-set", OnlineUi.SetName(l.packs));
+            OnlineUi.PackChips(row.Q<Label>("row-set"), l.packs);
             row.Q("row-set").tooltip = OnlineUi.SetTooltip(l.packs);
             OnlineUi.FillLogos(row.Q("row-logos"), l.packs);
-            var ac = row.Q("row-ac");
-            ac.SetIcon(l.anticheat ? "shield" : "remove_moderator");
-            ac.EnableInClassList("off", !l.anticheat);
-            ac.tooltip = l.anticheat ? "Anticheat: players' games check each other's karts, cheaters are removed from the race."
-                : "No anticheat: nobody checks the karts.";
             var ai = row.Q("row-ai");
             ai.EnableInClassList("off", l.maxAi == 0);
             ai.tooltip = l.maxAi > 0 ? "Computer drivers race in every free place." : "Humans only: no computer drivers.";
@@ -287,10 +281,11 @@ namespace MHK.UI
             var full = l.players >= l.maxPlayers;
             row.EnableInClassList("full", full);
             var (icon, phase) = PhaseOf(l.phase);
+            var phaseInfo = row.Q<Label>("row-phase");
+            InfoChips.Set(phaseInfo, phase);
             if (l.setRace > 0 && l.phase is LobbyPhase.Loading or LobbyPhase.Countdown or LobbyPhase.Racing or LobbyPhase.Results)
-                phase += string.Format(CultureInfo.InvariantCulture, " \u00b7 race {0}/{1}", l.setRace, l.setSize);
+                InfoChips.AddFormat(phaseInfo, "Race {0}/{1}", l.setRace, l.setSize);
             row.Q("row-phase-icon").SetIcon(icon);
-            row.SetText("row-phase", phase);
             row.SetText("row-join", full ? "Full" : "Join");
             row.tooltip = OnlineLobby.ContentProblem(l.packs) ?? "";
             row.RegisterCallback<FocusInEvent>(_ => focusedLobby = l.lobbyId);

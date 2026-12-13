@@ -1,11 +1,16 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- Track / cup card: the picture fills the card, title and tag sit on a dark fade at its bottom. Code sets card-image, card-title, card-tag, card-badge (won cups, hidden by MHKMenu.uss until then), .selected (the saved choice) and .current (the card the page's Next goes on with: thick accent ring). The image here is a sample that instances override (AttributeOverrides element-name="card-image" image=...). -->
+    <!-- Track, cup and music cards. The badge marks won cups and battle arenas. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Button class="card track-card">
-        <mhk:ContentImage name="card-image" class="card-image" picking-mode="Ignore" image="/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png" />
+        <ui:VisualElement class="track-window" picking-mode="Ignore">
+            <mhk:ContentImage name="card-image" class="card-image" picking-mode="Ignore" image="/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png" />
+        </ui:VisualElement>
         <ui:VisualElement class="card-caption" picking-mode="Ignore">
             <ui:Label name="card-title" text="Scribble Blocks" class="card-label" picking-mode="Ignore" />
-            <ui:Label name="card-tag" text="Moorhuhn Kart Extra" class="card-tag" picking-mode="Ignore" />
+            <ui:Label name="card-tag" class="card-tag info-chips metadata-chips" picking-mode="Ignore">
+                <ui:VisualElement class="info-chip"><ui:Label name="card-tag-game" text="Moorhuhn Kart Extra" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip card-races"><ui:Label name="card-tag-races" text="4 races" class="info-chip-label" /></ui:VisualElement>
+            </ui:Label>
         </ui:VisualElement>
         <ui:VisualElement name="card-badge" class="card-badge" picking-mode="Ignore">
             <ui:VisualElement class="icon i-emoji_events" picking-mode="Ignore" />

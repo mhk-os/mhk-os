@@ -25,8 +25,7 @@ namespace MHK.Karts
 
         /// <summary>
         /// Other karts drive through this one and their wheels do not rest on it (run over), set while a run-over effect
-        /// (flattened) or a plough effect (TINcan ram) is active and until no other kart overlaps it. Items and hazards
-        /// still hit it.
+        /// (flattened) or a plough effect (TINcan ram) is active and until no other kart overlaps it.
         /// </summary>
         public bool RunOver { get; private set; }
 
@@ -38,6 +37,10 @@ namespace MHK.Karts
         static readonly List<Collider> colliderScratch = new();
 
         readonly HashSet<Collider> ghostIgnored = new();
+        readonly HashSet<Collider> machineIgnored = new();
+        List<Rigidbody> passing = new(), lastPassage = new();
+        int machineRevision = -1;
+        GameObject passageBurst;
         // Props the chassis passes through while it knocks them away (StatusEffectDefinition.knocksProps).
         readonly HashSet<Collider> propIgnored = new();
         LayerMask chassisExcludeLayers;
@@ -94,11 +97,92 @@ namespace MHK.Karts
         {
             if (Intangible) EndIntangible();
             ReleaseProps();
+            passing.Clear();
+            ReleaseMachines();
             if (RunOver)
             {
                 RunOver = false;
                 ApplyPassThrough();
             }
+        }
+
+        internal bool PassingHazard(Rigidbody machine) => passing.Contains(machine);
+
+        internal void BeginHazardPassage(GameObject burst)
+        {
+            if (chassis == null || !isActiveAndEnabled) return;
+            passageBurst = burst;
+            var scene = gameObject.scene.GetPhysicsScene();
+            foreach (var pair in TrackHazard.Machines)
+            {
+                var c = pair.Key;
+                if (c == null || c.gameObject.scene.GetPhysicsScene() != scene) continue;
+                machineIgnored.Add(c);
+                if (!c.isTrigger) Physics.IgnoreCollision(chassis, c);
+            }
+            machineRevision = TrackHazard.Revision;
+        }
+
+        // Ignored pairs have no collision callbacks. Test the actual chassis footprint at the end of each travelled
+        // step, keeping a machine passable until the kart has cleared it even if the effect just ended.
+        void UpdateHazardPassage(GameObject burst)
+        {
+            if (chassis == null || (burst == null && machineIgnored.Count == 0)) return;
+            if (burst != null && machineRevision != TrackHazard.Revision)
+            {
+                ReleaseMachines();
+                BeginHazardPassage(burst);
+            }
+
+            if (machineIgnored.Count == 0)
+            {
+                passing.Clear();
+                return;
+            }
+            var scale = chassis.transform.lossyScale;
+            var centre = Body.position + Body.rotation * Vector3.Scale(chassis.center, scale);
+            var half = Vector3.Scale(chassis.size * 0.5f, scale);
+            var n = physicsScene.OverlapBox(centre, half, overlapBuffer, Body.rotation, ~0, QueryTriggerInteraction.Collide);
+            (passing, lastPassage) = (lastPassage, passing);
+            passing.Clear();
+            for (var i = 0; i < n; i++)
+            {
+                var c = overlapBuffer[i];
+                if (!machineIgnored.Contains(c) || !TrackHazard.Machines.TryGetValue(c, out var machine)) continue;
+                if (passing.Contains(machine)) continue;
+                if (lastPassage.Contains(machine))
+                {
+                    passing.Add(machine);
+                    continue;
+                }
+
+                var fx = burst != null ? burst : passageBurst;
+                if (fx == null || Intangible || kart.Eliminated || kart.Progress.Finished) continue;
+                passing.Add(machine);
+                var contact = c.bounds.ClosestPoint(centre);
+                Powerups.PowerupFx.Spawn(fx, contact);
+                PropAnimator.Overcome(machine, contact);
+            }
+            lastPassage.Clear();
+            passageBurst = burst;
+            if (burst == null) ReleaseMachines();
+        }
+
+        void ReleaseMachines()
+        {
+            colliderScratch.Clear();
+            foreach (var c in machineIgnored)
+            {
+                if (c != null && TrackHazard.Machines.TryGetValue(c, out var machine) && passing.Contains(machine)) continue;
+                if (chassis != null && c != null && !c.isTrigger && !ghostIgnored.Contains(c))
+                    Physics.IgnoreCollision(chassis, c, false);
+                colliderScratch.Add(c);
+            }
+            foreach (var c in colliderScratch) machineIgnored.Remove(c);
+            colliderScratch.Clear();
+            // A new effect must rescan even if there is still an overlap from the last one.
+            machineRevision = -1;
+            passageBurst = null;
         }
 
         void UpdateIntangible(bool ghost, float h)
@@ -272,7 +356,7 @@ namespace MHK.Karts
             ApplyPassThrough();
             if (chassis != null)
                 foreach (var c in ghostIgnored)
-                    if (c != null && !propIgnored.Contains(c)) Physics.IgnoreCollision(chassis, c, false);
+                    if (c != null && !propIgnored.Contains(c) && !machineIgnored.Contains(c)) Physics.IgnoreCollision(chassis, c, false);
             ghostIgnored.Clear();
         }
 
@@ -281,7 +365,7 @@ namespace MHK.Karts
         {
             var rb = hit.rigidbody;
             if (rb != null && passThroughBodies.Contains(rb)) return true;
-            if (propIgnored.Contains(hit.collider)) return true;
+            if (propIgnored.Contains(hit.collider) || machineIgnored.Contains(hit.collider)) return true;
             var layer = 1 << hit.collider.gameObject.layer;
             if (RunOver && (runOverExcludeLayers.value & layer) != 0) return true;
             return Intangible && (ghostIgnored.Contains(hit.collider) || (ghostExcludeLayers.value & layer) != 0);

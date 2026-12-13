@@ -84,9 +84,14 @@ namespace MHK.Powerups
 
         public void Correct(Vector3 position, Vector3 velocity)
         {
-            BeginCorrection(position);
-            velocity.y = 0f;
-            if (velocity.sqrMagnitude > MinCorrectSpeedSqr) direction = velocity.normalized;
+            BeginCorrection(position, ref velocity);
+            if (velocity.sqrMagnitude > MinCorrectSpeedSqr)
+            {
+                var correctedSpeed = velocity.magnitude;
+                direction = velocity / correctedSpeed;
+                if (locked) lockedSpeed = correctedSpeed;
+                else speed = correctedSpeed;
+            }
         }
 
         protected internal override void OnNetHit(Kart victim)
@@ -107,10 +112,11 @@ namespace MHK.Powerups
             transform.SetPositionAndRotation(t.position + direction * spawnDistance + Vector3.up * hoverHeight,
                 Quaternion.LookRotation(direction, Vector3.up));
             if (homing && !backwards) target = Context.targetGiven ? Context.target : PowerupTargeting.First(Owner, targetSelection, includeGhosts: true);
-            if (followTrackPath && TrackRuntime.Current != null) pathDirection = PathDirectionAlong(direction);
+            if (followTrackPath && TrackRuntime.TryGetMainPath(out _)) pathDirection = PathDirectionAlong(t.position, direction);
             ChosenTarget = target;
             // Original world speeds (not scaled with the karts), plus the owner's speed so its own shot never falls behind.
             if (!ignoreOwnerSpeed) speed = Mathf.Max(speed, OwnerSpeedAlong(direction) + OwnerSpeedMargin);
+            MapRelease(t.position);
             PlayLaunch();
             InterpolatePose();
         }
@@ -129,13 +135,51 @@ namespace MHK.Powerups
             Steer(dt);
             Decelerate(dt);
             var currentSpeed = locked ? lockedSpeed : speed;
-            if (TryHitWall((direction * (currentSpeed * dt)).magnitude)) return;
+            Fly(currentSpeed * dt, dt, true);
+        }
 
-            var from = transform.position;
-            var pos = from + direction * (currentSpeed * dt);
-            if (followGround) pos.y = HoverAbove(pos, dt);
-            transform.SetPositionAndRotation(pos, Quaternion.LookRotation(direction, Vector3.up));
-            CheckHits(from, pos);
+        internal override void CrossPortal(TrackZone gate, Vector3 exit)
+        {
+            direction = gate.PortalRotation * direction;
+            pathSegment = -1;
+            base.CrossPortal(gate, exit);
+        }
+
+        void Fly(float distance, float dt, bool collide)
+        {
+            var secondsPerMetre = distance > 0f ? dt / distance : 0f;
+            var sweep = new ItemSweep(transform.position, transform.position + direction * distance);
+            transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+            do
+            {
+                var length = (sweep.To - sweep.From).magnitude;
+                var wall = default(RaycastHit);
+                var blocked = collide && TryHitWall(length + (sweep.Gate == null ? SweepSkin : 0f), out wall);
+                if (blocked) length = Mathf.Max(0f, wall.distance - SweepSkin);
+                var pos = blocked ? sweep.From + direction * length : sweep.To;
+                if (followGround && sweep.Gate == null)
+                    pos.y = HoverAbove(pos, secondsPerMetre > 0f ? length * secondsPerMetre : dt);
+                transform.position = pos;
+                if (collide && CheckHits(sweep.From, pos)) return;
+                distance = Mathf.Max(0f, distance - length);
+                if (!blocked)
+                {
+                    if (!sweep.Next(this)) return;
+                    continue;
+                }
+                if (bounces >= wallBounces)
+                {
+                    BlastProps(pos);
+                    Despawn(impactVfx, pos, terrainSound);
+                    return;
+                }
+                bounces++;
+                direction = Vector3.ProjectOnPlane(Vector3.Reflect(direction, wall.normal), Vector3.up).normalized;
+                transform.rotation = Quaternion.LookRotation(direction, Vector3.up);
+                PlaySfx(bounceSound, wall.point);
+                if (distance <= 0f) return;
+                sweep = new ItemSweep(pos, pos + direction * distance);
+            } while (true);
         }
 
         // The homing target is falling back or respawn-protected: a hit now would be wasted on it.
@@ -149,38 +193,22 @@ namespace MHK.Powerups
             holding = true;
             if (target.Effects.HasRespawnPending || !TrackRuntime.TryGetMainPath(out var path)) return;
             var myD = path.Project(transform.position, ref pathSegment, out _);
-            var delta = path.Delta(myD, target.Progress.PathDistance - respawnWaitDistance);
+            var waitAt = ItemSweep.Destination(path, target.Progress.PathDistance, -respawnWaitDistance, out _);
+            var delta = path.Delta(myD, waitAt);
             if (Mathf.Abs(delta) < WaitArriveDistance) return;
-            var aim = path.GetPoint(myD + Mathf.Sign(delta) * Mathf.Min(Mathf.Abs(delta), pathLookAhead));
+            var aim = ItemSweep.PathAim(path, myD, Mathf.Sign(delta) * Mathf.Min(Mathf.Abs(delta), pathLookAhead));
             var to = aim - transform.position;
             to.y = 0f;
             if (to.sqrMagnitude < MinTravelSqr) return;
             holding = false;
             direction = to.normalized;
-            var pos = transform.position + direction * Mathf.Min(speed * dt, to.magnitude);
-            if (followGround) pos.y = HoverAbove(pos, dt);
-            transform.SetPositionAndRotation(pos, Quaternion.LookRotation(direction, Vector3.up));
+            Fly(Mathf.Min(speed * dt, to.magnitude), dt, false);
         }
 
-        bool TryHitWall(float stepLength)
-        {
-            if (!Physics.SphereCast(transform.position, SweepRadius, direction, out var wall, stepLength + SweepSkin, worldMask, QueryTriggerInteraction.Ignore)
-                || Kart.FromCollider(wall.collider) != null
-                || !(Vector3.Angle(wall.normal, Vector3.up) > MaxDrivableSlope || (explodeOnProps && wall.rigidbody != null && !wall.rigidbody.isKinematic)))
-                return false;
-            if (bounces >= wallBounces)
-            {
-                BlastProps(transform.position);
-                Despawn(impactVfx, transform.position, terrainSound);
-                return true;
-            }
-            bounces++;
-            direction = Vector3.Reflect(direction, wall.normal);
-            direction.y = 0;
-            direction.Normalize();
-            PlaySfx(bounceSound, wall.point);
-            return false;
-        }
+        bool TryHitWall(float length, out RaycastHit wall) =>
+            Physics.SphereCast(transform.position, SweepRadius, direction, out wall, length, worldMask, QueryTriggerInteraction.Ignore)
+            && Kart.FromCollider(wall.collider) == null
+            && (Vector3.Angle(wall.normal, Vector3.up) > MaxDrivableSlope || (explodeOnProps && wall.rigidbody != null && !wall.rigidbody.isKinematic));
 
         float HoverAbove(Vector3 pos, float dt) =>
             GroundProbe.Down(pos, GroundProbeUp, GroundProbeDown, worldMask, out var ground)
@@ -201,31 +229,28 @@ namespace MHK.Powerups
             aim = default;
             if (homing && Age >= homingArmDelay && target != null && target.isActiveAndEnabled)
             {
-                var dist = (target.transform.position - transform.position).magnitude;
+                aim = target.transform.position;
+                ItemSweep.Aim(transform.position, ref aim, out var dist);
                 if (dist < lockDistance) locked = true;
-                if (dist < activationDistance || locked)
-                {
-                    aim = target.transform.position;
-                    return true;
-                }
+                if (dist < activationDistance || locked) return true;
             }
-            if (!followTrackPath || TrackRuntime.Current == null) return false;
-            var path = TrackRuntime.Current.MainPath;
+            if (!followTrackPath || !TrackRuntime.TryGetMainPath(out var path)) return false;
             var d = path.Project(transform.position, ref pathSegment, out _);
-            aim = path.GetPoint(d + pathDirection * pathLookAhead);
+            aim = ItemSweep.PathAim(path, d, pathDirection * pathLookAhead);
             return true;
         }
 
         // +1 to follow the racing line in the track's direction, -1 against it: the way the shot leaves.
-        float PathDirectionAlong(Vector3 launch)
+        float PathDirectionAlong(Vector3 position, Vector3 launch)
         {
             var path = TrackRuntime.Current.MainPath;
-            var d = path.Project(transform.position, ref pathSegment, out _);
-            return Vector3.Dot(path.GetTangent(d, PathTangentSmoothing), launch) < 0f ? -1f : 1f;
+            var d = path.Project(position, ref pathSegment, out _);
+            var forward = ItemSweep.PathAim(path, d, PathTangentSmoothing) - ItemSweep.PathAim(path, d, -PathTangentSmoothing);
+            return Vector3.Dot(forward, launch) < 0f ? -1f : 1f;
         }
 
         // Along the path travelled this step, so fast shots cannot skip past a kart between steps.
-        void CheckHits(Vector3 from, Vector3 to)
+        bool CheckHits(Vector3 from, Vector3 to)
         {
             var karts = Kart.All;
             for (var i = 0; i < karts.Count; i++)
@@ -239,8 +264,9 @@ namespace MHK.Powerups
                 HitKart(k, hitEffect);
                 BlastProps(transform.position);
                 DespawnOnHit(impactVfx, transform.position, hitSound);
-                return;
+                return true;
             }
+            return false;
         }
     }
 }

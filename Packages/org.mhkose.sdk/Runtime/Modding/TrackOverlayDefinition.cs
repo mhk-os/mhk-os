@@ -11,8 +11,11 @@ namespace MHK.Modding
     [CreateAssetMenu(menuName = "MHK/Content/Track Overlay", fileName = "TrackOverlay")]
     public class TrackOverlayDefinition : ContentDefinition
     {
-        [Tooltip("Id of the track that offers the option.")]
+        public const string AllTracks = "*";
+
+        [Tooltip("Id of the track that offers the option. Use * for a scene-free option on every track.")]
         public string trackId;
+        public bool IsGlobal => trackId == AllTracks;
         [Tooltip("Id of the TrackOptionDefinition offered.")]
         public string optionId;
         [Tooltip("The track is in this option unless a variant picks another one of the modifier (the castle at night). " +

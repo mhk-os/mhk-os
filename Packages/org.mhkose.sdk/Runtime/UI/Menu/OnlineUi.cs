@@ -74,17 +74,22 @@ namespace MHK.UI
         /// Short name of a set of packs: the four original games are "MHK", others are added by name ("MHK + TINcan"),
         /// more than two names become "N mods". <see cref="SetTooltip"/> lists them all.
         /// </summary>
-        public static string SetName(IReadOnlyList<string> packs)
+        public static string SetName(IReadOnlyList<string> packs) => string.Join(" + ", SetNames(packs));
+
+        public static void PackChips(VisualElement parent, IReadOnlyList<string> packs) =>
+            InfoChips.Set(parent, SetNames(packs).ToArray());
+
+        static List<string> SetNames(IReadOnlyList<string> packs)
         {
-            if (packs == null || packs.Count == 0) return "-";
+            if (packs == null || packs.Count == 0) return new List<string> { "-" };
             var names = new List<string>();
             var hasBase = Array.TrueForAll(BaseGames, g => Contains(packs, g));
             if (hasBase) names.Add("MHK");
             foreach (var p in packs)
                 if (!(hasBase && Array.IndexOf(BaseGames, p.ToLowerInvariant()) >= 0)) names.Add(PackName(p));
             if (names.Count > MaxNamedPacks)
-                return hasBase ? $"MHK + {names.Count - 1} mods" : $"{names.Count} mods";
-            return string.Join(" + ", names);
+                return hasBase ? new List<string> { "MHK", $"{names.Count - 1} mods" } : new List<string> { $"{names.Count} mods" };
+            return names;
         }
 
         /// <summary>Every pack of the set by name, one per line (tooltips).</summary>
@@ -131,9 +136,25 @@ namespace MHK.UI
 
         static string TrackCount(int n) => n == 1 ? "1 track" : n.ToString(CultureInfo.InvariantCulture) + " tracks";
 
-        /// <summary>Laps of a room as a short text, "Track laps" for 0 (every track's own count).</summary>
+        /// <summary>Online races use each track's laps. A vote, an empty list or different counts have no single default.</summary>
+        public static int DefaultLaps(RoomSettings room, ContentRegistry content)
+        {
+            if (room.mode != RoomMode.Championship) return 0;
+            var tracks = room.CustomTracks ? null : content.Get<CupDefinition>(room.cupId)?.tracks;
+            var count = room.CustomTracks ? room.trackIds.Count : tracks?.Count ?? 0;
+            var laps = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var track = tracks != null ? tracks[i] : content.Get<TrackDefinition>(room.trackIds[i]);
+                if (track == null || i > 0 && track.defaultLaps != laps) return 0;
+                laps = track.defaultLaps;
+            }
+            return laps;
+        }
+
+        /// <summary>Laps of a room as a short text, automatic when the count varies or is not known yet.</summary>
         public static string LapsText(int laps) =>
-            laps == 0 ? "Track laps" : laps == 1 ? "1 lap" : laps.ToString(CultureInfo.InvariantCulture) + " laps";
+            laps == 0 ? "Auto laps" : laps == 1 ? "1 lap" : laps.ToString(CultureInfo.InvariantCulture) + " laps";
 
         /// <summary>Seconds as a short duration, "45 s", "2 min" or "1 min 30 s".</summary>
         public static string Duration(int seconds)
@@ -153,23 +174,29 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// The rules of a lobby as chips into <paramref name="row"/> (cleared first). Every lobby shows mode, anticheat,
+        /// The rules of a lobby as chips into <paramref name="row"/> (cleared first). Every lobby shows mode,
         /// engine class, laps (races to the line only), items and AI. <paramref name="detailed"/> (private rooms) adds the
         /// finish rules, the ghosts' items, the track pick and the races per set.
         /// </summary>
-        public static void SettingsChips(VisualElement row, RoomSettings s, bool detailed)
+        public static void SettingsChips(VisualElement row, RoomSettings s, bool detailed, int? defaultLaps = null)
         {
-            row.Clear();
+            InfoChips.Clear(row);
             var (modeIcon, modeText) = Mode(s);
             InfoChips.Add(row, modeIcon, modeText, s.mode == RoomMode.Championship ? "Championship" : null);
-            AnticheatChip(row, s.anticheat);
             InfoChips.Add(row, "speed", EngineClassName(s.engineClass), "Engine class");
             var toLine = RacesToLine(s.mode);
-            if (toLine) InfoChips.Add(row, "flag", LapsText(s.laps), s.laps == 0 ? "Every track's own lap count" : "Laps per race");
-            InfoChips.Add(row, "redeem", s.items ? s.itemOdds.Count > 0 ? "Own odds" : "Items" : "No items",
-                s.items ? s.itemOdds.Count > 0 ? "Items with the room's own odds" : "Items with standard odds" : "No items",
+            if (toLine)
+            {
+                var laps = s.laps > 0 ? s.laps : defaultLaps ?? DefaultLaps(s, GameRoot.Instance.Content);
+                InfoChips.Add(row, "flag", LapsText(laps), s.laps == 0 ? "Every track's own lap count" : "Laps per race");
+            }
+            InfoChips.Add(row, "redeem", s.items ? s.itemOdds.Count > 0 ? "Custom items" : "Items" : "No items",
+                s.items ? s.itemOdds.Count > 0 ? "The host chose which powerups can appear" : "All powerups enabled" : "No items",
                 s.items ? InfoChipState.Normal : InfoChipState.Off);
             AiChip(row, s.maxAi);
+            InfoChips.Add(row, "bolt", s.slipstream ? "Slipstream" : "No slipstream",
+                s.slipstream ? "Follow a kart closely for a speed boost" : "Following a kart gives no boost",
+                s.slipstream ? InfoChipState.Normal : InfoChipState.Off);
             if (!detailed) return;
             if (toLine)
             {
@@ -195,15 +222,10 @@ namespace MHK.UI
                 maxAi > 0 ? $"Computer drivers fill free places, up to {maxAi} per race." : "Humans only, no computer drivers.",
                 maxAi > 0 ? InfoChipState.Normal : InfoChipState.Off);
 
-        public static VisualElement AnticheatChip(VisualElement row, bool on, bool iconOnly = false) =>
-            InfoChips.Add(row, on ? "shield" : "remove_moderator", iconOnly ? null : on ? "Anticheat" : "No anticheat",
-                on ? "Anticheat is on. Players' games check each other's karts, cheaters are removed from the race."
-                    : "No anticheat. Nobody checks the karts.", on ? InfoChipState.Good : InfoChipState.Off);
-
         /// <summary>Ping as signal bars: the icon name for <paramref name="ms"/> (0 = unknown).</summary>
         public static string PingIcon(int ms) => ms <= 0 ? "signal_cellular_alt_1_bar" : ms <= 80 ? "signal_cellular_alt" : ms <= 160 ? "signal_cellular_alt_2_bar" : "signal_cellular_alt_1_bar";
 
-        /// <summary>Ping state: good up to 80 ms, bad above 160 ms (the anticheat stops counting a player at 200 ms).</summary>
+        /// <summary>Ping state: good up to 80 ms, bad above 160 ms.</summary>
         public static InfoChipState PingState(int ms) => ms <= 0 ? InfoChipState.Off : ms <= 80 ? InfoChipState.Good : ms <= 160 ? InfoChipState.Normal : InfoChipState.Bad;
 
         /// <summary>

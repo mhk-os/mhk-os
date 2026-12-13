@@ -30,10 +30,10 @@ namespace MHK.Powerups
                 var angle = RaceClock.Value01(seed, 3 * i) * 2f * Mathf.PI;
                 var offs = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (Mathf.Sqrt(RaceClock.Value01(seed, 3 * i + 1)) * radius);
                 if (offs.magnitude < minDistance) offs = offs.normalized * minDistance;
-                var p = o + new Vector3(offs.x, 0f, offs.y);
+                var p = ItemSweep.Map(o, o + new Vector3(offs.x, 0f, offs.y), out var turn);
                 if (GroundProbe.Down(p, GroundProbeUp, GroundProbeDown, groundMask, out var hit) && Kart.FromCollider(hit.collider) == null)
                     p = hit.point + Vector3.up * groundOffset;
-                PowerupFx.SpawnAndLaunch(hazardPrefab, p, Quaternion.Euler(0f, RaceClock.Value01(seed, 3 * i + 2) * 360f, 0f), Context);
+                PowerupFx.SpawnAndLaunch(hazardPrefab, p, turn * Quaternion.Euler(0f, RaceClock.Value01(seed, 3 * i + 2) * 360f, 0f), Context);
             }
             Remove();
         }

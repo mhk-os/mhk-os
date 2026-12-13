@@ -53,7 +53,8 @@ namespace MHK.UI
         readonly List<(Button swatch, Color32 color)> swatches = new();
         CosmeticSlot slot;
         CosmeticDefinition shown;
-        VisualElement grid, tabs, colors, swatchRow, pickerPanel, pickerSquare, preview, infoSlot, infoLock;
+        VisualElement grid, tabs, colors, swatchRow, pickerPanel, pickerSquare, preview, infoSlot;
+        ScrollView infoLock;
         Label infoName, infoGame, infoSlotText, infoLockText, hex;
         Button customSwatch;
         ColorPicker picker;
@@ -70,7 +71,8 @@ namespace MHK.UI
             infoGame = Q<Label>("info-game");
             infoSlot = Q<VisualElement>("info-slot");
             infoSlotText = Q<Label>("info-slot-text");
-            infoLock = Q<VisualElement>("info-lock");
+            infoLock = Q<ScrollView>("info-lock");
+            SelectionScroll.ReachFrom(grid, infoLock);
             infoLockText = Q<Label>("info-lock-text");
             pickerPanel = Q<VisualElement>("cos-picker");
             pickerSquare = Q<VisualElement>("cos-square");
@@ -129,7 +131,7 @@ namespace MHK.UI
             AddCard(null);
             foreach (var cosmetic in Content.All<CosmeticDefinition>())
                 if (cosmetic.slot == slot) AddCard(cosmetic);
-            UiAnim.Stagger(grid, cardStep, cardFirst, "pop");
+            if (Settings.graphics.animateUi) UiAnim.Stagger(grid, cardStep, cardFirst, "pop", maxSteps: 6);
             MarkCards();
         }
 
@@ -189,7 +191,7 @@ namespace MHK.UI
             Describe();
         }
 
-        // The worn card has the check, the shown card the thick ring.
+        // The check stays on the worn card while a locked item is on the turntable.
         void MarkCards()
         {
             var worn = CosmeticWardrobe.Worn(Settings, Content, slot);
@@ -213,10 +215,17 @@ namespace MHK.UI
             var own = shown == null ? OwnIn(slot) : null;
             infoName.text = shown != null ? shown.DisplayName : own != null ? own.DisplayName : Text(emptyNames, slot, noneTitle);
             infoGame.text = shown != null ? UiText.GameName(shown.SourceGame) : Text(slotNames, slot, slot.ToString());
+            infoName.tooltip = infoName.text;
+            infoGame.tooltip = infoGame.text;
+            infoGame.SetVisible(!string.IsNullOrEmpty(infoGame.text));
             infoSlot.SetVisible(wearable);
             infoSlotText.text = Text(slotLines, slot, "");
             infoLock.SetVisible(!wearable);
-            if (!wearable) infoLockText.text = UnlockText(shown);
+            if (!wearable)
+            {
+                infoLockText.text = UnlockText(shown);
+                infoLock.scrollOffset = Vector2.zero;
+            }
             var tintable = shown != null && wearable && shown.tintable;
             colors.SetVisible(tintable);
             if (tintable)
@@ -353,7 +362,7 @@ namespace MHK.UI
         {
             foreach (var (swatch, _) in swatches)
                 if (swatch.ClassListContains(SelectedClass)) return swatch;
-            return swatches.Count > 0 ? swatches[0].swatch : null;
+            return customSwatch;
         }
 
         static string Text(string[] texts, CosmeticSlot s, string fallback) =>

@@ -17,6 +17,7 @@ CBUFFER_START(UnityPerMaterial)
     half _Fog;
     half _WetMask;
     half _DstBlend;
+    half _WetShineScale;
     float4 _MeltOrigin;
     float4 _MeltUp;
     float4 _MeltRight;

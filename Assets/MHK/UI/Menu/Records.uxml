@@ -8,9 +8,9 @@
             <ui:Label name="title" text="Time Trials" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="records-browser">
-                    <ui:VisualElement name="records-panel" class="panel list-panel records-panel">
+                    <ui:VisualElement name="records-panel" class="panel list-panel records-panel anim from-left">
                         <ui:VisualElement class="rec-toolbar">
                             <ui:VisualElement name="classes" class="tabs rec-classes-tabs">
                                 <ui:Instance template="Chip">
@@ -26,6 +26,7 @@
                             <ui:VisualElement name="rec-online" class="info-chips rec-online" />
                         </ui:VisualElement>
                         <ui:VisualElement class="rec-head">
+                            <ui:VisualElement class="rec-speed" picking-mode="Ignore" />
                             <ui:Label text="Track" class="rec-names" />
                             <ui:Label text="Your best" class="rec-cell rec-best-cell rec-head-time" />
                             <ui:Label text="World record" class="rec-cell rec-world-cell rec-head-time" />
@@ -53,9 +54,10 @@
                             </ui:VisualElement>
                         </ui:ScrollView>
                     </ui:VisualElement>
-                    <ui:VisualElement name="records-side" class="panel records-ghosts records-side">
+                    <ui:VisualElement name="records-side" class="panel records-ghosts records-side anim from-right">
                         <mhk:ContentImage name="rec-picture" class="rec-picture" image="/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png" />
                         <ui:VisualElement class="rec-side-head">
+                            <ui:VisualElement class="rec-speed" picking-mode="Ignore" />
                             <ui:VisualElement class="rec-side-names">
                                 <ui:Label name="ghosts-title" text="Scribble Blocks" class="records-ghosts-title" />
                                 <ui:Label name="rec-side-game" text="Moorhuhn Kart Extra" class="rec-side-game" />

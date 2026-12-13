@@ -38,14 +38,15 @@ namespace MHK.UI
         /// <paramref name="from"/> is not shown.
         /// </summary>
         public static TextPrompt Show(VisualElement from, string message, string confirmLabel, Action<string> onConfirm,
-            int maxLength = 256, string text = "", bool danger = true, bool allowEmpty = false, Action onCancel = null, string hint = "")
+            int maxLength = 256, string text = "", bool danger = true, bool allowEmpty = false, Action onCancel = null, string hint = "",
+            string[] metadata = null)
         {
             var host = ScreenOf(from);
-            return host == null ? null : new TextPrompt(from, host, message, confirmLabel, onConfirm, maxLength, text, danger, allowEmpty, onCancel, hint);
+            return host == null ? null : new TextPrompt(from, host, message, confirmLabel, onConfirm, maxLength, text, danger, allowEmpty, onCancel, hint, metadata);
         }
 
         TextPrompt(VisualElement from, VisualElement host, string message, string confirmLabel, Action<string> onConfirm,
-            int maxLength, string text, bool danger, bool allowEmpty, Action onCancel, string hint)
+            int maxLength, string text, bool danger, bool allowEmpty, Action onCancel, string hint, string[] metadata)
         {
             this.from = from;
             this.host = host;
@@ -60,6 +61,12 @@ namespace MHK.UI
             var label = new Label(message);
             label.AddToClassList(MessageClass);
             panel.Add(label);
+            if (metadata != null)
+            {
+                var chips = new VisualElement();
+                InfoChips.Set(chips, metadata);
+                panel.Add(chips);
+            }
             field = new TextField { maxLength = maxLength };
             field.AddToClassList(FieldClass);
             field.AddToClassList(PromptFieldClass);
@@ -74,7 +81,6 @@ namespace MHK.UI
             AddButton(row, confirmLabel, danger ? "danger" : "go", Confirm);
             Register();
             host.Add(overlay);
-            UiGlass.Apply(host);
             field.Focus();
             overlay.schedule.Execute(() =>
             {

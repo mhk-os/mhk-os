@@ -4,7 +4,7 @@
  * Layers: the track picture blown up as a backdrop (slowly zooming in), a charcoal tint, the vignette and a darker
  * shade behind the footer. On top the layout: white framed preview card (left, tilted with a drop shadow), track
  * details (right), tip plate and progress bar (bottom, checkered flag and percentage at its end). Generic variant
- * (code adds .menu-variant, UI Builder: .preview-menu): the flat menu gray and the logo instead. */
+ * (code adds .menu-variant, UI Builder: .preview-menu) shows the logo. */
 .loading-page {
     position: absolute; left: 0; right: 0; top: 0; bottom: 0;
     background-color: var(--mhk-gray-900);
@@ -34,8 +34,12 @@
 .loading-backdrop.anim.enter { opacity: 0; scale: 1 1; translate: 0 0; }
 /* Square pictures (old MHK2-style previews, e.g. from mod tracks) have a black border: zoomed past it. */
 .square-art .loading-backdrop { background-size: 118% auto; }
-.loading-menu-backdrop { display: none; background-color: var(--mhk-gray-200); }
-.loading-tint { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(23, 25, 29, 0.66); }
+.loading-menu-backdrop { display: none; background-color: var(--pit-blue); }
+.loading-tint {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+    background-color: rgba(8, 24, 50, 0.69);
+    background-image: url("Textures/pit_spray.png"); background-size: 100% 100%;
+}
 .loading-shade {
     position: absolute; left: 0; right: 0; bottom: 0; height: 42%;
     background-image: url("Textures/loading_shade.png");
@@ -46,62 +50,67 @@
 .loading-card-wrap { flex-shrink: 0; margin-right: 68px; rotate: -2deg; }
 .loading-card-shadow {
     position: absolute; left: 12px; top: 18px; right: -12px; bottom: -18px;
-    border-radius: 22px;
-    background-color: rgba(0, 0, 0, 0.45);
+    border-radius: 8px 48px 8px 48px;
+    background-color: var(--pit-red);
 }
 .loading-card {
     padding: 12px;
-    border-radius: 22px;
-    background-color: var(--mhk-white);
+    border-radius: 8px 48px 8px 48px;
+    background-color: var(--pit-gold);
 }
 .loading-preview {
-    width: 880px; height: 495px;
-    border-radius: 12px;
+    width: 760px; height: 428px;
+    border-radius: 4px 38px 4px 38px;
     background-color: var(--mhk-gray-800);
     background-size: cover;
     background-position-x: center; background-position-y: center;
 }
 .square-art .loading-preview { background-size: 112% auto; }
-.loading-details { flex-shrink: 1; max-width: 780px; align-items: flex-start; }
-.ribbon.loading-ribbon { min-width: 0; height: 50px; padding: 0 28px 2px 28px; background-color: var(--mhk-white); border-color: var(--mhk-gray-300); }
+.loading-details { min-width: 0; flex-shrink: 1; max-width: 780px; align-items: stretch; }
+.ribbon.loading-ribbon { min-width: 0; height: 52px; padding: 0 28px 2px; background-color: var(--pit-mint); border-color: var(--pit-ink); border-radius: 4px 20px; rotate: -3deg; }
 .ribbon-label.loading-ribbon-label { font-size: 28px; color: var(--mhk-gray-900); }
 .loading-track {
     -unity-font-definition: var(--font-display);
-    font-size: 104px;
+    font-size: 80px;
+    width: 100%; flex-shrink: 0;
     color: var(--mhk-white);
     -unity-text-outline: 4px var(--mhk-outline);
     text-shadow: 0 6px 10px var(--mhk-shadow);
     -unity-text-align: middle-left;
     white-space: normal;
     letter-spacing: 1px;
+    max-height: 330px; overflow: hidden; text-overflow: clip;
     padding: 0; margin: 10px 0 0 0;
 }
-.loading-game {
-    -unity-font-definition: var(--font-bold);
-    font-size: 22px;
-    color: var(--mhk-gray-800);
-    background-color: var(--mhk-gray-100);
-    border-radius: 12px;
-    padding: 3px 16px 5px 16px;
-    margin: 4px 0 30px 4px;
-}
-.loading-info { align-items: flex-start; }
+.loading-game { margin: 4px 0 18px 4px; }
+.loading-game .info-chip { background-color: var(--pit-paper); }
+.loading-game .info-chip-label { font-size: 22px; color: var(--pit-ink); }
+.loading-cup { margin-bottom: 10px; }
+.loading-cup .info-chip { background-color: var(--pit-gold); }
+.loading-cup .info-chip-label { font-size: 24px; color: var(--pit-ink); }
+.loading-page.compact .loading-layout { padding-left: 40px; padding-right: 40px; }
+.loading-page.compact .loading-card-wrap { margin-right: 36px; }
+.loading-page.compact .loading-preview { width: 560px; height: 315px; }
+.loading-page.compact .loading-track { font-size: 64px; max-height: 230px; }
+.loading-info { min-width: 0; align-items: flex-start; }
 .loading-chip {
+    min-width: 0; max-width: 100%; flex-shrink: 1;
     align-items: center;
     margin-bottom: 12px;
     padding: 6px 24px 6px 6px;
-    border-radius: 32px;
+    border-radius: 4px 18px;
     background-color: var(--mhk-glass);
 }
 .loading-chip-badge {
-    width: 50px; height: 50px;
+    width: 50px; height: 50px; flex-shrink: 0;
     margin-right: 14px;
-    border-radius: 25px;
-    background-color: var(--mhk-white);
+    border-radius: 4px 16px;
+    background-color: var(--pit-gold);
     align-items: center; justify-content: center;
 }
 .icon.loading-chip-icon { width: 30px; height: 30px; -unity-background-image-tint-color: var(--mhk-gray-800); }
 .loading-chip-label {
+    min-width: 0; flex-shrink: 1; white-space: normal;
     -unity-font-definition: var(--font-bold);
     font-size: 30px;
     color: var(--mhk-white);
@@ -114,8 +123,8 @@
     max-width: 1400px;
     margin-bottom: 24px;
     padding: 8px 30px 8px 8px;
-    border-radius: 34px;
-    background-color: rgba(255, 255, 255, 0.94);
+    border-radius: 6px 26px;
+    background-color: var(--pit-paper);
 }
 .loading-tip-tag {
     flex-shrink: 0;
@@ -133,15 +142,15 @@
     flex-grow: 1;
     height: 40px;
     padding: 5px;
-    border-radius: 20px;
-    border-width: 2px; border-color: var(--mhk-white-85);
+    border-radius: 4px 12px;
+    border-width: 0;
     background-color: var(--mhk-glass);
 }
 .loading-bar-fill {
     flex-grow: 1;
     overflow: hidden;
-    border-radius: 13px;
-    background-color: var(--mhk-white);
+    border-radius: 3px 8px;
+    background-color: var(--pit-gold);
 }
 /* loading_stripes.png: 2048 x 32 with a 32 px period. LoadingScreen scrolls it (no repeat needed). */
 .loading-bar-stripes {
@@ -150,7 +159,7 @@
     background-size: 2048px 32px;
     background-repeat: no-repeat;
     background-position-x: left 0;
-    -unity-background-image-tint-color: var(--mhk-gray-300);
+    -unity-background-image-tint-color: var(--pit-red);
 }
 .loading-flag {
     width: 64px; height: 64px;
@@ -172,7 +181,6 @@
     padding: 0; margin: 0;
 }
 
-/* Generic variant: the flat menu gray, a soft burst and the logo instead of the race parts (code hides the logo when GameConfig has none). */
 .loading-logo-wrap { display: none; flex-grow: 1; align-items: center; justify-content: center; }
 .sunburst.loading-logo-burst { left: 50%; top: 50%; width: 1100px; height: 1100px; margin-left: -550px; margin-top: -550px; border-radius: 550px; opacity: 0.5; }
 .loading-logo { width: 760px; height: 382px; background-size: contain; }

@@ -169,7 +169,8 @@ namespace MHK.AI
                 planDt = 0f;
             }
             lanes.Glide(dt, cfg);
-            steering.Steer(kart, Mathf.Max(MinSteerAhead, steerAhead * feelers.AheadScale), lanes.Lane, cfg, dt, ref input);
+            steerAhead = Mathf.Min(steerAhead * feelers.AheadScale, lanes.SteerAhead);
+            steering.Steer(kart, Mathf.Max(MinSteerAhead, steerAhead), lanes.Lane, cfg, dt, ref input);
             // Always full throttle (no speed cap below the player's): only bends, walls and blocked karts ahead brake.
             var throttle = 1f;
             ApplyBrakes(speed, BrakeSpeed(plannedCorner, s, plannedClear, cfg), s, ref input, ref throttle);

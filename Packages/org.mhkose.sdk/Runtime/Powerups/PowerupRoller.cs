@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using MHK.Core;
 using MHK.Karts;
 using MHK.Modding;
+using MHK.Online;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
@@ -29,7 +30,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Item boxes give powerups in the running race (off in time trials and when every odd is 0 %).</summary>
+        /// <summary>Item boxes give powerups in the running race (off in time trials and when all items are disabled).</summary>
         public static bool ItemsEnabled
         {
             get
@@ -80,9 +81,9 @@ namespace MHK.Powerups
         {
             var session = RaceSession;
             if (session != null && !session.powerupsEnabled) return null;
-            var racers = Mathf.Max(1, Kart.All.Count - 1);
-            // Battles have no meaningful race position: use the mid-field weights (Thunder Last Man Standing: equal table).
-            var fraction = Kart.All.Count <= 1 || Battle ? 0.5f : (kart.Progress.Position - 1) / (float)racers;
+            var race = Race.RaceManager.Current;
+            var count = race == null ? Kart.All.Count : race.LastManStanding != null ? race.LastManStanding.AliveCount : race.Karts.Count;
+            var fraction = count <= 1 || session?.mode == GameMode.Battle ? 0.5f : (kart.Progress.Position - 1) / (float)(count - 1);
             Prepare();
             var total = TotalWeight(pool, fraction);
             return total > 0f ? Select(pool, fraction, Random.value * total) : null;
@@ -140,7 +141,13 @@ namespace MHK.Powerups
             {
                 var p = pool[i].powerup;
                 poolPowerups.Add(p);
-                if (ghostIds != null && System.Array.IndexOf(ghostIds, p.Id) >= 0) ghostPool.Add(p);
+                if (ghostIds == null || System.Array.IndexOf(ghostIds, p.Id) < 0) continue;
+                for (var sample = 0; sample < RaceProtocol.PoolWeights; sample++)
+                {
+                    if (pool[i].WeightAt(sample * NetItemContent.WeightStep) <= 0f) continue;
+                    ghostPool.Add(p);
+                    break;
+                }
             }
         }
     }

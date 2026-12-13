@@ -8,14 +8,9 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Championship browser (Cup.uxml): a card per cup (won cups carry a trophy badge) and the info panel of the
-    /// hovered or focused cup with its track list. Cards and panel cross-fade through the cup's track pictures.
-    /// Picking a cup opens the race settings; every race runs in the variant the cup sets for it (<see cref="CupDefinition.variants"/>,
-    /// else the track's default), shown beside the track's name in the panel. Custom
-    /// championship edits the player's own track list and each race's settings (<see cref="UserSettings.customChampionship"/>,
-    /// <see cref="UserSettings.customChampionshipSetups"/>, <see cref="TrackListScreen.OpenWithSetups"/>), then opens the race
-    /// settings for a championship without a cup. For the online room owner (<see cref="LobbyPick.OwnerPick"/>, opened from the Track
-    /// page) it lists the lobby's cups (<see cref="LobbyScreen.LobbyCups"/>) and picking one starts it as the room's next set.
+    /// Cup.uxml previews each race with the variant from <see cref="CupDefinition.variants"/> or the track default.
+    /// Pick a cup to open race settings, or edit a custom championship with <see cref="TrackListScreen.OpenWithSetups"/>.
+    /// In an online room the owner picks from <see cref="LobbyScreen.LobbyCups"/> to start the next set.
     /// </summary>
     public class CupScreen : CardGridScreen<CupDefinition>
     {
@@ -34,7 +29,8 @@ namespace MHK.UI
         readonly List<ImageCycle> cardCycles = new();
         readonly List<CupDefinition> cardCups = new();
         List<CupDefinition> cups;
-        VisualElement trackList, wonLine;
+        ScrollView trackList;
+        VisualElement wonLine;
         ImageCycle infoCycle;
         CupDefinition infoCup;
         IVisualElementScheduledItem cycleTimer;
@@ -48,15 +44,29 @@ namespace MHK.UI
 
         protected override IEnumerable<CupDefinition> Items => cups;
 
+        RacePreferences championship;
+
+        protected override bool IsSelected(CupDefinition c) => championship != null && c.Id == championship.cupId;
+
+        protected override void AfterBind()
+        {
+            if (championship != null && string.IsNullOrEmpty(championship.cupId) && Settings.customChampionship.Count > 0
+                && Content.All<TrackDefinition>().Any(t => t.HostsRaces))
+                FocusTarget = Q<Button>("custom");
+            base.AfterBind();
+        }
+
         bool Lobby => Selection.lobbyPick == LobbyPick.OwnerPick;
 
         protected override void BindPage()
         {
             var lobby = Lobby;
+            championship = lobby ? null : Settings.RaceFor(GameMode.Championship);
             cups = lobby ? LobbyScreen.LobbyCups() : Content.All<CupDefinition>().OrderBy(c => c.order).ToList();
             pictures.Clear();
             foreach (var c in cups) pictures[c] = PicturesOf(c);
-            trackList = Q<VisualElement>("cup-tracks");
+            trackList = Q<ScrollView>("cup-tracks");
+            SelectionScroll.ReachFrom(Q<VisualElement>("card-grid"), trackList);
             wonLine = Q<VisualElement>("info-won");
             infoCycle = new ImageCycle(Q<VisualElement>("info-image"));
             infoCup = null;
@@ -80,7 +90,6 @@ namespace MHK.UI
             infoCup = null;
         }
 
-        // The room started a race, the set moved on or the lobby is gone: back to the lobby.
         void OnLobbyChanged()
         {
             if (!LobbyScreen.CanStartCup && Flow.Current == this) LobbyScreen.Return(Flow);
@@ -89,18 +98,21 @@ namespace MHK.UI
         // The cup's track pictures in race order, else its own icon (a mod cup whose tracks have none).
         static List<Texture2D> PicturesOf(CupDefinition c)
         {
-            var list = c.tracks.Where(t => t != null && t.Picture != null).Select(t => t.Picture).Distinct().ToList();
+            var list = new List<Texture2D>(c.tracks.Count);
+            foreach (var track in c.tracks)
+                if (track != null && track.Picture is { } picture) list.Add(picture);
             if (list.Count == 0 && c.Icon != null) list.Add(c.Icon);
             return list;
         }
 
         protected override string GameName(string game) => Lobby ? OnlineUi.PackName(game) : UiText.GameName(game);
 
-        protected override string CardTag(CupDefinition c) => string.Format(racesFormat, GameName(c.SourceGame), c.tracks.Count);
+        protected override string CardTag(CupDefinition c) => GameName(c.SourceGame);
 
         protected override Texture2D CardImage(CupDefinition c) => pictures[c].Count > 0 ? pictures[c][0] : null;
 
-        protected override string InfoGame(CupDefinition c) => CardTag(c);
+        protected override void OnShown(CupDefinition c) =>
+            InfoChips.SetFormat(Q<Label>("info-game"), racesFormat, GameName(c.SourceGame), c.tracks.Count);
 
         protected override void OnGridCleared()
         {
@@ -111,6 +123,7 @@ namespace MHK.UI
 
         protected override void OnCardSpawned(Button card, CupDefinition c)
         {
+            InfoChips.SetFormat(card.Q<Label>("card-tag"), racesFormat, GameName(c.SourceGame), c.tracks.Count);
             card.Q("card-badge")?.SetVisible(GameRoot.Instance.Save.wonCups.Contains(c.Id));
             var image = card.Q("card-image");
             if (image == null) return;
@@ -118,7 +131,11 @@ namespace MHK.UI
             cycle.Show(pictures[c]);
             cardCycles.Add(cycle);
             cardCups.Add(c);
-            if (c == infoCup) infoCycle.Show(pictures[c]);
+            if (c == infoCup)
+            {
+                infoCycle.Show(pictures[c]);
+                HighlightRace();
+            }
             // One card changes per tick, so each card changes every pictureSeconds.
             cycleTimer.Every(UiAnim.Ms(pictureSeconds) / cardCycles.Count);
         }
@@ -128,7 +145,11 @@ namespace MHK.UI
             if (cardCycles.Count == 0) return;
             if (nextCard >= cardCycles.Count) nextCard = 0;
             cardCycles[nextCard].Step();
-            if (cardCups[nextCard] == infoCup) infoCycle.Step();
+            if (cardCups[nextCard] == infoCup && pictures[infoCup].Count > 1)
+            {
+                infoCycle.Step();
+                HighlightRace();
+            }
             nextCard++;
         }
 
@@ -137,19 +158,42 @@ namespace MHK.UI
             infoCup = c;
             var card = cardCups.IndexOf(c);
             infoCycle.Show(pictures[c], card >= 0 ? cardCycles[card].Index : 0);
-            trackList.Clear();
-            var number = 1;
+            trackList.scrollOffset = Vector2.zero;
+            var rows = trackList.contentContainer;
+            var count = 0;
             for (var i = 0; i < c.tracks.Count; i++)
             {
                 var t = c.tracks[i];
                 if (t == null) continue;
-                var item = UiTree.Spawn<VisualElement>(trackItemTemplate, trackList);
+                var item = count < rows.childCount ? rows[count] : UiTree.Spawn<VisualElement>(trackItemTemplate, rows);
                 if (item == null) break;
-                item.SetText("number", (number++).ToString());
-                var label = c.VariantAt(i)?.Label();
-                item.SetText("track-name", string.IsNullOrEmpty(label) ? t.DisplayName : t.DisplayName + UiText.Separator + label);
+                count++;
+                item.SetText("number", count.ToString());
+                item.SetText("track-name", t.DisplayName);
+                var variant = item.Q<Label>("track-variant");
+                InfoChips.Clear(variant);
+                InfoChips.AddVariant(variant, c.VariantAt(i));
+                variant.SetVisible(variant.childCount > 0);
+                var picture = item.Q("track-picture");
+                var image = t.Picture;
+                picture.SetImage(image);
+                picture.SetVisible(image != null);
+                item.userData = image;
             }
+            while (rows.childCount > count) rows.RemoveAt(rows.childCount - 1);
+            HighlightRace();
             wonLine.SetVisible(GameRoot.Instance.Save.wonCups.Contains(c.Id));
+        }
+
+        void HighlightRace()
+        {
+            var index = 0;
+            foreach (var row in trackList.contentContainer.Children())
+            {
+                var hasPicture = row.userData is Texture2D;
+                row.EnableInClassList("on-air", hasPicture && index == infoCycle.Index);
+                if (hasPicture) index++;
+            }
         }
 
         protected override void Pick(CupDefinition cup)
@@ -159,12 +203,13 @@ namespace MHK.UI
                 LobbyScreen.StartCup(Flow, cup);
                 return;
             }
+            championship.cupId = cup.Id;
             var selection = Selection;
             Flow.Get<RaceSettingsScreen>().Open(() => SceneFlow.StartSession(selection.BuildCupSession(cup, selection.ChampionshipOpponents)),
                 cup.DisplayName, CardImage(cup));
         }
 
-        // Every edit is stored right away; Next opens the race settings of the list.
+        // Edits persist even if the player backs out before opening race settings.
         void EditCustom() =>
             Flow.Get<TrackListScreen>().OpenWithSetups(Settings.customChampionship, Settings.customChampionshipSetups, null,
                 PickCustom, StoreCustom, customName);
@@ -172,6 +217,7 @@ namespace MHK.UI
         static void StoreCustom(List<string> trackIds, List<CustomRaceSetup> setups)
         {
             var settings = GameRoot.Instance.Settings;
+            settings.RaceFor(GameMode.Championship).cupId = "";
             settings.customChampionship.Clear();
             settings.customChampionship.AddRange(trackIds);
             settings.customChampionshipSetups.Clear();

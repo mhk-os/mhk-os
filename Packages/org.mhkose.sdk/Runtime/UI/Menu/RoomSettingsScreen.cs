@@ -16,8 +16,8 @@ namespace MHK.UI
     /// Standing on race tracks, and championships of a cup or of the owner's own track list, edited on the Track list
     /// page), the mods as toggle cards (any set of the loaded content packs, third-party mods included, at least one must
     /// bring tracks or arenas for the mode), and the rules as <see cref="RuleRows"/> in the look of the race settings.
-    /// Switches for anticheat, end at the line, items and the ghosts' powerups, value pills for engine class, finish wait,
-    /// item odds (standard, the room's own, or the player's own odds limited to the room's powerups), the track pick and
+    /// Switches for end at the line, items and the ghosts' powerups, value pills for engine class, finish wait,
+    /// powerup selections limited to the room's packs, the track pick and
     /// the championship's cup, number inputs for laps, players, AI (fills free places up to its count) and races per set.
     /// Rows that do not apply to the mode are left out. A chip row sums the room up.
     /// </summary>
@@ -26,10 +26,10 @@ namespace MHK.UI
         [Header("Texts")]
         [SerializeField] string createTitle = "Create room", editTitle = "Room settings";
         [SerializeField] string createLabel = "Create room", saveLabel = "Save";
-        [SerializeField, Tooltip("Laps value when every track's own lap count is used (it fits the number field).")] string trackLapsText = "Track";
-        [SerializeField] string defaultOddsText = "Standard";
-        [SerializeField, Tooltip("Item odds value with the player's own odds (Powerups screen).")] string ownOddsText = "My odds";
-        [SerializeField, Tooltip("Item odds value while the room keeps the odds it already has.")] string roomOddsText = "This room's odds";
+        [SerializeField, Tooltip("Laps value when the room has no single track default.")] string autoLapsText = "Auto";
+        [SerializeField] string defaultOddsText = "All items";
+        [SerializeField] string ownOddsText = "My selection";
+        [SerializeField] string roomOddsText = "Room selection";
         [SerializeField] string noTracksText = "Choose at least one mod with tracks.";
         [SerializeField] string noArenasText = "Choose at least one mod with arenas.";
         [SerializeField] string noCupText = "The chosen mods have no cup.";
@@ -47,11 +47,10 @@ namespace MHK.UI
 
         RoomSettings settings;
         bool editing;
-        // Item odds choice: null = default odds, KeepRoomOdds = the odds the room (or the last room) already has,
-        // OwnOdds = the player's own odds. Saving rebuilds the odds only when the player chose another value.
+        // Null means all items. The host can keep the room selection or use their own switches.
         const string KeepRoomOdds = "\u0001room", OwnOdds = "\u0001own";
         string oddsChoice;
-        // The odds the room had when the screen opened (KeepRoomOdds).
+        // The selection the room had when the screen opened (KeepRoomOdds).
         List<PowerupOdds> keptOdds = new();
         VisualElement modGrid, summary;
         RuleRows rules;
@@ -60,13 +59,13 @@ namespace MHK.UI
         bool ownTracks;
         // The AI row: its input is bound again when the room size changes (its maximum is the size - 1).
         VisualElement aiRow;
+        NumberInput lapsInput;
 
         /// <summary>Opens the screen to create a room from the last room's settings.</summary>
         public void Open()
         {
             editing = false;
             settings = Settings.lastRoom != null ? Settings.lastRoom.Clone() : new RoomSettings();
-            oddsChoice = null;
             Sanitize();
             Flow.Show(this);
         }
@@ -75,10 +74,11 @@ namespace MHK.UI
         public void OpenEdit()
         {
             var lobby = OnlineLobby.Current;
-            if (lobby == null) return;
+            if (lobby == null || !OnlineLobby.IsOwner) return;
             editing = true;
             settings = lobby.settings.Clone();
-            oddsChoice = null;
+            if (settings.mode == RoomMode.Championship && !settings.CustomTracks && Settings.RoomFor(settings.mode) is { } saved)
+                settings.trackIds = saved.trackIds;
             Sanitize();
             Flow.Show(this);
         }
@@ -97,10 +97,12 @@ namespace MHK.UI
             name.RegisterValueChangedCallback(e =>
             {
                 settings.name = e.newValue;
+                RememberRoom();
                 ShowSummary();
             });
             modGrid = Q<VisualElement>("mod-grid");
             rules = new RuleRows(Q<VisualElement>("rule-rows"), Root, Click, rangeFormat);
+            rules.Changed += RememberRoom;
             rules.Changed += ShowSummary;
             summary = Q<VisualElement>("summary");
             statusLabel = Q<Label>("room-status-label");
@@ -123,8 +125,18 @@ namespace MHK.UI
                 Mathf.Max(0, Array.IndexOf(Modes, settings.mode)), i =>
                 {
                     Click();
-                    settings.mode = Modes[i];
-                    FixCup();
+                    var mode = Modes[i];
+                    if (settings.mode == mode) return;
+                    var previous = Settings.RoomFor(mode);
+                    if (previous != null)
+                    {
+                        previous.name = settings.name;
+                        settings = previous;
+                    }
+                    settings.mode = mode;
+                    Sanitize();
+                    RememberRoom();
+                    FillMods();
                     Changed(true);
                 });
             FillMods();
@@ -158,6 +170,13 @@ namespace MHK.UI
             rules = null;
             statusLabel = null;
             aiRow = null;
+            lapsInput = null;
+        }
+
+        void RememberRoom()
+        {
+            settings.itemOdds = RoomOdds();
+            Settings.RememberRoom(settings);
         }
 
         // The mode or the mods changed: the controls that depend on them, the cards' counts and the summary.
@@ -205,12 +224,12 @@ namespace MHK.UI
             settings.maxAi = Mathf.Clamp(settings.maxAi, 0, settings.maxPlayers - 1);
             settings.trackIds ??= new List<string>();
             if (settings.trackIds.Count > LobbyLimits.TrackIds) settings.trackIds.RemoveRange(LobbyLimits.TrackIds, settings.trackIds.Count - LobbyLimits.TrackIds);
-            ownTracks = settings.mode == RoomMode.Championship && string.IsNullOrEmpty(settings.cupId) && settings.trackIds.Count > 0;
+            ownTracks = settings.CustomTracks;
             settings.trackPick = Mathf.Clamp(settings.trackPick, 0, 1);
             settings.racesPerSet = Mathf.Clamp(settings.racesPerSet, 1, LobbyLimits.MaxRacesPerSet);
             settings.name = LobbyWire.Clip(settings.name, LobbyLimits.RoomName);
             keptOdds = new List<PowerupOdds>(settings.itemOdds);
-            if (keptOdds.Count > 0) oddsChoice = KeepRoomOdds;
+            oddsChoice = keptOdds.Count > 0 ? KeepRoomOdds : null;
             FixCup();
         }
 
@@ -239,11 +258,11 @@ namespace MHK.UI
         // The Track list page on the championship's own list; Done takes it and comes back here.
         void EditTracks()
         {
-            Flow.Get<TrackListScreen>().Open(RoomTrackIds(), IsRoomTrack, ids =>
+            Flow.Get<TrackListScreen>().Open(RoomTrackIds(), IsRoomTrack, _ => Flow.Back(), ids =>
             {
                 settings.trackIds = ids;
-                Flow.Back();
-            }, null, trackListTitle, trackListDone);
+                RememberRoom();
+            }, trackListTitle, trackListDone);
         }
 
         List<CupDefinition> Cups()
@@ -305,6 +324,7 @@ namespace MHK.UI
                     else settings.packs.Add(packId);
                     card.EnableInClassList("selected", HasPack(packId));
                     FixCup();
+                    RememberRoom();
                     Changed(true);
                 };
                 modGrid.Add(card);
@@ -337,21 +357,22 @@ namespace MHK.UI
             rules.Clear();
             var championship = settings.mode == RoomMode.Championship;
             var toLine = OnlineUi.RacesToLine(settings.mode);
-            rules.Switch("shield", "Anticheat", "Players' games check each other's karts, cheaters are removed from the race.",
-                () => settings.anticheat, v => settings.anticheat = v);
             var classes = OnlineUi.EngineClassCount;
             rules.Choice("speed", "Engine class", "Kart speed for everyone in the room", () => classes,
                 () => Mathf.Clamp(settings.engineClass, 0, classes - 1), OnlineUi.EngineClassName, i => settings.engineClass = i);
+            lapsInput = null;
             if (toLine)
             {
-                rules.Number("flag", "Laps", "Track races every track's own lap count", 0, LobbyLimits.Laps, () => settings.laps,
-                    v => settings.laps = v, trackLapsText, lapsRangeFormat);
+                var row = rules.Row("flag", "Laps", "Enter 0 to use each track's lap count.");
+                lapsInput = rules.BindNumber(row, 0, LobbyLimits.Laps, () => settings.laps, v => settings.laps = v,
+                    autoLapsText, lapsRangeFormat);
                 rules.Choice("hourglass_top", "Finish wait", "How long the race goes on after the first kart finished", () => FinishWaits.Length,
                     () => FinishWaitIndex(settings.finishWait), i => OnlineUi.Duration(FinishWaits[i]), i => settings.finishWait = FinishWaits[i]);
                 rules.Switch("skip_next", "End at the line",
                     "After the winner finishes, everyone finishes when they next cross the line. Lapped drivers show +N laps.",
                     () => settings.endAtLine, v => settings.endAtLine = v);
             }
+            rules.Switch("bolt", "Slipstream", "Follow another kart closely to earn a speed boost", () => settings.slipstream, v => settings.slipstream = v);
             rules.Switch("redeem", "Items", "Item boxes give powerups", () => settings.items, v =>
             {
                 settings.items = v;
@@ -422,45 +443,37 @@ namespace MHK.UI
             rules.BindNumber(aiRow, 0, settings.maxPlayers - 1, () => settings.maxAi, v => settings.maxAi = v);
         }
 
-        // The item odds pill offers the standard odds, the room's own and the player's own.
         void OddsRow()
         {
             var choices = OddsChoices();
-            rules.Choice("tune", "Item odds", "How often each powerup comes out of the item boxes", () => choices.Count,
+            rules.Choice("tune", "Powerups", "Use all items, the room selection or the switches from your Powerups screen", () => choices.Count,
                 () => Mathf.Max(0, choices.IndexOf(oddsChoice)),
                 i => choices[i] == null ? defaultOddsText : choices[i] == KeepRoomOdds ? roomOddsText : ownOddsText,
                 i => oddsChoice = choices[i]);
         }
 
-        // Standard, the room's own odds (when it has some), then the player's own odds (when they give items).
         List<string> OddsChoices()
         {
             var choices = new List<string> { null };
             if (keptOdds.Count > 0) choices.Add(KeepRoomOdds);
-            if (ItemOdds.Total(Settings.ownItemOdds) > 0f) choices.Add(OwnOdds);
+            if (Settings.ownItemOdds.Count > 0) choices.Add(OwnOdds);
             return choices;
         }
 
-        // The room's odds of powerups that are still room content (packs may have changed).
-        List<PowerupOdds> KeptOdds()
-        {
-            var powerups = ContentManifests.LobbyContent<PowerupDefinition>(Registry, settings.packs);
-            return keptOdds.FindAll(o => powerups.Exists(p => p.Id == o.id));
-        }
-
-        // The player's own odds, limited to the room's powerups (the server accepts nothing else).
         List<PowerupOdds> RoomOdds()
         {
             var odds = new List<PowerupOdds>();
-            if (!settings.items || oddsChoice == null) return odds;
-            if (oddsChoice == KeepRoomOdds) return KeptOdds();
-            var powerups = ContentManifests.LobbyContent<PowerupDefinition>(Registry, settings.packs);
-            foreach (var o in Settings.ownItemOdds)
-            {
-                if (odds.Count == LobbyLimits.ItemOdds) break;
-                if (powerups.Exists(p => p.Id == o.id) && !odds.Exists(x => x.id == o.id)) odds.Add(new PowerupOdds(o.id, Mathf.Max(0f, o.percent)));
-            }
+            if (oddsChoice != null)
+                ItemOdds.Resolve(Registry, settings.packs, oddsChoice == KeepRoomOdds ? keptOdds : Settings.ownItemOdds, odds);
             return odds;
+        }
+
+        // Keep the switches in preferences even with items off. Never send an empty custom pool as defaults.
+        static void ApplyItemRules(RoomSettings room)
+        {
+            if (room.itemOdds.Count > 0 && !ItemOdds.AnyEnabled(Registry, room.itemOdds, room.mode == RoomMode.BattleSet))
+                room.items = false;
+            if (!room.items) room.itemOdds.Clear();
         }
 
         // What the room will be, as chips.
@@ -468,14 +481,19 @@ namespace MHK.UI
         {
             if (summary == null) return;
             var preview = settings.Clone();
-            preview.itemOdds = oddsChoice != null && settings.items ? new List<PowerupOdds> { default } : new List<PowerupOdds>();
+            ApplyItemRules(preview);
             if (preview.mode == RoomMode.Championship && ownTracks)
             {
                 preview.cupId = "";
                 preview.trackIds = RoomTrackIds();
             }
-            OnlineUi.SettingsChips(summary, preview, true);
-            summary.Insert(0, InfoChips.Add(null, "extension", OnlineUi.SetName(settings.packs), OnlineUi.SetTooltip(settings.packs)));
+            else if (preview.CustomTracks) preview.trackIds.Clear();
+            var defaultLaps = OnlineUi.DefaultLaps(preview, Registry);
+            lapsInput?.Refresh(defaultLaps);
+            OnlineUi.SettingsChips(summary, preview, true, defaultLaps);
+            var packs = new VisualElement { tooltip = OnlineUi.SetTooltip(settings.packs) };
+            OnlineUi.PackChips(packs, settings.packs);
+            summary.Insert(0, packs);
             InfoChips.Add(summary, "group", settings.maxPlayers.ToString(CultureInfo.InvariantCulture), "Players");
         }
 
@@ -502,11 +520,18 @@ namespace MHK.UI
                 return;
             }
             settings.name = LobbyWire.Clip(settings.name?.Trim(), LobbyLimits.RoomName);
-            settings.itemOdds = RoomOdds();
+            RememberRoom();
+            GameRoot.Instance.SaveSettings();
             // What goes to the server: a championship follows the cup or the own list, the owner starts each race on its
             // next track (the server lets vote rooms vote only) and the set is its races (the server counts a cup by
             // racesPerSet, a list by its length). The screen's own choices stay for the next room.
             var send = settings.Clone();
+            ApplyItemRules(send);
+            if (send.itemOdds.Count > LobbyLimits.ItemOdds)
+            {
+                SetStatus($"A custom selection can cover up to {LobbyLimits.ItemOdds} powerups. Use fewer mods or choose All items.");
+                return;
+            }
             send.maxAi = Mathf.Clamp(send.maxAi, 0, send.maxPlayers - 1);
             if (send.mode != RoomMode.Championship)
             {
@@ -546,8 +571,6 @@ namespace MHK.UI
                 SetStatus(r.message);
                 return;
             }
-            Settings.lastRoom = settings.Clone();
-            GameRoot.Instance.SaveSettings();
             LobbyScreen.Return(Flow);
         }
     }

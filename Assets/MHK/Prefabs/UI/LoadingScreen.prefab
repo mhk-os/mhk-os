@@ -103,7 +103,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 727ff5c4511e04c21add62e548383b42, type: 3}
   m_Name: 
   m_EditorClassIdentifier: MHK.Runtime::MHK.UI.LoadingScreen
-  variantFormat: ' | {0}'
   battleText: Battle
   oneLapText: 1 lap
   lapsFormat: '{0} laps'

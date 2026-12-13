@@ -41,12 +41,12 @@ namespace MHK.UI
         [SerializeField, Tooltip("Tooltips of the run chips: track, class, upload date, flags.")]
         string trackTip = "Track", classTip = "Engine class", uploadedTip = "Uploaded", flagsTip = "Players who reported it";
         [SerializeField, Tooltip("Report chips: tooltip of the ghost time, of the reporter, the mark of an ignored report.")]
-        string ghostTimeTip = "Ghost time of the finding", reporterTip = "Reported by", ignoredTip = "Ignored: the reporter is not trusted";
+        string ghostTimeTip = "Ghost time of the finding", reporterTip = "Reported by", ignoredTip = "Not counted toward the run’s flags";
         [SerializeField, Tooltip("State of a run without reports.")]
         string noReports = "None";
-        [SerializeField, Tooltip("Account chip tooltips: country, joined, last login, runs, hidden runs, cheat kicks, disabled.")]
+        [SerializeField, Tooltip("Account chip tooltips: country, joined, last login, runs, hidden runs, disabled.")]
         string countryTip = "Country", joinedTip = "Joined", lastLoginTip = "Last login", runsTip = "Runs", hiddenRunsTip = "Hidden runs",
-            cheatKicksTip = "Kicked from races for cheating", disabledTip = "Disabled: {0}";
+            disabledTip = "Disabled: {0}";
         [SerializeField, Tooltip("Buttons of the detail: hide / unhide, disable / enable, the disabled chip.")]
         string hideLabel = "Hide", unhideLabel = "Unhide", disableLabel = "Disable", enableLabel = "Enable", disabledLabel = "Disabled";
 
@@ -248,7 +248,10 @@ namespace MHK.UI
         {
             var row = UiTree.Spawn<VisualElement>(rowTemplate, list);
             if (row == null) return;
-            LeaderRows.Fill(row, run, alt, string.Format(reportRowFormat, TrackText(run), ClassLabel(run.engineClass)));
+            LeaderRows.Fill(row, run, alt);
+            var summary = row.Q<Label>("lb-sub");
+            InfoChips.SetFormat(summary, reportRowFormat, ContentDisplay.TrackName(run.trackId), ClassLabel(run.engineClass));
+            InfoChips.AddSetup(summary, run.trackId, run.variant, run.laps, lapsFormat);
             rows.Add((run, row));
             LeaderRows.AttachPlayer(row, run, ranks, cardOptions);
             var main = row.Q<Button>("lb-main");
@@ -286,14 +289,6 @@ namespace MHK.UI
             return engineClass >= 0 && engineClass < classes.Length ? classes[engineClass].label : engineClass.ToString(Invariant);
         }
 
-        // The track's name, plus the run's variant and laps when they are not the track's usual race.
-        string TrackText(RunEntry run)
-        {
-            var setup = UiText.VariantAndLaps(run.trackId, run.variant, run.laps, lapsFormat);
-            var name = ContentDisplay.TrackName(run.trackId);
-            return setup.Length > 0 ? name + " · " + setup : name;
-        }
-
         void MarkShown()
         {
             foreach (var (run, row) in rows) row.EnableInClassList("selected", shown != null && run.runId == shown.runId);
@@ -311,7 +306,9 @@ namespace MHK.UI
             Q<Label>("fr-run-time").text = UiText.Clock(run.finishMs / 1000f);
             var chips = Q<VisualElement>("fr-run-chips");
             chips.Clear();
-            InfoChips.Add(chips, "map", TrackText(run), trackTip);
+            chips.AddToClassList("metadata-chips");
+            InfoChips.Add(chips, "map", ContentDisplay.TrackName(run.trackId), trackTip);
+            InfoChips.AddSetup(chips, run.trackId, run.variant, run.laps, lapsFormat);
             InfoChips.Add(chips, "speed", ClassLabel(run.engineClass), classTip);
             InfoChips.Add(chips, "upload", Date(run.uploaded), uploadedTip);
             InfoChips.Add(chips, "flag", run.flags.ToString(Invariant), flagsTip, run.flags > 0 ? InfoChipState.Bad : InfoChipState.Normal);
@@ -393,7 +390,6 @@ namespace MHK.UI
             InfoChips.Add(account, "login", Date(info.lastLogin), lastLoginTip);
             InfoChips.Add(account, "inventory_2", info.runs.ToString(Invariant), runsTip);
             InfoChips.Add(account, "visibility_off", info.hiddenRuns.ToString(Invariant), hiddenRunsTip, info.hiddenRuns > 0 ? InfoChipState.Normal : InfoChipState.Off);
-            InfoChips.Add(account, "gavel", info.cheatKicks.ToString(Invariant), cheatKicksTip, info.cheatKicks > 0 ? InfoChipState.Bad : InfoChipState.Off);
             Q<Label>("fr-disable-label").text = info.disabled ? enableLabel : disableLabel;
             disable.SetEnabled(true);
         }

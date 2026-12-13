@@ -38,6 +38,8 @@ namespace MHK.Modding
         [Tooltip("The arena is raced as a circuit. Its overlay closes the side paths with roadblocks so karts follow the " +
                  "main path. An arena offering such an option hosts races (TrackDefinition.HostsRaces), which always run it.")]
         public bool circuit;
+        [Tooltip("Flip the race camera horizontally and invert player steering. The HUD stays unchanged.")]
+        public bool mirror;
 
         /// <summary>Adds <paramref name="other"/> to these rules: flags or-ed, grips multiplied, the wetter look kept.</summary>
         public void Combine(TrackOptionRules other)
@@ -47,6 +49,7 @@ namespace MHK.Modding
             headlights |= other.headlights;
             lightsUp |= other.lightsUp;
             circuit |= other.circuit;
+            mirror |= other.mirror;
             outdoorGrip *= other.outdoorGrip;
             wetness = Mathf.Max(wetness, other.wetness);
         }

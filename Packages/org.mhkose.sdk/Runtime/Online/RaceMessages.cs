@@ -18,8 +18,8 @@ namespace MHK.Online
 
         // Notifies (client to server, frame kind 3).
         public const ushort RaceLoaded = 528, ItemPickup = 529, ItemUse = 530, HitTaken = 531, HitSeen = 532,
-            Finished = 533, CheatReport = 534, UnknownContent = 535, EliminatedSelf = 536, BridgeTrigger = 537,
-            ProjectileGone = 538;
+            Finished = 533, UnknownContent = 535, EliminatedSelf = 536, BridgeTrigger = 537,
+            ProjectileGone = 538; // Also a server push, relayed to the other racers.
 
         // UDP datagram types.
         public const byte UdpPing = 1, UdpPong = 2, UdpState = 3, UdpWorld = 4, UdpAiStates = 5;
@@ -133,7 +133,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>One item odd of a race (powerup id, percent).</summary>
+    /// <summary>One item switch. The legacy percent field is zero for off and positive for on.</summary>
     public struct RaceOdds
     {
         public string powerupId;
@@ -193,7 +193,6 @@ namespace MHK.Online
         public int laps;
         public bool items;
         public List<RaceOdds> itemOdds = new();
-        public bool anticheat;
         /// <summary>Grid slot of the human that reports for the AI karts (<see cref="AiHost"/> push), NoSlot without AI.</summary>
         public int aiHost = RaceProtocol.NoSlot;
         public ulong seed;
@@ -212,6 +211,8 @@ namespace MHK.Online
         public bool endAtLine;
         /// <summary>Eliminated racers pick up light powerups (battles, Last Man Standing), else they drive through item boxes.</summary>
         public bool ghostItems = true;
+        /// <summary>Driving behind another kart can earn a speed boost.</summary>
+        public bool slipstream;
 
         public ushort Type => RaceProtocol.RaceSetup;
         public long RaceId => raceId;
@@ -238,7 +239,6 @@ namespace MHK.Online
             RaceWire.U8(w, laps);
             w.Bool(items);
             RaceWire.Odds(w, itemOdds);
-            w.Bool(anticheat);
             RaceWire.Slot(w, aiHost);
             w.U64(seed);
             w.ListCount(grid.Count, RaceProtocol.MaxRacers);
@@ -252,6 +252,7 @@ namespace MHK.Online
             w.U16((ushort)Mathf.Clamp(finishWait, 0, ushort.MaxValue));
             w.Bool(endAtLine);
             w.Bool(ghostItems);
+            w.Bool(slipstream);
             // The racers' cosmetics, one list per grid entry in grid order, after the fields older readers know.
             w.ListCount(grid.Count, RaceProtocol.MaxRacers);
             foreach (var s in grid) CosmeticWire.Write(w, s.cosmetics, RaceProtocol.MaxContentId);
@@ -263,7 +264,7 @@ namespace MHK.Online
             {
                 raceId = r.I64(), lobbyId = r.I64(), trackId = r.String(RaceProtocol.MaxContentId), variant = r.String(RaceProtocol.MaxVariant),
                 mode = r.U8(), engineClass = r.U8(),
-                laps = r.U8(), items = r.Bool(), itemOdds = RaceWire.Odds(r), anticheat = r.Bool(), aiHost = RaceWire.Slot(r),
+                laps = r.U8(), items = r.Bool(), itemOdds = RaceWire.Odds(r), aiHost = RaceWire.Slot(r),
                 seed = r.U64(),
             };
             var count = r.ListCount(RaceProtocol.MaxRacers, 15);
@@ -277,6 +278,7 @@ namespace MHK.Online
             m.finishWait = r.U16();
             m.endAtLine = r.Bool();
             m.ghostItems = r.Bool();
+            m.slipstream = r.Bool();
             if (r.Remaining > 0) ReadCosmetics(r, m.grid);
             return m;
         }
@@ -446,7 +448,7 @@ namespace MHK.Online
         public static ItemUseRejected Read(WireReader r) => new() { raceId = r.I64(), useId = RaceWire.U32(r), reason = r.U8() };
     }
 
-    /// <summary>Push 519: the median state of a projectile, to blend towards.</summary>
+    /// <summary>Push 519 gives the owner's latest position for one shot or drop.</summary>
     public sealed class ProjectileCorrect : IRacePush
     {
         public long raceId;
@@ -454,6 +456,7 @@ namespace MHK.Online
         public int tick;
         public Vector3 pos;
         public Vector3 vel;
+        public byte part;
 
         public ushort Type => RaceProtocol.ProjectileCorrect;
         public long RaceId => raceId;
@@ -465,11 +468,12 @@ namespace MHK.Online
             RaceWire.U32(w, tick);
             RaceWire.Vec3(w, pos);
             RaceWire.Vec3(w, vel);
+            w.U8(part);
         }
 
         public static ProjectileCorrect Read(WireReader r) => new()
         {
-            raceId = r.I64(), useId = RaceWire.U32(r), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), vel = RaceWire.Vec3(r),
+            raceId = r.I64(), useId = RaceWire.U32(r), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), vel = RaceWire.Vec3(r), part = r.U8(),
         };
     }
 
@@ -553,7 +557,7 @@ namespace MHK.Online
     /// <summary>Push 524: a racer left the race (<see cref="outcome"/> as RaceResultRow.outcome).</summary>
     public sealed class PlayerLeftRace : IRacePush
     {
-        public const int Left = 2, KickedCheating = 3, KickedModerator = 4, Desync = 5;
+        public const int Left = 2, KickedModerator = 4, Desync = 5;
 
         public long raceId;
         public int slot;
@@ -911,32 +915,6 @@ namespace MHK.Online
         public static Finished Read(WireReader r) => new() { raceId = r.I64(), finishMs = r.I32(), lapMs = RaceWire.LapMs(r), tick = RaceWire.U32(r), slot = RaceWire.Slot(r) };
     }
 
-    /// <summary>Notify 534: this client's plausibility checks flagged another racer.</summary>
-    public sealed class CheatReport : IRaceNotify
-    {
-        public long raceId;
-        public int suspectSlot;
-        public FlagReason reason;
-        public int tick;
-        public string detail = "";
-
-        public ushort Type => RaceProtocol.CheatReport;
-
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.Slot(w, suspectSlot);
-            w.U8((byte)reason);
-            RaceWire.U32(w, tick);
-            w.String(detail, RaceProtocol.MaxMessage);
-        }
-
-        public static CheatReport Read(WireReader r) => new()
-        {
-            raceId = r.I64(), suspectSlot = RaceWire.Slot(r), reason = (FlagReason)r.U8(), tick = RaceWire.U32(r), detail = r.String(RaceProtocol.MaxMessage),
-        };
-    }
-
     /// <summary>Notify 535: a racer uses content this client does not have (kind as in the pack manifests).</summary>
     public sealed class UnknownContent : IRaceNotify
     {
@@ -998,23 +976,26 @@ namespace MHK.Online
         public static BridgeTrigger Read(WireReader r) => new() { raceId = r.I64(), bridgeId = r.U16(), tick = RaceWire.U32(r) };
     }
 
-    /// <summary>Notify 538: a projectile ended (owner, or a reporter that saw it end).</summary>
-    public sealed class ProjectileGone : IRaceNotify
+    /// <summary>The owner ends one shot or drop. The server relays 538 to the other racers.</summary>
+    public sealed class ProjectileGone : IRaceNotify, IRacePush
     {
         public long raceId;
         public int useId;
         public int tick;
+        public byte part;
 
         public ushort Type => RaceProtocol.ProjectileGone;
+        public long RaceId => raceId;
 
         public void Write(WireWriter w)
         {
             w.I64(raceId);
             RaceWire.U32(w, useId);
             RaceWire.U32(w, tick);
+            w.U8(part);
         }
 
-        public static ProjectileGone Read(WireReader r) => new() { raceId = r.I64(), useId = RaceWire.U32(r), tick = RaceWire.U32(r) };
+        public static ProjectileGone Read(WireReader r) => new() { raceId = r.I64(), useId = RaceWire.U32(r), tick = RaceWire.U32(r), part = r.U8() };
     }
 
     /// <summary><see cref="KartState.flags"/> bits.</summary>
@@ -1145,15 +1126,18 @@ namespace MHK.Online
             float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z) ? Vector3.zero : v;
     }
 
-    /// <summary>A client's view of a live projectile, piggybacked on State datagrams (each live projectile every 0.5 s).</summary>
+    /// <summary>The owner's state of one shot or drop, piggybacked on a State datagram.</summary>
     public struct ProjectileReport
     {
-        public const int Size = 4 + 4 + 12 + 12;
+        public const int Size = 4 + 4 + 12 + 12 + 1;
+        public const byte Settled = 1 << 7;
 
         public int useId;
         public int tick;
         public Vector3 pos;
         public Vector3 vel;
+        /// <summary>Zero-based spawn ordinal with <see cref="Settled"/> set at the final resting position.</summary>
+        public byte part;
 
         public void Write(WireWriter w)
         {
@@ -1161,8 +1145,12 @@ namespace MHK.Online
             RaceWire.U32(w, tick);
             RaceWire.Vec3(w, pos);
             RaceWire.Vec3(w, vel);
+            w.U8(part);
         }
 
-        public static ProjectileReport Read(WireReader r) => new() { useId = RaceWire.U32(r), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), vel = RaceWire.Vec3(r) };
+        public static ProjectileReport Read(WireReader r) => new()
+        {
+            useId = RaceWire.U32(r), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), vel = RaceWire.Vec3(r), part = r.U8(),
+        };
     }
 }

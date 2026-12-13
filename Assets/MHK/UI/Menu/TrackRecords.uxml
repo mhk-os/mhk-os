@@ -10,11 +10,12 @@
             <ui:Label name="title" text="Time Trials" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="trk-browser">
-                    <ui:VisualElement class="panel trk-toolbar">
+                    <ui:VisualElement class="panel trk-toolbar anim from-left">
                         <ui:VisualElement class="trk-head">
                             <mhk:ContentImage name="track-picture" class="trk-picture" image="/Assets/MHK/UI/Samples/mhke_scribble_blocks_preview.png" />
+                            <ui:VisualElement class="rec-speed" picking-mode="Ignore" />
                             <ui:VisualElement class="trk-heading">
                                 <ui:Label name="track-name" text="Scribble Blocks" class="trk-name" />
                                 <ui:Label name="track-game" text="Moorhuhn Kart Extra" class="trk-game" />
@@ -61,8 +62,9 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="trk-columns">
-                        <ui:VisualElement name="local-panel" class="panel trk-local">
+                        <ui:VisualElement name="local-panel" class="panel trk-local anim from-left">
                             <ui:VisualElement class="trk-section-head">
+                                <ui:VisualElement class="icon i-timer trk-section-icon" picking-mode="Ignore" />
                                 <ui:Label text="Your ghosts" class="trk-section-title" />
                                 <ui:VisualElement name="local-chips" class="info-chips trk-head-chips" />
                             </ui:VisualElement>
@@ -82,8 +84,9 @@
                                 <ui:Label text="No ghosts yet" class="lb-state-label" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement name="global-panel" class="panel trk-global">
+                        <ui:VisualElement name="global-panel" class="panel trk-global anim from-right">
                             <ui:VisualElement class="trk-section-head">
+                                <ui:VisualElement class="icon i-leaderboard trk-section-icon" picking-mode="Ignore" />
                                 <ui:Label text="Leaderboard" class="trk-section-title" />
                                 <ui:VisualElement name="lb-tabs" class="tabs fr-filter lb-tabs">
                                     <ui:Instance template="Chip" class="sample-selected">

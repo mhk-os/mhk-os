@@ -27,7 +27,11 @@ namespace MHK.Powerups
         // server's ItemGranted. Offline the give waits for the first step, when the can is gone.
         protected override void OnLaunch()
         {
-            if (Owner == null) return;
+            if (Owner == null || (Owner.Inventory.Held == Context.definition && Owner.Inventory.Charges > 1))
+            {
+                Remove();
+                return;
+            }
             if (revealSound != null) PlaySfx(revealSound, Owner.transform);
             if (!OnlineItems.Active) return;
             if (OnlineItems.IsReported(Owner)) Owner.Inventory.BeginPending(RaceProtocol.UseGrantBox);
@@ -46,8 +50,7 @@ namespace MHK.Powerups
 
         PowerupDefinition Draw()
         {
-            var race = RaceManager.Current;
-            CollectPool(GameRoot.Instance.Content, null, race != null && race.IsBattle, pool);
+            CollectPool(GameRoot.Instance.Content, null, PowerupRoller.RaceSession, pool);
             if (Owner.Character != null) pool.Remove(Owner.Character.specialPowerup);
             PowerupDefinition pick = null;
             if (pool.Count > 0)
@@ -58,17 +61,17 @@ namespace MHK.Powerups
 
         /// <summary>
         /// Fills <paramref name="into"/> with the specials a random special may turn into, sorted by id. These are the
-        /// specials of every loaded character, battle-only ones only in a <paramref name="battle"/>, never a random special
+        /// enabled specials of every loaded character in <paramref name="session"/>, never a random special
         /// itself. With <paramref name="lobbyPacks"/> (online) both the character and its special must be lobby content.
         /// </summary>
-        public static void CollectPool(ContentRegistry content, IReadOnlyList<string> lobbyPacks, bool battle, List<PowerupDefinition> into)
+        public static void CollectPool(ContentRegistry content, IReadOnlyList<string> lobbyPacks, GameSession session, List<PowerupDefinition> into)
         {
             into.Clear();
             var characters = content.All<CharacterDefinition>();
             for (var i = 0; i < characters.Count; i++)
             {
                 var special = characters[i].specialPowerup;
-                if (special == null || into.Contains(special) || IsRandomSpecial(special) || (special.battleOnly && !battle)) continue;
+                if (!ItemOdds.Allows(special, session) || into.Contains(special) || IsRandomSpecial(special)) continue;
                 if (lobbyPacks != null && (!ContentManifests.IsLobbyContent(content, characters[i], lobbyPacks)
                                            || !ContentManifests.IsLobbyContent(content, special, lobbyPacks))) continue;
                 into.Add(special);

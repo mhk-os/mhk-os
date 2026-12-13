@@ -41,8 +41,14 @@ namespace MHK.Race
             }
             if (Cache.TryGetValue(line, out var samples)) return samples;
             samples = new bool[Mathf.Max(1, Mathf.CeilToInt(line.Length / Step) + 1)];
+            // Missing ground between reciprocal gates isn't a jump. Leave real gaps on either side untouched.
+            TrackMinimap segments = null;
+            if (line == track.MainPath && track.Portals.Count > 0) segments = new TrackMinimap(line, track.Portals);
             for (var i = 0; i < samples.Length; i++)
-                samples[i] = IsGapAt(track, line.GetPoint(Mathf.Min(i * Step, line.Length)));
+            {
+                var point = line.GetPoint(Mathf.Min(i * Step, line.Length));
+                samples[i] = IsGapAt(track, point) && (segments == null || segments.SegmentAt(point) >= 0);
+            }
             Cache[line] = samples;
             return samples;
         }

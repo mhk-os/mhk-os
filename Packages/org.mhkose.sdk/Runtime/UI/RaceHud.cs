@@ -148,6 +148,13 @@ namespace MHK.UI
             BindLayers(touchActive);
         }
 
+        // Project into the HUD's viewport, independent of render scale. Only the anchor follows a mirrored kart.
+        Translate TagPosition(Camera cam, Vector3 top, Vector2 size)
+        {
+            var v = cam.WorldToViewportPoint(top);
+            return new Translate((race.Variant.Mirror ? 1f - v.x : v.x) * size.x, (1f - v.y) * size.y);
+        }
+
         void BindGauges(bool touchActive)
         {
             minimap = Q<Minimap>("minimap");

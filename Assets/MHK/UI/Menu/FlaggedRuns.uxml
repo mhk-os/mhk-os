@@ -1,5 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- Moderators: runs other players reported, most flags first. Toolbar: the hidden-runs chips (filter: Visible / With hidden) and the count. List (fr-list, LeaderRow with .lb-list-reports .lb-list-mod: track, class and driver in lb-sub, flags, Hidden; Watch, Hide / Unhide, Account) with the pager, or fr-state (loading, none, offline with fr-retry). The focused run's details on the side (fr-detail, fr-detail-empty before one is chosen): who and where, its reports (fr-reports: reporter, reason, ghost time, detail, date, ignored ones dimmed with .ignored) and the uploader's account (fr-account: country, dates, runs, hidden runs, cheat kicks, disabled state and reason) with Hide / Unhide and Disable / Enable. Preview classes on page: preview-state, preview-no-detail. -->
+    <!-- Moderators: runs other players reported, most flags first. Toolbar: the hidden-runs chips (filter: Visible / With hidden) and the count. List (fr-list, LeaderRow with .lb-list-reports .lb-list-mod: track, class and driver in lb-sub, flags, Hidden; Watch, Hide / Unhide, Account) with the pager, or fr-state (loading, none, offline with fr-retry). The focused run's details on the side (fr-detail, fr-detail-empty before one is chosen): who and where, its reports (fr-reports: reporter, reason, ghost time, detail, date, ignored ones dimmed with .ignored) and the uploader's account (fr-account: country, dates, runs, hidden runs, disabled state and reason) with Hide / Unhide and Disable / Enable. Preview classes on page: preview-state, preview-no-detail. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="Chip" src="/Assets/MHK/UI/Menu/Templates/Chip.uxml" />
     <ui:Template name="LeaderRow" src="/Assets/MHK/UI/Menu/Templates/LeaderRow.uxml" />
@@ -8,10 +8,11 @@
             <ui:Label name="title" text="Reports" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="trk-columns">
-                    <ui:VisualElement name="fr-panel" class="panel fr-list-panel">
+                    <ui:VisualElement name="fr-panel" class="panel fr-list-panel anim from-left">
                         <ui:VisualElement class="trk-section-head">
+                            <ui:VisualElement class="icon i-flag trk-section-icon" picking-mode="Ignore" />
                             <ui:Label text="Flagged runs" class="trk-section-title" />
                             <ui:VisualElement name="filter" class="tabs fr-filter">
                                 <ui:Instance template="Chip" class="sample-selected">
@@ -25,11 +26,13 @@
                         <ui:ScrollView name="fr-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="trk-scroll">
                             <ui:VisualElement name="fr-list" class="lb-list lb-list-reports lb-list-mod">
                                 <ui:Instance template="LeaderRow" class="sample-flagged sample-selected">
-                                    <ui:AttributeOverrides element-name="lb-sub" text="Scribble Blocks | 150cc | Moorhuhn" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="Scribble Blocks" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="150cc" />
                                 </ui:Instance>
                                 <ui:Instance template="LeaderRow" class="sample-flagged sample-hidden">
                                     <ui:AttributeOverrides element-name="lb-name" text="Speedy" />
-                                    <ui:AttributeOverrides element-name="lb-sub" text="Island | 100cc | Hank" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="Island" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="100cc" />
                                     <ui:AttributeOverrides element-name="lb-time" text="00:41.02" />
                                 </ui:Instance>
                             </ui:VisualElement>
@@ -52,13 +55,14 @@
                             </ui:Button>
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement name="fr-side" class="panel fr-side">
+                    <ui:VisualElement name="fr-side" class="panel fr-side anim from-right">
                         <ui:VisualElement name="fr-detail-empty" class="lb-state fr-detail-empty">
                             <ui:VisualElement class="icon i-flag lb-state-icon" />
                             <ui:Label text="Pick a run" class="lb-state-label" />
                         </ui:VisualElement>
                         <ui:ScrollView name="fr-detail" mode="Vertical" horizontal-scroller-visibility="Hidden" class="trk-scroll fr-detail">
                             <ui:VisualElement class="fr-run-head">
+                                <ui:VisualElement class="rec-speed" picking-mode="Ignore" />
                                 <ui:Label name="fr-run-title" text="SmokeRacer" class="fr-run-name" />
                                 <ui:Label name="fr-run-time" text="03:21.40" class="fr-run-time" />
                             </ui:VisualElement>

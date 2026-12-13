@@ -198,6 +198,8 @@ namespace MHK.Karts
             return c.GetComponentInParent<Kart>();
         }
 
+        public KartSlipstream Slipstream { get; } = new();
+
         /// <summary>Configures identity and attaches visuals. Called once by <see cref="RaceManager"/> after instantiation.</summary>
         public void Initialize(int racerIndex, RacerSetup setup, CharacterDefinition character, KartDefinition kartDef, KartPhysicsProfile physicsProfile)
         {
@@ -210,6 +212,7 @@ namespace MHK.Karts
             Array.Clear(damagedUsages, 0, DamagedUsageMemory);
             nextDamagedUsage = 0;
             Physics.Profile = physicsProfile;
+            SlipstreamField.Attach(RaceManager.Current);
             Visual = KartVisual.Build(this, character, kartDef);
         }
 

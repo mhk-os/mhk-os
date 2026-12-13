@@ -28,11 +28,9 @@ namespace MHK.UI
         public static string EnableText { get; set; } = "Enable";
         public static string DisabledFormat { get; set; } = "{0}'s account disabled.";
         public static string EnabledFormat { get; set; } = "{0}'s account enabled.";
-        public static string AccountStatsFormat { get; set; } = "{0} | {1} hidden | {2}";
+        public static string AccountStatsFormat { get; set; } = "{0} | {1} hidden";
         public static string RunsFormat { get; set; } = "{0} runs";
         public static string OneRunText { get; set; } = "1 run";
-        public static string CheatKicksFormat { get; set; } = "{0} cheat kicks";
-        public static string OneCheatKickText { get; set; } = "1 cheat kick";
         public static string LoadingAccountText { get; set; } = "Loading";
         /// <summary>Hint in the reason field; hiding reasons go to the log, disabling reasons to the player.</summary>
         public static string HideReasonHint { get; set; } = "Reason (moderation log)";
@@ -74,16 +72,16 @@ namespace MHK.UI
         {
             var name = string.IsNullOrEmpty(info.account?.username) ? username : info.account.username;
             var id = (long)info.account.id;
-            var stats = string.Format(Invariant, AccountStatsFormat,
-                info.runs == 1 ? OneRunText : string.Format(Invariant, RunsFormat, info.runs), info.hiddenRuns,
-                info.cheatKicks == 1 ? OneCheatKickText : string.Format(Invariant, CheatKicksFormat, info.cheatKicks));
+            var stats = InfoChips.FormatParts(AccountStatsFormat,
+                info.runs == 1 ? OneRunText : string.Format(Invariant, RunsFormat, info.runs), info.hiddenRuns);
             if (info.disabled)
-                ConfirmPrompt.Show(from, string.Format(EnableQuestionFormat, name, info.disabledReason, stats), EnableText,
-                    () => Apply(OnlineModeration.EnableAccount(id), string.Format(EnabledFormat, name), report, done).LogExceptionsAndForget());
+                ConfirmPrompt.Show(from, string.Format(EnableQuestionFormat, name, info.disabledReason, ""), EnableText,
+                    () => Apply(OnlineModeration.EnableAccount(id), string.Format(EnabledFormat, name), report, done).LogExceptionsAndForget(),
+                    metadata: stats);
             else
-                TextPrompt.Show(from, string.Format(DisableQuestionFormat, name, stats), DisableText,
+                TextPrompt.Show(from, string.Format(DisableQuestionFormat, name, ""), DisableText,
                     reason => Apply(OnlineModeration.DisableAccount(id, reason), string.Format(DisabledFormat, name), report, done).LogExceptionsAndForget(),
-                    ModAccountInfo.MaxReason, hint: DisableReasonHint);
+                    ModAccountInfo.MaxReason, hint: DisableReasonHint, metadata: stats);
         }
 
         static async Awaitable Apply(Task<OnlineResult> call, string success, Action<string, bool> report, Action done)

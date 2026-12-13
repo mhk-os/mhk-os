@@ -9,16 +9,16 @@ namespace MHK.Online
     /// <summary>
     /// Another online racer's kart, or an AI kart another client hosts: a real <see cref="Kart"/> (targeting, minimap,
     /// ranking and hits see it) whose kinematic body follows the received states about <see cref="DelayTicks"/> behind
-    /// the newest one. Positions are Hermite-interpolated with the sent velocities, rotations slerped. A gap is bridged
+    /// the race clock. Positions are Hermite-interpolated with the sent velocities, rotations slerped. A gap is bridged
     /// by extrapolation that slows down the longer it runs, a cut (respawn, teleport) snaps, and a moderate jump of the
     /// followed pose (resync, late states) is blended out over a few steps. The render clock runs at the physics rate and
-    /// is nudged towards newest tick minus delay, so packet jitter never reaches the picture. Rigidbody interpolation
+    /// follows the shared clock while keeping a short buffer for late packets. Rigidbody interpolation
     /// smooths the frames between physics steps.
     /// </summary>
     [DefaultExecutionOrder(-80)]
     public sealed class RemoteKart : MonoBehaviour
     {
-        /// <summary>Render delay behind the newest received state (100 ms at 60 ticks/s: three 30 Hz states).</summary>
+        /// <summary>Target delay on the shared race clock (100 ms at 60 ticks/s).</summary>
         public const double DelayTicks = 6;
         const int BufferSize = 32;
         // Extrapolation runs at full speed for ExtrapolateFullSeconds, then the velocity decays with ExtrapolateDamping
@@ -31,8 +31,8 @@ namespace MHK.Online
         const float BlendMinError = 0.05f, BlendMaxError = 6f, BlendMinAngle = 15f, BlendMaxAngle = 120f;
         const double ResyncTicks = 30;
         const double ClockGain = 0.1, MaxClockSlew = 0.3;
-        // Faster than any kart (m/s) between two states: a teleport whose cut flag was lost.
-        const float ImplausibleSpeed = 120f;
+        // A missing cut flag can still be detected from displacement unexplained by either endpoint's speed.
+        const float CutSlack = 3f;
         const float LeaveFadeSeconds = 0.8f;
         const double HermiteMaxTicks = 20;
 
@@ -41,15 +41,12 @@ namespace MHK.Online
         // An AI kart: its progress is tracked here from the drawn pose, and its driver waits for a takeover (Release).
         bool ai;
         IKartDriver aiDriver;
-        // Velocity of the drawn pose (the state's, interpolated): a takeover drives on with it.
-        Vector3 drawnVelocity;
         readonly KartState[] buffer = new KartState[BufferSize];
-        readonly bool[] cutBefore = new bool[BufferSize];
         int start, count;
         double newestArrival = -1;
         double renderTick;
         bool clockStarted, applied, leaving;
-        int lastSegment = -1;
+        bool snapPending;
         float leaveTimer;
 
         /// <summary>Grid slot of the racer.</summary>
@@ -136,18 +133,20 @@ namespace MHK.Online
         }
 
         /// <summary>
-        /// This client became the host of the AI kart it follows: the kart is simulated here again by its AI driver, from
-        /// where it is drawn at the velocity it is drawn with.
+        /// The new host starts from the last received state rather than the delayed picture or a prediction.
         /// </summary>
         public void Release()
         {
+            var latest = count > 0 ? At(count - 1) : null;
+            if (latest != null)
+                Apply(latest, latest.pos, latest.rot, latest.vel, latest.steer, latest.raceDistance, true, Time.fixedDeltaTime);
+            enabled = false;
             kart.Progress.StopMirror();
-            kart.BecomeLocal(aiDriver, drawnVelocity);
+            kart.BecomeLocal(aiDriver, latest != null ? latest.vel : Vector3.zero);
             Destroy(this);
         }
 
         KartState At(int i) => buffer[(start + i) % BufferSize];
-        bool CutAt(int i) => cutBefore[(start + i) % BufferSize];
 
         /// <summary>
         /// A received state (copied). <paramref name="arrival"/> is the game time (Time.timeAsDouble domain) it arrived
@@ -177,22 +176,27 @@ namespace MHK.Online
                 arrivals++;
             }
             lastArrivalReal = realMs;
-            var cut = s.Has(KartStateFlags.Cut);
-            if (count > 0 && !cut)
+            if (count > 0)
             {
                 var prev = At(count - 1);
-                var dt = Math.Max(1, s.tick - prev.tick) / (double)RaceProtocol.TickRate;
-                cut = (s.pos - prev.pos).magnitude / dt > ImplausibleSpeed;
+                var dt = (s.tick - prev.tick) / (float)RaceProtocol.TickRate;
+                var reach = CutSlack + 2f * dt * Mathf.Sqrt(Mathf.Max(s.vel.sqrMagnitude, prev.vel.sqrMagnitude));
+                // The sender repeats a cut over several packets. Flush history once, even if several new
+                // states are drained in the same step, and never smooth through a second jump.
+                if ((s.Has(KartStateFlags.Cut) && !prev.Has(KartStateFlags.Cut)) || (s.pos - prev.pos).sqrMagnitude > reach * reach)
+                {
+                    start = count = 0;
+                    snapPending = true;
+                    clockStarted = false;
+                }
             }
             if (count == BufferSize)
             {
                 start = (start + 1) % BufferSize;
                 count--;
-                if (lastSegment >= 0) lastSegment--;
             }
             var slot = (start + count) % BufferSize;
             buffer[slot].CopyFrom(s);
-            cutBefore[slot] = cut;
             count++;
             newestArrival = arrival;
         }
@@ -234,16 +238,22 @@ namespace MHK.Online
         void AdvanceClock(KartState newest)
         {
             var newestNow = newest.tick + (Time.fixedTimeAsDouble - newestArrival) * RaceProtocol.TickRate;
-            var target = newestNow - DelayTicks;
-            if (!clockStarted || Math.Abs(target - renderTick) > ResyncTicks)
+            // Network transit consumes the interpolation budget instead of adding another full delay on top.
+            var now = race.HasGo && race.ClockSynced ? race.Tick : newestNow;
+            var target = Math.Min(now - DelayTicks, newestNow - 1.0);
+            var expected = renderTick + 1.0;
+            if (!clockStarted || Math.Abs(target - expected) > ResyncTicks)
             {
-                if (clockStarted) resyncs++;
+                if (clockStarted)
+                {
+                    resyncs++;
+                    snapPending = true;
+                }
                 renderTick = target;
                 clockStarted = true;
-                lastSegment = -1;
             }
-            else renderTick += 1.0 + Math.Max(-MaxClockSlew, Math.Min(MaxClockSlew, (target - renderTick) * ClockGain));
-            delaySum += newestNow - renderTick;
+            else renderTick = expected + Math.Max(-MaxClockSlew, Math.Min(MaxClockSlew, (target - expected) * ClockGain));
+            delaySum += now - renderTick;
             delaySamples++;
         }
 
@@ -251,34 +261,22 @@ namespace MHK.Online
         {
             var oldest = At(0);
             var newest = At(count - 1);
-            if (renderTick <= oldest.tick || count == 1)
+            if (renderTick < oldest.tick)
             {
-                var hold = renderTick <= oldest.tick ? oldest : newest;
-                var ahead = renderTick <= oldest.tick ? 0.0 : Math.Min(renderTick - newest.tick, MaxExtrapolateTicks);
-                Extrapolated(hold, Math.Max(0.0, ahead), h);
+                // A cut can leave the entire new buffer ahead of the render clock. A held pose has no travel.
+                Apply(oldest, oldest.pos, oldest.rot, Vector3.zero, oldest.steer, oldest.raceDistance, !applied, h);
                 return;
             }
             if (renderTick >= newest.tick)
             {
                 extrapolatedSteps++;
-                Extrapolated(newest, Math.Min(renderTick - newest.tick, MaxExtrapolateTicks), h, CutAt(count - 1) && lastSegment < count - 1);
-                lastSegment = count - 1;
+                Extrapolated(newest, Math.Min(renderTick - newest.tick, MaxExtrapolateTicks), h);
                 return;
             }
             var i = count - 2;
             while (i > 0 && At(i).tick > renderTick) i--;
             var a = At(i);
             var b = At(i + 1);
-            var crossedCut = false;
-            for (var s = Math.Max(1, lastSegment + 1); s <= i && lastSegment >= 0; s++)
-                if (CutAt(s)) crossedCut = true;
-            lastSegment = i;
-            if (CutAt(i + 1))
-            {
-                // A respawn between a and b: stay at a until b's tick, then appear at b.
-                Apply(a, a.pos, a.rot, Vector3.zero, a.steer, a.raceDistance, crossedCut || !applied, h);
-                return;
-            }
             var span = (double)(b.tick - a.tick);
             var t = (float)((renderTick - a.tick) / span);
             var dt = (float)(span / RaceProtocol.TickRate);
@@ -292,10 +290,10 @@ namespace MHK.Online
             else pos = Vector3.Lerp(a.pos, b.pos, t);
             var near = t < 0.5f ? a : b;
             Apply(near, pos, Quaternion.Slerp(a.rot, b.rot, t), Vector3.Lerp(a.vel, b.vel, t), Mathf.Lerp(a.steer, b.steer, t),
-                Mathf.Lerp(a.raceDistance, b.raceDistance, t), crossedCut || !applied, h);
+                Mathf.Lerp(a.raceDistance, b.raceDistance, t), !applied, h);
         }
 
-        void Extrapolated(KartState s, double ticks, float h, bool snap = false)
+        void Extrapolated(KartState s, double ticks, float h)
         {
             var seconds = (float)(ticks / RaceProtocol.TickRate);
             var moving = !s.Has(KartStateFlags.Finished) || s.vel.sqrMagnitude > 0.01f;
@@ -308,28 +306,25 @@ namespace MHK.Online
                 speedShare = decay;
             }
             var pos = moving ? s.pos + s.vel * travel : s.pos;
-            Apply(s, pos, s.rot, s.vel * speedShare, s.steer, s.raceDistance, snap || !applied, h);
+            if (!moving || ticks >= MaxExtrapolateTicks) speedShare = 0f;
+            Apply(s, pos, s.rot, s.vel * speedShare, s.steer, s.raceDistance, !applied, h);
         }
 
         void Apply(KartState s, Vector3 pos, Quaternion rot, Vector3 vel, float steer, float raceDistance, bool snap, float h)
         {
+            snap |= snapPending;
+            snapPending = false;
             Blend(ref pos, ref rot, vel, ref snap, h);
             if (snap && applied) snaps++;
             applied = true;
-            drawnVelocity = vel;
             var input = InputOf(s, steer);
             kart.Physics.StepRemote(pos, rot, vel, steer, input.throttle > 0f, input.brake > 0f, s.Has(KartStateFlags.Airborne),
                 s.Has(KartStateFlags.Intangible), snap, h);
             kart.SetRemoteInput(input);
             kart.ControlsEnabled = s.Has(KartStateFlags.ControlsEnabled) && !leaving;
-            if (!ai) kart.Progress.ApplyRemote(s.lap, raceDistance);
-            else
-            {
-                // An AI kart ranks by its host's lap and distance (as the server does) and still counts its laps here for
-                // a takeover. A teleport re-locates it on the track, as its respawn did on the host.
-                kart.Progress.ApplyMirror(s.lap, raceDistance);
-                if (snap) kart.Progress.ResetProjection();
-            }
+            if (ai) kart.Progress.ApplyMirror(s.lap, raceDistance);
+            else kart.Progress.ApplyRemote(s.lap, raceDistance);
+            if (snap) kart.Progress.ResetProjection();
             kart.SetRemoteHealth(s.health);
             kart.SetHeadlights(s.Has(KartStateFlags.Headlights));
             race.ApplyRemoteEffects(kart, s);
@@ -346,16 +341,14 @@ namespace MHK.Online
             {
                 var jump = target - (lastTargetPos + lastTargetVel * h);
                 var turn = Quaternion.Angle(lastTargetRot, targetRot);
-                if (jump.magnitude > BlendMaxError || turn > BlendMaxAngle) snap = true;
-                else
+                if (jump.sqrMagnitude > BlendMinError * BlendMinError)
                 {
-                    if (jump.magnitude > BlendMinError)
-                    {
-                        blendOffset -= jump;
-                        blends++;
-                    }
-                    if (turn > BlendMinAngle) blendRotation = blendRotation * lastTargetRot * Quaternion.Inverse(targetRot);
+                    blendOffset -= jump;
+                    blends++;
                 }
+                if (turn > BlendMinAngle) blendRotation = blendRotation * lastTargetRot * Quaternion.Inverse(targetRot);
+                snap = jump.sqrMagnitude > BlendMaxError * BlendMaxError || blendOffset.sqrMagnitude > BlendMaxError * BlendMaxError
+                    || turn > BlendMaxAngle;
             }
             if (snap)
             {

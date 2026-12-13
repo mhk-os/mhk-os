@@ -42,8 +42,6 @@ namespace MHK.UI
         public string installedFormat = "Installed {0}";
         [Tooltip("Commit of the newest compatible release. {0} = commit.")]
         public string latestFormat = "Latest {0}";
-        [Tooltip("Separator between the parts of a line.")]
-        public string separator = " | ";
         [Tooltip("Download size in megabytes. {0} = size.")]
         public string megabytesFormat = "{0} MB";
         [Tooltip("Download size below one megabyte, in kilobytes. {0} = size.")]
@@ -105,9 +103,9 @@ namespace MHK.UI
         public string Details(ModSources.Source source)
         {
             var line = source.repo;
-            if (!string.IsNullOrEmpty(source.installedCommit)) line += separator + string.Format(installedFormat, source.installedCommit);
+            if (!string.IsNullOrEmpty(source.installedCommit)) line += "\n" + string.Format(installedFormat, source.installedCommit);
             if (!string.IsNullOrEmpty(source.latestCommit) && source.latestCommit != source.installedCommit)
-                line += separator + string.Format(latestFormat, source.latestCommit);
+                line += "\n" + string.Format(latestFormat, source.latestCommit);
             return line;
         }
 
@@ -138,7 +136,7 @@ namespace MHK.UI
             stateElement.SetVisible(!InProgress(source));
             stateElement.Q(className: "icon")?.SetIcon(Icon(source.state));
             var label = stateElement.Q<Label>();
-            if (label != null) label.text = State(source);
+            if (label != null) InfoChips.Set(label, State(source));
             stateElement.tooltip = StateTip(source);
             stateElement.SetExclusiveClass(Array.IndexOf(StateClasses, StateClass(source.state)), StateClasses);
         }

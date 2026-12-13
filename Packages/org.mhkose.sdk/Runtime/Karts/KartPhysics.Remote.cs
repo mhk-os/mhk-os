@@ -19,9 +19,8 @@ namespace MHK.Karts
             UpdateRunOver(effects != null && effects.RunOverActive, h);
             if (snap)
             {
-                Body.position = position;
-                Body.rotation = rotation;
-                transform.SetPositionAndRotation(position, rotation);
+                SnapPose(position, rotation);
+                AirTime = 0f;
             }
             else
             {

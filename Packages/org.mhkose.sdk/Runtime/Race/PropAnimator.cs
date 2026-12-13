@@ -13,10 +13,14 @@ namespace MHK.Race
     /// stay with invisible physics props of the same motion).
     /// </summary>
     [RequireComponent(typeof(Animator))]
-    public class PropAnimator : MonoBehaviour
+    public partial class PropAnimator : MonoBehaviour
     {
         [Tooltip("Clip played on this prop.")]
         public AnimationClip clip;
+        [Tooltip("Play from the event's start instead of GO. Put the animator on an object the event activates.")]
+        public TrackEvent startEvent;
+        [Tooltip("Hold the final pose instead of looping. Use a non-looping clip and turn off Randomize Start.")]
+        public bool playOnce;
         [Tooltip("Cosmetic props pick one of these instead of clip half of the time (chosen by a per-object seed).")]
         public AnimationClip[] alternates = Array.Empty<AnimationClip>();
         [Tooltip("Playback speed multiplier.")]
@@ -41,7 +45,12 @@ namespace MHK.Race
 
         bool PhysicsDriven => bodies != null && bodies.Length > 0;
 
-        float ClipTime(double raceSeconds) => RaceClock.Cycle(raceSeconds * speed + offset, current.length, pingPong);
+        float ClipTime(double raceSeconds)
+        {
+            if (startEvent != null) raceSeconds = Math.Max(0, raceSeconds - startEvent.StartSeconds);
+            var t = raceSeconds * speed + offset;
+            return playOnce ? Mathf.Clamp((float)t, 0, current.length) : RaceClock.Cycle(t, current.length, pingPong);
+        }
 
         void OnEnable()
         {
@@ -53,7 +62,11 @@ namespace MHK.Race
             graph = PlayableGraph.Create(name + ".Prop");
             playable = AnimationClipPlayable.Create(graph, current);
             AnimationPlayableOutput.Create(graph, "Prop", animator).SetSourcePlayable(playable);
-            if (PhysicsDriven) StartPhysicsDriven(animator);
+            if (PhysicsDriven)
+            {
+                StartPhysicsDriven(animator);
+                if (started) RegisterMovingWalls();
+            }
             else StartCosmetic();
         }
 
@@ -134,12 +147,19 @@ namespace MHK.Race
 
         void Update()
         {
-            if (PhysicsDriven || !graph.IsValid() || current == null) return;
-            playable.SetTime(ClipTime(RaceClock.RenderSeconds));
+            if (!graph.IsValid() || current == null) return;
+            if (PhysicsDriven)
+            {
+                if (previews != null) DrawPreviews(RaceClock.RenderSeconds);
+                return;
+            }
+            var now = RaceClock.RenderSeconds;
+            playable.SetTime(ClipTime(now + cosmeticRush.Lead(now)));
         }
 
         void OnDisable()
         {
+            StopPreviews();
             if (graph.IsValid()) graph.Destroy();
         }
     }

@@ -1,5 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Track list editor (custom championship, online championship rooms). Code sets the title, fills library-list (a tl-group heading per game, then one TrackListRow per allowed track) and race-list (one TrackListRow per race, numbered; race-empty instead while it is empty), race-count (.warn for a moment when an add is refused because the list is full), Clear and the confirm button (text from the caller, disabled while the list is empty). With race settings (custom championship) main has .tl-setups: setup-panel shows the selected race (.selected row): setup-race names it, setup-rows receives one SettingRow per track option with a choice (TrackVariantRows, values plus Random), setup-laps is a number input of its laps (NumberInput, Track for the track's own count, up to 100); setup-empty instead while the list is empty. Without race settings code removes .tl-setups and the panel hides. -->
+    <!-- Track list editor (custom championship, online championship rooms). Code sets the title, fills library-list (a tl-group heading per game, then one TrackListRow per allowed track) and race-list (one TrackListRow per race, numbered; race-empty instead while it is empty), race-count (.warn for a moment when an add is refused because the list is full), Clear and the confirm button (text from the caller, disabled while the list is empty). With race settings (custom championship) main has .tl-setups: setup-panel shows the selected race (.selected row): setup-race names it, setup-rows receives one SettingRow per track option with a choice (TrackVariantRows, values plus Random), setup-laps shows the selected race's lap count. Without race settings code removes .tl-setups and the panel hides. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="TrackListRow" src="/Assets/MHK/UI/Menu/Templates/TrackListRow.uxml" />
     <ui:Template name="SettingRow" src="/Assets/MHK/UI/Menu/Templates/SettingRow.uxml" />
@@ -38,8 +38,8 @@
                         </ui:VisualElement>
                         <ui:ScrollView name="race-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="list-scroll">
                             <ui:VisualElement name="race-list" class="tl-list-races">
-                                <ui:Instance template="TrackListRow" class="sample-selected">
-                                    <ui:AttributeOverrides element-name="tl-setup" text="Rain · Random · 5 laps" />
+                                <ui:Instance template="TrackListRow" class="sample-selected sample-extra">
+                                    <ui:AttributeOverrides element-name="tl-setup-laps" text="5 laps" />
                                 </ui:Instance>
                                 <ui:Instance template="TrackListRow">
                                     <ui:AttributeOverrides element-name="tl-number" text="2" />
@@ -55,7 +55,10 @@
                     </ui:VisualElement>
                     <ui:VisualElement name="setup-panel" class="panel tl-setup-panel">
                         <ui:Label text="Race settings" class="music-section-title" />
-                        <ui:Label name="setup-race" text="Race 1 · Moorhuhn X" class="tl-setup-race" />
+                        <ui:Label name="setup-race" class="tl-setup-race info-chips metadata-chips">
+                            <ui:VisualElement class="info-chip"><ui:Label text="Race 1" class="info-chip-label" /></ui:VisualElement>
+                            <ui:VisualElement class="info-chip"><ui:Label text="Moorhuhn X" class="info-chip-label" /></ui:VisualElement>
+                        </ui:Label>
                         <ui:ScrollView name="setup-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="list-scroll">
                             <ui:VisualElement name="setup-rows">
                                 <ui:Instance template="SettingRow" class="setting-row">
@@ -70,7 +73,7 @@
                             <ui:Instance template="NumberRow" name="setup-laps" class="setting-row">
                                 <ui:AttributeOverrides element-name="setting-label" text="Laps" />
                                 <ui:AttributeOverrides element-name="number-hint" text="1 to 100" />
-                                <ui:AttributeOverrides element-name="number-field" value="Track" />
+                                <ui:AttributeOverrides element-name="number-field" value="5" />
                             </ui:Instance>
                             <ui:Label text="Random options are rolled when the championship starts." class="tl-setup-hint" />
                         </ui:ScrollView>

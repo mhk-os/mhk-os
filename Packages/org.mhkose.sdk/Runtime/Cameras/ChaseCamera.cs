@@ -113,6 +113,7 @@ namespace MHK.Cameras
         [SerializeField] private CameraSpeedFeel speedFeel = new();
 
         IKartView target;
+        Camera viewCamera;
         int obstacleRayMask;
         float yaw;
         float pitch, pitchVelocity, pitchGoal;
@@ -155,11 +156,14 @@ namespace MHK.Cameras
 
         bool HasTarget => target is UnityEngine.Object o ? o != null : target != null;
 
+        internal bool HidesKart(Kart kart) => isActiveAndEnabled && kartHidden && ReferenceEquals(target, kart);
+
         bool PitchGrounded => target.GroundContacts >= groundPitchMinWheels;
 
         void Awake()
         {
-            speedFeel.Bind(GetComponent<Camera>(), GetComponent<SpeedLines>());
+            viewCamera = GetComponent<Camera>();
+            speedFeel.Bind(viewCamera, GetComponent<SpeedLines>());
             obstacleRayMask = obstacleMask.value & ~GameLayers.KartMask;
             View = GameRoot.Instance.Settings.cameraMode;
         }
@@ -192,6 +196,9 @@ namespace MHK.Cameras
         {
             if (HasTarget) PollViewInput();
             UpdatePose(Time.deltaTime);
+            var race = RaceManager.Current;
+            if (HasTarget && race != null && race.Session?.slipstream == true && race.TryGetComponent<SlipstreamField>(out var field))
+                field.DrawWind(viewCamera, this);
         }
 
         void PollViewInput()
@@ -247,6 +254,13 @@ namespace MHK.Cameras
             transform.position = kt.position + up * orbitHeight - around * orbitRadius;
             transform.LookAt(kt.position + up * orbitLookHeight);
             initialised = false;
+        }
+
+        internal void ThroughPortal(TrackZone gate)
+        {
+            lastKartPos = gate.ThroughPortal(lastKartPos);
+            var forward = gate.PortalRotation * Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
         }
 
         void UpdateHeading(Transform kt, ViewPreset preset, float targetYaw, float dt)

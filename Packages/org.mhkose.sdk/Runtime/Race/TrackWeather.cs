@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using MHK.Core;
 using MHK.Modding;
 using MHK.Rendering;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace MHK.Race
 {
@@ -14,7 +16,7 @@ namespace MHK.Race
     /// blends over the cover's edge along smooth lines). The grip reads the baked map on the CPU, so every machine
     /// computes the same. Outside a race (menus, the editor) all is dry. Water
     /// and lava never look wet: MHK/Lit leaves out frame-animated, UV-scrolled and blended materials itself, and for a wet
-    /// race the opaque still ones (named so: <see cref="IsWaterMaterial"/>) are swapped for copies with <c>_WetMask</c> 0.
+    /// race the opaque still ones (<see cref="HasWaterName"/>) are swapped for copies with <c>_WetMask</c> 0.
     /// </summary>
     public static partial class TrackWeather
     {
@@ -29,9 +31,10 @@ namespace MHK.Race
         [AutoStaticsCleanup] static float grip = 1f;
         [AutoStaticsCleanup] static float wetness;
         [AutoStaticsCleanup] static TrackCoverMap cover;
-        // Renderers given dry water copies (with their own materials) and the copies, while a wet race runs.
-        [AutoStaticsCleanup] static readonly List<(Renderer renderer, Material[] materials)> driedRenderers = new();
-        [AutoStaticsCleanup] static readonly List<Material> dryCopies = new();
+        // Water and drivers can share source materials with the track. Only their renderers get weather copies.
+        [AutoStaticsCleanup] static readonly List<(Renderer renderer, Material[] materials)> swappedRenderers = new();
+        [AutoStaticsCleanup] static readonly List<Material> weatherCopies = new();
+        [AutoStaticsCleanup] static readonly Dictionary<Material, Material> driverCopies = new();
 
         // Water and lava words of the ported games (German and English). A material is water when one word of its name is
         // made of them ("boden_wasser", "water1_18", "park_teich", "04_lava"; not "wasserturm"), and so is one whose texture
@@ -55,7 +58,7 @@ namespace MHK.Race
             cover = coverMap != null && coverMap.Prepare() ? coverMap : null;
             if (coverMap != null && cover == null)
                 Debug.LogWarning($"TrackWeather: cover map '{coverMap.name}' has no readable R16 heights, nothing counts as covered.", coverMap);
-            RestoreWater();
+            RestoreMaterials();
             if (wetness > 0f) DryWater();
             Upload();
         }
@@ -66,7 +69,7 @@ namespace MHK.Race
             grip = 1f;
             wetness = 0f;
             cover = null;
-            RestoreWater();
+            RestoreMaterials();
             Upload();
         }
 
@@ -90,17 +93,13 @@ namespace MHK.Race
             return cover != null && cover.Covered(worldPosition, CoverBias) ? 1f : grip;
         }
 
-        /// <summary>
-        /// An opaque, still MHK/Lit water or lava material (by its or its texture's name) that the wet look must leave out.
-        /// MHK/Lit itself leaves out frame-animated, UV-scrolled and blended materials, and ones with <c>_WetMask</c> 0.
-        /// </summary>
-        static bool IsWaterMaterial(Material m)
+        // Skip materials that MHKWetMaterial already leaves dry.
+        static bool CanGetWet(Material m)
         {
-            if (m == null || m.shader == null || m.shader.name != MHKLitIds.ShaderName) return false;
+            if (m.shader == null || m.shader.name != MHKLitIds.ShaderName || !m.HasProperty(MHKLitIds.WetMask)) return false;
             if (m.GetFloat(MHKLitIds.WetMask) <= 0f || m.GetFloat(MHKLitIds.DstBlend) != 0f || m.IsKeywordEnabled(MHKLitIds.FlipbookKeyword)) return false;
             var scroll = m.GetVector(MHKLitIds.UVScroll);
-            if (scroll.x != 0f || scroll.y != 0f) return false;
-            return HasWaterName(m, out _);
+            return scroll.x == 0f && scroll.y == 0f;
         }
 
         /// <summary>
@@ -116,55 +115,91 @@ namespace MHK.Race
             return byTexture;
         }
 
+        // Before cosmetics and effects join the rig. All instances of a driver share the same SRP-batchable copies.
+        internal static void ApplyDriverRain(GameObject driver)
+        {
+            if (!Wet) return;
+            using var pooled = ListPool<Renderer>.Get(out var renderers);
+            driver.GetComponentsInChildren(true, renderers);
+            using var slots = ListPool<Material>.Get(out var materials);
+            foreach (var r in renderers)
+                if (r is MeshRenderer or SkinnedMeshRenderer)
+                    SwapMaterials(r, materials, driverCopies, static m => DriverCopy(m));
+        }
+
+        static Material DriverCopy(Material m)
+        {
+            if (!CanGetWet(m)) return null;
+            // Older mod bundles carry a version of MHK/Lit without the separate shine control.
+            var lit = m.HasProperty(MHKLitIds.WetShineScale) ? m.shader : GameRoot.Instance.Config.litShader;
+            if (lit == null) return null;
+            var copy = new Material(m) { name = m.name + " (driver rain)", hideFlags = HideFlags.DontSave };
+            if (copy.shader != lit)
+            {
+                copy.shader = lit;
+                copy.renderQueue = m.renderQueue;
+            }
+            copy.SetFloat(MHKLitIds.WetShineScale, 0.25f);
+            return copy;
+        }
+
         // Every loaded renderer showing water gets a copy of that material with _WetMask 0 (one copy per material).
         static void DryWater()
         {
             var copies = new Dictionary<Material, Material>();
-            var materials = new List<Material>();
+            using var slots = ListPool<Material>.Get(out var materials);
             foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include))
-            {
-                r.GetSharedMaterials(materials);
-                Material[] dried = null;
-                for (var i = 0; i < materials.Count; i++)
-                {
-                    var m = materials[i];
-                    if (m == null) continue;
-                    if (!copies.TryGetValue(m, out var dry))
-                    {
-                        dry = IsWaterMaterial(m) ? DryCopy(m) : null;
-                        copies[m] = dry;
-                    }
-                    if (dry == null) continue;
-                    dried ??= materials.ToArray();
-                    dried[i] = dry;
-                }
-                if (dried == null) continue;
-                driedRenderers.Add((r, r.sharedMaterials));
-                r.sharedMaterials = dried;
-            }
+                SwapMaterials(r, materials, copies, static m => DryCopy(m));
         }
 
         static Material DryCopy(Material m)
         {
+            if (!CanGetWet(m) || !HasWaterName(m, out _)) return null;
             var dry = new Material(m) { name = m.name + " (dry)", hideFlags = HideFlags.DontSave };
             dry.SetFloat(MHKLitIds.WetMask, 0f);
-            dryCopies.Add(dry);
             return dry;
         }
 
-        // Puts the renderers' own materials back and frees the copies.
-        static void RestoreWater()
+        static void SwapMaterials(Renderer r, List<Material> materials, Dictionary<Material, Material> copies,
+            System.Func<Material, Material> makeCopy)
         {
-            foreach (var (r, materials) in driedRenderers)
+            r.GetSharedMaterials(materials);
+            Material[] original = null;
+            for (var i = 0; i < materials.Count; i++)
+            {
+                var m = materials[i];
+                if (m == null) continue;
+                if (!copies.TryGetValue(m, out var copy))
+                {
+                    copies[m] = copy = makeCopy(m);
+                    if (copy != null) weatherCopies.Add(copy);
+                }
+                if (copy == null) continue;
+                original ??= materials.ToArray();
+                materials[i] = copy;
+            }
+            if (original == null) return;
+            swappedRenderers.Add((r, original));
+            r.SetSharedMaterials(materials);
+        }
+
+        // Undo swaps in reverse order because a water refresh can swap a renderer twice.
+        static void RestoreMaterials()
+        {
+            for (var i = swappedRenderers.Count - 1; i >= 0; i--)
+            {
+                var (r, materials) = swappedRenderers[i];
                 if (r != null) r.sharedMaterials = materials;
-            driedRenderers.Clear();
-            foreach (var m in dryCopies)
+            }
+            swappedRenderers.Clear();
+            driverCopies.Clear();
+            foreach (var m in weatherCopies)
             {
                 if (m == null) continue;
                 if (Application.isPlaying) Object.Destroy(m);
                 else Object.DestroyImmediate(m);
             }
-            dryCopies.Clear();
+            weatherCopies.Clear();
         }
 
         static void Upload()

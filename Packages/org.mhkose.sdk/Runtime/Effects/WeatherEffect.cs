@@ -234,6 +234,12 @@ namespace MHK.Effects
 
         void Start() => BuildCover();
 
+        internal void HideForPortal(bool hide)
+        {
+            if (meshRenderer != null) meshRenderer.forceRenderingOff = hide;
+            if (splashRenderer != null) splashRenderer.forceRenderingOff = hide;
+        }
+
         void OnDisable()
         {
             if (meshRenderer != null) Hide();
@@ -316,7 +322,7 @@ namespace MHK.Effects
         {
             if (material == null || mesh == null) return;
             var cam = targetCamera != null ? targetCamera : Camera.main;
-            if (cam == null || !cam.isActiveAndEnabled)
+            if (cam == null || !cam.isActiveAndEnabled || WorldSkyDome.Sheltered)
             {
                 lastCamera = null;
                 Hide();

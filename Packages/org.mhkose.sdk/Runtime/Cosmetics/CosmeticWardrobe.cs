@@ -62,7 +62,7 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>
-        /// A random outfit of the cosmetics the player has unlocked, for a computer driver (<see cref="UserSettings.aiCosmetics"/>).
+        /// A random outfit for a computer driver, including cosmetics the player has not unlocked.
         /// Each slot holds one of them or stays empty, a tintable one in a random base colour.
         /// </summary>
         public static List<CosmeticChoice> RandomOutfit(ContentRegistry content, System.Random random)
@@ -74,7 +74,7 @@ namespace MHK.Cosmetics
             {
                 candidates.Clear();
                 foreach (var cosmetic in content.All<CosmeticDefinition>())
-                    if (cosmetic.slot == slot && cosmetic.prefab != null && IsUnlocked(cosmetic)) candidates.Add(cosmetic);
+                    if (cosmetic.slot == slot && cosmetic.prefab != null) candidates.Add(cosmetic);
                 // The draw past the last cosmetic leaves the slot empty.
                 var pick = random.Next(candidates.Count + 1);
                 if (pick == candidates.Count) continue;

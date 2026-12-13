@@ -1,5 +1,5 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Private room settings (create a room, or the owner changing them while the room waits). Code fills the room name field, mode-tabs (Races / Battles / Last Man Standing / Championship), mod-grid (one toggle card per loaded content pack with logo, title and its tracks or arenas), rule-rows and summary (info chips of the result). rule-rows holds the rules in the look of the race settings (RuleRows, .rule-row): code clears the samples below and builds the rows the mode uses (anticheat, engine class, laps, finish wait, end at the line, items, item odds, ghost powerups, players, AI, then track pick and races per set or the championship's tracks and cup). room-status shows why the server refused. save creates the room (Create room) or saves. -->
+    <!-- Private room settings (create a room, or the owner changing them while the room waits). Code fills the room name field, mode-tabs (Races / Battles / Last Man Standing / Championship), mod-grid (one toggle card per loaded content pack with logo, title and its tracks or arenas), rule-rows and summary (info chips of the result). rule-rows holds the rules in the look of the race settings (RuleRows, .rule-row): code clears the samples below and builds the rows the mode uses (engine class, laps, finish wait, end at the line, slipstream, items, powerup selection, ghost powerups, players, AI, then track pick and races per set or the championship's tracks and cup). room-status shows why the server refused. save creates the room (Create room) or saves. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement name="page" class="menu-page">
         <ui:VisualElement class="header anim pop">
@@ -21,13 +21,6 @@
                     <ui:VisualElement class="panel room-right">
                         <ui:ScrollView name="rule-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="room-rule-scroll">
                             <ui:VisualElement name="rule-rows" class="rule-rows">
-                                <ui:VisualElement class="setting-row rule-row">
-                                    <ui:VisualElement class="icon rule-icon i-shield" />
-                                    <ui:Label text="Anticheat" class="setting-label rule-label" />
-                                    <ui:Button class="mhk-switch on">
-                                        <ui:VisualElement class="switch-knob" />
-                                    </ui:Button>
-                                </ui:VisualElement>
                                 <ui:VisualElement class="setting-row rule-row setting-dropdown">
                                     <ui:VisualElement class="icon rule-icon i-speed" />
                                     <ui:Label text="Engine class" class="setting-label rule-label" />
@@ -49,7 +42,7 @@
                                         <ui:Button class="mhk-button small secondary icon-only number-step">
                                             <ui:VisualElement class="icon i-remove" />
                                         </ui:Button>
-                                        <ui:TextField value="Track" class="acc-input number-field" />
+                                        <ui:TextField value="Auto" class="acc-input number-field" />
                                         <ui:Button class="mhk-button small secondary icon-only number-step">
                                             <ui:VisualElement class="icon i-add" />
                                         </ui:Button>

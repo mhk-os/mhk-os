@@ -144,6 +144,16 @@ namespace MHK.Effects
 
         void Update()
         {
+            if (WorldSkyDome.Sheltered)
+            {
+                if (loopSource != null && loopSource.volume > 0f) loopSource.volume = 0f;
+                ClearFlash();
+                untilThunder = -1f;
+                if (thunderSources != null)
+                    foreach (var voice in thunderSources)
+                        if (voice.isPlaying) voice.Stop();
+                return;
+            }
             var dt = Time.deltaTime;
             if (loopSource != null && loopSource.volume < loopVolume)
                 loopSource.volume = fadeIn > 0f ? Mathf.Min(loopVolume, loopSource.volume + loopVolume * dt / fadeIn) : loopVolume;

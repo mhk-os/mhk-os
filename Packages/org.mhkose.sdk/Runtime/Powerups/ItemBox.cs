@@ -14,8 +14,8 @@ namespace MHK.Powerups
     /// gives that powerup, applies that status effect on contact, or gives the character special
     /// (<see cref="CharacterSpecialId"/>). Boxes that give powerups are removed from races without items, fixed pickups
     /// (<see cref="FixedPickup"/>) from battles, where random boxes give health instead. Online the server decides what a
-    /// box gives and who got it (<see cref="OnlineItems"/>): only the local kart picks up here, status effect boxes stay
-    /// local. A ghost kart (<see cref="Kart.IsGhost"/>) gets a light powerup from any powerup box
+    /// box gives and who got it (<see cref="OnlineItems"/>). Status effects stay local.
+    /// A ghost kart (<see cref="Kart.IsGhost"/>) gets a light powerup from any powerup box
     /// (<see cref="PowerupRoller.RollGhost"/>) and skips status effect boxes. Without <see cref="PowerupRoller.GhostItems"/>
     /// it drives through every box and leaves it in place.
     /// </summary>
@@ -35,6 +35,9 @@ namespace MHK.Powerups
         [SerializeField] AudioClip pickupSound;
 
         float hiddenTimer;
+        int respawnTick;
+        const int TenthsPerSecond = 10;
+        internal int RespawnTenths => Mathf.RoundToInt(RespawnSeconds * TenthsPerSecond);
         AudioClip resolvedPickupSound;
 
         [AutoStaticsCleanup] static readonly List<ItemBox> active = new();
@@ -42,10 +45,10 @@ namespace MHK.Powerups
         public static IReadOnlyList<ItemBox> Active => active;
 
         /// <summary>Can be collected now (not waiting to reappear).</summary>
-        public bool Available => hiddenTimer <= 0f;
-        /// <summary>Online box id: index in the stable order of the track's boxes (<see cref="StableOrder"/>), -1 offline.</summary>
+        public bool Available => hiddenTimer <= 0f && respawnTick == 0;
+        /// <summary>Index in the track's <see cref="StableOrder"/> online, -1 offline.</summary>
         public int NetId { get; internal set; } = -1;
-        /// <summary>Respawn delay (s): the box's own or the default, in battles at least <see cref="GameConfig.battleItemBoxRespawnSeconds"/>.</summary>
+        /// <summary>Respawn delay in seconds, at least <see cref="GameConfig.battleItemBoxRespawnSeconds"/> in battles.</summary>
         public float RespawnSeconds
         {
             get
@@ -68,7 +71,15 @@ namespace MHK.Powerups
         // Status effect pickups stay in races when items are off, as they did before.
         void Start()
         {
-            if ((PowerupRoller.Battle && FixedPickup) || (!PowerupRoller.ItemsEnabled && GivesPowerups())) gameObject.SetActive(false);
+            if (FixedPickup && PowerupRoller.Battle)
+            {
+                gameObject.SetActive(false);
+                return;
+            }
+            if (!GivesPowerups()) return;
+            if (!PowerupRoller.ItemsEnabled || (FixedPickup && !ItemOdds.Allows(
+                    GameRoot.Instance.Content.Get<PowerupDefinition>(fixedPowerupId), PowerupRoller.RaceSession)))
+                gameObject.SetActive(false);
         }
 
         /// <summary>The box gives a powerup (random, fixed or the character special), not a status effect.</summary>
@@ -81,6 +92,12 @@ namespace MHK.Powerups
 
         void FixedUpdate()
         {
+            if (respawnTick != 0)
+            {
+                if (Race.RaceClock.Ticks < respawnTick) return;
+                respawnTick = 0;
+                Show(true);
+            }
             if (hiddenTimer > 0f)
             {
                 hiddenTimer -= Time.fixedDeltaTime;
@@ -102,17 +119,24 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Online: another racer got this box <paramref name="ticksAgo"/> physics steps ago (shown as its pickup).</summary>
-        internal void HideTaken(int ticksAgo)
+        // Confirm predictions and remote takes on the same timeline, without replaying local pickup effects.
+        internal void HideTaken(int tick)
         {
-            Collect();
-            hiddenTimer -= Mathf.Max(0, ticksAgo) * Time.fixedDeltaTime;
-            if (hiddenTimer <= 0f) Restore();
+            var until = tick + RespawnTenths * (RaceProtocol.TickRate / TenthsPerSecond);
+            if (until <= Race.RaceClock.Ticks)
+            {
+                Restore();
+                return;
+            }
+            if (Available) Collect();
+            hiddenTimer = 0f;
+            respawnTick = until;
         }
 
-        /// <summary>Online: the server refused the local kart's pickup: the box is there again.</summary>
+        /// <summary>Undo only our prediction. A confirmed pickup by another kart still hides this box.</summary>
         internal void Restore()
         {
+            if (respawnTick != 0) return;
             hiddenTimer = 0f;
             Show(true);
         }
@@ -163,9 +187,9 @@ namespace MHK.Powerups
         {
             var special = k.Character != null ? k.Character.specialPowerup : null;
             // Online only a special that is lobby content, like RaceLoaded.specials.
-            if (special != null && OnlineRace.Current != null && OnlineLobby.Current != null
-                && !ContentManifests.IsLobbyContent(content, special, OnlineLobby.Current.settings.packs))
-                special = null;
+            if (!ItemOdds.Allows(special, PowerupRoller.RaceSession)) return null;
+            if (OnlineRace.Current != null && OnlineLobby.Current != null
+                && !ContentManifests.IsLobbyContent(content, special, OnlineLobby.Current.settings.packs)) return null;
             return special;
         }
 

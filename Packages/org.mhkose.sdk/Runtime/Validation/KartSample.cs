@@ -35,9 +35,8 @@ namespace MHK.Validation
     }
 
     /// <summary>
-    /// One observed state of a kart at a physics tick: from a recorded ghost every tick, from network snapshots of a remote
-    /// kart every few ticks. <see cref="velocity"/> is the velocity the kart moves on with from this tick (the rigidbody's
-    /// velocity after the kart's step, before the physics simulation moved it).
+    /// One physics tick of a recorded ghost. <see cref="velocity"/> is the rigidbody's velocity after the kart's
+    /// step, before the physics simulation moved it.
     /// </summary>
     public struct KartSample
     {

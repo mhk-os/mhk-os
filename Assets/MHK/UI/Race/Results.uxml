@@ -1,6 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <!-- Results. Code fills the header (title: the track; info: mode, cup race or engine class; online the chips instead), rows (one per racer with the driver's portrait and kart icon, the time with the gap to the winner, the best lap and, in championships and online sets, this race's points chip; a long table scrolls, the player's row in view), the columns and buttons of the mode.
-         Championships have two steps. The result table shows only Next (to-standings). Next swaps panel for the standings page (standings-page, Race/Templates/Standings.uxml), the header then says Standings (Final standings after the last race) with the standings info line, and the buttons are Results (back, also Cancel) and Next race, or Menu after the last race (the champion plate tops the standings then).
+         Next opens the championship standings. Results or Cancel returns to the race table. After the last race the champion celebrates beside the standings and Menu replaces Next race.
          Online set races keep Standings beside Back to lobby (whose countdown runs on both pages); Results (or Cancel) goes back.
          Time trials (and replays) show the lap table instead of the racer rows: tt-laps (one LapRow per lap and a total row, the delta column against the ghost raced), the New record plate and the note, and the Watch replay / Export buttons.
          Preview classes on results: preview-championship (Points column, +N chips, Next instead of Race again and Menu), preview-standings (with preview-championship: the standings page instead of panel, Results and Next race instead of Next), preview-champion (the champion plate on the standings), preview-battle (Status column instead of Best lap), preview-time-trial (lap table, New record!, Watch replay and Export). -->
@@ -9,14 +9,18 @@
     <ui:Template name="LapRow" src="/Assets/MHK/UI/Race/Templates/LapRow.uxml" />
     <ui:Template name="Standings" src="/Assets/MHK/UI/Race/Templates/Standings.uxml" />
     <ui:VisualElement name="results" class="screen hud-results">
-        <ui:VisualElement class="vignette" />
+        <ui:VisualElement class="vignette bleed" picking-mode="Ignore" />
+        <ui:VisualElement class="finish-spray bleed" picking-mode="Ignore" />
         <ui:VisualElement name="column" class="hud-results-column">
             <ui:VisualElement name="header" class="hud-res-header anim pop">
                 <ui:Label name="title" text="Island" class="page-title hud-res-title" />
-                <ui:Label name="info" text="Race 2 of 4 | Moorhuhn Cup" class="hud-res-subtitle" />
-                <ui:VisualElement name="online-chips" class="info-chips hud-results-chips" />
+                <ui:VisualElement name="info" class="info-chips metadata-chips hud-res-subtitle">
+                    <ui:VisualElement class="info-chip"><ui:Label text="Race 2 of 4" class="info-chip-label" /></ui:VisualElement>
+                    <ui:VisualElement class="info-chip"><ui:Label text="Moorhuhn Cup" class="info-chip-label" /></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement name="online-chips" class="info-chips metadata-chips hud-results-chips" />
             </ui:VisualElement>
-            <ui:VisualElement name="panel" class="panel hud-results-panel anim pop" style="transition-delay: 80ms;">
+            <ui:VisualElement name="panel" class="hud-results-panel pit-scorecard anim pop" style="transition-delay: 80ms;">
                 <ui:VisualElement class="checker-strip hud-results-checker" />
                 <ui:VisualElement name="head" class="row hud-results-head">
                     <ui:Label text="Pos" class="hud-res-head hud-res-pos" />
@@ -93,28 +97,30 @@
                         <ui:Label text="Time" class="hud-res-head hud-lapres-time" />
                         <ui:Label name="tt-head-delta" text="vs Your best" class="hud-res-head hud-lapres-delta" />
                     </ui:VisualElement>
-                    <ui:VisualElement name="tt-laps">
-                        <ui:Instance template="LapRow">
-                            <ui:AttributeOverrides element-name="lap-name" text="Lap 1" />
-                            <ui:AttributeOverrides element-name="lap-time" text="01:10.03" />
-                            <ui:AttributeOverrides element-name="lap-delta" text="-0.95" />
-                        </ui:Instance>
-                        <ui:Instance template="LapRow" class="sample-best">
-                            <ui:AttributeOverrides element-name="lap-name" text="Lap 2" />
-                            <ui:AttributeOverrides element-name="lap-time" text="01:06.94" />
-                            <ui:AttributeOverrides element-name="lap-delta" text="-0.31" />
-                        </ui:Instance>
-                        <ui:Instance template="LapRow">
-                            <ui:AttributeOverrides element-name="lap-name" text="Lap 3" />
-                            <ui:AttributeOverrides element-name="lap-time" text="01:07.21" />
-                            <ui:AttributeOverrides element-name="lap-delta" text="+0.02" />
-                        </ui:Instance>
-                        <ui:Instance template="LapRow" class="sample-total">
-                            <ui:AttributeOverrides element-name="lap-name" text="Total" />
-                            <ui:AttributeOverrides element-name="lap-time" text="03:23.76" />
-                            <ui:AttributeOverrides element-name="lap-delta" text="-1.24" />
-                        </ui:Instance>
-                    </ui:VisualElement>
+                    <ui:ScrollView name="tt-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="list-scroll hud-results-rows">
+                        <ui:VisualElement name="tt-laps">
+                            <ui:Instance template="LapRow">
+                                <ui:AttributeOverrides element-name="lap-name" text="Lap 1" />
+                                <ui:AttributeOverrides element-name="lap-time" text="01:10.03" />
+                                <ui:AttributeOverrides element-name="lap-delta" text="-0.95" />
+                            </ui:Instance>
+                            <ui:Instance template="LapRow" class="sample-best">
+                                <ui:AttributeOverrides element-name="lap-name" text="Lap 2" />
+                                <ui:AttributeOverrides element-name="lap-time" text="01:06.94" />
+                                <ui:AttributeOverrides element-name="lap-delta" text="-0.31" />
+                            </ui:Instance>
+                            <ui:Instance template="LapRow">
+                                <ui:AttributeOverrides element-name="lap-name" text="Lap 3" />
+                                <ui:AttributeOverrides element-name="lap-time" text="01:07.21" />
+                                <ui:AttributeOverrides element-name="lap-delta" text="+0.02" />
+                            </ui:Instance>
+                            <ui:Instance template="LapRow" class="sample-total">
+                                <ui:AttributeOverrides element-name="lap-name" text="Total" />
+                                <ui:AttributeOverrides element-name="lap-time" text="03:23.76" />
+                                <ui:AttributeOverrides element-name="lap-delta" text="-1.24" />
+                            </ui:Instance>
+                        </ui:VisualElement>
+                    </ui:ScrollView>
                     <ui:Label name="tt-note" text="Saved as your best on Island (100cc)." class="hud-tt-note" />
                     <ui:Label name="tt-upload" text="Uploading your record..." class="hud-tt-note" style="margin-top: 4px;" />
                 </ui:VisualElement>

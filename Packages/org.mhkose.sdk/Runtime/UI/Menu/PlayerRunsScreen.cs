@@ -214,10 +214,12 @@ namespace MHK.UI
             var row = UiTree.Spawn<VisualElement>(rowTemplate, list);
             if (row == null) return null;
             var uploaded = run.uploaded == default ? "-" : run.uploaded.ToLocalTime().ToString(dateFormat, Invariant);
-            var setup = UiText.VariantAndLaps(run.trackId, run.variant, run.laps, lapsFormat);
-            var what = setup.Length > 0 ? setup + " · " + ClassLabel(run.engineClass) : ClassLabel(run.engineClass);
-            LeaderRows.Fill(row, run, alt, string.Format(Invariant, rowFormat, what, uploaded));
+            LeaderRows.Fill(row, run, alt);
+            var summary = row.Q<Label>("lb-sub");
+            InfoChips.SetFormat(summary, rowFormat, ClassLabel(run.engineClass), uploaded);
+            InfoChips.AddSetup(summary, run.trackId, run.variant, run.laps, lapsFormat);
             row.AddToClassList("pr-row");
+            row.EnableInClassList("pole", !run.hidden && run.rank == 1);
             // The player is this page's: no card or account action per row.
             row.Q("lb-profile").SetVisible(false);
             row.Q("lb-account").SetVisible(false);

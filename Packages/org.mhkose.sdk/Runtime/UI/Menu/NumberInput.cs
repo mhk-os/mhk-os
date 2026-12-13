@@ -10,7 +10,7 @@ namespace MHK.UI
     /// text field. Left / Right anywhere in the input step the value too (held gamepad sticks and keys repeat), Up / Down
     /// leave the row. Typed text applies on Enter or when the field loses focus: a number outside the range is clamped, other
     /// text is refused (the old value returns), and either way the range hint flashes. Touch opens the number keypad. An
-    /// optional zero text stands for 0 (laps: "Track" for the track's own count) and may be typed too.
+    /// optional zero text stands for 0 and may be typed too. A known default replaces 0 in the field and the step range.
     /// </summary>
     public sealed class NumberInput
     {
@@ -26,13 +26,24 @@ namespace MHK.UI
         readonly TextField field;
         readonly Label hint;
         readonly string zeroText;
+        int defaultValue;
         IVisualElementScheduledItem hintTimer;
+
+        int StepMin => defaultValue > 0 ? 1 : min;
+        int Displayed(int value) => value == 0 ? defaultValue : value;
 
         /// <summary>The text field (focus it to type a value).</summary>
         public TextField Field => field;
 
         /// <summary>Shows the current value again (after something else changed it, or the getter reads another value now).</summary>
         public void Refresh() => Show(Mathf.Clamp(get(), min, max));
+
+        /// <summary>Show a positive default for a stored zero, or pass 0 when the default is unknown. Does not change the setting.</summary>
+        public void Refresh(int defaultValue)
+        {
+            this.defaultValue = defaultValue;
+            Refresh();
+        }
 
         /// <summary>
         /// Binds the number input of <paramref name="row"/> (number-minus, number-field, number-plus, number-hint) to the
@@ -68,21 +79,19 @@ namespace MHK.UI
             plus.clickable = new Clickable(() => Step(1), RepeatDelayMs, RepeatIntervalMs);
             field.RegisterValueChangedCallback(e => Commit(e.newValue));
             row.RegisterCallback<NavigationMoveEvent>(OnNavigate, TrickleDown.TrickleDown);
-            Show(Mathf.Clamp(get(), min, this.max));
+            Refresh();
         }
 
-        void Step(int delta)
+        /// <summary>Step from the number on screen. Returning to the default restores the automatic setting.</summary>
+        public void Step(int delta)
         {
-            var v = Mathf.Clamp(get() + delta, min, max);
-            if (v == get())
-            {
-                Show(v);
-                return;
-            }
-            Apply(v);
+            var current = Displayed(get());
+            if (delta > 0 && current >= max) return;
+            Apply((int)Math.Clamp((long)current + delta, StepMin, max));
         }
 
-        void Commit(string text)
+        /// <summary>Apply a typed value. Entering 0 restores the default even when an override has the same value.</summary>
+        public void Commit(string text)
         {
             var t = text?.Trim() ?? "";
             var typed = 0;
@@ -93,23 +102,32 @@ namespace MHK.UI
                 FlashHint();
                 return;
             }
-            var v = Mathf.Clamp(typed, min, max);
+            var reset = defaultValue > 0 && (typed == 0 || typed == defaultValue);
+            var v = reset ? typed : Mathf.Clamp(typed, StepMin, max);
             if (v != typed) FlashHint();
-            if (v == get()) Show(v);
-            else Apply(v);
+            Apply(v);
         }
 
-        void Apply(int v)
+        void Apply(int value)
         {
-            click?.Invoke();
-            set(v);
-            Show(v);
+            var stored = get();
+            var next = value == defaultValue ? 0 : value;
+            if (value != Displayed(stored) && next != stored)
+            {
+                click?.Invoke();
+                set(next);
+                stored = next;
+            }
+            Show(stored);
         }
 
-        void Show(int v)
+        void Show(int stored)
         {
-            field.SetValueWithoutNotify(v == 0 && zeroText != null ? zeroText : v.ToString(CultureInfo.InvariantCulture));
-            minus.EnableInClassList(LimitClass, v <= min);
+            var v = Displayed(stored);
+            var text = v == 0 && zeroText != null ? zeroText : v.ToString(CultureInfo.InvariantCulture);
+            if (text.Length > field.maxLength) field.maxLength = text.Length;
+            field.SetValueWithoutNotify(text);
+            minus.EnableInClassList(LimitClass, v <= StepMin);
             plus.EnableInClassList(LimitClass, v >= max);
         }
 

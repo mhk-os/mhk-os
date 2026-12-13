@@ -65,7 +65,7 @@ namespace MHK.Powerups
         [Tooltip("Share of the hop height lost by its end.")]
         [SerializeField, Range(0f, 1f)] float quakeDecay = 0.8f;
 
-        bool exploded;
+        bool exploded, swept;
 
         /// <summary>
         /// Distance (m) from where it goes off within which karts get hit: the hit radius, or the radius of the fire it
@@ -76,6 +76,7 @@ namespace MHK.Powerups
         protected override void OnLaunch()
         {
             if (model == null) model = transform;
+            swept = TryGetComponent<PlacementPowerup>(out _);
         }
 
         // The tumble is visual only: it follows frame time.
@@ -87,7 +88,8 @@ namespace MHK.Powerups
         protected override void Step(float dt)
         {
             if (exploded || Owner == null) return;
-            if (HasLanded || KartInContact()) Explode(transform.position);
+            if (HasLanded) Explode(transform.position);
+            else if (!swept) TryContact(transform.position, transform.position);
         }
 
         protected internal override float NetHitReach => splashRadius;
@@ -98,18 +100,26 @@ namespace MHK.Powerups
             if (!exploded && Owner != null) Explode(SimulatedPosition);
         }
 
-        bool KartInContact()
+        // Placement supplies each continuous part of the flight, never a segment from entrance to exit.
+        internal bool TryContact(Vector3 from, Vector3 to)
         {
-            var p = transform.position;
-            var r2 = contactRadius * contactRadius;
+            if (exploded || Owner == null) return false;
+            var delta = to - from;
+            var lengthSq = delta.sqrMagnitude;
+            var best = float.PositiveInfinity;
             var karts = Kart.All;
             for (var i = 0; i < karts.Count; i++)
             {
                 var k = karts[i];
                 if (OwnerImmune(k) || !IsTangible(k)) continue;
-                if ((k.transform.position - p).sqrMagnitude <= r2) return true;
+                var point = k.transform.position;
+                var t = Core.GeometryUtil.SegmentT(point, from, delta, lengthSq, 1e-8f, 0f);
+                if (t >= best || (point - (from + delta * t)).sqrMagnitude > contactRadius * contactRadius) continue;
+                best = t;
             }
-            return false;
+            if (float.IsPositiveInfinity(best)) return false;
+            Explode(from + delta * best);
+            return true;
         }
 
         void Explode(Vector3 at)

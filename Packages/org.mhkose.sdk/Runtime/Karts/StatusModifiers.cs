@@ -21,6 +21,8 @@ namespace MHK.Karts
         /// (<see cref="StatusEffectDefinition.knocksProps"/> or ploughsThrough) in m/s, 0 when none does.
         /// </summary>
         public float propKnockSpeed;
+        /// <summary>Contact burst of the active effect that drives through track machinery, null when none does.</summary>
+        public GameObject hazardBurst;
         public Color screenOverlay;
         /// <summary>Strongest <see cref="StatusEffectDefinition.modelTint"/> of the active effects, alpha 0 = none.</summary>
         public Color modelTint;
@@ -68,6 +70,7 @@ namespace MHK.Karts
             glitched |= d.glitchVisual;
             starred |= d.starVisual;
             plough |= d.ploughsThrough;
+            if (d.hazardBurst != null) hazardBurst = d.hazardBurst;
             if (d.ploughsThrough || d.knocksProps) propKnockSpeed = Mathf.Max(propKnockSpeed, d.propKnockSpeed);
             frozen |= d.HoldsKart;
             forceThrottle |= d.forceThrottle;

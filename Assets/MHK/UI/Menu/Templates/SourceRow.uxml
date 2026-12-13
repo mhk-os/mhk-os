@@ -12,7 +12,11 @@
                     <ui:VisualElement class="icon i-github" picking-mode="Ignore" />
                 </ui:Button>
             </ui:VisualElement>
-            <ui:Label name="src-details" text="mhk-os/tincan-mod | Installed 4b69b07 | Latest 9c1d2e3" class="mod-text" />
+            <ui:Label name="src-details" class="mod-text info-chips metadata-chips">
+                <ui:VisualElement class="info-chip"><ui:Label text="mhk-os/tincan-mod" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip"><ui:Label text="Installed 4b69b07" class="info-chip-label" /></ui:VisualElement>
+                <ui:VisualElement class="info-chip"><ui:Label text="Latest 9c1d2e3" class="info-chip-label" /></ui:VisualElement>
+            </ui:Label>
             <ui:VisualElement class="src-status">
                 <ui:VisualElement name="src-state" class="src-state src-accent">
                     <ui:VisualElement class="icon i-update" />

@@ -14,6 +14,53 @@ namespace MHK.Core
     /// <summary>Race camera view (<see cref="Cameras.ChaseCamera"/> presets).</summary>
     public enum CameraMode { Close, Far, Pov }
 
+    [Serializable]
+    public sealed class RacePreferences
+    {
+        [Serializable]
+        public sealed class TrackChoice
+        {
+            public string trackId;
+            public string variant;
+            public bool singleLap;
+        }
+
+        public GameMode mode;
+        public Difficulty difficulty;
+        public int opponents;
+        public bool slipstream;
+        public bool aiCosmetics;
+        public int laps;
+        public string cupId;
+        public string trackId;
+        public List<TrackChoice> tracks = new();
+
+        public TrackChoice ChoiceFor(string id)
+        {
+            foreach (var choice in tracks)
+                if (string.Equals(choice.trackId, id, StringComparison.OrdinalIgnoreCase)) return choice;
+            return null;
+        }
+
+        public void RememberTrack(string id, string variant, bool singleLap)
+        {
+            trackId = id;
+            var choice = ChoiceFor(id);
+            if (string.IsNullOrEmpty(variant) && !singleLap)
+            {
+                if (choice != null) tracks.Remove(choice);
+                return;
+            }
+            if (choice == null)
+            {
+                choice = new TrackChoice { trackId = id };
+                tracks.Add(choice);
+            }
+            choice.variant = variant;
+            choice.singleLap = singleLap;
+        }
+    }
+
     /// <summary>User preferences, persisted as JSON in persistentDataPath. Field names are JSON keys: never rename them.</summary>
     [Serializable]
     public class UserSettings
@@ -55,24 +102,24 @@ namespace MHK.Core
         [Tooltip("Built-in mod sources the player removed in the Mods screen: they stay removed until added again.")]
         public List<string> removedModSources = new();
         public string lastCharacterId;
+        public string lastKartId;
         [Tooltip("Cosmetic ids the driver wears (Cosmetics page), newest first: the first loaded and unlocked one of each " +
                  "slot counts (Cosmetics.CosmeticWardrobe). Ids of packs that are not loaded stay stored and are ignored.")]
         public List<string> wornCosmetics = new();
         [Tooltip("Colour the player picked for each cosmetic. A cosmetic without an entry has its default colour.")]
         public List<Cosmetics.CosmeticChoice> cosmeticColors = new();
-        [Tooltip("Computer drivers wear random cosmetics of the ones the player has unlocked (race settings, off by default). " +
-                 "Purely visual, also for the computer drivers of online races, which only this player sees dressed.")]
+        [Tooltip("Show random cosmetics on computer drivers online and in offline modes without saved settings.")]
         public bool aiCosmetics;
-        [Tooltip("Engine class (50cc, 100cc, 150cc) last picked or raced in an offline mode. The race settings of every mode start with it.")]
+        [Tooltip("Engine class for offline races without saved settings.")]
         public Difficulty lastDifficulty = Difficulty.Medium;
+        public List<RacePreferences> raceModes = new();
         [Tooltip("Race camera view. The Camera key (minus) cycles it in races.")]
         public CameraMode cameraMode = CameraMode.Close;
         [Tooltip("Keyboard rebinds: Input System binding overrides of MHKControls as JSON (empty = default keys).")]
         public string keyBindings = "";
         [Tooltip("Stable random id of this player (time-trial ghosts, a future server groups runs by it). Created on first use.")]
         public string playerId = "";
-        [Tooltip("Own single race and battle item odds (Powerups screen), the same on every track: percent per powerup id. " +
-                 "Empty = the default odds. Ids of packs that are not loaded stay stored and are ignored.")]
+        [Tooltip("Powerups allowed in item boxes. Empty enables all. Choices from unloaded packs stay saved.")]
         public List<PowerupOdds> ownItemOdds = new();
         [Tooltip("Game server (Account screen, advanced): tls://host:port, tcp://host:port (local network only) or host[:port]. " +
                  "Empty = the built-in server. The -server command-line option wins over it.")]
@@ -82,14 +129,49 @@ namespace MHK.Core
         [Tooltip("Driver and kart last chosen in an online lobby (the default loadout of the next lobby).")]
         public string lastOnlineCharacterId = "";
         public string lastOnlineKartId = "";
-        [Tooltip("Settings of the last private room the player created (Create room screen).")]
+        [Tooltip("Private room settings the player last edited.")]
         public Online.RoomSettings lastRoom = new();
+        public List<Online.RoomSettings> otherRoomModes = new();
         [Tooltip("The player's custom championship (Championship page): track ids in race order, duplicates allowed, at " +
                  "most GameSession.MaxCustomTracks. Tracks that are not loaded are skipped, and dropped when the list is edited.")]
         public List<string> customChampionship = new();
         [Tooltip("Settings of each race of customChampionship (same order): fixed track options (the rest random) and laps. " +
                  "Races without an entry have every option random and the track's default laps.")]
         public List<CustomRaceSetup> customChampionshipSetups = new();
+
+        public RacePreferences RaceFor(GameMode mode)
+        {
+            foreach (var race in raceModes)
+                if (race.mode == mode) return race;
+            var trial = mode == GameMode.TimeTrial;
+            var preferences = new RacePreferences
+            {
+                mode = mode,
+                difficulty = trial ? UI.MenuSelection.TimeTrialClass : lastDifficulty,
+                opponents = mode == GameMode.Championship ? -1 : GameSession.DefaultOpponents,
+                aiCosmetics = aiCosmetics,
+            };
+            raceModes.Add(preferences);
+            return preferences;
+        }
+
+        public Online.RoomSettings RoomFor(Online.RoomMode mode)
+        {
+            if (lastRoom?.mode == mode) return lastRoom.Clone();
+            foreach (var room in otherRoomModes)
+                if (room.mode == mode) return room.Clone();
+            return null;
+        }
+
+        public void RememberRoom(Online.RoomSettings room)
+        {
+            if (lastRoom?.mode != room.mode)
+            {
+                otherRoomModes.RemoveAll(previous => previous.mode == room.mode);
+                if (lastRoom != null) otherRoomModes.Add(lastRoom);
+            }
+            lastRoom = room.Clone();
+        }
 
         /// <summary>
         /// The name ghosts are signed with: the account's username (logged in, else the stored session of the server in

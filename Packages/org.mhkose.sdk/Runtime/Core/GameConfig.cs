@@ -41,9 +41,13 @@ namespace MHK.Core
         public UI.AchievementToasts achievementToasts;
 
         [Header("Rendering")]
-        [Tooltip("MHK/Lit as built with the game. World sky domes (WorldSkyDome) switch to it, so their fog can be turned " +
-                 "off also when a mod bundle carries an older copy of the shader. Empty: they keep their own shader.")]
+        [Tooltip("MHK/Lit as built with the game. World sky domes and rainy drivers use it for fog and shine controls " +
+                 "missing in older mod bundles. Empty: they keep their own shader.")]
         public Shader litShader;
+        [Tooltip("MHK/Portal. Projects a linked camera onto a TrackZone window. Without it the authored material stays in place.")]
+        public Shader portalShader;
+        [Tooltip("MHK/Horizon. Infinite-distance panoramas on depth-writing regional sky meshes.")]
+        public Shader horizonShader;
         [Tooltip("MHK/Water. Track water bodies switch to it at race start (TrackWater) when the graphics options show HD " +
                  "water. Empty means tracks keep their own water.")]
         public Shader waterShader;
@@ -100,9 +104,8 @@ namespace MHK.Core
                  "partly driven by the kart's actual turning, so it follows what the kart does instead of snapping with " +
                  "the steering key.")]
         public KartDriverAnimation.TurnPoseSettings kartTurnPose = new();
-        [Tooltip("Spin-out of effects that spin (StatusEffectDefinition.Spins): average full turns per second of the kart " +
-                 "model. Each effect sets how long its spin lasts (StatusEffectDefinition.spinSeconds), rounded to whole " +
-                 "turns so the kart ends facing forward. Visual only, the kart's heading and motion are unchanged.")]
+        [Tooltip("Default full turns per second of the kart model while a spin-out effect is active. Effects can override " +
+                 "the speed and choose to ease out or snap forward at the end. The kart's heading and motion are unchanged.")]
         [Min(0.5f)] public float spinTurnsPerSecond = 2f;
 
         [Header("Race (defaults = Moorhuhn Kart 2 rules)")]

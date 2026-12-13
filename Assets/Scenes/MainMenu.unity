@@ -149,7 +149,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 630e6ce09aa8c4f44a367f83f4d84b7f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: MHK.Runtime::MHK.UI.TitleScreen
-  showcaseVisible: 0
+  showcaseVisible: 1
   allowBack: 1
   loginText: Log in
   connectingTip: Connecting to the server...
@@ -846,7 +846,6 @@ MonoBehaviour:
     ttBestTip: Best leaderboard rank
     disabledText: Disabled
     disabledTipFormat: 'Disabled: {0}'
-    cheatKicksTip: Kicked from races for cheating
     hiddenRunsTip: Hidden runs
     flaggedRunsTip: Runs other players reported
     loadingText: Loading
@@ -1112,13 +1111,10 @@ MonoBehaviour:
   allowBack: 1
   groupTemplate: {fileID: 9197481963319205126, guid: 367abbbe2e840444d97f7da754516d19, type: 3}
   rowTemplate: {fileID: 9197481963319205126, guid: bba0722efe13840a2a70a14e58b270d3, type: 3}
-  totalFormat: Total {0}
-  scaledText: ', scaled to 100 % in the race'
-  step: 1
-  repeatMs: {x: 400, y: 70}
+  enabledFormat: '{0} of {1} enabled'
   rowStep: 0.012
   rowFirst: 0.12
-  resetQuestion: Set the item odds back to the defaults?
+  resetQuestion: Reset powerups for all games and mods?
   resetText: Reset
 --- !u!1931382934 &674734893
 PanelRenderer:
@@ -1853,10 +1849,10 @@ MonoBehaviour:
   editTitle: Room settings
   createLabel: Create room
   saveLabel: Save
-  trackLapsText: Track
-  defaultOddsText: Standard
-  ownOddsText: My odds
-  roomOddsText: This room's odds
+  autoLapsText: Auto
+  defaultOddsText: All items
+  ownOddsText: My selection
+  roomOddsText: Room selection
   noTracksText: Choose at least one mod with tracks.
   noArenasText: Choose at least one mod with arenas.
   noCupText: The chosen mods have no cup.
@@ -1914,7 +1910,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: MHK.Runtime::MHK.UI.RaceSettingsScreen
   showcaseVisible: 1
   allowBack: 1
-  lapsTrackText: Track
+  lapsTipFormat: Enter 0 to use the track default ({0}).
   standardText: Standard
   customText: Custom
   offText: Off
@@ -2088,13 +2084,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: MHK.Runtime::MHK.UI.MenuStage
   targetCamera: {fileID: 1200802805}
-  neutralColor: {r: 0.804, g: 0.82, b: 0.839, a: 1}
-  emptyColor: {r: 0.16, g: 0.16, b: 0.17, a: 1}
+  neutralColor: {r: 0.118, g: 0.329, b: 0.478, a: 1}
+  emptyColor: {r: 0.1, g: 0.28, b: 0.434, a: 1}
   fadeMaterial: {fileID: 2100000, guid: 9ec467a22dd0d445f9b122f14d77c70c, type: 2}
   fadeDistance: 60
   menuLight: {fileID: 1554823462}
   showcaseAmbient: {r: 0.86, g: 0.74, b: 0.66, a: 1}
-  showcaseVeil: 0.35
+  showcaseVeil: 0.24
   turntable: {fileID: 2101960821}
   spinDegreesPerSecond: 14
   turntableBase: {x: 0, y: -0.55, z: -1.15}
@@ -2500,14 +2496,13 @@ MonoBehaviour:
   flagsTip: Players who reported it
   ghostTimeTip: Ghost time of the finding
   reporterTip: Reported by
-  ignoredTip: 'Ignored: the reporter is not trusted'
+  ignoredTip: 'Not counted toward the run’s flags'
   noReports: None
   countryTip: Country
   joinedTip: Joined
   lastLoginTip: Last login
   runsTip: Runs
   hiddenRunsTip: Hidden runs
-  cheatKicksTip: Kicked from races for cheating
   disabledTip: 'Disabled: {0}'
   hideLabel: Hide
   unhideLabel: Unhide
@@ -3838,9 +3833,8 @@ MonoBehaviour:
   clearConfirm: Clear
   raceFormat: "Race {0} \xB7 {1}"
   randomText: Random
-  lapsTrackText: Track
   lapsRangeFormat: 1 to {1}
-  lapsTipFormat: Track races the track's own {0} laps
+  lapsTipFormat: Enter 0 to use the track default ({0}).
   lapsFormat: '{0} laps'
   oneLapText: 1 lap
   tipLineFormat: '{0}: {1}'

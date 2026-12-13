@@ -85,19 +85,28 @@ namespace MHK.Editor.Modding.Import
             var root = new GameObject(prefix);
             m.root.name = "Model";
             m.root.transform.SetParent(root.transform, false);
-            HideNodes(m.root.transform, json);
             return (root, m);
         }
 
         // "hideNodes" are never shown in the remake and go, "initiallyHiddenNodes" are deactivated. A node holding a bone of
         // a skinned mesh outside it is only deactivated, so that mesh keeps its rig.
-        static void HideNodes(Transform model, JObject json)
+        static void HideNodes(ModelImport im, string wheelPath = null)
         {
+            var model = im.model.root.transform;
+            var json = im.json;
+            Transform wheels = null;
+            if (!string.IsNullOrEmpty(wheelPath))
+            {
+                wheels = model.Find(wheelPath);
+                if (wheels == null || wheels.GetComponentInChildren<Renderer>() == null)
+                    throw new InvalidDataException($"{im.id}: no character wheels at '{wheelPath}'.");
+            }
             var remove = json["hideNodes"] is JArray;
             foreach (var n in json["hideNodes"] as JArray ?? ExportJson.Items(json["initiallyHiddenNodes"]))
             {
                 var t = ImportHierarchy.FindDeep(model, (string)n);
                 if (t == null || t == model) continue;
+                if (wheels != null && (t.IsChildOf(wheels) || wheels.IsChildOf(t))) continue;
                 if (remove && !HoldsForeignBone(model, t)) Object.DestroyImmediate(t.gameObject);
                 else t.gameObject.SetActive(false);
             }
@@ -163,6 +172,7 @@ namespace MHK.Editor.Modding.Import
             var im = Begin(dir, "character.json", "Characters", s);
             try
             {
+                HideNodes(im, s.characterWheelRoot);
                 PlaceSeatAtOrigin(im, s.scale);
                 PrepareAnimator(im.model.root);
                 var prefab = PrefabUtility.SaveAsPrefabAsset(im.root, $"{im.folder}/{im.shortName}.prefab");
@@ -225,6 +235,7 @@ namespace MHK.Editor.Modding.Import
             var im = Begin(dir, "kart.json", "Karts", s);
             try
             {
+                HideNodes(im);
                 var km = im.root.AddComponent<KartModel>();
                 AssignWheels(km, im.model.root.transform, im.json, s.scale);
                 km.seat = ResolveSeat(im, s.scale);

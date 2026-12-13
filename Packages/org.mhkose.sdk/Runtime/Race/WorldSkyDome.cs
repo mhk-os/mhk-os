@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using MHK.Core;
 using MHK.Modding;
 using MHK.Rendering;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -15,7 +16,8 @@ namespace MHK.Race
     /// camera's far clip is raised to reach the dome from anywhere near the racing lines. The unfogged shell writes
     /// depth to hide geometry outside it; smaller sun flares glow over the shell, before the world is drawn.
     /// </summary>
-    public sealed class WorldSkyDome : MonoBehaviour
+    [DefaultExecutionOrder(999)] // After the chase camera, before WeatherEffect draws its camera-relative rain.
+    public sealed partial class WorldSkyDome : MonoBehaviour
     {
         // Source games whose engines kept the sky dome in the world. Their tracks imported by older SDKs carry a
         // FollowCameraPosition instead.
@@ -26,6 +28,107 @@ namespace MHK.Race
         const float CameraReach = 50f;
 
         readonly List<Material> copies = new();
+
+        [Tooltip("Optional second environment in world space. Keep the boundary away from the driving camera, e.g. between two linked gates.")]
+        public Bounds region;
+        [Tooltip("Renderers visible only inside the region. Disable the second sky in the scene, but leave scenery on for baking.")]
+        public Renderer[] interior;
+        [Tooltip("Renderers visible only outside the region, including the default sky.")]
+        public Renderer[] exterior;
+        [Tooltip("Keep the region dry in the cover map and stop precipitation and storm sounds when the camera enters.")]
+        public bool sheltered;
+        [Tooltip("Panoramas: horizontal turns, vertical scale (horizon to zenith), U and V offset. Zero turns keeps mesh UVs.")]
+        public Vector4 exteriorPanorama, interiorPanorama;
+        [Tooltip("Distances in metres where a full panorama begins and finishes hiding the world. Leave at zero for a solid depth shell.")]
+        public Vector2 panoramaFog;
+        public bool FadesToSky => panoramaFog.y > panoramaFog.x;
+
+        /// <summary>A world reached via a portal. Its panorama replaces the main sky inside the bounds.</summary>
+        [Serializable]
+        public struct Region
+        {
+            public Bounds bounds;
+            public Renderer sky;
+            public bool sheltered;
+        }
+
+        [Tooltip("For several non-overlapping worlds, assign a default sky and one renderer per region instead of an interior and exterior pair.")]
+        public Renderer defaultSky;
+        public Region[] regions;
+        int current = -1;
+
+        internal bool HasRegions => regions is { Length: > 0 } || interior is { Length: > 0 };
+        internal bool HasShelter => sheltered || regions != null && Array.Exists(regions, r => r.sheltered);
+
+        /// <summary>Roofs to add to the weather cover map, including the original two-world format.</summary>
+        public IEnumerable<Bounds> ShelteredRegions
+        {
+            get
+            {
+                if (sheltered) yield return region;
+                if (regions == null) yield break;
+                foreach (var r in regions) if (r.sheltered) yield return r.bounds;
+            }
+        }
+
+        // Zero is the world between portals. The linked camera and the main camera query this independently.
+        internal int RegionAt(Vector3 eye)
+        {
+            if (regions is not { Length: > 0 }) return region.Contains(eye) ? 1 : 0;
+            for (var i = 0; i < regions.Length; i++)
+                if (regions[i].bounds.Contains(eye)) return i + 1;
+            return 0;
+        }
+
+        internal bool IsSheltered(int index) => index > 0 && (regions is { Length: > 0 } ? regions[index - 1].sheltered : sheltered);
+
+        [AutoStaticsCleanup] static WorldSkyDome shelter;
+
+        internal static bool Sheltered => shelter != null;
+
+        void OnDisable()
+        {
+            if (shelter == this) shelter = null;
+            current = -1;
+        }
+
+        void Start()
+        {
+            if (!HasRegions) enabled = false;
+        }
+
+        void LateUpdate()
+        {
+            var camera = Camera.main;
+            if (camera != null) SetView(camera.transform.position);
+        }
+
+        /// <summary>Switch skies and distant scenery on a change of region. Also used for offline preview cameras.</summary>
+        public void SetView(Vector3 eye)
+        {
+            if (!HasRegions) return;
+            var next = RegionAt(eye);
+            if (current == next) return;
+            if (Application.isPlaying)
+            {
+                if (IsSheltered(next)) shelter = this;
+                else if (shelter == this) shelter = null;
+            }
+            if (regions is { Length: > 0 })
+            {
+                if (current < 0)
+                    foreach (var r in regions) r.sky.enabled = false;
+                else if (current > 0) regions[current - 1].sky.enabled = false;
+                defaultSky.enabled = next == 0;
+                if (next > 0) regions[next - 1].sky.enabled = true;
+            }
+            else
+            {
+                foreach (var r in interior) if (r != null) r.enabled = next != 0;
+                foreach (var r in exterior) if (r != null) r.enabled = next == 0;
+            }
+            current = next;
+        }
 
         /// <summary>Whether the engine of <paramref name="sourceGame"/> (a pack id) kept its sky domes in the world.</summary>
         public static bool IsWorldSkyGame(string sourceGame) =>
@@ -49,11 +152,12 @@ namespace MHK.Race
                         follow.RestorePlacement();
                         Destroy(follow);
                     }
-                foreach (var dome in root.GetComponentsInChildren<WorldSkyDome>(true)) dome.Prepare(runtime, lit);
+                foreach (var dome in root.GetComponentsInChildren<WorldSkyDome>(true))
+                    dome.Prepare(runtime, lit, config != null ? config.horizonShader : null);
             }
         }
 
-        void Prepare(TrackRuntime runtime, Shader lit)
+        void Prepare(TrackRuntime runtime, Shader lit, Shader horizon)
         {
             var renderers = GetComponentsInChildren<MeshRenderer>();
             if (renderers.Length == 0) return;
@@ -70,9 +174,37 @@ namespace MHK.Race
             {
                 var overlay = IsOverlay(r.bounds, widest);
                 var materials = r.sharedMaterials;
-                for (var i = 0; i < materials.Length; i++) materials[i] = SkyMaterial(materials[i], overlay, lit, made);
+                var projection = interior != null && Array.IndexOf(interior, r) >= 0 ? interiorPanorama : exteriorPanorama;
+                for (var i = 0; i < materials.Length; i++)
+                {
+                    var source = materials[i];
+                    if (projection.x == 0f || horizon == null || !horizon.isSupported || source == null)
+                    {
+                        materials[i] = SkyMaterial(source, overlay, lit, made);
+                        continue;
+                    }
+                    var panorama = CreatePanorama(source, horizon, projection);
+                    copies.Add(panorama);
+                    materials[i] = panorama;
+                }
                 r.sharedMaterials = materials;
             }
+        }
+
+        /// <summary>Creates a camera-relative sky from the active weather material. The caller owns the returned material.</summary>
+        public Material CreatePanorama(Material source, Shader horizon, Vector4 projection)
+        {
+            var panorama = new Material(horizon) { mainTexture = source.mainTexture, color = source.color };
+            panorama.SetVector("_Horizon", projection);
+            if (FadesToSky)
+            {
+                // The opaque depth copy is available just before transparents, including in the exit camera.
+                panorama.renderQueue = (int)RenderQueue.GeometryLast + 1;
+                panorama.EnableKeyword("_PANORAMA_FOG");
+                panorama.SetVector("_PanoramaFog", panoramaFog);
+                panorama.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            }
+            return panorama;
         }
 
         // Draw the shell before the world, with real depth: nearer track geometry covers it, farther geometry cannot.

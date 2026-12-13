@@ -2,6 +2,7 @@
     <!-- One track of the Time Trials hub in the chosen engine class. Code sets the track and game, your best (rec-best-cell: driver portrait and kart icon, time; .empty without one) and the world record of the current version (rec-world-cell: time, players as tooltip; .empty when none or offline), .alt (every second row) and .missing (no loaded mod has the track: the mod icon shows, the tooltip says so). Samples add sample-alt / sample-selected / sample-missing / sample-empty on their Instance. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="rec-row">
+        <ui:VisualElement class="icon i-chevron_right rec-arrow" picking-mode="Ignore" />
         <ui:VisualElement name="rec-missing" class="icon i-extension rec-missing-icon" />
         <ui:VisualElement class="rec-names">
             <ui:Label name="rec-track" text="Scribble Blocks" class="rec-track" />

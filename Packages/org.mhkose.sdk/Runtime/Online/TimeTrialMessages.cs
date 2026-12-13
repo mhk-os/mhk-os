@@ -352,8 +352,6 @@ namespace MHK.Online
         public string disabledReason = "";
         public int runs;
         public int hiddenRuns;
-        /// <summary>Kicks from races for cheating (phase 3).</summary>
-        public int cheatKicks;
         public DateTime created;
         public DateTime lastLogin;
 
@@ -364,7 +362,6 @@ namespace MHK.Online
             w.String(disabledReason, MaxReason);
             TimeTrialWire.U32(w, runs);
             TimeTrialWire.U32(w, hiddenRuns);
-            TimeTrialWire.U32(w, cheatKicks);
             TimeTrialWire.Time(w, created);
             TimeTrialWire.Time(w, lastLogin);
         }
@@ -372,7 +369,7 @@ namespace MHK.Online
         public static ModAccountInfo Read(WireReader r) => new()
         {
             account = Account.Read(r), disabled = r.Bool(), disabledReason = r.String(MaxReason), runs = TimeTrialWire.U32(r),
-            hiddenRuns = TimeTrialWire.U32(r), cheatKicks = TimeTrialWire.U32(r), created = TimeTrialWire.Time(r),
+            hiddenRuns = TimeTrialWire.U32(r), created = TimeTrialWire.Time(r),
             lastLogin = TimeTrialWire.Time(r),
         };
     }

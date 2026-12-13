@@ -40,9 +40,12 @@ namespace MHK.UI
         public static void PlayEntry(VisualElement root)
         {
             root.Query().ForEach(RemovePreviewClasses);
-            root.Query(className: "anim").ForEach(e => UiAnim.AnimateIn(e));
-            root.Query(className: "bob").ForEach(e => UiAnim.Bob(e, UiAnim.EntryBobPixels, UiAnim.EntryBobPeriod));
-            root.Query(className: "pulse").ForEach(e => UiAnim.Pulse(e, UiAnim.EntryPulseAmount, UiAnim.EntryPulsePeriod));
+            if (root.childCount == 0 || !root[0].ClassListContains("static-ui"))
+            {
+                root.Query(className: "anim").ForEach(e => UiAnim.AnimateIn(e));
+                root.Query(className: "bob").ForEach(e => UiAnim.Bob(e, UiAnim.EntryBobPixels, UiAnim.EntryBobPeriod));
+                root.Query(className: "pulse").ForEach(e => UiAnim.Pulse(e, UiAnim.EntryPulseAmount, UiAnim.EntryPulsePeriod));
+            }
             var mobile = UnityEngine.Device.Application.isMobilePlatform;
             root.Query(className: mobile ? "desktop-only" : "mobile-only").ForEach(e => e.SetVisible(false));
         }

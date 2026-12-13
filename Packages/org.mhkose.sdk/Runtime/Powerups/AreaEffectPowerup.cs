@@ -60,6 +60,7 @@ namespace MHK.Powerups
         Effects.EffectLoopSound loop;
 
         public Vector3 Position => transform.position;
+        internal bool FollowsOwner => followOwner;
         /// <summary>Full width (degrees) of the cone ahead the field acts in, 360 = all around.</summary>
         public float ConeAngle => coneAngle;
         /// <summary>
@@ -115,6 +116,8 @@ namespace MHK.Powerups
         void FollowOwner()
         {
             if (!followOwner || Owner == null) return;
+            var destination = Owner.transform.position;
+            if (ItemSweep.Unfold(transform.position, ref destination) != null) ClearTrails();
             if (coneAngle < 360f) transform.SetPositionAndRotation(Owner.transform.position, Owner.transform.rotation);
             else transform.position = Owner.transform.position;
         }

@@ -65,8 +65,11 @@ namespace MHK.UI
 
         protected override void Bind()
         {
-            if (!classChosen) hubClass = MenuSelection.TimeTrialClass;
-            classChosen = true;
+            if (!classChosen)
+            {
+                var trial = Settings.RaceFor(GameMode.TimeTrial);
+                FocusTrack(trial.trackId, trial.difficulty);
+            }
             status = Q<Label>("ghost-status");
             open = OnClick("open", OpenTrack, click: false);
             SetStatus("");
@@ -105,15 +108,15 @@ namespace MHK.UI
         protected override void OnImported(int imported, int failed)
         {
             if (status == null) return;
-            var text = imported + failed == 0 ? nothingNewText : string.Format(importedCountFormat, imported);
-            if (failed > 0) text += UiText.Separator + string.Format(unreadableFormat, failed);
-            SetStatus(text);
+            InfoChips.Set(status, imported + failed == 0 ? nothingNewText : string.Format(importedCountFormat, imported));
+            if (failed > 0) InfoChips.AddFormat(status, unreadableFormat, failed);
             ShowBests();
             ShowSummary();
         }
 
         void SetStatus(string text)
         {
+            status.Clear();
             status.text = text;
             status.SetVisible(!string.IsNullOrEmpty(text));
         }
@@ -125,9 +128,17 @@ namespace MHK.UI
             {
                 Click();
                 hubClass = (Difficulty)index;
+                Settings.RaceFor(GameMode.TimeTrial).difficulty = hubClass;
                 ShowBests();
                 ShowWorldRecords();
+                MarkClass(Q<VisualElement>("rec-classes"));
             });
+        }
+
+        void MarkClass(VisualElement classes)
+        {
+            for (var i = 0; i < classes.childCount; i++)
+                classes[i].EnableInClassList("selected", i == (int)hubClass);
         }
 
         // Arrow keys: Right from a track goes to the side panel's toggle and Left back, Down from the class chips goes to
@@ -256,7 +267,8 @@ namespace MHK.UI
             }
         }
 
-        string PlayersTip(int players) => players == 1 ? worldOnePlayerTip : string.Format(CultureInfo.InvariantCulture, worldPlayersTip, players);
+        string PlayersTip(int players) => string.Join("\n", players == 1
+            ? InfoChips.FormatParts(worldOnePlayerTip) : InfoChips.FormatParts(worldPlayersTip, players));
 
         // One request for every track (cached for a minute); the chip says when it loads or the server is out of reach.
         void LoadWorldRecords() => LoadWorldRecordsAsync().LogExceptionsAndForget();
@@ -337,6 +349,7 @@ namespace MHK.UI
                 line.Add(world);
                 classes.Add(line);
             }
+            MarkClass(classes);
             var chips = Q<VisualElement>("rec-chips");
             chips.Clear();
             InfoChips.Add(chips, "inventory_2", entries.Count.ToString(CultureInfo.InvariantCulture), storedGhostsTip);
@@ -365,6 +378,7 @@ namespace MHK.UI
         {
             if (shownTrackId == null) return;
             Click();
+            Settings.RaceFor(GameMode.TimeTrial).trackId = shownTrackId;
             Flow.Get<TrackRecordsScreen>().Open(shownTrackId, hubClass);
         }
     }

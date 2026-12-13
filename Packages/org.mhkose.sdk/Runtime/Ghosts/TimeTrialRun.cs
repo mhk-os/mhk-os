@@ -317,6 +317,7 @@ namespace MHK.Ghosts
                 laps = Mathf.Max(1, entry.header.laps),
                 lapsFromTrack = false,
                 powerupsEnabled = false,
+                slipstream = false,
                 replayGhostId = entry.Id,
             };
             s.trackIds.Add(entry.header.trackId);

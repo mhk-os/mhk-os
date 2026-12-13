@@ -26,8 +26,8 @@ namespace MHK.UI
         [Header("Leaderboard")]
         [SerializeField, Tooltip("Rows per leaderboard page (1-100).")]
         int pageSize = 25;
-        [SerializeField, Tooltip("Version entries: the current version, an older one ({0} = rules and track version, e.g. 1.3), the separator before extra parts.")]
-        string currentVersionLabel = "Current version", olderVersionLabel = "Version {0}", versionPartSeparator = " · ";
+        [SerializeField, Tooltip("Current and older version labels ({0} = rules and track version, e.g. 1.3).")]
+        string currentVersionLabel = "Current version", olderVersionLabel = "Version {0}";
         [SerializeField, Tooltip("Version entry tooltip parts: one player, players ({0}), ghosts stored on this device only.")]
         string onePlayerText = "1 player", playersFormat = "{0} players", localOnlyText = "Only on this device";
         [SerializeField, Tooltip("Tooltips of the board chips: players, last upload.")]
@@ -135,6 +135,7 @@ namespace MHK.UI
                 LoadPage();
             }, VersionTip);
             versionChoice.AlwaysList = true;
+            versionChoice.Metadata = VersionParts;
             BindFilters();
             shownLoggedIn = OnlineService.IsLoggedIn;
             shownModerator = OnlineService.IsModerator;
@@ -245,15 +246,15 @@ namespace MHK.UI
             return v;
         }
 
-        // "Current version", "Version 1.3 · Oct 2026".
-        string VersionText(int i)
+        string VersionText(int i) => string.Join(" ", VersionParts(i));
+
+        string[] VersionParts(int i)
         {
-            if (i >= versions.Count) return currentVersionLabel;
+            if (i >= versions.Count || IsCurrent(versions[i])) return InfoChips.FormatParts(currentVersionLabel);
             var v = versions[i];
-            if (IsCurrent(v)) return currentVersionLabel;
-            var text = string.Format(Invariant, olderVersionLabel, $"{v.rulesVersion}.{v.trackVersion}");
-            if (v.last != default) text += versionPartSeparator + v.last.ToLocalTime().ToString("MMM yyyy", Invariant);
-            return text;
+            var parts = new List<string>(InfoChips.FormatParts(olderVersionLabel, $"{v.rulesVersion}.{v.trackVersion}"));
+            if (v.last != default) parts.Add(v.last.ToLocalTime().ToString("MMM yyyy", Invariant));
+            return parts.ToArray();
         }
 
         // Players (or that only this device has ghosts of it) and the last activity, as the entry's tooltip.
@@ -265,7 +266,7 @@ namespace MHK.UI
             if (v.board != null) parts.Add(v.board.players == 1 ? onePlayerText : string.Format(Invariant, playersFormat, v.board.players));
             else if (v.last != default) parts.Add(localOnlyText);
             if (v.last != default) parts.Add(v.last.ToLocalTime().ToString("d MMM yyyy", Invariant));
-            return string.Join(versionPartSeparator, parts);
+            return string.Join("\n", parts);
         }
 
         // A stored ghost shows when it belongs to the chosen version.
@@ -541,6 +542,11 @@ namespace MHK.UI
             var row = UiTree.Spawn<VisualElement>(leaderRowTemplate, parent);
             if (row == null) return;
             LeaderRows.Fill(row, run, alt, Submitted(run));
+            if (!run.hidden && run.rank is >= 1 and <= 3)
+            {
+                row.EnableInClassList("pole", run.rank == 1);
+                if (Settings.graphics.animateUi) UiAnim.AnimateIn(row, (run.rank - 1) * 32L, "from-left");
+            }
             LeaderRows.AttachPlayer(row, run, ranks, cardOptions);
             globalRows.Add((run, row));
             row.Q<Button>("lb-main").clicked += () =>

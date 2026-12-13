@@ -40,14 +40,15 @@ namespace MHK.UI
         public int championshipOpponents = -1;
         public int laps = 3;
         public bool useTrackLaps = true;
-        /// <summary>Single race, battle, Last Man Standing or time trial: the picked track. Picking another one resets <see cref="variantKey"/>.</summary>
+        public bool slipstream;
+        RacePreferences preferences;
+        /// <summary>Picking another track restores that track's variant and time trial laps in this mode.</summary>
         public TrackDefinition track
         {
             get => pickedTrack;
             set
             {
-                if (value != pickedTrack) variantKey = "";
-                pickedTrack = value;
+                if (value != pickedTrack) RestoreTrack(value);
             }
         }
         TrackDefinition pickedTrack;
@@ -75,6 +76,56 @@ namespace MHK.UI
         /// instead of starting a race. Set by the lobby screen, cleared by the offline modes.
         /// </summary>
         public LobbyPick lobbyPick;
+
+        public void RestoreDriver(UserSettings settings, ContentRegistry content)
+        {
+            character = content.Get<CharacterDefinition>(settings.lastCharacterId);
+            if (character == null)
+            {
+                var all = content.All<CharacterDefinition>();
+                character = all.Count > 0 ? all[0] : null;
+            }
+            kart = content.ResolveKart(settings.lastKartId, character);
+        }
+
+        void RestoreTrack(TrackDefinition value)
+        {
+            pickedTrack = value;
+            var choice = value != null ? preferences?.ChoiceFor(value.Id) : null;
+            variantKey = choice?.variant ?? "";
+            timeTrialLaps = choice?.singleLap == true ? 1 : 0;
+        }
+
+        public void SelectMode(GameMode next, UserSettings settings, ContentRegistry content)
+        {
+            mode = next;
+            lobbyPick = LobbyPick.None;
+            trackFixed = false;
+            gameFilter = null;
+            raceOwnBest = true;
+            ghostIds.Clear();
+            RestoreDriver(settings, content);
+            preferences = settings.RaceFor(mode);
+            difficulty = preferences.difficulty;
+            slipstream = mode != GameMode.TimeTrial && preferences.slipstream;
+            championshipOpponents = mode == GameMode.Championship ? preferences.opponents : -1;
+            var minimum = mode is GameMode.Battle or GameMode.LastManStanding ? 1 : 0;
+            opponents = mode == GameMode.Championship ? GameSession.DefaultOpponents : Math.Max(minimum, preferences.opponents);
+            useTrackLaps = mode != GameMode.SingleRace || preferences.laps <= 0;
+            laps = useTrackLaps ? 3 : Math.Min(preferences.laps, CustomRaceSetup.MaxLaps);
+            RestoreTrack(content.Get<TrackDefinition>(preferences.trackId));
+        }
+
+        public void RememberRace(UserSettings settings)
+        {
+            preferences = settings.RaceFor(mode);
+            preferences.difficulty = settings.lastDifficulty = difficulty;
+            preferences.slipstream = mode != GameMode.TimeTrial && slipstream;
+            preferences.opponents = mode == GameMode.Championship ? championshipOpponents : opponents;
+            if (mode == GameMode.SingleRace) preferences.laps = useTrackLaps ? 0 : laps;
+            if (mode != GameMode.Championship && track != null)
+                preferences.RememberTrack(track.Id, variantKey, mode == GameMode.TimeTrial && timeTrialLaps == 1);
+        }
 
         public string ModeName => mode switch
         {
@@ -109,9 +160,8 @@ namespace MHK.UI
         public int TimeTrialLapsOn(TrackDefinition t) => timeTrialLaps == 1 ? 1 : t.defaultLaps;
 
         /// <summary>
-        /// Session for <paramref name="tracks"/>: the player plus <paramref name="opponentCount"/> computer drivers. Single
-        /// races, battles and Last Man Standing get the player's item odds (<see cref="ItemOdds.PlayerOdds"/>) and the picked variant
-        /// (<see cref="VariantOf"/>). A custom championship (<paramref name="setups"/>, same order as the tracks) races each
+        /// Session for <paramref name="tracks"/>: the player plus <paramref name="opponentCount"/> computer drivers. All races
+        /// except time trials respect the player's item switches (<see cref="ItemOdds.PlayerOdds"/>). A custom championship (<paramref name="setups"/>, same order as the tracks) races each
         /// track with its fixed options and laps (<see cref="CustomRaceSetup"/>, a missing setup = all random), the random
         /// ones rolled now with one generator for the whole championship. Cups use <see cref="BuildCupSession"/>.
         /// </summary>
@@ -124,13 +174,12 @@ namespace MHK.UI
                 difficulty = difficulty,
                 laps = Math.Clamp(laps, 1, CustomRaceSetup.MaxLaps),
                 lapsFromTrack = useTrackLaps || mode != GameMode.SingleRace,
+                slipstream = mode != GameMode.TimeTrial && slipstream,
             };
             session.trackIds.AddRange(list.Select(t => t.Id));
+            if (mode != GameMode.TimeTrial) ApplyItemOdds(session);
             if (mode is GameMode.SingleRace or GameMode.Battle or GameMode.LastManStanding)
-            {
-                ApplyItemOdds(session);
                 session.variants.AddRange(list.Select(t => VariantOf(t)?.Key ?? ""));
-            }
             else if (mode == GameMode.Championship && setups != null) RollCustomChampionship(session, list, setups);
             session.racers.Add(PlayerSetup());
             AddOpponents(session, opponentCount);
@@ -194,12 +243,12 @@ namespace MHK.UI
             return session;
         }
 
-        // Only the player's own odds go into the session: without them the race uses the default odds.
+        // Freeze the selection for the entire cup. Leave the default pool implicit.
         static void ApplyItemOdds(GameSession session)
         {
             var root = GameRoot.Instance;
             var own = ItemOdds.PlayerOdds(root.Content, root.Settings, session.powerupOdds);
-            session.powerupsEnabled = ItemOdds.Total(session.powerupOdds) > 0f;
+            session.powerupsEnabled = ItemOdds.AnyEnabled(root.Content, session.powerupOdds, session.mode == GameMode.Battle);
             if (!own) session.powerupOdds.Clear();
         }
 
@@ -215,7 +264,7 @@ namespace MHK.UI
 
         // Random drivers of every loaded pack, each once per round of a new random order (the player's driver only when
         // there is no other), on random karts of every pack: core games and mods mix on every track. Drivers that race
-        // without a kart keep racing without one. With UserSettings.aiCosmetics they wear random cosmetics.
+        // without a kart keep racing without one.
         void AddOpponents(GameSession session, int count)
         {
             var root = GameRoot.Instance;
@@ -224,7 +273,7 @@ namespace MHK.UI
             if (drivers.Count == 0) drivers.AddRange(content.All<CharacterDefinition>());
             var karts = AiRoster.Karts(content);
             var round = new List<CharacterDefinition>(drivers.Count);
-            var outfits = root.Settings.aiCosmetics ? new System.Random(UnityEngine.Random.Range(int.MinValue, int.MaxValue)) : null;
+            var outfits = (preferences?.aiCosmetics ?? root.Settings.aiCosmetics) ? new System.Random(UnityEngine.Random.Range(int.MinValue, int.MaxValue)) : null;
             for (var i = 0; i < count && drivers.Count > 0; i++)
             {
                 if (i % drivers.Count == 0)

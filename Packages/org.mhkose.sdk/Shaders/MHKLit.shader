@@ -33,6 +33,7 @@ Shader "MHK/Lit"
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.5
         _Fog ("Fog (0 = never fogged: sky domes)", Range(0, 1)) = 1
         _WetMask ("Wet look in rain (0 = never wet: water, lava)", Range(0, 1)) = 1
+        [HideInInspector] _WetShineScale ("Rain reflections and highlights", Float) = 1
         [ToggleOff(_RECEIVE_SHADOWS_OFF)] _ReceiveShadows ("Receive realtime shadows", Float) = 1
         [Toggle(_IGNORE_SUN_SHADOWS)] _IgnoreSunShadows ("Ignore sun shadows (realtime and baked)", Float) = 0
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src blend", Float) = 1

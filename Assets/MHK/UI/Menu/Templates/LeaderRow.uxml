@@ -18,7 +18,10 @@
                     <ui:Label name="lb-you" text="You" class="lb-you" />
                     <ui:Label name="lb-country" text="DE" tooltip="Germany" class="lb-country" />
                 </ui:VisualElement>
-                <ui:Label name="lb-sub" text="Scribble Blocks | 150cc" class="lb-sub" />
+                <ui:Label name="lb-sub" class="lb-sub info-chips metadata-chips">
+                    <ui:VisualElement class="info-chip"><ui:Label name="lb-sub-first" text="Scribble Blocks" class="info-chip-label" /></ui:VisualElement>
+                    <ui:VisualElement class="info-chip"><ui:Label name="lb-sub-second" text="150cc" class="info-chip-label" /></ui:VisualElement>
+                </ui:Label>
             </ui:VisualElement>
             <ui:VisualElement class="lb-badges">
                 <ui:VisualElement name="lb-flags" tooltip="Reported by 2 players" class="lb-badge lb-flags">
@@ -30,7 +33,10 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement class="lb-times">
-                <ui:Label name="lb-time" text="03:21.40" class="lb-time" />
+                <ui:VisualElement class="lb-finish">
+                    <ui:VisualElement class="icon i-sports_score lb-finish-icon" picking-mode="Ignore" />
+                    <ui:Label name="lb-time" text="03:21.40" class="lb-time" />
+                </ui:VisualElement>
                 <ui:VisualElement name="lb-lap-box" tooltip="Best lap" class="lb-lap-box">
                     <ui:VisualElement class="icon i-timer" />
                     <ui:Label name="lb-lap" text="01:05.12" class="lb-lap" />

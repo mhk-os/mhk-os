@@ -46,8 +46,7 @@ namespace MHK.UI
             // Shown by AttachPlayer once the uploader's rank is known.
             row.Q("lb-player-rank").SetVisible(false);
             var subLabel = row.Q<Label>("lb-sub");
-            subLabel.text = sub ?? "";
-            subLabel.SetVisible(!string.IsNullOrEmpty(sub));
+            InfoChips.Set(subLabel, sub);
             ContentDisplay.SetDriver(row, run.characterId, run.kartId);
             row.SetText("lb-time", UiText.Clock(run.finishMs / 1000f));
             row.SetText("lb-lap", UiText.Clock(run.bestLapMs / 1000f));

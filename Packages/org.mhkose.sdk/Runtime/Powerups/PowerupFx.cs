@@ -41,7 +41,12 @@ namespace MHK.Powerups
             using (ListPool<PowerupBehaviour>.Get(out var behaviours))
             {
                 go.GetComponents(behaviours);
-                foreach (var b in behaviours) OnlineItems.Track(b, ctx);
+                if (!OnlineItems.Track(behaviours, ctx))
+                {
+                    go.SetActive(false);
+                    Object.Destroy(go);
+                    return null;
+                }
                 foreach (var b in behaviours) b.Launch(ctx);
             }
             return go;

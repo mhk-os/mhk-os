@@ -3,12 +3,12 @@
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="Chip" src="/Assets/MHK/UI/Menu/Templates/Chip.uxml" />
     <ui:Template name="PortraitCard" src="/Assets/MHK/UI/Menu/Templates/PortraitCard.uxml" />
-    <ui:VisualElement name="page" class="menu-page">
+    <ui:VisualElement name="page" class="menu-page selection-page">
         <ui:VisualElement class="header anim pop">
             <ui:Label name="title" text="Cosmetics" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main cos-main anim from-left">
+            <ui:VisualElement name="main" class="page-main anim from-left">
                 <ui:VisualElement name="tabs" class="tabs">
                     <ui:Instance template="Chip" class="sample-selected">
                         <ui:AttributeOverrides element-name="chip" text="Hats" />
@@ -30,7 +30,7 @@
                         </ui:Instance>
                     </ui:VisualElement>
                 </ui:ScrollView>
-                <ui:VisualElement name="cos-colors" class="panel cos-colors">
+                <ui:VisualElement name="cos-colors" class="cos-colors">
                     <ui:VisualElement name="cos-swatches" class="cos-swatches">
                         <ui:Button class="cos-swatch" style="background-color: rgb(40, 40, 44);">
                             <ui:VisualElement class="icon i-check" />
@@ -60,21 +60,26 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="side" class="page-side select-side" picking-mode="Ignore">
-                <ui:VisualElement name="showcase-area" class="select-stage" picking-mode="Ignore" />
-                <ui:VisualElement name="info-panel" class="panel info-plate driver-plate select-info cos-info anim">
+                <ui:VisualElement name="showcase-area" class="select-stage" picking-mode="Ignore">
+                    <ui:VisualElement class="turn-mark turn-left icon i-chevron_left" picking-mode="Ignore" />
+                    <ui:VisualElement class="turn-mark turn-right icon i-chevron_right" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="info-panel" class="select-info cos-info anim from-right">
                     <ui:VisualElement class="plate-head">
+                        <ui:VisualElement class="plate-stripe" picking-mode="Ignore" />
                         <ui:Label name="info-name" text="Top Hat" class="info-name" />
                         <ui:Label name="info-game" text="MHK:OS" class="info-game" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="plate-divider" />
                     <ui:VisualElement name="info-slot" class="info-line">
                         <ui:VisualElement name="info-slot-icon" class="icon i-checkroom" />
                         <ui:Label name="info-slot-text" text="Hat, any driver can wear it" />
                     </ui:VisualElement>
-                    <ui:VisualElement name="info-lock" class="info-line cos-lock">
-                        <ui:VisualElement class="icon i-lock" />
-                        <ui:Label name="info-lock-text" text="Unlock it with the achievement First Victory. Win a race." />
-                    </ui:VisualElement>
+                    <ui:ScrollView name="info-lock" mode="Vertical" horizontal-scroller-visibility="Hidden" class="cos-lock">
+                        <ui:VisualElement class="info-line">
+                            <ui:VisualElement class="icon i-lock" />
+                            <ui:Label name="info-lock-text" text="Unlock it with the achievement First Victory. Win a race." />
+                        </ui:VisualElement>
+                    </ui:ScrollView>
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

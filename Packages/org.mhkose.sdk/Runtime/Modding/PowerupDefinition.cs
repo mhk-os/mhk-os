@@ -24,7 +24,7 @@ namespace MHK.Modding
         public bool excludeFromItemBoxes;
         [Tooltip("Random item boxes give it in battles only, never in races (health items: health only matters in battles).")]
         public bool battleOnly;
-        [Tooltip("Relative pick weight depending on race position: x = 0 (leader) .. 1 (last place).")]
+        [Tooltip("Relative weight among enabled powerups at each position: 0 = leader, 1 = last. Battles and solo races use 0.5. Zero weight prevents a draw at that position.")]
         public AnimationCurve weightByPosition = AnimationCurve.Constant(0, 1, 1);
         public PowerupAiUsage aiUsage = PowerupAiUsage.OffensiveForward;
         public AudioClip useSound;

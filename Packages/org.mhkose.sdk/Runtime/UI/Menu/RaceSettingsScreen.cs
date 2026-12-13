@@ -20,13 +20,13 @@ namespace MHK.UI
     /// </summary>
     public class RaceSettingsScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Laps value when the track's own lap count is used (it fits the number field).")]
-        string lapsTrackText = "Track";
-        [SerializeField, Tooltip("Powerups value with the default item odds.")]
+        [SerializeField, Tooltip("Tooltip of the Laps row ({0} = the track's own laps).")]
+        string lapsTipFormat = "Enter 0 to use the track default ({0}).";
+        [SerializeField, Tooltip("Powerups value with all items enabled.")]
         string standardText = "Standard";
-        [SerializeField, Tooltip("Powerups value with the player's own item odds.")]
+        [SerializeField, Tooltip("Powerups value with a custom selection.")]
         string customText = "Custom";
-        [SerializeField, Tooltip("Powerups value when every item odd is 0 % (the race has no powerups).")]
+        [SerializeField, Tooltip("Powerups value when no enabled item can appear in this mode.")]
         string offText = "Off";
         [SerializeField, Tooltip("Time trial laps values, a single lap or the track's laps ({0} = laps).")]
         string oneLapText = "1 lap", lapsFormat = "{0} laps";
@@ -54,6 +54,7 @@ namespace MHK.UI
             this.start = start;
             this.what = what;
             this.image = image;
+            Selection.RememberRace(Settings);
             Flow.Show(this);
         }
 
@@ -64,7 +65,14 @@ namespace MHK.UI
             Q<VisualElement>("info-mode-icon").SetIcon(ModeIcon(s.mode));
             rules = new RuleRows(Q<VisualElement>("rule-rows"), Root, Click, opponentsRangeFormat);
             BindRows(s, GameRoot.Instance.Config);
-            UiAnim.Stagger(rules.Container, RowStepMs, FirstRowMs, "from-left");
+            rules.Changed += RememberRace;
+            var scroll = Q<ScrollView>("settings-panel");
+            rules.Container.RegisterCallback<FocusInEvent>(e =>
+            {
+                var row = rules?.RowOf(e.target as VisualElement);
+                if (row != null) scroll.ScrollTo(row);
+            });
+            if (Settings.graphics.animateUi) UiAnim.Stagger(rules.Container, RowStepMs, FirstRowMs, "from-left");
             OnlineUi.Spatial(Root, rules.Route);
             BindPreview(s);
             // The turntable stands in the free area above the card.
@@ -72,7 +80,8 @@ namespace MHK.UI
             OnClick("cosmetics", () => Flow.Show<CosmeticsScreen>());
             FocusTarget = OnClick("start", () =>
             {
-                RememberDifficulty(s.difficulty);
+                s.RememberRace(Settings);
+                GameRoot.Instance.SaveSettings();
                 start();
             });
         }
@@ -84,13 +93,13 @@ namespace MHK.UI
             Flow.FrameShowcase(null);
         }
 
-        // The engine class carries over to the next race of every mode, also after the game restarts.
-        static void RememberDifficulty(Difficulty d)
+        void RememberRace()
         {
-            var root = GameRoot.Instance;
-            if (root.Settings.lastDifficulty == d) return;
-            root.Settings.lastDifficulty = d;
-            root.SaveSettings();
+            var s = Selection;
+            s.RememberRace(Settings);
+            if (s.mode != GameMode.TimeTrial) return;
+            Flow.Get<RecordsScreen>().FocusTrack(s.track.Id, s.difficulty);
+            Flow.Get<TrackRecordsScreen>().SetSlot(s.track.Id, s.difficulty, s.variantKey, s.timeTrialLaps == 1);
         }
 
         void BindRows(MenuSelection s, GameConfig config)
@@ -101,31 +110,35 @@ namespace MHK.UI
             var lastMan = s.mode == GameMode.LastManStanding;
             var champ = s.mode == GameMode.Championship;
             var timeTrialLaps = s.mode == GameMode.TimeTrial && s.track != null && s.track.defaultLaps > 1;
-            var items = battle || single || lastMan;
+            var racing = s.mode != GameMode.TimeTrial;
             var classes = Mathf.Max(1, config.difficulties.Length);
+            s.difficulty = (Difficulty)Mathf.Clamp((int)s.difficulty, 0, classes - 1);
             rules.Choice("speed", "Engine class", "Kart speed, and how well the computer drivers race", () => classes,
-                () => Mathf.Clamp((int)s.difficulty, 0, classes - 1), i => config.GetDifficulty((Difficulty)i).label, i =>
+                () => (int)s.difficulty, i => config.GetDifficulty((Difficulty)i).label, i =>
                 {
                     s.difficulty = (Difficulty)i;
                     Flow.ShowcaseSelection();
                 });
-            if (items || champ) BindOpponents(s, battle || lastMan ? 1 : 0, champ);
+            if (racing) BindOpponents(s, battle || lastMan ? 1 : 0, champ);
             var afterVariants = rules.Container.childCount;
             if (single)
-                rules.Number("flag", "Laps", "Track races the track's own lap count", 0, MaxLaps,
-                    () => s.useTrackLaps ? 0 : Mathf.Clamp(s.laps, 1, MaxLaps), v => SelectLaps(s, v), lapsTrackText, lapsRangeFormat);
+            {
+                var row = rules.Row("flag", "Laps", string.Format(lapsTipFormat, s.track.defaultLaps));
+                rules.BindNumber(row, 0, MaxLaps, () => s.useTrackLaps ? 0 : Mathf.Clamp(s.laps, 1, MaxLaps),
+                    v => SelectLaps(s, v), range: lapsRangeFormat).Refresh(s.track.defaultLaps);
+            }
             // Time trials race one lap or the track's laps (MenuSelection.timeTrialLaps 1 or 0).
             if (timeTrialLaps)
                 rules.Choice("flag", "Laps", null, () => 2, () => s.timeTrialLaps == 1 ? 0 : 1,
                     i => i == 0 ? oneLapText : string.Format(lapsFormat, s.track.defaultLaps), i => s.timeTrialLaps = i == 0 ? 1 : 0);
-            if (items)
-                rules.Link("redeem", "Powerups", "Which powerups the item boxes give", PowerupsValue(), () => Flow.Show<ItemOddsScreen>());
-            if (items || champ)
-                rules.Switch("checkroom", "Opponent cosmetics", "Computer drivers wear random cosmetics you have unlocked", () => Settings.aiCosmetics, v =>
-                {
-                    Settings.aiCosmetics = v;
-                    GameRoot.Instance.SaveSettings();
-                });
+            if (racing)
+            {
+                rules.Link("redeem", "Powerups", "Choose which powerups can appear in boxes", PowerupsValue(), () => Flow.Show<ItemOddsScreen>());
+                rules.Switch("bolt", "Slipstream", "Follow another kart closely to earn a speed boost", () => s.slipstream, v => s.slipstream = v);
+                var preferences = Settings.RaceFor(s.mode);
+                rules.Switch("checkroom", "Opponent cosmetics", "Computer drivers can wear any loaded cosmetic, including locked ones",
+                    () => preferences.aiCosmetics, v => preferences.aiCosmetics = Settings.aiCosmetics = v);
+            }
             BindVariantRows(s, afterVariants < rules.Container.childCount ? rules.Container[afterVariants] : null);
         }
 
@@ -137,7 +150,11 @@ namespace MHK.UI
             var picked = (s.mode is GameMode.SingleRace or GameMode.Battle or GameMode.LastManStanding or GameMode.TimeTrial) && s.track != null;
             if (picked) variants.Show(s.track, s.variantKey);
             s.variantKey = variants.Variant != null ? variants.Variant.Key : "";
-            variants.Changed += v => s.variantKey = v.Key;
+            variants.Changed += v =>
+            {
+                s.variantKey = v.Key;
+                RememberRace();
+            };
             if (!variants.HasRows) return;
             // The variant rows (template rows, in modifier order) take the rule row look with their modifier's icon.
             var set = TrackVariants.Of(s.track);
@@ -159,6 +176,7 @@ namespace MHK.UI
                 return "compare_arrows";
             if (id.IndexOf("time", StringComparison.OrdinalIgnoreCase) >= 0) return "timer";
             if (id.IndexOf("weather", StringComparison.OrdinalIgnoreCase) >= 0) return "landscape";
+            if (id.IndexOf("mirror", StringComparison.OrdinalIgnoreCase) >= 0) return "visibility";
             return "tune";
         }
 
@@ -178,7 +196,7 @@ namespace MHK.UI
         string PowerupsValue()
         {
             var own = ItemOdds.PlayerOdds(Content, Settings, odds);
-            return ItemOdds.Total(odds) <= 0f ? offText : own ? customText : standardText;
+            return !ItemOdds.AnyEnabled(Content, odds, Selection.mode == GameMode.Battle) ? offText : own ? customText : standardText;
         }
 
         // Laps value 0 is the track's own lap count, the others are that many laps.

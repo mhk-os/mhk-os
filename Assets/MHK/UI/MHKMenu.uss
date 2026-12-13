@@ -1,11 +1,13 @@
-/* Main menu layouts (imported by MHKTheme.uss). A live race (or a flat gray) runs behind every page, so all text sits
- * on glass plates or the footer bar, and pages keep the right side free for the showcased driver unless they are wide.
+/* Main menu layouts (imported by MHKTheme.uss). Pages keep the right side free for the driver unless they are wide.
  * Elements that code shows only in some states are hidden here (code sets their display inline). The preview-*
  * classes, never added by code, show those states when added to a page root in UI Builder. */
 
 .menu-page {
     position: absolute; left: 0; right: 0; top: 0; bottom: 0;
     padding: 0 48px;
+    background-image: url("Textures/pit_spray.png");
+    background-size: 100% 100%;
+    background-color: rgba(10, 28, 54, 0.22);
 }
 /* The body takes exactly the height left between header and footer (basis 0), so tall content (records table)
  * scrolls inside it instead of squeezing the header. */
@@ -21,17 +23,19 @@
 
 /* One footer height on every page (title included). Its buttons are touch sized whatever size class they have. */
 .page-footer {
-    height: 114px;
+    height: 104px;
     margin: 0 -48px;
     padding: 0 40px;
     flex-direction: row;
     align-items: center;
-    background-color: var(--mhk-footer-fill);
-    -unity-background-image-tint-color: var(--mhk-footer-show);
-    border-top-width: 1px; border-color: var(--mhk-glass-rim-top);
+    background-color: var(--pit-ink);
+    border-top-width: 5px;
+    border-color: var(--pit-gold);
 }
-.glass-lite .page-footer { background-color: var(--mhk-footer-lite-fill); }
-.page-footer .checker-strip { position: absolute; left: 0; right: 0; top: -12px; }
+.page-footer .checker-strip { position: absolute; left: 0; right: -12px; top: -17px; }
+.menu-dots { position: absolute; right: 0; top: 0; width: 552px; height: 306px; overflow: hidden; }
+.menu-dots-field { position: absolute; right: -24px; top: -24px; width: 576px; height: 330px; }
+.page-footer > Label, .page-footer .muted { color: var(--pit-paper); }
 .footer-left, .footer-right { flex-grow: 1; flex-basis: 0; flex-direction: row; align-items: center; }
 .footer-right { justify-content: flex-end; }
 .page-footer .mhk-button, .page-footer .mhk-button.small { font-size: 27px; min-height: 78px; padding: 4px 34px 9px 34px; margin: 0 6px; }
@@ -39,46 +43,78 @@
 .page-footer .mhk-button .icon, .page-footer .mhk-button.small .icon { width: 32px; height: 32px; margin-right: 12px; }
 
 .title-page {
-    position: absolute; left: 0; right: 0; top: 0; bottom: 0; flex-direction: column;
-    background-image: url("Textures/mui_side_shade.png");
+    position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+    background-image: url("Textures/pit_spray.png");
     background-size: 100% 100%;
 }
-.title-body { flex-grow: 1; flex-direction: row; padding: 12px 48px 0 64px; }
-.title-left { width: 44%; min-width: 600px; align-items: center; justify-content: center; }
-.logo { width: 620px; height: 305px; background-size: contain; }
-.logo-text { font-size: 96px; }
-#logo-wrap { margin-top: -24px; margin-bottom: 25px; }
-.panel.title-buttons { width: 540px; padding: 16px 20px 14px 20px; border-radius: 20px; }
-.title-buttons > .mhk-button { justify-content: flex-start; padding-left: 34px; margin: 5px 0; }
-.title-buttons > .mhk-button .icon { margin-right: 18px; }
-.title-buttons > .mhk-button.big { margin-bottom: 10px; }
-.title-small {
-    margin-top: 10px; padding-top: 12px;
-    border-top-width: 1px; border-color: var(--mhk-divider);
+.title-wing {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 52%; min-width: 850px;
 }
-.title-small-row { flex-direction: row; }
-.title-small-row > .mhk-button { flex-grow: 1; flex-basis: 0; margin: 2px 3px; }
+.title-stripes {
+    position: absolute; left: -12px; top: 0; bottom: 0; right: 0;
+    background-image: url("Textures/pit_wing.png"); background-size: 100% 100%;
+}
+.title-body { flex-grow: 1; flex-basis: 0; min-height: 0; flex-direction: row; padding: 14px 52px 22px 64px; }
+.title-left { width: 39%; min-width: 590px; max-width: 760px; align-items: center; justify-content: center; }
+.title-stage { flex-grow: 1; margin: 6% 0 0 4%; }
+.title-page #logo-wrap { width: 100%; height: 28%; max-height: 268px; flex-shrink: 0; margin-bottom: 42px; align-items: center; }
+.title-page .logo { width: 570px; height: 100%; background-size: contain; }
+.title-page .logo-text { font-size: 64px; white-space: normal; margin-bottom: 42px; }
+.title-buttons { width: 564px; flex-shrink: 1; min-height: 0; }
+.mode-strip {
+    height: 80px; min-height: 0; flex-shrink: 1;
+    flex-direction: row; align-items: center; justify-content: flex-start;
+    padding: 0 58px 6px 36px; margin: 2px 0;
+    border-width: 0; background-color: transparent;
+    background-image: url("Textures/pit_mode.png"); background-size: 100% 100%;
+    -unity-font-definition: var(--font-display); color: var(--mhk-white); font-size: 38px;
+    transform-origin: left center;
+}
+.mode-strip.network, .mode-strip.download { background-image: url("Textures/pit_mode_online.png"); }
+.mode-strip .icon { width: 44px; height: 44px; margin-right: 44px; -unity-background-image-tint-color: var(--pit-gold); }
+.mode-strip.network .icon, .mode-strip.download .icon { -unity-background-image-tint-color: var(--pit-mint); }
+.mode-strip.anim { transition-duration: 130ms, 170ms, 140ms; transition-timing-function: ease-out, ease-out-cubic, ease-out-back; }
+.mode-strip#championship { transition-delay: 30ms, 0ms, 0ms; }
+.mode-strip#single-race { transition-delay: 55ms, 0ms, 0ms; }
+.mode-strip#time-trials { transition-delay: 80ms, 0ms, 0ms; }
+.mode-strip#battle { transition-delay: 105ms, 0ms, 0ms; }
+.mode-strip#last-man-standing { transition-delay: 130ms, 0ms, 0ms; }
+.mode-strip#online { transition-delay: 155ms, 0ms, 0ms; }
+.mode-strip#quit { transition-delay: 180ms, 0ms, 0ms; }
+.mode-strip:hover, .mode-strip:focus, .mode-strip:active, .mode-strip#championship, .mode-strip#quit {
+    background-image: url("Textures/pit_mode_hot.png"); color: var(--pit-ink);
+}
+.mode-strip:hover .icon, .mode-strip:focus .icon, .mode-strip:active .icon, .mode-strip#championship .icon { -unity-background-image-tint-color: var(--pit-ink); }
+.mode-strip#championship { height: 90px; margin: 2px -14px 4px; font-size: 42px; }
+.mode-strip#quit { -unity-background-image-tint-color: #CD3151; color: var(--mhk-white); }
+.mode-strip#quit .icon { -unity-background-image-tint-color: var(--mhk-white); }
+.mode-strip .focus-pointer {
+    position: absolute; left: -38px; width: 46px; height: 46px; background-size: contain;
+    -unity-background-image-tint-color: var(--pit-paper); opacity: 0;
+}
+.mode-strip:hover .focus-pointer, .mode-strip:focus .focus-pointer { opacity: 1; }
+.mode-strip:hover, .mode-strip:focus { translate: 14px 0; scale: 1.025 1.025; }
+.mode-strip.anim.enter.from-left { translate: -130px 0; }
+.title-compact .logo { width: 410px; }
+.title-compact #logo-wrap { max-height: 198px; margin-bottom: 32px; }
+.title-compact .mode-strip { height: 66px; font-size: 33px; }
+.title-compact .mode-strip#championship { height: 74px; font-size: 37px; }
+.title-compact .mode-strip .icon { width: 34px; height: 34px; margin-right: 54px; }
 .title-page > .page-footer { margin: 0; }
-.title-page #version { font-size: 20px; color: var(--mhk-gray-600); }
-/* Short pages (TitleScreen adds title-compact: wide phones, ultrawide monitors): a smaller logo and tighter mode buttons
- * keep the buttons clear of the footer. */
-.title-compact .logo { width: 450px; height: 221px; }
-.title-compact .logo-text { font-size: 72px; }
-.title-compact #logo-wrap { margin-top: -12px; margin-bottom: 14px; }
-.title-compact .title-buttons > .mhk-button { margin: 2px 0; }
-.title-compact .title-buttons > .mhk-button.big { margin-bottom: 6px; }
-/* Footer account button (TitleScreen) while a stored login is not online: faded while it reconnects, a red icon while
- * offline or refused (white again on hover and focus like every button icon). */
+.title-page .page-footer .mhk-button.small { padding: 4px 24px 8px; margin: 0 5px; font-size: 25px; min-height: 70px; }
+.title-page .footer-left { flex-basis: auto; flex-grow: 0; }
+.title-build { position: absolute; top: 24px; right: 36px; flex-direction: row; align-items: center; }
+.title-build #version { color: var(--mhk-white); font-size: 19px; background-color: var(--pit-ink); padding: 4px 15px 6px; border-radius: 6px; }
+.title-account .button-label { flex-shrink: 1; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .title-account.connecting .icon, .title-account.connecting .button-label { opacity: 0.6; }
 .title-account.offline .icon { -unity-background-image-tint-color: var(--mhk-bad-ink); }
-.title-account.offline:hover .icon, .title-account.offline:focus .icon, .title-account.offline:active .icon { -unity-background-image-tint-color: var(--mhk-white); }
 
 /* Credits keep the acknowledgments scrollable on short screens; navigation stays in the fixed footer. */
 .credits-body { justify-content: center; }
 .page-main.credits-main { max-width: 1100px; min-height: 0; }
 .credits-scroll { min-height: 0; }
 .credits-entry { margin: 8px 12px 24px 4px; flex-shrink: 0; }
-.credits-name { -unity-font-definition: var(--font-display); font-size: 36px; white-space: normal; }
+.credits-name { -unity-font-definition: var(--font-display); font-size: 36px; white-space: normal; color: var(--pit-blue); border-left-width: 8px; border-color: var(--pit-gold); padding-left: 12px; }
 .credits-description { font-size: 27px; white-space: normal; margin-top: 4px; }
 
 .info-plate { width: 440px; }
@@ -111,69 +147,12 @@
 /* The hanger stands in the turntable area beside the driver's head, at the podium's top left. */
 .select-stage > .mhk-button.showcase-button { position: absolute; left: 10%; top: 34%; min-width: 68px; min-height: 64px; padding: 4px 16px 8px 16px; margin: 0; }
 .select-stage > .mhk-button.showcase-button .icon { width: 32px; height: 32px; }
-.info-plate.select-info { max-width: 100%; flex-shrink: 0; }
-.select-info.driver-info { height: 170px; }
-.select-info.kart-info { height: 214px; }
-.select-info .info-name, .select-info .fact-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.select-empty { flex-grow: 1; align-items: center; justify-content: center; display: none; }
-.preview-empty .select-empty { display: flex; }
-.preview-empty .page-main, .preview-empty .page-side { display: none; }
-.select-empty-text { font-size: 24px; color: var(--mhk-gray-800); padding: 14px 28px; }
-.info-plate.driver-plate { width: 560px; padding: 14px 22px 20px 22px; }
-.plate-head { flex-direction: row; align-items: center; justify-content: space-between; }
-.driver-plate .info-name { flex-shrink: 1; font-size: 44px; }
-.driver-plate .info-game { flex-shrink: 0; align-self: center; margin: 0 0 0 12px; }
-.plate-divider { height: 1px; margin: 8px 0 10px 0; background-color: var(--mhk-divider); }
-.plate-facts { flex-direction: row; margin: 0 -7px; }
-.fact { flex-direction: row; align-items: center; flex-grow: 1; flex-basis: 0; min-width: 0; margin: 0 7px; }
-.fact-thumb {
-    width: 56px; height: 56px; flex-shrink: 0;
-    margin-right: 12px;
-    border-radius: 12px;
-    background-color: var(--mhk-gray-100);
-    background-size: contain;
-    align-items: center; justify-content: center;
-}
-.fact-thumb .icon { width: 30px; height: 30px; -unity-background-image-tint-color: var(--mhk-gray-600); }
-.fact-text { flex-shrink: 1; min-width: 0; }
-.fact-caption { font-size: 15px; color: var(--mhk-gray-500); padding: 0; margin: 0; }
-.fact-value { -unity-font-definition: var(--font-bold); font-size: 21px; color: var(--mhk-gray-900); white-space: normal; padding: 0; margin: 0; }
-.driver-plate .stat-row { margin: 4px 0; }
-.driver-plate .stat-bar-bg { flex-grow: 1; width: auto; }
-
-/* Compound selectors: this file is imported before the theme's .card / .mhk-button rules, which would win a tie.
- * The picture sits in a square well (light gray behind kart icons). The name and tag below it never shrink: a name
- * that wraps to two lines (kart names) makes the well smaller instead of pushing the tag out of the card. Track and
- * cup cards show the picture on top and the caption on the white card below it. */
-.card.portrait-card { width: 206px; height: 258px; justify-content: flex-start; }
-.card-well {
-    width: 174px; height: auto; flex-basis: 174px; max-height: 174px; min-height: 96px;
-    flex-grow: 0; flex-shrink: 1;
-    border-radius: 8px;
-    background-image: url("Textures/mui_well.png");
-    background-size: 100% 100%;
-    margin-bottom: 4px;
-    overflow: hidden;
-}
-.portrait-card .card-image { flex-grow: 1; margin: 0; border-radius: 8px; background-size: contain; background-color: transparent; }
-.portrait-card .card-label { flex-grow: 1; flex-shrink: 0; font-size: 20px; }
-.portrait-card .card-tag { flex-shrink: 0; font-size: 13px; margin-top: -2px; }
-.no-tags .card-tag { display: none; }
-.no-tags .card-label { font-size: 22px; }
-.kart-grid .card.portrait-card { width: 240px; height: 300px; }
-.kart-grid .card-well { width: 208px; flex-basis: 208px; max-height: 208px; }
-.kart-grid .portrait-card .card-label { font-size: 21px; }
-.kart-grid .portrait-card .card-tag { font-size: 14px; }
-
-.browser { flex-direction: row; flex-grow: 1; }
-.browser-list { width: 61%; }
 /* The 16 px side padding keeps the picture inside the current card's thick ring. */
 .card.track-card { width: 222px; height: 196px; padding: 16px 16px 14px 16px; justify-content: flex-start; }
 .track-card .card-image { flex-grow: 1; width: 100%; margin: 0; border-radius: 8px; }
 .card-caption { flex-shrink: 0; width: 100%; padding: 4px 2px 0 2px; }
 .track-card .card-label { font-size: 19px; }
 .track-card .card-tag { font-size: 13px; margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.panel.browser-preview { flex-grow: 1; align-self: flex-start; margin-left: 18px; padding: 16px 18px 22px 18px; }
 .browser-image {
     height: 300px;
     border-radius: 10px;
@@ -182,27 +161,6 @@
     border-width: 1px; border-color: var(--mhk-divider);
     margin-bottom: 12px;
 }
-.browser-name {
-    -unity-font-definition: var(--font-display);
-    font-size: 44px;
-    color: var(--mhk-gray-900);
-    white-space: normal;
-    margin-left: 2px;
-}
-.browser-preview .info-game { margin: 0 0 10px 2px; }
-.fact-list { border-top-width: 1px; border-color: var(--mhk-divider); }
-.fact-row { flex-direction: row; align-items: center; padding: 8px 4px; border-bottom-width: 1px; border-color: var(--mhk-divider); }
-.fact-row .icon { width: 26px; height: 26px; margin-right: 12px; -unity-background-image-tint-color: var(--mhk-gray-500); }
-.fact-row .fact-caption { width: 120px; flex-shrink: 0; font-size: 18px; }
-.fact-row .fact-value { flex-grow: 1; flex-shrink: 1; font-size: 21px; }
-.browser-preview .info-line { padding: 6px 4px; margin: 0; border-bottom-width: 1px; border-color: var(--mhk-divider); }
-.browser-preview .info-line .icon { width: 26px; height: 26px; margin-right: 12px; }
-.browser-preview .info-line Label { font-size: 20px; }
-.info-plate > .browser-image { height: 200px; }
-.cup-track-item { flex-direction: row; align-items: center; margin: 0; padding: 5px 4px; border-bottom-width: 1px; border-color: var(--mhk-divider); }
-.cup-track-item .badge { width: 32px; height: 32px; margin-right: 12px; }
-.cup-track-item .badge-label { font-size: 16px; }
-.cup-track-item Label { font-size: 20px; }
 .image-fade {
     position: absolute; left: 0; top: 0; right: 0; bottom: 0;
     background-size: cover;
@@ -231,15 +189,17 @@
 }
 
 .settings-panel { min-width: 640px; }
-.mhk-button.setting-value, .mhk-button.ctl-key { background-image: url("Textures/button_soft.png"); color: var(--mhk-gray-900); }
+.settings-panel.graphics-panel { flex-shrink: 1; min-height: 0; max-height: 100%; }
+.graphics-panel .setting-row { flex-shrink: 0; margin-right: 8px; }
+.mhk-button.setting-value, .mhk-button.ctl-key { background-image: var(--button-secondary); color: var(--button-secondary-ink); }
 .setting-row .mhk-button.setting-value { min-width: 220px; padding-left: 0; padding-right: 0; }
-.mhk-button.setting-value:hover, .mhk-button.setting-value:focus, .mhk-button.ctl-key:hover, .mhk-button.ctl-key:focus { background-image: url("Textures/button_focus.png"); color: var(--mhk-white); }
+.mhk-button.setting-value:hover, .mhk-button.setting-value:focus, .mhk-button.ctl-key:hover, .mhk-button.ctl-key:focus { background-image: var(--button-hot); color: var(--button-hot-ink); }
 .setting-value .button-label { flex-grow: 1; -unity-text-align: middle-center; }
 /* Cycle arrows: each is the tap target of its edge (SettingChoice steps back for clicks up to the end of setting-prev).
  * Dropdown and link rows hide the back arrow, a dropdown turns the other one down. */
 .setting-arrow { align-self: stretch; width: 44px; flex-shrink: 0; align-items: center; justify-content: center; }
-.mhk-button.setting-value .setting-arrow .icon { margin: 0; width: 24px; height: 24px; -unity-background-image-tint-color: var(--mhk-gray-500); transition-property: scale, rotate; transition-duration: 0.1s; }
-.mhk-button.setting-value:hover .setting-arrow .icon, .mhk-button.setting-value:focus .setting-arrow .icon { -unity-background-image-tint-color: var(--mhk-white); }
+.mhk-button.setting-value .setting-arrow .icon { margin: 0; width: 24px; height: 24px; -unity-background-image-tint-color: var(--pit-mint); transition-property: scale, rotate; transition-duration: 0.1s; }
+.mhk-button.setting-value:hover .setting-arrow .icon, .mhk-button.setting-value:focus .setting-arrow .icon { -unity-background-image-tint-color: var(--pit-ink); }
 .mhk-button.setting-value .setting-arrow:hover .icon { scale: 1.3 1.3; }
 .setting-row.setting-dropdown .setting-prev, .setting-row.setting-link .setting-prev { display: none; }
 .setting-row.setting-dropdown .mhk-button.setting-value, .setting-row.setting-link .mhk-button.setting-value { padding-left: 44px; }
@@ -253,7 +213,13 @@
  * hovered row is tinted. Rows also carry .setting-row for the value pill looks above. */
 .panel.rule-panel { width: 640px; max-width: 100%; flex-shrink: 1; padding: 12px 20px 16px 20px; }
 .rule-rows { flex-shrink: 0; }
-.setting-row.rule-row { min-width: 0; min-height: 56px; margin: 0; padding: 4px 4px 4px 8px; justify-content: flex-start; border-radius: 8px; border-bottom-width: 1px; border-color: var(--mhk-divider); }
+.setting-row.rule-row { min-width: 0; min-height: 56px; margin: 0; padding: 4px 4px 4px 8px; justify-content: flex-start; border-radius: 4px 14px; }
+.menu-page .setting-row { transition-property: background-color; transition-duration: 0.12s; }
+.menu-page .setting-label { -unity-font-definition: var(--font-bold); }
+.menu-page .setting-link .mhk-button.setting-value { background-image: url("Textures/pit_go.png"); }
+.menu-page .setting-link .mhk-button.setting-value:hover, .menu-page .setting-link .mhk-button.setting-value:focus { background-image: url("Textures/pit_hot.png"); }
+.menu-page .setting-link .setting-value .button-label { color: var(--pit-ink); }
+.menu-page .setting-link .setting-value .setting-arrow .icon { -unity-background-image-tint-color: var(--pit-ink); }
 .icon.rule-icon { width: 28px; height: 28px; margin-right: 14px; flex-shrink: 0; -unity-background-image-tint-color: var(--mhk-gray-600); }
 .setting-label.rule-label { flex-grow: 1; flex-shrink: 1; min-width: 0; margin: 0 12px 0 0; padding: 0; -unity-font-definition: var(--font-bold); font-size: 21px; color: var(--mhk-gray-800); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setting-row.rule-row .mhk-button.setting-value { width: 300px; min-width: 0; min-height: 44px; flex-shrink: 0; margin: 0; }
@@ -274,39 +240,6 @@
 .race-driver { margin-top: 6px; }
 .race-driver-thumb { width: 52px; height: 52px; margin-right: 8px; border-radius: 10px; background-color: var(--mhk-row); background-size: contain; }
 
-/* Cosmetics: the slot's cards above a panel with the colour swatches, the side frames the turntable above a short info
- * panel like the selection pages. Locked cards are faded with a lock badge, cards without a picture (None, cosmetics
- * without an icon) show a symbol. A swatch shows its colour inline (set by code), the check of the selected one turns
- * dark on light colours (.light). The Custom swatch (white with a palette until chosen, then the own colour) opens the
- * colour picker below the swatches: the saturation and brightness square, the hue bar and the picked colour. */
-.cos-main > .list-scroll { flex-grow: 1; flex-shrink: 1; min-height: 0; }
-.panel.cos-colors { flex-shrink: 0; margin-top: 10px; padding: 10px 16px 12px 16px; }
-.cos-swatches { flex-direction: row; flex-wrap: wrap; justify-content: center; }
-.cos-swatch, .cos-swatch:hover, .cos-swatch:active { width: 52px; height: 52px; margin: 4px; padding: 0; flex-shrink: 0; border-radius: 26px; border-width: 3px; border-color: var(--mhk-white); background-image: none; align-items: center; justify-content: center; transition-property: scale; transition-duration: 0.1s; }
-.cos-swatch:hover { scale: 1.1 1.1; }
-.cos-swatch:focus { border-color: var(--mhk-accent); scale: 1.1 1.1; }
-.cos-swatch.selected, TemplateContainer.sample-selected .cos-swatch { border-color: var(--mhk-gray-900); }
-.cos-swatch .icon { width: 28px; height: 28px; display: none; -unity-background-image-tint-color: var(--mhk-white); }
-.cos-swatch.selected .icon, .cos-swatch.cos-custom .icon { display: flex; }
-.cos-swatch.light .icon { -unity-background-image-tint-color: var(--mhk-gray-900); }
-.cos-swatch.cos-custom { background-color: var(--mhk-white); border-color: var(--mhk-gray-300); }
-.cos-swatch.cos-custom.selected { border-color: var(--mhk-gray-900); }
-.cos-swatch.cos-custom:focus { border-color: var(--mhk-accent); }
-.cos-picker { flex-direction: row; justify-content: center; align-items: center; margin-top: 8px; }
-.picker-square { width: 280px; height: 150px; border-radius: 10px; border-width: 3px; border-color: var(--mhk-white); background-size: 100% 100%; }
-.picker-bar { width: 40px; height: 150px; margin-left: 14px; border-radius: 10px; border-width: 3px; border-color: var(--mhk-white); background-size: 100% 100%; }
-.picker-square:focus, .picker-bar:focus { border-color: var(--mhk-accent); }
-.picker-handle { position: absolute; width: 24px; height: 24px; border-radius: 12px; border-width: 3px; border-color: var(--mhk-white); background-color: transparent; translate: -50% -50%; }
-.picker-bar > .picker-handle { left: -6px; right: -6px; width: auto; height: 12px; border-radius: 6px; border-color: var(--mhk-gray-900); translate: 0 -50%; }
-.cos-picked { margin-left: 22px; align-items: center; }
-.cos-preview { width: 76px; height: 76px; border-radius: 38px; border-width: 3px; border-color: var(--mhk-white); }
-.cos-hex { margin-top: 6px; -unity-font-definition: var(--font-bold); font-size: 18px; color: var(--mhk-gray-700); }
-.select-info.cos-info { height: 170px; }
-.cos-lock .icon { -unity-background-image-tint-color: var(--mhk-accent-deep); }
-.card-lock { position: absolute; right: 4px; top: 4px; width: 34px; height: 34px; background-image: url("Textures/badge_dark.png"); align-items: center; justify-content: center; }
-.card-lock .icon { width: 20px; height: 20px; -unity-background-image-tint-color: var(--mhk-white); }
-.portrait-card.locked .card-image, .portrait-card.locked .card-symbol { opacity: 0.35; }
-.icon.card-symbol { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; -unity-background-image-tint-color: var(--mhk-gray-400); }
 /* Icon-only footer buttons (the cosmetics hanger next to Back) keep the footer's height without the label's padding. */
 .page-footer .mhk-button.small.icon-only { padding: 4px 24px 9px 24px; }
 .page-footer .mhk-button.icon-only .icon { margin: 0; }
@@ -411,9 +344,16 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .preview-empty .ghost-empty { display: flex; }
 .preview-empty .ghost-scroll { display: none; }
 
-.mod-row { flex-direction: row; align-items: center; padding: 10px 12px; margin: 4px 0; border-radius: 10px; background-color: var(--mhk-row); }
+.mod-row {
+    flex-direction: row; align-items: center; padding: 10px 12px; margin: 4px 0; border-radius: 4px 18px;
+    background-color: var(--mhk-white); border-left-width: 6px; border-color: var(--pit-blue);
+    transition-property: background-color; transition-duration: 0.12s;
+}
+.mod-row:hover { background-color: var(--mhk-gray-100); }
+.mod-row.src-update { border-color: var(--pit-gold); }
+.mod-row.mod-reportable { border-color: var(--pit-red); }
 .mod-logo { width: 72px; height: 72px; margin-right: 14px; background-size: contain; }
-.mod-info { flex-grow: 1; flex-shrink: 1; }
+.mod-info { min-width: 0; flex-grow: 1; flex-shrink: 1; }
 .mod-title { -unity-font-definition: var(--font-display); font-size: 24px; color: var(--mhk-gray-900); }
 .mod-text { font-size: 16px; white-space: normal; color: var(--mhk-gray-600); }
 .mods-empty { display: none; margin: 18px 0; -unity-text-align: middle-center; color: var(--mhk-gray-500); }
@@ -422,12 +362,17 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .mhk-button.mod-move:disabled { opacity: 0.3; }
 .mod-title-row { flex-direction: row; align-items: center; }
 .mod-title-row .mod-title { flex-shrink: 1; }
+.mod-title-row .mod-title.metadata-chips .info-chip-label { font-size: 21px; }
+.mod-info .mod-text.metadata-chips { margin-top: 4px; }
+.src-state.src-good .metadata-chips .info-chip-label { color: var(--mhk-good-ink); }
+.src-state.src-accent .metadata-chips .info-chip-label { color: var(--mhk-accent-deep); }
+.src-state.src-bad .metadata-chips .info-chip-label { color: var(--mhk-bad-ink); }
 .icon-link.mod-github { display: none; }
 .mod-row.src-linked .icon-link.mod-github { display: flex; }
 .switch-space { width: 72px; flex-shrink: 0; margin-right: 14px; }
 .mod-logo.src-logo { width: 56px; height: 56px; }
 .src-status { flex-direction: row; align-items: center; margin-top: 4px; }
-.src-state { flex-direction: row; align-items: center; flex-shrink: 0; }
+.src-state { flex-direction: row; align-items: center; min-width: 0; flex-shrink: 1; }
 .src-state .icon { width: 22px; height: 22px; margin-right: 6px; }
 .src-state-label { font-size: 16px; padding: 0; margin: 0; }
 .src-state.src-muted .icon { -unity-background-image-tint-color: var(--mhk-gray-500); }
@@ -449,8 +394,6 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .notify-dot.on { display: flex; }
 .notify-dot.downloading { background-color: #2F7DE1; }
 .chip.notify-update { background-image: url("Icons/dot.png"); background-size: 12px 12px; background-repeat: no-repeat no-repeat; background-position-x: right 4px; background-position-y: top 3px; -unity-background-image-tint-color: var(--mhk-bad); }
-.page-footer .mhk-button.small.title-update { margin-left: 18px; font-size: 20px; min-height: 44px; padding: 2px 18px 6px 18px; }
-.page-footer .mhk-button.small.title-update .icon { width: 24px; height: 24px; margin-right: 8px; }
 .mhk-button.src-action { min-width: 160px; margin-left: 8px; }
 .src-row.src-no-action .mhk-button.src-action { display: none; }
 .mhk-button.src-row-update { display: none; }
@@ -482,13 +425,13 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .base-total-row .src-state .icon { width: 28px; height: 28px; }
 .src-bar.base-total-bar { max-width: none; height: 16px; border-radius: 8px; }
 .mhk-button.select-empty-download { margin-top: 14px; }
-.title-buttons > .mhk-button.title-get-mods { margin-bottom: 10px; }
 
 .controls-panel { max-width: 1000px; }
 .ctl-action { flex-grow: 1; flex-shrink: 1; font-size: 21px; color: var(--mhk-gray-900); }
 .ctl-key-head { width: 270px; -unity-text-align: middle-center; }
 .mhk-button.ctl-key { width: 260px; margin: 3px 5px; -unity-text-align: middle-center; }
-.mhk-button.ctl-key.empty, TemplateContainer.sample-empty #ctl-key-1 { color: var(--mhk-gray-400); }
+.mhk-button.ctl-key.empty, TemplateContainer.sample-empty #ctl-key-1 { color: var(--mhk-gray-200); }
+.mhk-button.ctl-key.empty:hover, .mhk-button.ctl-key.empty:focus { color: var(--pit-ink); }
 
 .odds-panel { max-width: 1100px; }
 .odds-head { padding: 0 12px 8px 12px; border-bottom-width: 1px; border-color: var(--mhk-divider); }
@@ -498,9 +441,9 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .preview-off #odds-total { display: none; }
 .odds-group { flex-direction: row; align-items: flex-end; padding: 14px 12px 4px 12px; border-bottom-width: 1px; border-color: var(--mhk-divider); margin-bottom: 3px; }
 .odds-group-name { flex-grow: 1; -unity-font-definition: var(--font-bold); font-size: 16px; color: var(--mhk-gray-500); letter-spacing: 1px; }
-.odds-group-total { width: 110px; margin-right: 64px; -unity-font-definition: var(--font-bold); font-size: 16px; color: var(--mhk-gray-500); -unity-text-align: middle-center; }
 .odds-row {
     flex-direction: row; align-items: center;
+    background-image: none; background-color: transparent; min-height: 54px;
     margin: 1px 0; padding: 0 6px 0 10px;
     border-width: 2px; border-color: transparent; border-radius: 10px;
 }
@@ -508,12 +451,10 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .odds-row:hover { background-color: var(--mhk-row-hover); }
 .odds-row:focus { border-color: var(--mhk-accent); background-color: var(--mhk-accent-soft); }
 .odds-icon { width: 44px; height: 44px; flex-shrink: 0; margin-right: 14px; background-size: contain; }
-.odds-name { flex-grow: 1; flex-shrink: 1; font-size: 21px; color: var(--mhk-gray-900); }
-.mhk-button.odds-step { min-width: 64px; min-height: 42px; padding: 2px 12px 6px 12px; margin: 3px 2px; }
-.mhk-button.odds-step .icon { width: 34px; height: 34px; }
-.odds-value { width: 110px; flex-shrink: 0; -unity-font-definition: var(--font-bold); font-size: 22px; color: var(--mhk-gray-900); -unity-text-align: middle-center; }
-.odds-row.zero .odds-name, .odds-row.zero .odds-value, TemplateContainer.sample-zero .odds-name, TemplateContainer.sample-zero .odds-value { color: var(--mhk-gray-400); }
-.odds-row.zero .odds-icon, TemplateContainer.sample-zero .odds-icon { opacity: 0.4; }
+.odds-name { flex-grow: 1; flex-shrink: 1; font-size: 21px; color: var(--mhk-gray-900); -unity-text-align: middle-left; }
+.odds-battle { margin-right: 16px; font-size: 17px; color: var(--mhk-gray-500); }
+.odds-row.off .odds-name, TemplateContainer.sample-off .odds-name { color: var(--mhk-gray-500); }
+.odds-row.off .odds-icon, TemplateContainer.sample-off .odds-icon { opacity: 0.4; }
 
 /* UI Layout: ul-screen is the race screen at full UI size, scaled down (inline) to fit ul-frame. ul-gizmo lies over it at
  * the frame's size, so the picked element's frame (ul-box), its handles (ul-handle, placed by code) and the snap guides keep
@@ -574,6 +515,17 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .song-row.current.paused .song-state { background-image: url("Icons/play_arrow.png"); }
 .song-title { flex-grow: 1; flex-shrink: 1; font-size: 20px; color: var(--mhk-gray-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -unity-text-align: middle-left; }
 .song-row.current .song-title, TemplateContainer.sample-current > .song-row .song-title { -unity-font-definition: var(--font-bold); }
+.song-row.current, TemplateContainer.sample-current > .song-row { background-color: var(--pit-gold); border-radius: 4px 16px; }
+.music-main .music-section-title, .ul-side .ul-caption, .odds-panel .odds-total {
+    background-color: var(--pit-ink); color: var(--pit-paper);
+    border-radius: 4px 16px; padding: 5px 16px 7px; font-size: 26px;
+}
+.music-main .panel.music-player { background-color: var(--pit-ink); border-color: var(--pit-red); }
+.music-player .music-now-title, .music-player .music-time { color: var(--pit-paper); }
+.music-player .music-now-game { color: var(--pit-mint); }
+.music-player .unity-base-slider__tracker { background-color: var(--pit-blue); }
+.menu-page .ctl-head { background-color: var(--pit-ink); border-radius: 4px 16px; padding: 6px 12px; }
+.menu-page .ctl-head Label { color: var(--pit-paper); }
 .song-game { display: none; width: 190px; flex-shrink: 1; font-size: 15px; color: var(--mhk-gray-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -unity-text-align: middle-left; }
 .song-list-playlist .song-game { display: flex; }
 .song-length { width: 70px; flex-shrink: 0; font-size: 18px; color: var(--mhk-gray-600); -unity-text-align: middle-right; }
@@ -589,7 +541,6 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .music-track-list .card-label { font-size: 17px; }
 .music-track-list .card-tag { font-size: 12px; }
 .music-playlist-head { margin: 4px 0; }
-.music-playlist-head .mhk-button.secondary.selected { background-image: url("Textures/button_accent.png"); }
 .music-playlist-head .mhk-button.secondary.selected .icon { -unity-background-image-tint-color: var(--mhk-gray-900); }
 .music-playlist-title { flex-grow: 1; flex-shrink: 1; margin: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel.music-player { flex-shrink: 0; margin-top: 14px; padding: 10px 22px; }
@@ -620,6 +571,13 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .tl-setups .tl-list-races .song-main.tl-main:hover { background-color: var(--mhk-row-hover); }
 .tl-setups .tl-list-races .tl-row.selected, .tl-setups .tl-list-races TemplateContainer.sample-selected > .tl-row { background-color: var(--mhk-accent-soft); }
 .tl-setup-race { margin: 0 4px 8px 4px; font-size: 18px; color: var(--mhk-gray-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-setups .tl-setup.metadata-chips, .tl-setup-panel .tl-setup-race.metadata-chips {
+    white-space: normal; overflow: visible; max-height: none;
+}
+.tl-setups .tl-setup.metadata-chips .info-chip { min-height: 24px; padding: 2px 6px; }
+.tl-setups .tl-setup.metadata-chips .info-chip-label { font-size: 14px; }
+.tl-setup .metadata-extra { display: none; }
+.sample-extra .tl-setup .metadata-extra { display: flex; }
 .tl-setup-panel .setting-row { min-width: 0; flex-direction: column; align-items: stretch; padding: 6px 8px; }
 .tl-setup-panel .setting-label { margin-bottom: 4px; }
 .tl-setup-panel .setting-row .mhk-button.setting-value { min-width: 0; }

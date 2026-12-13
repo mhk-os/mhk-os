@@ -75,9 +75,9 @@ namespace MHK.UI
         string notSavedText = "This run could not be saved.";
         [SerializeField, Tooltip("Note in a replay ({0} = date, {1} = version and commit it was recorded with).")]
         string recordedNoteFormat = "Recorded {0} | build {1}";
-        [SerializeField, Tooltip("Appended to the replay note for a ghost of another rules, track or kart version.")]
+        [SerializeField, Tooltip("Appended to the replay note for a ghost recorded with a different version.")]
         string otherVersionNote = " | Other version";
-        [SerializeField, Tooltip("Tooltip of the replay note of a ghost of another rules, track or kart version.")]
+        [SerializeField, Tooltip("Explains why a ghost from another version cannot set records.")]
         string otherVersionTip = "Recorded with another version. It can be raced but never counts as a record.";
         [SerializeField, Tooltip("Note after exporting ({0} = file).")]
         string exportedFormat = "Exported: {0}";
@@ -93,7 +93,7 @@ namespace MHK.UI
         string uploadFailedFormat = "Upload failed: {0}";
         [SerializeField, Tooltip("Upload line of a new record while no account is logged in.")]
         string loginHintText = "Log in on the Account screen to post your records online.";
-        [SerializeField, Tooltip("The menu button in time trials: back to the track's records page (leaderboard), its tooltip.")]
+        [SerializeField, Tooltip("Label and tooltip for the button that returns to the track's records.")]
         string leaderboardText = "Leaderboard", leaderboardTip = "This track's records and the online leaderboard";
 
         [Header("Online texts")]
@@ -115,10 +115,10 @@ namespace MHK.UI
         string autoReturnTip = "Back to the lobby by itself when the countdown ends.";
         [SerializeField, Tooltip("Info line while the server's result has not come (the player left the race or lost it).")]
         string noResultText = "No result";
-        [SerializeField, Tooltip("Outcome badges of the online results: DNF, left, kicked for cheating, removed by a moderator, desync.")]
-        string dnfText = "DNF", leftText = "Left", kickedText = "Kicked", removedText = "Removed", desyncText = "Desync";
+        [SerializeField, Tooltip("Outcome badges of the online results: DNF, left, removed by a moderator, desync.")]
+        string dnfText = "DNF", leftText = "Left", removedText = "Removed", desyncText = "Desync";
         [SerializeField, Tooltip("Outcome tooltips, in the same order.")]
-        string dnfTip = "Did not finish in time.", leftTip = "Left the race.", kickedTip = "Removed: the other players' checks found cheating.",
+        string dnfTip = "Did not finish in time.", leftTip = "Left the race.",
             removedTip = "Removed by a moderator.", desyncTip = "This racer's game data differed from the others'.";
 
         [Header("Timing (seconds)")]
@@ -130,23 +130,25 @@ namespace MHK.UI
         float pointsPopDelay = 0.28f;
         [SerializeField, Tooltip("Buttons, after the last row started entering.")]
         float buttonsDelay = 0.2f;
-        [SerializeField, Min(1), Tooltip("Rows that enter one after another; the rows after them enter with the last of them (a table of up to 51 karts scrolls).")]
+        [SerializeField, Min(1), Tooltip("Number of rows that enter in sequence. The rest enter with the last one.")]
         int staggeredRows = 10;
 
         const float GainPopScale = 2f;
         const int GainPopMs = 420;
 
+        protected override bool InsetBySafeArea => true;
+
+        ChampionPreview celebration;
         VisualElement header, staggered, resultsPanel, standingsPage;
         Button standingsButton, nextButton, resultsButton, continueButton;
-        Label title, info;
-        string trackTitle, trackInfo, standingsTitle, standingsInfo;
-        // The standings are the second step after a cup race (cupSteps). The info line shows with the table offline (infoOnResults).
-        bool standingsOpen, cupSteps, infoOnResults;
+        Label title;
+        VisualElement info, trackInfo, standingsInfo;
+        string trackTitle, standingsTitle;
+        bool standingsOpen, cupSteps;
         // Bumped on every unbind, so an upload finishing later leaves a closed screen alone.
         int bindVersion;
 
-        // Online: back to the lobby on its own once the lobby moved on from the results, but never before the table
-        // could be read (a solo race ended early goes straight back to waiting).
+        // Keep the table readable even if the lobby already moved on. A solo race can go straight back to waiting.
         bool onlineReturnArmed;
         float onlineReturnAfter;
         Label returnCountdown;
@@ -185,8 +187,9 @@ namespace MHK.UI
 
         void Update()
         {
+            celebration?.Tick();
             if (!onlineReturnArmed || Race == null || SceneFlow.Busy) return;
-            // The next race was set up meanwhile: it loads by itself.
+            // A new race loads by itself.
             if (OnlineRace.Current != null && OnlineRace.Current != Race.Online)
             {
                 onlineReturnArmed = false;
@@ -250,10 +253,13 @@ namespace MHK.UI
             resultsButton.SetVisible(false);
             standingsPage.SetVisible(false);
             if (!cup && !set) return;
-            (standingsTitle, standingsInfo) = cup ? standings.FillAfterCupRace(standingsPage, session, race.Results, this)
+            var summary = cup ? standings.FillAfterCupRace(standingsPage, session, race.Results, this)
                 : standings.FillAfterSetRace(standingsPage, race.Results, setup.setRace, setup.setSize, this);
-            trackInfo = info.text;
-            infoOnResults = !race.IsOnline;
+            standingsTitle = summary.title;
+            standingsInfo = new VisualElement();
+            InfoChips.Set(standingsInfo, summary.info);
+            info.Add(standingsInfo);
+            standingsInfo.SetVisible(false);
             OpenButton.clicked += () => ShowStandings(true);
             resultsButton.clicked += () => ShowStandings(false);
             Root.RegisterCallback<NavigationCancelEvent>(OnCancel);
@@ -264,7 +270,12 @@ namespace MHK.UI
 
         void ShowStandings(bool show)
         {
+            if (show == standingsOpen) return;
             standingsOpen = show;
+            var winner = show && cupSteps ? standings.Champion : null;
+            Q<VisualElement>("column").EnableInClassList("cup-finale", winner != null);
+            if (winner != null) celebration = ChampionPreview.Open(standingsPage, winner);
+            else CloseCelebration();
             resultsPanel.SetVisible(!show);
             standingsPage.SetVisible(show);
             resultsButton.SetVisible(show);
@@ -272,8 +283,10 @@ namespace MHK.UI
             // After a cup race Next race (or Menu) belongs to the standings. Online, Back to lobby stays on both pages.
             if (cupSteps) continueButton.SetVisible(show);
             title.text = show ? standingsTitle : trackTitle;
-            info.text = show ? standingsInfo : trackInfo;
-            info.SetVisible(show || infoOnResults);
+            title.tooltip = title.text;
+            trackInfo.SetVisible(!show);
+            standingsInfo.SetVisible(show);
+            info.SetVisible(true);
             UiAnim.AnimateIn(header, 0, "pop");
             if (show)
             {
@@ -293,12 +306,22 @@ namespace MHK.UI
             ShowStandings(false);
         }
 
+        void CloseCelebration()
+        {
+            celebration?.Dispose();
+            celebration = null;
+        }
+
         protected override void Unbind()
         {
+            CloseCelebration();
+            Root.UnregisterCallback<NavigationCancelEvent>(OnCancel);
+            onlineReturnArmed = false;
             header = staggered = resultsPanel = standingsPage = null;
             standingsButton = nextButton = resultsButton = continueButton = null;
-            title = info = null;
-            standingsOpen = cupSteps = infoOnResults = false;
+            title = null;
+            info = trackInfo = standingsInfo = null;
+            standingsOpen = cupSteps = false;
             bindVersion++;
         }
 
@@ -306,25 +329,29 @@ namespace MHK.UI
         {
             header = Q<VisualElement>("header");
             title = Q<Label>("title");
-            var variantLabel = race.Variant.Label(" + ");
-            title.text = trackTitle = variantLabel.Length > 0 ? race.Track.DisplayName + " (" + variantLabel + ")" : race.Track.DisplayName;
-            info = Q<Label>("info");
+            title.text = trackTitle = race.Track.DisplayName;
+            title.tooltip = trackTitle;
+            info = Q<VisualElement>("info");
+            InfoChips.Clear(info);
+            trackInfo = new VisualElement();
+            InfoChips.Clear(trackInfo);
+            info.Add(trackInfo);
+            InfoChips.AddVariant(trackInfo, race.Variant);
             var chips = Q<VisualElement>("online-chips");
             returnCountdown = Q<Label>("return-countdown");
             returnCountdown.SetVisible(false);
             chips.Clear();
             var setup = race.Online != null ? race.Online.Setup : null;
             chips.SetVisible(race.IsOnline);
-            info.SetVisible(!race.IsOnline);
+            info.SetVisible(true);
             if (race.IsOnline) AddOnlineChips(chips, setup, session, battle, race.LastManStanding != null);
-            else info.text = champ ? UiText.RaceOfCup(session, raceOfCupFormat)
-                : race.LastManStanding != null ? lastManStandingInfo : battle ? battleInfo : raceInfo;
+            else if (champ) InfoChips.AddCup(trackInfo, session, raceOfCupFormat);
+            else InfoChips.Add(trackInfo, null, race.LastManStanding != null ? lastManStandingInfo : battle ? battleInfo : raceInfo);
             Q<VisualElement>("head-best").SetVisible(!battle);
             Q<VisualElement>("head-status").SetVisible(battle);
             Q<VisualElement>("head-points").SetVisible(champ || (race.IsOnline && (setup == null || setup.setRace > 0)));
         }
 
-        // The online race at a glance: mode, its place in the set, engine class, solo against AI.
         void AddOnlineChips(VisualElement chips, RaceSetup setup, GameSession session, bool knockout, bool lastManStanding)
         {
             var mode = lastManStanding ? onlineLastManStandingText : knockout ? onlineBattleText : onlineRaceText;
@@ -373,7 +400,7 @@ namespace MHK.UI
             gap.SetVisible(showGap);
             if (outcome.icon != null)
             {
-                // Not finished: the badge takes the time's place, its explanation is the tooltip.
+                // The outcome replaces the time for a racer who did not finish.
                 var cell = new VisualElement { pickingMode = PickingMode.Position };
                 cell.AddToClassList("hud-res-outcome");
                 InfoChips.Add(cell, outcome.icon, outcome.text, outcome.tip, InfoChipState.Bad);
@@ -396,8 +423,7 @@ namespace MHK.UI
         // A racer that finished at the line laps behind the winner (end at the line) shows the laps instead of a time.
         string LapsDownText(int laps) => laps == 1 ? lapDownText : string.Format(CultureInfo.InvariantCulture, lapsDownFormat, laps);
 
-        // Online: the racer's device (desktop or phone) after the name, the computer icon for AI racers, nothing for
-        // unknown devices.
+        // Online racers with an unknown device get no icon.
         void AddPlatform(VisualElement row, RaceResult r)
         {
             if (!r.online) return;
@@ -416,7 +442,6 @@ namespace MHK.UI
         {
             Online.RaceOutcome.Dnf when !battle => ("flag", dnfText, dnfTip),
             Online.RaceOutcome.Left => ("logout", leftText, leftTip),
-            Online.RaceOutcome.KickedCheating => ("gavel", kickedText, kickedTip),
             Online.RaceOutcome.KickedModerator => ("shield_person", removedText, removedTip),
             Online.RaceOutcome.Desync => ("sync_problem", desyncText, desyncTip),
             _ => (null, null, null),
@@ -465,7 +490,7 @@ namespace MHK.UI
             var run = replay ? tt.Spectated != null ? tt.Spectated.Data.header : null : tt.Run != null ? tt.Run.header : null;
             var saved = tt.Saved;
             var entry = replay ? tt.Spectated != null ? tt.Spectated.Entry : null : saved != null ? saved.entry : null;
-            var classLabel = WithSetup(GameRoot.Instance.Config.GetDifficulty(Race.Session.difficulty).label, Race.Variant.Key, Race.Laps);
+            var classLabel = GameRoot.Instance.Config.GetDifficulty(Race.Session.difficulty).label;
             BindTimeTrialHeader(replay, run, classLabel);
             // Deltas against the ghost raced (the personal best first), none in replays.
             var reference = !replay && tt.Reference != null ? tt.Reference.Data.header : null;
@@ -473,7 +498,13 @@ namespace MHK.UI
             var laps = FillLapRows(run, reference);
             BindRecordPlate(replay, saved, run);
             var note = Q<Label>("tt-note");
-            note.text = NoteText(replay, saved, run, entry, classLabel);
+            InfoChips.Clear(note);
+            if (replay && run != null)
+            {
+                InfoChips.AddFormat(note, recordedNoteFormat, run.Date.ToLocalTime().ToString("g"), run.gameBuild);
+                if (entry != null && !entry.IsCurrent) InfoChips.AddFormat(note, otherVersionNote);
+            }
+            else note.text = NoteText(saved, run, classLabel);
             note.tooltip = replay && entry != null && !entry.IsCurrent ? otherVersionTip : "";
             BindGhostButtons(watch, export, note, entry, replay);
             BindUpload(replay, saved);
@@ -482,16 +513,18 @@ namespace MHK.UI
 
         void BindTimeTrialHeader(bool replay, GhostHeader run, string classLabel)
         {
-            Q<Label>("info").text = replay && run != null ? string.Format(replayInfoFormat, PlayerName(run), WithSetup(run.engineClassLabel, run.variant, run.laps))
-                : string.Format(timeTrialInfoFormat, classLabel);
+            InfoChips.Clear(trackInfo);
+            if (replay && run != null)
+            {
+                InfoChips.AddFormat(trackInfo, replayInfoFormat, PlayerName(run), run.engineClassLabel);
+                InfoChips.AddSetup(trackInfo, Race.Track.Id, run.variant, run.laps, timeTrialLapsFormat);
+            }
+            else
+            {
+                InfoChips.AddFormat(trackInfo, timeTrialInfoFormat, classLabel);
+                InfoChips.AddSetup(trackInfo, Race.Track.Id, Race.Variant.Key, Race.Laps, timeTrialLapsFormat);
+            }
             Q<Label>("race-again-label").text = replay ? watchAgainText : retryText;
-        }
-
-        // The engine class plus the track variant and laps when they are not the track's usual race.
-        string WithSetup(string classLabel, string variantKey, int laps)
-        {
-            var setup = UiText.VariantAndLaps(Race.Track.Id, variantKey, laps, timeTrialLapsFormat);
-            return setup.Length > 0 ? classLabel + " · " + setup : classLabel;
         }
 
         void BindDeltaHeader(TimeTrialRun tt, GhostHeader reference)
@@ -502,7 +535,7 @@ namespace MHK.UI
             deltaHead.text = tt.Reference.Entry != null && tt.Reference.Entry.kind == GhostKind.Best ? vsBestText : string.Format(vsGhostFormat, PlayerName(reference));
         }
 
-        // A downloaded ghost shows its uploader's account name; the name inside the file is not trusted.
+        // Use the uploader's account name because the name inside the downloaded file is not trusted.
         static string PlayerName(GhostHeader h) => OnlineGhostCache.TryGet(h.id, out var online) ? online.username : h.playerName;
 
         VisualElement FillLapRows(GhostHeader run, GhostHeader reference)
@@ -541,13 +574,13 @@ namespace MHK.UI
             if (newRecord && OnlineTimeTrials.TryGetAutoUpload(saved.entry.Id, out var upload))
             {
                 label.text = upload.IsCompleted ? UploadText(upload.Result) : uploadingText;
-                if (!upload.IsCompleted) ShowUploadWhenDone(label, upload, bindVersion);
+                if (!upload.IsCompleted) _ = ShowUploadWhenDoneAsync(label, upload, bindVersion);
             }
             else if (newRecord && Settings.autoUploadBests && !OnlineService.IsLoggedIn) label.text = loginHintText;
             label.SetVisible(label.text.Length > 0);
         }
 
-        async void ShowUploadWhenDone(Label label, Task<OnlineResult<UploadResult>> upload, int version)
+        async Task ShowUploadWhenDoneAsync(Label label, Task<OnlineResult<UploadResult>> upload, int version)
         {
             var r = await upload;
             if (version == bindVersion && label.panel != null) label.text = UploadText(r);
@@ -559,11 +592,8 @@ namespace MHK.UI
             return r.result.status == Status.NotLoggedIn ? loginHintText : string.Format(uploadFailedFormat, r.result.message);
         }
 
-        string NoteText(bool replay, GhostSaveResult saved, GhostHeader run, GhostEntry entry, string classLabel)
+        string NoteText(GhostSaveResult saved, GhostHeader run, string classLabel)
         {
-            if (replay)
-                return run == null ? "" : string.Format(recordedNoteFormat, run.Date.ToLocalTime().ToString("g"), run.gameBuild)
-                                          + (entry != null && !entry.IsCurrent ? otherVersionNote : "");
             if (saved == null || saved.entry == null) return notSavedText;
             if (saved.newRecord) return string.Format(savedBestFormat, Race.Track.DisplayName, classLabel);
             return string.Format(savedLastFormat, UiText.Clock(saved.previousBest), UiText.SignedSeconds(run.finishTime - saved.previousBest));
@@ -574,7 +604,11 @@ namespace MHK.UI
             watch.SetVisible(!replay && entry != null);
             export.SetVisible(entry != null);
             watch.clicked += () => SceneFlow.StartSession(TimeTrialRun.ReplaySession(entry));
-            export.clicked += () => note.text = GhostUi.ExportStatus(entry, exportedFormat, exportFailedText);
+            export.clicked += () =>
+            {
+                note.Clear();
+                note.text = GhostUi.ExportStatus(entry, exportedFormat, exportFailedText);
+            };
         }
 
         void LapRow(VisualElement parent, string caption, float time, float referenceTime, bool deltaColumn, bool best, bool total)

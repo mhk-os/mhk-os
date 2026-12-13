@@ -7,10 +7,10 @@
             <ui:Label name="title" text="Time trial runs" class="page-title" />
         </ui:VisualElement>
         <ui:VisualElement class="page-body">
-            <ui:VisualElement name="main" class="page-main wide anim from-left">
+            <ui:VisualElement name="main" class="page-main wide">
                 <ui:VisualElement class="trk-columns">
-                    <ui:VisualElement name="pr-panel" class="panel pl-panel">
-                        <ui:VisualElement class="trk-section-head">
+                    <ui:VisualElement name="pr-panel" class="panel pl-panel anim from-left">
+                        <ui:VisualElement class="trk-section-head pr-header">
                             <ui:VisualElement class="icon i-person pr-head-icon" />
                             <ui:Label name="pr-name" text="SmokeRacer" class="trk-section-title" />
                             <ui:Label name="pr-rank" text="#12" class="player-rank" />
@@ -24,11 +24,13 @@
                                     <ui:Label text="2 runs" class="pr-group-count" />
                                 </ui:VisualElement>
                                 <ui:Instance template="LeaderRow" class="sample-gold">
-                                    <ui:AttributeOverrides element-name="lb-sub" text="150cc | 26 Oct 2026" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="150cc" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="26 Oct 2026" />
                                 </ui:Instance>
                                 <ui:Instance template="LeaderRow">
                                     <ui:AttributeOverrides element-name="lb-rank" text="-" />
-                                    <ui:AttributeOverrides element-name="lb-sub" text="150cc | 20 Oct 2026" />
+                                    <ui:AttributeOverrides element-name="lb-sub-first" text="150cc" />
+                                    <ui:AttributeOverrides element-name="lb-sub-second" text="20 Oct 2026" />
                                     <ui:AttributeOverrides element-name="lb-time" text="03:25.02" />
                                 </ui:Instance>
                             </ui:VisualElement>
