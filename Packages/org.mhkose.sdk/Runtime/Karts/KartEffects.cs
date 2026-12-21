@@ -30,6 +30,9 @@ namespace MHK.Karts
             /// </summary>
             public int Usage { get; internal set; }
 
+            // The new AI host uses the original deadline.
+            internal int NetworkExpiry;
+
             internal ActiveEffect(StatusEffectDefinition definition, float duration, GameObject vfx, int usage)
             {
                 Definition = definition;
@@ -233,6 +236,62 @@ namespace MHK.Karts
             if (existing == null) Started?.Invoke(def, source);
         }
 
+        // A second pass through Apply would charge the shrinking shot twice or reject its squash.
+        internal void ApplyContact(StatusEffectDefinition def, Kart source, int usage, int expires, int now, bool restore)
+        {
+            if (expires <= now)
+            {
+                EndContact(def.Id, usage);
+                return;
+            }
+            // A remote copy never performs the owner's respawn. End a shrink at the same
+            // deadline there too, including a handover in the middle of the squash.
+            if (def.respawnOnEnd)
+                foreach (var e in active)
+                    if (e.NetworkExpiry > expires && e.Definition.endOnRespawn) e.NetworkExpiry = expires;
+            var existing = Find(def);
+            var predicted = existing != null && existing.Usage == usage;
+            if (!predicted && !restore) EndConflictingBuffs(def);
+            var remaining = (expires - now) / (float)Online.RaceProtocol.TickRate;
+            var instance = existing;
+            if (instance == null)
+            {
+                instance = new ActiveEffect(def, remaining, SpawnAttachedVfx(def), usage);
+                active.Add(instance);
+            }
+            instance.NetworkExpiry = expires;
+            instance.Usage = usage;
+            instance.Duration = Mathf.Max(def.duration, remaining);
+            instance.TimeLeft = remaining;
+            if (!predicted && !restore && !kart.IsRemote) ApplyImpulses(def);
+            Recalculate();
+            if (predicted || restore) return;
+            if (!kart.IsRemote && def.snapToTopSpeed) SnapToTopSpeed();
+            if (existing == null) PlayApplySound(def);
+            Applied?.Invoke(def, source);
+            if (existing == null) Started?.Invoke(def, source);
+        }
+
+        internal void EndContact(string effectId, int usage)
+        {
+            for (var i = active.Count - 1; i >= 0; i--)
+            {
+                var e = active[i];
+                if (e.Usage != usage || !string.Equals(e.Definition.Id, effectId, StringComparison.OrdinalIgnoreCase)) continue;
+                End(i, false, false);
+                Recalculate(cancelled: true);
+                return;
+            }
+        }
+
+        internal void ClearContacts()
+        {
+            for (var i = active.Count - 1; i >= 0; i--)
+                if (active[i].NetworkExpiry != 0 || Online.OnlineRace.Current.IsContactSource(active[i].Definition))
+                    End(i, false, false);
+            Recalculate(cancelled: true);
+        }
+
         /// <summary>
         /// Makes a remote racer's effects those its latest state lists: missing ones start (<see cref="ShowRemote"/>),
         /// listed ones keep running, others end once they had <see cref="RemoteSyncGrace"/> to appear in a state.
@@ -243,11 +302,13 @@ namespace MHK.Karts
             for (var i = active.Count - 1; i >= 0; i--)
             {
                 var e = active[i];
+                if (e.NetworkExpiry != 0) continue;
                 if (Listed(listed, e.Definition)) e.TimeLeft = Mathf.Max(e.TimeLeft, RemoteKeepAlive);
                 else if (e.Elapsed > RemoteSyncGrace) End(i, true);
             }
             for (var i = 0; i < listed.Count; i++)
-                if (listed[i] != null && Find(listed[i]) == null) ShowRemote(listed[i]);
+                if (listed[i] != null && Find(listed[i]) == null &&
+                    (!Powerups.OnlineItems.Active || !Online.OnlineRace.Current.IsContactEffect(listed[i]))) ShowRemote(listed[i]);
             Recalculate();
         }
 
@@ -420,11 +481,12 @@ namespace MHK.Karts
             Recalculate(cancelled: true);
         }
 
-        void End(int index, bool natural)
+        void End(int index, bool natural, bool notify = true)
         {
             var e = active[index];
             var d = e.Definition;
             active.RemoveAt(index);
+            if (notify && !natural && Powerups.OnlineItems.Active) Online.OnlineRace.Current.CancelContactEffect(kart, e);
             if (natural && d.endVfxPrefab != null)
                 Powerups.PowerupFx.Spawn(d.endVfxPrefab, e.Vfx != null ? e.Vfx.transform.position : transform.position);
             // The visual fades out instead of vanishing. Its live particles finish, also after a respawn moved the kart.
@@ -454,7 +516,9 @@ namespace MHK.Karts
             foreach (var e in active)
             {
                 var before = e.TimeLeft;
-                e.TimeLeft -= dt;
+                if (e.NetworkExpiry != 0 && Powerups.OnlineItems.Active)
+                    e.TimeLeft = (e.NetworkExpiry - Online.OnlineRace.Current.Tick) / (float)Online.RaceProtocol.TickRate;
+                else e.TimeLeft -= dt;
                 var lead = e.Definition.expiringSoundLead;
                 if (e.Definition.expiringSound != null && before > lead && e.TimeLeft <= lead)
                     AudioManager.PlaySfx(e.Definition.expiringSound, transform);
@@ -487,12 +551,19 @@ namespace MHK.Karts
                 var aura = e.Definition.auraEffect;
                 if (aura == null) continue;
                 var r2 = e.Definition.auraRadius * e.Definition.auraRadius;
+                var ram = aura.hostile && Powerups.OnlineItems.Active;
+                if (ram && (e.Usage == 0 || kart.IsRemote && !kart.Physics.Body.detectCollisions)) continue;
                 var karts = Kart.All;
                 for (var i = 0; i < karts.Count; i++)
                 {
                     var other = karts[i];
                     if (other == kart || other.Effects.Has(aura) || other.Effects.Ghost) continue;
-                    if ((other.transform.position - transform.position).sqrMagnitude < r2) KartReactions.Apply(other, aura, kart, -1f, e.Usage);
+                    if (ram && other.IsRemote && (kart.IsRemote || !other.Physics.Body.detectCollisions)) continue;
+                    var target = ram && other.IsRemote ? other.Physics.RemoteContactPosition(transform.position) : other.transform.position;
+                    var origin = ram && kart.IsRemote ? kart.Physics.RemoteContactPosition(target) : transform.position;
+                    if ((target - origin).sqrMagnitude >= r2) continue;
+                    if (ram) Online.OnlineRace.Current.ReportContact(kart, other, e.Usage);
+                    else KartReactions.Apply(other, aura, kart, -1f, e.Usage);
                 }
             }
         }

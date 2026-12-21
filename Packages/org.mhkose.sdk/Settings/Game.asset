@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: Game
   m_EditorClassIdentifier: MHK.Runtime::MHK.Modding.ContentPack
   packId: game
+  gameplayVersion: 1
+  gameplayDependencies: []
   title: 'Moorhuhn Kart: Open Source'
   author: MHK:OSE
   version: 

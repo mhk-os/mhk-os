@@ -30,19 +30,42 @@ namespace MHK.Powerups
         /// <summary>Items are arbitrated by the server in the running race.</summary>
         public static bool Active => race != null && race == OnlineRace.Current;
 
+        // RaceLoaded must use exactly the table that handles pickups, including inactive boxes.
+        internal static IReadOnlyList<ItemBox> Boxes => boxes;
+        internal static IReadOnlyList<CollapsingBridge> Bridges => bridges;
+
+        internal static string ApplyPlan(RaceLoaded plan)
+        {
+            var problem = StableOrder.Resolve(boxes, b => b.gameplayId, plan.boxes, b => b.id, "box", out var orderedBoxes);
+            if (problem != null) return problem;
+            problem = StableOrder.Resolve(bridges, b => b.gameplayId, plan.bridges, b => b.id, "bridge", out var orderedBridges);
+            if (problem != null) return problem;
+            // Publish both maps together. No pickup or trigger can observe a partially mapped scene.
+            for (var i = 0; i < orderedBoxes.Length; i++)
+            {
+                boxes[i] = orderedBoxes[i];
+                boxes[i].NetId = i;
+            }
+            for (var i = 0; i < orderedBridges.Length; i++)
+            {
+                bridges[i] = orderedBridges[i];
+                bridges[i].NetId = i;
+            }
+            return null;
+        }
+
         /// <summary>
         /// Starts arbitration for <paramref name="r"/> once its track and karts are loaded (call before sending RaceLoaded):
-        /// indexes item boxes and bridges in their stable order and listens to the race's pushes.
+        /// collects the scene objects for plan resolution and listens to the race's pushes.
         /// </summary>
         public static void Begin(OnlineRace r)
         {
             Stop();
             if (r == null) return;
             race = r;
-            StableOrder.Collect(boxes);
-            for (var i = 0; i < boxes.Count; i++) boxes[i].NetId = i;
-            StableOrder.Collect(bridges);
-            for (var i = 0; i < bridges.Count; i++) bridges[i].NetId = i;
+            boxes.AddRange(UnityEngine.Object.FindObjectsByType<ItemBox>(FindObjectsInactive.Include));
+            bridges.AddRange(UnityEngine.Object.FindObjectsByType<CollapsingBridge>(FindObjectsInactive.Include));
+            StableOrder.IdentifyLegacyTrack(boxes, bridges);
             r.Pushed += OnPushed;
             r.RemoteState += OnRemoteState;
             if (!r.TryGetComponent<OnlineItemsTicker>(out var ticker)) ticker = r.gameObject.AddComponent<OnlineItemsTicker>();
@@ -125,6 +148,7 @@ namespace MHK.Powerups
                 case ItemGranted m: OnGranted(m); break;
                 case ItemBoxTaken m: OnBoxTaken(m); break;
                 case ItemDenied m: OnDenied(m); break;
+                case Inventory m: OnInventory(m); break;
                 case ItemUsed m: SpawnRemote(m); break;
                 case ItemUseRejected m: RejectUse(m); break;
                 case ProjectileCorrect m: Correct(m); break;
@@ -147,26 +171,52 @@ namespace MHK.Powerups
         internal static bool RequestPickup(ItemBox box, Kart k)
         {
             if (box.NetId < 0 || !k.Inventory.CanReceive || !IsReported(k)) return false;
-            race.Notify(new ItemPickup { raceId = race.RaceId, boxId = box.NetId, tick = race.Tick, pos = k.transform.position, slot = NotifySlot(k) });
+            if (!race.Notify(new ItemPickup
+            {
+                raceId = race.RaceId, boxId = box.NetId, tick = race.Tick, pos = k.transform.position, slot = NotifySlot(k),
+                requestId = k.Inventory.NextPickupRequest,
+            })) return false;
             k.Inventory.BeginPending(box.NetId);
             return true;
         }
 
+        internal static void ForgetMotion(int slot) => remoteVelocity.Remove(slot);
+
         // Drop any pre-host velocity sample and undo predictions that may never get a reply after handover.
         internal static void StopHosting(Kart k, int slot)
         {
-            remoteVelocity[slot] = k.Physics.Body.linearVelocity;
-            var box = BoxOf(k.Inventory.CancelPending());
-            if (box != null) box.Restore();
+            ForgetMotion(slot);
+            CancelPickup(k.Inventory);
+            k.Inventory.StopPredicting();
         }
 
-        // The picker and all copies of an AI kart get the same grant, including the box's actual pickup tick.
+        internal static void CancelPickup(PowerupInventory inventory)
+        {
+            var box = BoxOf(inventory.CancelPending());
+            if (box != null) box.Restore(inventory);
+        }
+
+        internal static void RequestInventory(Kart k, int boxId, uint requestId)
+        {
+            if (!IsReported(k)) return;
+            race.Notify(new InventoryRequest
+            {
+                raceId = race.RaceId, slot = NotifySlot(k), boxId = boxId, requestId = requestId,
+            });
+        }
+
+        // Box state and inventory have separate clocks. A delayed grant can still
+        // hide a different box without replacing a newer item in this slot.
         static void OnGranted(ItemGranted m)
         {
+            if (m.requestId == 0 || m.revision == 0) return;
             var box = BoxOf(m.boxId);
-            if (box != null) box.HideTaken(m.tick);
             var k = race.KartOf(m.slot);
-            if (k != null) k.Inventory.Grant(m.boxId, Content.Get<PowerupDefinition>(m.powerupId), m.charges, m.tick);
+            if (box != null) box.HideTaken(m.tick, IsMirror(k));
+            if (k == null) return;
+            var inventory = k.Inventory;
+            if (inventory.Awaiting(m.boxId, m.requestId) && box != null) box.Restore(inventory);
+            inventory.Grant(m, Content.Get<PowerupDefinition>(m.powerupId));
         }
 
         static void OnBoxTaken(ItemBoxTaken m)
@@ -175,15 +225,50 @@ namespace MHK.Powerups
             if (box != null) box.HideTaken(m.tick);
         }
 
-        // A box another racer got first stays hidden, it is not there for anyone. Any other refusal (too far, cannot
-        // receive, a ghost the room gives no items) leaves the box where it is.
         static void OnDenied(ItemDenied m)
         {
             var k = race.KartOf(m.slot);
-            if (k == null || !k.Inventory.IsPending(m.boxId)) return;
-            k.Inventory.Deny(m.boxId);
+            if (k == null || !k.Inventory.Awaiting(m.boxId, m.requestId)) return;
+            CancelPickup(k.Inventory);
             var box = BoxOf(m.boxId);
-            if (box != null && m.reason != ItemDenied.NotAvailable) box.Restore();
+            if (box != null) box.ConfirmDeadline(m.boxFreeAtTick);
+        }
+
+        static void OnInventory(Inventory m)
+        {
+            var box = BoxOf(m.boxId);
+            if (box != null) box.ConfirmDeadline(m.boxFreeAtTick);
+            var k = race.KartOf(m.slot);
+            if (k == null || !k.Inventory.AcceptCorrection(m)) return;
+            AdvanceUseCounter(m.slot, m.lastUseId);
+            k.Inventory.Reconcile(Definition(m.powerupId), m.charges, m.usableAtTick, m.lastPickup, m.revision);
+        }
+
+        static PowerupDefinition Definition(string id) =>
+            string.IsNullOrEmpty(id) ? null : Content.Get<PowerupDefinition>(id);
+
+        static void AdvanceUseCounter(int slot, uint useId)
+        {
+            var count = ItemUse.UseCount((int)useId);
+            if (count > 0 && (!usesMade.TryGetValue(slot, out var made) || count > made)) usesMade[slot] = count;
+        }
+
+        internal static void RestoreInventory(int slot, string powerupId, int charges, uint usableAtTick,
+            uint lastPickup, uint revision, uint lastUseId)
+        {
+            if (!Active) return;
+            var k = race.KartOf(slot);
+            if (k == null || revision < k.Inventory.ConfirmedRevision) return;
+            CancelPickup(k.Inventory);
+            k.Inventory.StopPredicting();
+            AdvanceUseCounter(slot, lastUseId);
+            k.Inventory.Reconcile(Definition(powerupId), charges, usableAtTick, lastPickup, revision);
+        }
+
+        internal static void RestoreBox(int boxId, uint freeAtTick)
+        {
+            var box = BoxOf(boxId);
+            if (Active && box != null && box.GivesPowerups()) box.RestoreDeadline(freeAtTick);
         }
 
         // ---- Battles and bridges ----------------------------------------------------------------------------------

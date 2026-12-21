@@ -33,13 +33,22 @@ namespace MHK.Race
                 Debug.LogException(e);
             }
             AsyncOperation op;
+            try
+            {
 #if UNITY_EDITOR
-            op = MHK.Modding.ModLoader.IsBundleScene(path)
-                ? SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive)
-                : UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Additive));
+                op = MHK.Modding.ModLoader.IsBundleScene(path)
+                    ? SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive)
+                    : UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Additive));
 #else
-            op = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
+                op = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
 #endif
+            }
+            catch (System.Exception e) when (e is System.ArgumentException or System.InvalidOperationException or UnityException)
+            {
+                Debug.LogException(e);
+                done(default);
+                yield break;
+            }
             if (op == null)
             {
                 Debug.LogError($"[Race] Track scene '{path}' cannot be loaded (not in the build or a loaded mod).");

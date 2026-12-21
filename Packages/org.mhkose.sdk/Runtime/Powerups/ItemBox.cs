@@ -23,6 +23,9 @@ namespace MHK.Powerups
     {
         public const string CharacterSpecialId = "@special";
 
+        [Tooltip("Unique online ID in this track, including its overlays. Leave blank for the scene baker to assign once.")]
+        public string gameplayId;
+
         [Tooltip("Optional fixed powerup / effect id, or '@special'. Empty = random roll.")]
         public string fixedPowerupId;
         [SerializeField] float radius = 1.4f;
@@ -35,9 +38,11 @@ namespace MHK.Powerups
         [SerializeField] AudioClip pickupSound;
 
         float hiddenTimer;
+        PowerupInventory predictedBy;
         int respawnTick;
+        int lastTakenTick = -1;
         const int TenthsPerSecond = 10;
-        internal int RespawnTenths => Mathf.RoundToInt(RespawnSeconds * TenthsPerSecond);
+        internal int RespawnTenths => Mathf.Clamp(Mathf.RoundToInt(RespawnSeconds * TenthsPerSecond), 1, ushort.MaxValue);
         AudioClip resolvedPickupSound;
 
         [AutoStaticsCleanup] static readonly List<ItemBox> active = new();
@@ -46,7 +51,7 @@ namespace MHK.Powerups
 
         /// <summary>Can be collected now (not waiting to reappear).</summary>
         public bool Available => hiddenTimer <= 0f && respawnTick == 0;
-        /// <summary>Index in the track's <see cref="StableOrder"/> online, -1 offline.</summary>
+        /// <summary>Index in the agreed race plan, -1 until mapped.</summary>
         public int NetId { get; internal set; } = -1;
         /// <summary>Respawn delay in seconds, at least <see cref="GameConfig.battleItemBoxRespawnSeconds"/> in battles.</summary>
         public float RespawnSeconds
@@ -104,6 +109,10 @@ namespace MHK.Powerups
                 if (hiddenTimer <= 0f) Show(true);
                 return;
             }
+            // The grid spawns over several frames, before online arbitration even starts. A kart already inside
+            // the radius gets its first chance on GO, without having to leave and re-enter.
+            var race = Race.RaceManager.Current;
+            if (race != null && (!race.ClockRunning || (race.IsOnline && !OnlineItems.Active))) return;
             var p = transform.position;
             var karts = Kart.All;
             for (var i = 0; i < karts.Count; i++)
@@ -114,35 +123,57 @@ namespace MHK.Powerups
                 // Eliminated karts take nothing, ghosts only when the race lets them.
                 if (k.Eliminated && !(k.IsGhost && PowerupRoller.GhostItems)) continue;
                 if (!TryGive(k)) continue;
-                Collect();
+                Collect(k.Inventory.IsPending(NetId) ? k.Inventory : null);
                 break;
             }
         }
 
         // Confirm predictions and remote takes on the same timeline, without replaying local pickup effects.
-        internal void HideTaken(int tick)
+        internal bool HideTaken(int tick, bool playEffects = true)
         {
+            if (tick <= lastTakenTick) return false;
+            lastTakenTick = tick;
             var until = tick + RespawnTenths * (RaceProtocol.TickRate / TenthsPerSecond);
-            if (until <= Race.RaceClock.Ticks)
+            if (until <= Race.RaceClock.Ticks) return true;
+            if (Available)
             {
-                Restore();
-                return;
+                if (playEffects) Collect(null);
+                else Show(false);
             }
-            if (Available) Collect();
+            predictedBy = null;
             hiddenTimer = 0f;
             respawnTick = until;
+            return true;
         }
 
-        /// <summary>Undo only our prediction. A confirmed pickup by another kart still hides this box.</summary>
-        internal void Restore()
+        // A recovery snapshot must not replay the pickup sound or resurrect an expired take.
+        internal void RestoreDeadline(uint freeAtTick)
         {
-            if (respawnTick != 0) return;
+            hiddenTimer = 0f;
+            predictedBy = null;
+            respawnTick = freeAtTick > Race.RaceClock.Ticks ? (int)freeAtTick : 0;
+            if (respawnTick > 0)
+                lastTakenTick = respawnTick - RespawnTenths * (RaceProtocol.TickRate / TenthsPerSecond);
+            Show(respawnTick == 0);
+        }
+
+        internal void ConfirmDeadline(uint freeAtTick)
+        {
+            if (freeAtTick <= Race.RaceClock.Ticks || freeAtTick <= respawnTick) return;
+            RestoreDeadline(freeAtTick);
+        }
+
+        // A confirmed take or a newer prediction by a different kart survives a late refusal or timeout.
+        internal void Restore(PowerupInventory picker)
+        {
+            if (predictedBy != picker) return;
             hiddenTimer = 0f;
             Show(true);
         }
 
         void Show(bool on)
         {
+            if (on) predictedBy = null;
             if (visual != null) visual.SetActive(on);
         }
 
@@ -193,8 +224,9 @@ namespace MHK.Powerups
             return special;
         }
 
-        void Collect()
+        void Collect(PowerupInventory prediction)
         {
+            predictedBy = prediction;
             if (resolvedPickupSound == null) resolvedPickupSound = pickupSound != null ? pickupSound : PackPickupSound();
             hiddenTimer = RespawnSeconds;
             Show(false);

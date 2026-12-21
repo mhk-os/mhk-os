@@ -42,6 +42,7 @@ namespace MHK.Online
         // What the last announcement (or failure) was for: account, content version and connection.
         [AutoStaticsCleanup] static ulong announcedAccount;
         [AutoStaticsCleanup] static int announcedVersion = -1;
+        [AutoStaticsCleanup] static ContentRegistry announcedRegistry;
         [AutoStaticsCleanup] static int announcedConnection = -1;
         [AutoStaticsCleanup] static int connection;
         [AutoStaticsCleanup] static OnlineState lastState;
@@ -128,20 +129,28 @@ namespace MHK.Online
 
         static bool UpToDate =>
             OnlineService.Account != null && announcedAccount == OnlineService.Account.id && announcedConnection == connection
-            && Registry != null && announcedVersion == Registry.Version;
+            && Registry != null && Registry == announcedRegistry && announcedVersion == Registry.Version;
 
         static async Task<OnlineResult> AnnounceAsync()
         {
             var registry = Registry;
             var account = OnlineService.Account;
             var forConnection = connection;
+            announcedRegistry = registry;
             SetContent(ContentAnnouncement.Announcing, null);
             try
             {
                 var manifests = ContentManifests.Build(registry);
                 var version = registry.Version;
-                var hello = new ContentHelloRequest { rulesVersion = RulesVersion.Current };
-                foreach (var m in manifests) hello.packs.Add(new PackRef { packId = m.packId, commit = m.commit });
+                var hello = new ContentHelloRequest
+                {
+                    rulesVersion = RulesVersion.Current, gameplay = new List<GameplayPack>(manifests.Count), problem = ContentManifests.Problem,
+                };
+                foreach (var m in manifests)
+                {
+                    hello.packs.Add(new PackRef { packId = m.packId, commit = m.commit });
+                    hello.gameplay.Add(m.gameplay);
+                }
                 var r = await OnlineService.Call(LobbyMessageType.ContentHello, hello.Write, ContentHelloAnswer.Read, true);
                 if (!r.Ok) return Fail(r.result, account, version, forConnection);
                 var owed = new List<PackManifest>();
@@ -193,14 +202,9 @@ namespace MHK.Online
             return await OnlineService.Call(LobbyMessageType.ListLobbies, null, LobbySummary.ReadList, true);
         }
 
-        /// <summary>
-        /// Joins a public instance or a known room by id. Packs it lacks here or that a mod overrides are explained
-        /// without asking the server.
-        /// </summary>
+        /// <summary>Join by id. Players can compare packs in the room or spectate without the required mods.</summary>
         public static Task<OnlineResult> Join(LobbySummary lobby)
         {
-            var problem = ContentProblem(lobby.packs);
-            if (problem != null) return Task.FromResult(new OnlineResult(Status.BadRequest, problem));
             return JoinWith(LobbyMessageType.JoinLobby, w =>
             {
                 w.I64(lobby.lobbyId);
@@ -223,16 +227,12 @@ namespace MHK.Online
         /// <summary>Joins the fullest instance of public category <paramref name="category"/> that has room.</summary>
         public static Task<OnlineResult> QuickJoin(int category)
         {
-            var problem = LobbyCategories.TryGet(category, out var c) ? ContentProblem(c.packs) : null;
-            if (problem != null) return Task.FromResult(new OnlineResult(Status.BadRequest, problem));
             return JoinWith(LobbyMessageType.QuickJoin, w => w.U8((byte)category));
         }
 
         /// <summary>Opens a private room owned by the player.</summary>
         public static Task<OnlineResult> CreateRoom(RoomSettings settings)
         {
-            var problem = ContentProblem(settings.packs);
-            if (problem != null) return Task.FromResult(new OnlineResult(Status.BadRequest, problem));
             return JoinWith(LobbyMessageType.CreateRoom, settings.Write);
         }
 
@@ -242,14 +242,12 @@ namespace MHK.Online
             if (!ready.Ok) return ready;
             var r = await OnlineService.Call(type, body, LobbyState.Read, true);
             if (!r.Ok) return r.result;
-            // A room joined by code shows its packs only now.
-            var problem = ContentProblem(r.value.settings.packs);
-            if (problem != null)
+            if (r.value.revision == 0)
             {
                 await OnlineService.Call(LobbyMessageType.LeaveLobby, null, true);
                 current = null;
                 Changed?.Invoke();
-                return new OnlineResult(Status.BadRequest, problem);
+                return new OnlineResult(Status.BadRequest, "The server did not send the room’s pack revision.");
             }
             lastLeft = null;
             if (current == null || current.summary.lobbyId != r.value.summary.lobbyId) lastResults = null;
@@ -259,29 +257,7 @@ namespace MHK.Online
             return OnlineResult.Success;
         }
 
-        /// <summary>
-        /// Why this game cannot play with <paramref name="packs"/>: packs that are not loaded, or definitions of them that
-        /// a mod replaces (that mod must be disabled for the lobby). Null when it can.
-        /// </summary>
-        public static string ContentProblem(IReadOnlyList<string> packs)
-        {
-            var registry = Registry;
-            if (registry == null) return "The game is shutting down.";
-            var missing = ContentManifests.MissingPacks(registry, packs);
-            if (missing.Count > 0) return $"This lobby needs the mods {string.Join(", ", missing)}. Enable or download them on the Mods screen.";
-            var overrides = ContentManifests.Overrides(registry, packs);
-            if (overrides.Count == 0) return null;
-            var mods = new List<string>();
-            var ids = new List<string>();
-            foreach (var (id, by) in overrides)
-            {
-                if (!mods.Contains(by)) mods.Add(by);
-                if (ids.Count < 3) ids.Add(id);
-            }
-            var more = overrides.Count > ids.Count ? $" and {overrides.Count - ids.Count} more" : "";
-            return $"{string.Join(", ", mods)} replaces content of this lobby ({string.Join(", ", ids)}{more}). " +
-                   "Everybody must race with the same content: disable it on the Mods screen to join.";
-        }
+        public static Task<OnlineResult> Spectate(bool watch) => Request(LobbyMessageType.Spectate, w => w.Bool(watch));
 
         /// <summary>Changes the settings of the player's room (owner, while it waits).</summary>
         public static Task<OnlineResult> UpdateRoom(RoomSettings settings) => Request(LobbyMessageType.UpdateRoom, settings.Write);
@@ -314,7 +290,7 @@ namespace MHK.Online
         public static void RefreshCosmetics()
         {
             var me = Me;
-            if (me == null || !me.HasLoadout) return;
+            if (me == null || !me.Participating || !me.HasLoadout) return;
             Request(LobbyMessageType.SetLoadout, w => WriteLoadout(w, me.characterId, me.kartId)).LogFailure("cosmetics");
         }
 
@@ -366,9 +342,22 @@ namespace MHK.Online
 
         static async Task<OnlineResult> Request(ushort type, Action<WireWriter> body)
         {
+            var lobby = current;
             var ready = await EnsureContent();
             if (!ready.Ok) return ready;
-            return await OnlineService.Call(type, body, true);
+            if (type is LobbyMessageType.KickMember or LobbyMessageType.EndRaceEarly) return await OnlineService.Call(type, body, true);
+            if (lobby == null || current?.summary.lobbyId != lobby.summary.lobbyId || lobby.revision == 0 || current.revision != lobby.revision)
+                return new OnlineResult(Status.BadRequest, "This room changed. Review the new settings first.");
+            if (!lobby.compareOnly && type is LobbyMessageType.SetReady or LobbyMessageType.StartRace or LobbyMessageType.StartCup or LobbyMessageType.Vote or LobbyMessageType.SetLoadout)
+            {
+                var problem = OnlineRace.ContactProblem(Registry, lobby.settings.packs);
+                if (!string.IsNullOrEmpty(problem)) return new OnlineResult(Status.BadRequest, problem);
+            }
+            return await OnlineService.Call(type, w =>
+            {
+                body(w);
+                w.U32(lobby.revision);
+            }, true);
         }
 
         /// <summary>After an online race: the main menu with the lobby screen (the online screen when the lobby is gone).</summary>
@@ -384,7 +373,7 @@ namespace MHK.Online
         {
             var me = Me;
             var registry = Registry;
-            if (me == null || me.HasLoadout || registry == null) return;
+            if (me == null || !me.Participating || me.HasLoadout || registry == null) return;
             var packs = current.settings.packs;
             var characters = ContentManifests.LobbyContent<CharacterDefinition>(registry, packs);
             var karts = ContentManifests.LobbyContent<KartDefinition>(registry, packs);
@@ -438,8 +427,10 @@ namespace MHK.Online
                 {
                     case LobbyPushType.LobbyState:
                         var state = LobbyState.Read(body);
-                        if (current == null) return; // a push that crossed our LeaveLobby
+                        if (current == null || current.summary.lobbyId != state.summary.lobbyId || current.revision > state.revision) return;
+                        var inactive = Me?.Participating != true || current.revision != state.revision;
                         Apply(state);
+                        if (inactive) ChooseDefaultLoadout();
                         break;
                     case LobbyPushType.LobbyLeft:
                         var left = LobbyLeftPush.Read(body);
@@ -472,8 +463,7 @@ namespace MHK.Online
             Changed?.Invoke();
         }
 
-        // From the host every frame: a new connection or login means a new announcement (and no lobby: the server takes
-        // a player out of it when the connection drops); content reloads announce again.
+        // Announce again after a reconnect, login or content reload.
         internal static void Tick()
         {
             var state = OnlineService.State;
@@ -485,8 +475,7 @@ namespace MHK.Online
             }
             KeepRunningInBackground();
             if (state != OnlineState.LoggedIn || announcing != null || Registry == null) return;
-            var stale = announcedConnection != connection || announcedAccount != OnlineService.Account.id || announcedVersion != Registry.Version;
-            if (stale) EnsureContent().LogFailure("content announcement");
+            if (!UpToDate) EnsureContent().LogFailure("content announcement");
             if (current != null && (clockAt < 0f || Time.realtimeSinceStartup - clockAt > ClockRefreshSeconds)) RefreshClock();
         }
 
@@ -494,7 +483,15 @@ namespace MHK.Online
         {
             if (content != ContentAnnouncement.None) SetContent(ContentAnnouncement.None, null);
             if (current != null && state < OnlineState.LoggedIn)
-                LeftLobby(new LobbyLeftPush { reason = LobbyLeftReason.Closed, message = "The connection to the server was lost." });
+            {
+                if (OnlineRace.Current != null && OnlineRace.Current.CanResume) return;
+                LostRace();
+            }
+        }
+
+        internal static void LostRace()
+        {
+            LeftLobby(new LobbyLeftPush { reason = LobbyLeftReason.Closed, message = "The connection to the server was lost." });
         }
 
         // In a lobby the game keeps running without the focus: an unfocused client would miss RaceSetup and the race

@@ -34,7 +34,7 @@ namespace MHK.Powerups
             }
             if (revealSound != null) PlaySfx(revealSound, Owner.transform);
             if (!OnlineItems.Active) return;
-            if (OnlineItems.IsReported(Owner)) Owner.Inventory.BeginPending(RaceProtocol.UseGrantBox);
+            if (OnlineItems.IsReported(Owner)) Owner.Inventory.BeginPending(RaceProtocol.UseGrantBox, (uint)Usage);
             Remove();
         }
 

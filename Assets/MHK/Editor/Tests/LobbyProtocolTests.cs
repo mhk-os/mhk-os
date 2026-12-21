@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Xml;
 using MHK.Core;
 using MHK.Editor.Build;
+using MHK.Modding;
 using MHK.Online;
 using NUnit.Framework;
 
@@ -112,6 +113,11 @@ namespace MHK.Tests
             hello.packs.Add(new PackRef { packId = "game", commit = "abc" });
             hello.packs.Add(new PackRef { packId = "mhk2", commit = "" });
             Assert.AreEqual(HelloHex, Hex(hello.Write));
+            var mod = new GameplayPack { packId = "mhk2", version = 3, release = "v", commit = "c" };
+            mod.requires.Add(new GameplayDependency { packId = "game", version = 1 });
+            mod.bindings.Add(("t", "o", "x", true));
+            hello.gameplay = new List<GameplayPack> { new() { packId = "game", version = 1 }, mod };
+            Assert.AreEqual(HelloHex + "0a020467616d650100000000000000" + "046d686b320300000001760163010467616d6501000000010174016f01780100", Hex(hello.Write));
             CollectionAssert.AreEqual(new[] { "mhk2" }, ContentHelloAnswer.Read(Reader("01" + "046d686b32")).missing);
             var manifest = new PackManifest { packId = "mhk2", commit = "c", rulesVersion = 7 };
             manifest.items.Add(new ManifestItem(ContentKind.RaceTrack, "mhk2.rome", 3));
@@ -127,6 +133,12 @@ namespace MHK.Tests
                            + new string('0', 2 * 8) + "00" + "01" + "0163" + "016b" + "ffffffff" + "0163" + "01" + "0174";
             var state = LobbyState.Read(Reader(stateHex));
             Assert.AreEqual(stateHex, Hex(state.Write));
+            var modern = LobbyState.Read(Reader(stateHex + "0a0500000000010467616d650300000001036261640100016302000100"));
+            Assert.AreEqual(5u, modern.revision);
+            Assert.AreEqual(3, modern.requirements[0].version);
+            Assert.AreEqual("bad", modern.issues[0]);
+            Assert.IsTrue(modern.standings[0].finished);
+            Assert.AreEqual(2, modern.standings[0].lap);
             Assert.AreEqual(1, state.aiDrivers.Count);
             Assert.AreEqual("c", state.aiDrivers[0].characterId);
             Assert.AreEqual(-1, state.aiDrivers[0].setPoints);

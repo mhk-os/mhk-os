@@ -188,6 +188,17 @@
     -unity-text-align: middle-center;
 }
 
+.panel.diagnostics-panel { width: 100%; max-width: 1080px; max-height: 100%; flex-shrink: 1; padding: 18px 26px; }
+.diagnostics-scroll { min-height: 0; flex-grow: 1; margin-top: 6px; }
+.diagnostics-copy, .diagnostics-note, .diagnostics-timeline { white-space: normal; font-size: 22px; margin: 4px 12px 6px 4px; }
+.diagnostics-heading { -unity-font-definition: var(--font-bold); font-size: 23px; color: var(--pit-blue); margin: 10px 4px 2px 4px; }
+.diagnostics-note { font-size: 19px; color: var(--mhk-gray-600); }
+.diagnostics-dashboard { flex-direction: row; }
+.panel.diagnostics-index { width: 38%; min-height: 0; }
+.panel.diagnostics-detail { flex-grow: 1; flex-basis: 0; margin-left: 18px; min-height: 0; }
+.diagnostics-timeline { font-size: 20px; }
+.diagnostics-index .mhk-button.small { min-height: 72px; white-space: normal; -unity-text-align: middle-left; flex-shrink: 0; }
+
 .settings-panel { min-width: 640px; }
 .settings-panel.graphics-panel { flex-shrink: 1; min-height: 0; max-height: 100%; }
 .graphics-panel .setting-row { flex-shrink: 0; margin-right: 8px; }

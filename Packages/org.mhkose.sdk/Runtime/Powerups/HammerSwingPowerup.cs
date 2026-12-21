@@ -50,6 +50,7 @@ namespace MHK.Powerups
         [Tooltip("After a swing that bashed nobody the next charge is ready this long after the use (s), instead of the " +
                  "item's use cooldown. A hit keeps the full cooldown.")]
         [SerializeField, Min(0f)] float missCooldown = 0.5f;
+        internal float MissCooldown => missCooldown;
         [Tooltip("Spawned where the head hits the ground.")]
         [SerializeField] GameObject impactVfx;
 

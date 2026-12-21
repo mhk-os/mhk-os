@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Threading.Tasks;
+using MHK.Audio;
 using MHK.Core;
 using MHK.Ghosts;
 using MHK.Online;
@@ -19,6 +20,9 @@ namespace MHK.UI
     /// </summary>
     public class RaceResults : RaceLayer
     {
+        [SerializeField, Range(0f, 1f), Tooltip("Music volume on the final championship standings page.")]
+        float finaleMusicVolume = 0.7f;
+        MusicPlayer.Resume raceMusic;
         [SerializeField, Tooltip("One result table row (Race/Templates/ResultRow.uxml).")]
         VisualTreeAsset resultRowTemplate;
         [SerializeField, Tooltip("One time-trial lap row (Race/Templates/LapRow.uxml).")]
@@ -274,8 +278,20 @@ namespace MHK.UI
             standingsOpen = show;
             var winner = show && cupSteps ? standings.Champion : null;
             Q<VisualElement>("column").EnableInClassList("cup-finale", winner != null);
-            if (winner != null) celebration = ChampionPreview.Open(standingsPage, winner);
-            else CloseCelebration();
+            if (winner != null)
+            {
+                raceMusic = MusicPlayer.PlayChampionshipFinale(finaleMusicVolume);
+                celebration = ChampionPreview.Open(standingsPage, winner);
+            }
+            else
+            {
+                if (cupSteps && standings.Champion != null)
+                {
+                    MusicPlayer.ResumeRace(raceMusic);
+                    raceMusic = null;
+                }
+                CloseCelebration();
+            }
             resultsPanel.SetVisible(!show);
             standingsPage.SetVisible(show);
             resultsButton.SetVisible(show);
@@ -315,6 +331,7 @@ namespace MHK.UI
         protected override void Unbind()
         {
             CloseCelebration();
+            raceMusic = null;
             Root.UnregisterCallback<NavigationCancelEvent>(OnCancel);
             onlineReturnArmed = false;
             header = staggered = resultsPanel = standingsPage = null;

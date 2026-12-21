@@ -18,6 +18,7 @@ namespace MHK.Powerups
 
         [Header("Hits")]
         [SerializeField] protected StatusEffectDefinition hitEffect;
+        internal StatusEffectDefinition HitEffect => hitEffect;
         [Tooltip("Karts whose origin comes this close to the flight path are hit (m).")]
         public float hitRadius = 1.1f;
 

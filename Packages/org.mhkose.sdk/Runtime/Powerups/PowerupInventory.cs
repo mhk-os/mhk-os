@@ -1,6 +1,7 @@
 using MHK.Core;
 using MHK.Karts;
 using MHK.Modding;
+using MHK.Online;
 using MHK.Race;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
@@ -12,16 +13,15 @@ namespace MHK.Powerups
     /// <see cref="PowerupDefinition.useCooldown"/> between uses. Fire presses during the wait do nothing. Each use gets
     /// its own <see cref="PowerupContext.usage"/> id. In a battle a new item first loads for
     /// <see cref="GameConfig.battleItemLoadSeconds"/> after the roulette stops (<see cref="Loading"/>), and the kart
-    /// drives through boxes until it has loaded. The roulette, the loading and the cooldown run in physics steps. Online the server
-    /// decides what a box gives: the roulette spins until its <see cref="Grant"/> (or <see cref="Deny"/>) arrives.
+    /// drives through boxes until it has loaded. All timers run in physics steps. Online the server
+    /// decides what a box gives. The roulette stops on the server's reply or a timeout.
     /// </summary>
     [RequireComponent(typeof(Kart))]
     public partial class PowerupInventory : MonoBehaviour
     {
         const int NoBox = -1;
-        // Online a random special's roulette spins until the server answers. It stops empty after this long (s) without
-        // an answer, e.g. when the server rejected the use.
-        const float UseGrantTimeout = 5f;
+        // Neither a box nor a random special may lock the inventory for the rest of the race if no reply comes.
+        const float GrantTimeout = 5f;
 
         public PowerupDefinition Held { get; private set; }
         public int Charges { get; private set; }
@@ -72,9 +72,19 @@ namespace MHK.Powerups
         GameObject heldVisual;
         float heldHiddenUntil;
         int pendingBox = NoBox;
-        int pendingTick;
-        int predictedUse;
-        PowerupDefinition predictedItem;
+        int pendingUntilTick;
+        uint lastRequest;
+        uint pendingRequest;
+        uint predictedUse;
+        int useDeadline;
+        uint recoveryRequest;
+        int recoveryBox;
+        int retryTick;
+
+        internal uint NextPickupRequest => lastRequest + 1;
+        internal uint ConfirmedRevision { get; private set; }
+        // Several charges can be fired within one RTT. Each use expects the revision after the previous one.
+        internal uint ExpectedRevision { get; private set; }
 
         [AutoStaticsCleanup] static int lastUsage;
 
@@ -92,7 +102,6 @@ namespace MHK.Powerups
         void Take(PowerupDefinition def, int charges, int tick)
         {
             DestroyHeldVisual();
-            predictedItem = null;
             Held = def;
             Received++;
             Charges = charges;
@@ -119,71 +128,102 @@ namespace MHK.Powerups
         }
 
         /// <summary>Hide a replacement until the server confirms the swap. A contested pickup must not cost a charge.</summary>
-        public void BeginPending(int boxId)
+        public void BeginPending(int boxId, uint useId = 0)
         {
             DestroyHeldVisual();
             pendingBox = boxId;
-            pendingTick = RaceClock.Ticks;
+            pendingRequest = boxId == RaceProtocol.UseGrantBox ? useId : ++lastRequest;
+            pendingUntilTick = RaceClock.Ticks + StepsOf(GrantTimeout);
         }
 
-        /// <summary>
-        /// Online: the server gave <paramref name="def"/> with <paramref name="charges"/> for box <paramref name="boxId"/>.
-        /// The roulette stops no earlier than <see cref="GameConfig.itemRouletteSeconds"/> after the pickup, and a battle's
-        /// loading counts from that moment too.
-        /// </summary>
-        public void Grant(int boxId, PowerupDefinition def, int charges, int tick)
-        {
-            if (boxId == pendingBox) pendingBox = NoBox;
-            if (def != null) Take(def, Mathf.Max(1, charges), tick);
-            else Clear();
-        }
-
-        /// <summary>The request failed. Reveal any previous item still held.</summary>
-        public void Deny(int boxId)
-        {
-            if (!IsPending(boxId)) return;
-            pendingBox = NoBox;
-            if (HasItem) Reveal();
-        }
-
-        /// <summary>Online: this kart asked the server for box <paramref name="boxId"/> and waits for the answer.</summary>
         public bool IsPending(int boxId) => pendingBox != NoBox && pendingBox == boxId;
 
-        /// <summary>Cancel an unanswered request when another client takes over this kart.</summary>
-        internal int CancelPending()
+        internal bool Awaiting(int boxId, uint requestId) =>
+            requestId != 0 && requestId == pendingRequest && IsPending(boxId);
+
+        internal int CancelPending(bool reveal = true)
         {
             var box = pendingBox;
-            Deny(box);
+            if (box == NoBox) return box;
+            pendingBox = NoBox;
+            pendingRequest = 0;
+            if (reveal && HasItem) Reveal();
             return box;
         }
 
-        // Never restore a charge over a later use, a replacement grant or an item dropped by a hit.
-        internal void RejectUse(int useId, int reason)
+        internal void StopPredicting()
         {
-            if (predictedItem == null || useId != predictedUse) return;
-            if (pendingBox == Online.RaceProtocol.UseGrantBox) pendingBox = NoBox;
-            if (reason != Online.ItemUseRejected.Cooldown)
+            recoveryRequest = predictedUse = 0;
+            ExpectedRevision = ConfirmedRevision;
+        }
+
+        internal void Grant(ItemGranted m, PowerupDefinition def)
+        {
+            if (Awaiting(m.boxId, m.requestId)) CancelPending(m.revision <= ConfirmedRevision);
+            if (m.boxId == recoveryBox && m.requestId == recoveryRequest) recoveryRequest = 0;
+            if (m.revision <= ConfirmedRevision) return;
+            if (m.boxId != RaceProtocol.UseGrantBox) lastRequest = System.Math.Max(lastRequest, m.requestId);
+            ConfirmedRevision = ExpectedRevision = m.revision;
+            predictedUse = 0;
+            if (def == null || m.charges == 0)
             {
                 Clear();
                 return;
             }
-            Held = predictedItem;
-            predictedItem = null;
-            Charges++;
-            cooldownUntilTick = 0;
-            heldHiddenUntil = 0f;
-            if (!Rolling) Reveal();
+            Take(def, m.charges, m.tick);
+            loadUntilTick = (int)m.usableAtTick;
         }
 
-        /// <summary>A mirrored AI kart's cooldown counts from the host's use tick, not its arrival.</summary>
-        public void SpendShared(int tick)
+        // Match timeout replies to the exact prediction, including a retry on the same box.
+        // Never undo a later predicted charge while its acknowledgement is still in flight.
+        internal bool AcceptCorrection(Inventory m)
         {
-            if (Held == null) return;
-            if (Config.usingItemCancelsBuffs) kart.Effects.EndExclusiveBuffs();
-            Charges--;
-            usedAtTick = tick;
-            if (Charges <= 0) Clear();
-            else cooldownUntilTick = tick + StepsOf(Held.useCooldown);
+            if (m.requestId != 0)
+            {
+                if (m.requestId != recoveryRequest || m.boxId != recoveryBox) return false;
+                recoveryRequest = 0;
+            }
+            else if (m.revision == ConfirmedRevision) return false;
+            return m.revision >= ConfirmedRevision && m.lastUseId >= predictedUse;
+        }
+
+        // Corrections don't award another pickup.
+        internal void Reconcile(PowerupDefinition def, int charges, uint usableAtTick, uint lastPickup, uint revision)
+        {
+            var predictedCharge = predictedUse != 0 && Held == def && Charges == charges;
+            lastRequest = System.Math.Max(lastRequest, lastPickup);
+            ConfirmedRevision = ExpectedRevision = revision;
+            predictedUse = 0;
+            if (def == null || charges == 0)
+            {
+                Clear();
+                return;
+            }
+            var sameItem = Held == def;
+            if (!sameItem)
+            {
+                DestroyHeldVisual();
+                heldHiddenUntil = 0f;
+            }
+            Held = def;
+            Charges = charges;
+            var readyAt = (int)usableAtTick;
+            if (charges == Mathf.Max(1, ChargesOf(def)))
+            {
+                var load = PowerupRoller.Battle ? StepsOf(Config.battleItemLoadSeconds) : 0;
+                rollUntilTick = loadFromTick = readyAt - load;
+                loadUntilTick = readyAt;
+                cooldownUntilTick = 0;
+            }
+            else
+            {
+                rollUntilTick = loadUntilTick = 0;
+                // The server enforces the shortest legal cooldown. A successful hammer swing can take longer.
+                cooldownUntilTick = predictedCharge ? Mathf.Max(cooldownUntilTick, readyAt) : readyAt;
+            }
+            revealPending = Rolling;
+            if (Rolling) DestroyHeldVisual();
+            else Reveal();
         }
 
         /// <summary>
@@ -209,7 +249,6 @@ namespace MHK.Powerups
         /// <summary>Drops the held item without using it (a pickup waiting for the server stays pending).</summary>
         public void Clear()
         {
-            predictedItem = null;
             Held = null;
             Charges = 0;
             rollUntilTick = 0;
@@ -228,7 +267,25 @@ namespace MHK.Powerups
 
         void FixedUpdate()
         {
-            if (pendingBox == Online.RaceProtocol.UseGrantBox && RaceClock.Ticks - pendingTick > StepsOf(UseGrantTimeout)) CancelPending();
+            var tick = RaceClock.Ticks;
+            if (pendingBox != NoBox && tick >= pendingUntilTick)
+            {
+                recoveryBox = pendingBox;
+                recoveryRequest = pendingRequest;
+                retryTick = tick;
+                OnlineItems.CancelPickup(this);
+            }
+            if (predictedUse != 0 && tick >= useDeadline && recoveryRequest == 0)
+            {
+                recoveryBox = RaceProtocol.UseGrantBox;
+                recoveryRequest = predictedUse;
+                retryTick = tick;
+            }
+            if (recoveryRequest != 0 && tick >= retryTick)
+            {
+                OnlineItems.RequestInventory(kart, recoveryBox, recoveryRequest);
+                retryTick = tick + StepsOf(GrantTimeout);
+            }
             if (revealPending && !Rolling) Reveal();
         }
 
@@ -278,7 +335,7 @@ namespace MHK.Powerups
             if (def.usePrefab != null)
                 spawned = PowerupFx.SpawnAndLaunch(def.usePrefab, position, rotation, new PowerupContext(kart, def, backwards, usage));
             else Debug.LogWarning($"[Powerups] '{def.Id}' has no use prefab.");
-            if (online) OnlineItems.SendUse(kart, usage, position, rotation, backwards, spawned);
+            if (online && !OnlineItems.SendUse(kart, usage, position, rotation, backwards, spawned)) return;
             Audio.AudioManager.PlaySfx(def.useSound, transform);
             Charges--;
             usedAtTick = RaceClock.Ticks;
@@ -286,8 +343,9 @@ namespace MHK.Powerups
             else cooldownUntilTick = RaceClock.Ticks + StepsOf(def.useCooldown);
             if (online)
             {
-                predictedUse = usage;
-                predictedItem = def;
+                predictedUse = (uint)usage;
+                ExpectedRevision++;
+                useDeadline = RaceClock.Ticks + StepsOf(GrantTimeout);
             }
         }
     }

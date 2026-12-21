@@ -283,8 +283,12 @@ namespace MHK.Karts
         /// <summary>A remote racer's battle health as its client reports it (its own client decides hits on it).</summary>
         public void SetRemoteHealth(int health)
         {
-            if (!IsRemote || Eliminated) return;
-            Health = Mathf.Clamp(health, 0, GameRoot.Instance.Config.maxHealth);
+            if (IsRemote) RestoreHealth(health);
+        }
+
+        internal void RestoreHealth(int health)
+        {
+            if (!Eliminated) Health = Mathf.Clamp(health, 0, GameRoot.Instance.Config.maxHealth);
         }
 
         KartInput FilterInput(KartInput effective)

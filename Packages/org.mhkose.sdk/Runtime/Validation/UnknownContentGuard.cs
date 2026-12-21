@@ -11,7 +11,7 @@ namespace MHK.Validation
     /// Online races: resolves the character and kart a remote racer chose. Content this game does not have gets a stand-in
     /// (the usual fallbacks: the first character, the character's default kart) that wears a '?' sign
     /// (<see cref="Karts.UnknownContentMarker"/>), the server hears about it once per racer and id
-    /// (<see cref="UnknownContent"/>: one reporter about a racer means the reporter's copy is the odd one), and the
+    /// (<see cref="UnknownContent"/> is diagnostic only), and the
     /// player sees a notice.
     /// </summary>
     public static partial class UnknownContentGuard

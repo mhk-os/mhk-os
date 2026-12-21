@@ -31,6 +31,13 @@
                             </ui:VisualElement>
                             <ui:Label name="countdown" text="14" class="lob-countdown" />
                         </ui:VisualElement>
+                        <ui:VisualElement name="pack-review" class="panel lob-review">
+                            <ui:Label name="pack-heading" class="lob-review-title" />
+                            <ui:ScrollView mode="Vertical" horizontal-scroller-visibility="Hidden" class="lob-review-scroll">
+                                <ui:Label name="pack-details" enable-rich-text="false" class="lob-review-text" />
+                            </ui:ScrollView>
+                            <ui:Label name="pack-help" class="lob-review-help" />
+                        </ui:VisualElement>
                         <ui:ScrollView name="member-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" class="lob-members-scroll">
                             <ui:VisualElement name="member-list" class="lob-members">
                                 <ui:Instance template="LobbyMemberCard" class="sample-mine" />
@@ -60,6 +67,14 @@
                             <ui:Label text="Select character" class="button-label" />
                         </ui:Button>
                         <ui:VisualElement class="lob-actions">
+                            <ui:Button name="manage-mods" tooltip="Install, update or disable mods. You stay in the room." class="mhk-button go">
+                                <ui:VisualElement class="icon i-extension" />
+                                <ui:Label text="Manage mods" class="button-label" />
+                            </ui:Button>
+                            <ui:Button name="watch" class="mhk-button small secondary">
+                                <ui:VisualElement class="icon i-sports_score" />
+                                <ui:Label name="watch-label" text="Spectate" class="button-label" />
+                            </ui:Button>
                             <ui:Button name="ready" tooltip="Tell the room owner you are ready" class="mhk-button secondary">
                                 <ui:VisualElement name="ready-icon" class="icon i-check" />
                                 <ui:Label name="ready-label" text="Ready" class="button-label" />

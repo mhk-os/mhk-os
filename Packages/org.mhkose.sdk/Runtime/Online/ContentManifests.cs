@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Text;
 using MHK.Core;
 using MHK.Modding;
@@ -23,39 +24,129 @@ namespace MHK.Online
         [AutoStaticsCleanup] static ContentRegistry builtFor;
         [AutoStaticsCleanup] static int builtVersion = -1;
         [AutoStaticsCleanup] static List<PackManifest> built = new();
+        [AutoStaticsCleanup] static string problem;
+        public static string Problem => problem;
 
         /// <summary>
-        /// The manifests of every registered pack of <paramref name="registry"/> (cached until the content changes), in
-        /// registration order. Packs with an invalid id and items with an invalid id are left out (logged): they cannot be
-        /// announced and their content is never lobby content.
+        /// Effective declarations per registry version. The server sees invalid registrations in <see cref="Problem"/>
+        /// rather than silently accepting a partial gameplay declaration.
         /// </summary>
         public static IReadOnlyList<PackManifest> Build(ContentRegistry registry)
         {
             if (registry == builtFor && registry.Version == builtVersion) return built;
             var byPack = new Dictionary<string, PackManifest>(StringComparer.OrdinalIgnoreCase);
             var list = new List<PackManifest>();
+            problem = null;
+            var authored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var slots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ContentPack previousRoot = null;
+            var visited = new Dictionary<ContentPack, bool>();
             foreach (var pack in registry.Packs)
             {
                 if (pack == null) continue;
                 if (!IsPackId(pack.packId))
                 {
-                    Debug.LogWarning($"[Online] Pack id '{pack.packId}' is not 1-64 letters, digits, _ or -: it is not announced online.");
+                    problem ??= $"Invalid pack ID: {pack.packId}. Use only letters, numbers, underscores and hyphens.";
                     continue;
                 }
-                if (!byPack.TryGetValue(pack.packId, out var manifest))
+                if (byPack.ContainsKey(pack.packId))
                 {
-                    manifest = new PackManifest { packId = pack.packId, commit = Commit(pack), rulesVersion = RulesVersion.Current };
-                    byPack[pack.packId] = manifest;
-                    list.Add(manifest);
+                    problem ??= $"Two packs use the ID {pack.packId}. Disable one in Mods.";
+                    continue;
                 }
-                AddItems(registry, pack, manifest);
+                var manifest = new PackManifest { packId = pack.packId.ToLowerInvariant(), rulesVersion = RulesVersion.Current };
+                byPack.Add(pack.packId, manifest);
+                list.Add(manifest);
+                var root = registry.RootOf(pack) ?? pack;
+                manifest.commit = manifest.packId == GamePackId ? BuildInfo.Commit
+                    : string.IsNullOrEmpty(pack.version) ? root.version : pack.version;
+                var meta = manifest.gameplay;
+                meta.packId = manifest.packId;
+                meta.commit = LobbyWire.Clip(manifest.commit, LobbyLimits.Commit);
+                meta.version = pack.gameplayVersion;
+                if (manifest.packId == GamePackId) meta.release = LobbyWire.Clip(Application.version, LobbyLimits.Release);
+                else if (GameRoot.Instance != null && GameRoot.Instance.Content == registry)
+                    foreach (var source in ModSources.All)
+                        if (source.kind == ModSources.Kind.Mod && string.Equals(root.packId, source.packId, StringComparison.OrdinalIgnoreCase))
+                            meta.release = LobbyWire.Clip(source.installedTag, LobbyLimits.Release);
+                if (pack.includes.Count != 0 && IncludesCycle(pack, visited))
+                    problem ??= $"{pack.packId} includes itself through its bundled packs.";
+                if (pack.gameplayDependencies != null)
+                    foreach (var dep in pack.gameplayDependencies)
+                    {
+                        if (!IsPackId(dep.packId) || dep.version < 1 || meta.requires.Count >= LobbyLimits.AnnouncedPacks)
+                        {
+                            problem ??= $"Invalid dependency in {pack.packId}: {dep.packId} @ {dep.version}.";
+                            break;
+                        }
+                        meta.requires.Add(new GameplayDependency { packId = dep.packId.ToLowerInvariant(), version = dep.version });
+                    }
+                meta.requires.Sort((a, b) => string.CompareOrdinal(a.packId, b.packId));
+                if (previousRoot != root)
+                {
+                    authored.Clear();
+                    slots.Clear();
+                    previousRoot = root;
+                }
+                foreach (var def in pack.content)
+                {
+                    if (def == null || KindOf(registry, def) == null) continue;
+                    manifest.hasGameplay = true;
+                    if (!authored.Add(def.Id)) problem ??= $"{root.packId} defines {def.Id} twice.";
+                    if (def is TrackOverlayDefinition overlay && !slots.Add($"{overlay.trackId}/{overlay.optionId}"))
+                        problem ??= $"{pack.packId} has two overlays for {overlay.trackId} with {overlay.optionId}.";
+                    if (registry.Get<ContentDefinition>(def.Id) is ContentDefinition winner && winner != def && KindOf(registry, winner) != KindOf(registry, def))
+                        problem ??= $"Disable {winner.OwnerPackId}. It changes the type of {def.Id}.";
+                }
             }
-            foreach (var m in list)
-                if (m.items.Count > LobbyLimits.ManifestItems) m.items.RemoveRange(LobbyLimits.ManifestItems, m.items.Count - LobbyLimits.ManifestItems);
+            foreach (var def in registry.Effective)
+            {
+                if (!byPack.TryGetValue(def.OwnerPackId ?? "", out var manifest)) continue;
+                var kind = KindOf(registry, def);
+                if (kind == null) continue;
+                if (!IsContentId(def.Id))
+                {
+                    problem ??= $"Invalid item ID {def.Id} in {manifest.packId}.";
+                    continue;
+                }
+                manifest.items.Add(new ManifestItem(kind.Value, def.Id.ToLowerInvariant(), VersionOf(def)));
+                if (def is not TrackDefinition track) continue;
+                foreach (var choice in TrackVariants.Of(track, registry).Modifiers)
+                    for (var i = 0; i < choice.Overlays.Count; i++)
+                    {
+                        var overlay = choice.Overlays[i];
+                        if (overlay == null || !byPack.TryGetValue(overlay.OwnerPackId, out var owner)) continue;
+                        if (!IsContentId(overlay.Id) || !IsContentId(choice.Options[i].Id)) continue;
+                        var bindings = owner.gameplay.bindings;
+                        if (bindings.Count >= LobbyLimits.ManifestItems) problem ??= $"Too many track options in {owner.packId}.";
+                        else bindings.Add((track.Id.ToLowerInvariant(), choice.Options[i].Id.ToLowerInvariant(), overlay.Id.ToLowerInvariant(), i == choice.DefaultIndex));
+                    }
+            }
+
+            // Prioritise gameplay packs over empty containers and purely cosmetic mods at the wire limit.
+            list.Sort((a, b) =>
+            {
+                if (a.packId == GamePackId || b.packId == GamePackId) return (b.packId == GamePackId).CompareTo(a.packId == GamePackId);
+                var empty = b.hasGameplay.CompareTo(a.hasGameplay);
+                return empty != 0 ? empty : string.CompareOrdinal(a.packId, b.packId);
+            });
             if (list.Count > LobbyLimits.AnnouncedPacks)
             {
-                Debug.LogWarning($"[Online] {list.Count} packs are loaded, only the first {LobbyLimits.AnnouncedPacks} are announced online.");
+                if (list[LobbyLimits.AnnouncedPacks].hasGameplay) problem ??= $"Enable at most {LobbyLimits.AnnouncedPacks} gameplay packs.";
                 list.RemoveRange(LobbyLimits.AnnouncedPacks, list.Count - LobbyLimits.AnnouncedPacks);
+            }
+            using var sha = SHA256.Create();
+            var writer = new WireWriter();
+            foreach (var m in list)
+            {
+                m.items.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
+                m.gameplay.bindings.Sort((a, b) => a.track != b.track ? string.CompareOrdinal(a.track, b.track) : string.CompareOrdinal(a.option, b.option));
+                if (m.items.Count > LobbyLimits.ManifestItems)
+                {
+                    problem ??= $"Too many gameplay items in {m.packId}.";
+                    m.items.RemoveRange(LobbyLimits.ManifestItems, m.items.Count - LobbyLimits.ManifestItems);
+                }
+                m.commit = CacheKey(m, writer, sha);
             }
             built = list;
             builtFor = registry;
@@ -63,32 +154,32 @@ namespace MHK.Online
             return built;
         }
 
-        static void AddItems(ContentRegistry registry, ContentPack pack, PackManifest manifest)
+        static bool IncludesCycle(ContentPack pack, Dictionary<ContentPack, bool> visited)
         {
-            foreach (var def in pack.content)
-            {
-                if (def == null || registry.Get<ContentDefinition>(def.Id) != def) continue;
-                var kind = KindOf(registry, def);
-                if (kind == null) continue;
-                if (!IsContentId(def.Id))
-                {
-                    Debug.LogWarning($"[Online] Content id '{def.Id}' of '{pack.packId}' is not 1-96 letters, digits, _ . or -: it cannot be used online.");
-                    continue;
-                }
-                manifest.items.Add(new ManifestItem(kind.Value, def.Id, VersionOf(def)));
-            }
+            if (visited.TryGetValue(pack, out var onPath)) return onPath;
+            visited.Add(pack, true);
+            foreach (var child in pack.includes)
+                if (child != null && IncludesCycle(child, visited)) return true;
+            visited[pack] = false;
+            return false;
         }
 
-        // The commit is printable text of at most 40 bytes on the wire. The game pack is built into the game, so its
-        // commit is the build's: a build that changes its content (the battle health pack) never contradicts the
-        // manifests of older builds.
-        static string Commit(ContentPack pack)
+        // The first digest lets the server check the item declaration. A separate suffix distinguishes
+        // gameplay snapshots in bot exports, even when a developer reuses a release or changes mod order.
+        static string CacheKey(PackManifest manifest, WireWriter writer, SHA256 sha)
         {
-            var v = string.Equals(pack.packId, GamePackId, StringComparison.OrdinalIgnoreCase) ? BuildInfo.Commit : pack.version ?? "";
-            var sb = new StringBuilder(v.Length);
-            foreach (var c in v)
-                if (c >= 0x20 && c < 0x7f) sb.Append(c);
-            return sb.Length > LobbyLimits.Commit ? sb.ToString(0, LobbyLimits.Commit) : sb.ToString();
+            writer.Clear();
+            manifest.WriteItems(writer);
+            var digest = sha.ComputeHash(writer.RawBuffer, 0, writer.Length);
+            var key = new StringBuilder("m1:", LobbyLimits.Commit);
+            const string hex = "0123456789abcdef";
+            for (var i = 0; i < 8; i++) key.Append(hex[digest[i] >> 4]).Append(hex[digest[i] & 15]);
+            key.Append(':');
+            writer.Clear();
+            manifest.gameplay.Write(writer);
+            var build = sha.ComputeHash(writer.RawBuffer, 0, writer.Length);
+            for (var i = 0; i < 10; i++) key.Append(hex[build[i] >> 4]).Append(hex[build[i] & 15]);
+            return key.ToString();
         }
 
         /// <summary>
@@ -104,14 +195,18 @@ namespace MHK.Online
             PowerupDefinition => ContentKind.Powerup,
             StatusEffectDefinition => ContentKind.StatusEffect,
             CupDefinition => ContentKind.Cup,
+            TrackOverlayDefinition => ContentKind.Overlay,
+            TrackOptionDefinition => ContentKind.Option,
+            TrackModifierDefinition => ContentKind.Modifier,
             _ => null,
         };
 
-        /// <summary>The manifest version of <paramref name="d"/>: the content version of tracks, arenas and karts, 0 for the other kinds.</summary>
+        /// <summary>The content version of tracks, arenas, overlays and karts, 0 for other kinds.</summary>
         public static int VersionOf(ContentDefinition d) => d switch
         {
             TrackDefinition t => t.contentVersion,
             KartDefinition k => k.contentVersion,
+            TrackOverlayDefinition o => o.contentVersion,
             _ => 0,
         };
 
@@ -136,13 +231,13 @@ namespace MHK.Online
 
         /// <summary>
         /// Whether <paramref name="d"/> is content of a lobby with <paramref name="lobbyPacks"/>: its id names a lobby pack
-        /// (or the game's own pack), that pack registered it itself (not a mod's replacement) and it is the effective definition.
+        /// (or the game's own pack) and it is the winning definition. The lobby checks that everyone uses that provider.
         /// </summary>
         public static bool IsLobbyContent(ContentRegistry registry, ContentDefinition d, IReadOnlyList<string> lobbyPacks)
         {
             if (d == null || registry.Get<ContentDefinition>(d.Id) != d || !IsContentId(d.Id)) return false;
             var pack = PackOf(d.Id);
-            if (pack.Length == 0 || !string.Equals(pack, d.OwnerPackId, StringComparison.OrdinalIgnoreCase)) return false;
+            if (pack.Length == 0) return false;
             return string.Equals(pack, GamePackId, StringComparison.OrdinalIgnoreCase) || Contains(lobbyPacks, pack);
         }
 
@@ -152,50 +247,6 @@ namespace MHK.Online
             var list = new List<T>();
             foreach (var d in registry.All<T>())
                 if (IsLobbyContent(registry, d, lobbyPacks)) list.Add(d);
-            return list;
-        }
-
-        /// <summary>Packs of <paramref name="lobbyPacks"/> that are not loaded here.</summary>
-        public static List<string> MissingPacks(ContentRegistry registry, IReadOnlyList<string> lobbyPacks)
-        {
-            var missing = new List<string>();
-            if (lobbyPacks == null) return missing;
-            foreach (var id in lobbyPacks)
-            {
-                var loaded = false;
-                foreach (var p in registry.Packs)
-                    if (p != null && string.Equals(p.packId, id, StringComparison.OrdinalIgnoreCase)) loaded = true;
-                if (!loaded) missing.Add(id);
-            }
-            return missing;
-        }
-
-        /// <summary>
-        /// Definitions of the lobby packs <paramref name="lobbyPacks"/> (and the game's own pack) that a mod replaces here:
-        /// the id of each with the pack that replaces it, also overlays replaced by another pack's overlay for the same track
-        /// and option (<see cref="TrackVariants.ReplacedOverlays"/>). Such a mod must be disabled to play in the lobby.
-        /// </summary>
-        public static List<(string id, string by)> Overrides(ContentRegistry registry, IReadOnlyList<string> lobbyPacks)
-        {
-            var list = new List<(string, string)>();
-            foreach (var pack in registry.Packs)
-            {
-                if (pack == null) continue;
-                var lobbyPack = string.Equals(pack.packId, GamePackId, StringComparison.OrdinalIgnoreCase) || Contains(lobbyPacks, pack.packId);
-                if (!lobbyPack) continue;
-                foreach (var def in pack.content)
-                {
-                    if (def == null) continue;
-                    var effective = registry.Get<ContentDefinition>(def.Id);
-                    if (effective == null || effective == def || string.Equals(effective.OwnerPackId, pack.packId, StringComparison.OrdinalIgnoreCase)) continue;
-                    list.Add((def.Id, RootTitle(registry, effective.OwnerPack)));
-                }
-            }
-            foreach (var (replaced, by) in TrackVariants.ReplacedOverlays(registry))
-            {
-                var lobbyPack = string.Equals(replaced.OwnerPackId, GamePackId, StringComparison.OrdinalIgnoreCase) || Contains(lobbyPacks, replaced.OwnerPackId);
-                if (lobbyPack) list.Add((replaced.Id, RootTitle(registry, by.OwnerPack)));
-            }
             return list;
         }
 
@@ -209,14 +260,6 @@ namespace MHK.Online
             if (effective == null || effective.OwnerPackId.Length == 0
                 || string.Equals(effective.OwnerPackId, PackOf(id), StringComparison.OrdinalIgnoreCase)) return null;
             return effective.OwnerPackId;
-        }
-
-        // The mod the player knows (Mods screen): the top-level pack of the replacing pack.
-        static string RootTitle(ContentRegistry registry, ContentPack pack)
-        {
-            var root = registry.RootOf(pack) ?? pack;
-            if (root == null) return "?";
-            return string.IsNullOrEmpty(root.title) ? root.packId : root.title;
         }
 
         static bool Contains(IReadOnlyList<string> list, string id)

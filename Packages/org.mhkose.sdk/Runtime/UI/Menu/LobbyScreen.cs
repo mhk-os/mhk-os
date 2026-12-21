@@ -94,7 +94,7 @@ namespace MHK.UI
             {
                 var lobby = OnlineLobby.Current;
                 return lobby != null && !lobby.IsPrivate && lobby.settings.maxAi == 0 && lobby.Phase == LobbyPhase.Waiting
-                       && lobby.members.Count == 1 && OnlineLobby.Me != null;
+                       && OnlineLobby.Me?.Participating == true && !lobby.members.Exists(m => m.Participating && m.accountId != OnlineLobby.MyAccountId);
             }
         }
 
@@ -108,7 +108,7 @@ namespace MHK.UI
             {
                 var lobby = OnlineLobby.Current;
                 return lobby != null && lobby.IsPrivate && OnlineLobby.IsOwner && lobby.Phase == LobbyPhase.Waiting && lobby.settings.mode == RoomMode.RaceSet
-                       && lobby.settings.OwnerPicks && lobby.setRace == 0 && !lobby.RunsCup;
+                       && OnlineLobby.Me?.Participating == true && lobby.settings.OwnerPicks && lobby.setRace == 0 && !lobby.RunsCup;
             }
         }
 
@@ -175,6 +175,7 @@ namespace MHK.UI
         {
             Selection.lobbyPick = LobbyPick.None;
             OnlineUi.Spatial(Root);
+            checkedContacts = default;
             countdown = Q<Label>("countdown");
             status = Q<Label>("lob-status-label");
             members = Q<VisualElement>("member-list");
@@ -187,7 +188,9 @@ namespace MHK.UI
             OnClick("solo", OpenSolo);
             OnClick("start", StartNext);
             OnClick("room-settings", () => Flow.Get<RoomSettingsScreen>().OpenEdit());
-            SetStatus(null, false);
+            OnClick("manage-mods", ManageMods);
+            OnClick("watch", ToggleSpectating);
+            SetStatus(OnlineRace.TakePlanProblem(), false);
             cardOptions = new PlayerCardOptions { report = SetStatus };
             ranks.Attach(Root);
             OnlineLobby.Changed += Refresh;
@@ -214,6 +217,8 @@ namespace MHK.UI
         // The most likely next step: the loadout when there is none, else the shown action.
         Button FirstAction()
         {
+            if (OnlineLobby.Me?.blocked == true || !string.IsNullOrEmpty(contactIssue)) return Q<Button>("manage-mods");
+            if (OnlineLobby.Me?.spectating == true) return Q<Button>("watch");
             if (!(OnlineLobby.Me?.HasLoadout ?? false)) return Q<Button>("pick-driver");
             foreach (var name in new[] { "vote", "solo", "start", "ready" })
             {
@@ -264,6 +269,7 @@ namespace MHK.UI
             var me = OnlineLobby.Me;
             ShowHeader(lobby);
             ShowBanner(lobby, me);
+            ShowAgreement(lobby, me);
             ShowMembers(lobby, me);
             ShowSide(lobby, me);
             ShowResults(lobby);
@@ -287,7 +293,59 @@ namespace MHK.UI
             InfoChips.Add(chips, "group", lobby.members.Count.ToString(CultureInfo.InvariantCulture) + "/" + lobby.settings.maxPlayers.ToString(CultureInfo.InvariantCulture), "Players");
             var footer = Q<VisualElement>("footer-chips");
             footer.Clear();
-            InfoChips.Add(footer, lobby.IsPrivate ? "lock" : "public", lobby.IsPrivate ? "Private room" : "Public lobby");
+            InfoChips.Add(footer, lobby.IsPrivate ? "lock" : "public", lobby.IsPrivate ? "Private room" : "Public lobby")
+                .AddToClassList("dark");
+        }
+
+        string contactIssue;
+        (long lobby, uint revision, int content) checkedContacts;
+
+        void ShowAgreement(LobbyState lobby, LobbyMember me)
+        {
+            var requirements = string.Join(", ", lobby.requirements.ConvertAll(p => $"{p.packId} @ {p.version}"));
+            InfoChips.Add(Q<VisualElement>("footer-chips"), "extension", $"Pack list v{lobby.revision}", requirements)
+                .AddToClassList("dark");
+            var content = GameRoot.Instance.Content;
+            var key = (lobby.summary.lobbyId, lobby.revision, content.Version);
+            if (key != checkedContacts)
+            {
+                checkedContacts = key;
+                contactIssue = lobby.compareOnly ? null : OnlineRace.ContactProblem(content, lobby.settings.packs);
+            }
+            var review = lobby.issues.Count > 0 || !string.IsNullOrEmpty(contactIssue);
+            SetVisible("pack-review", review);
+            SetVisible("manage-mods", review);
+            var watch = Q<Button>("watch");
+            var blocked = me?.blocked == true || !string.IsNullOrEmpty(contactIssue);
+            watch.SetVisible(me != null && !me.inRace && (!me.spectating || !blocked));
+            watch.tooltip = me?.spectating == true ? "Join the next grid" : "Follow live positions from the lobby without racing";
+            Q<Label>("watch-label").text = me?.spectating == true ? "Race next" : "Spectate";
+            if (!review) return;
+            Q<Label>("pack-heading").text = blocked ? "Your packs don't match the room" : "Pack differences";
+            var details = string.Join("\n", lobby.issues);
+            if (!string.IsNullOrEmpty(contactIssue)) details = string.IsNullOrEmpty(details) ? contactIssue : details + "\n" + contactIssue;
+            Q<Label>("pack-details").text = details;
+            Q<Label>("pack-help").text = !blocked ? "You can still race while this server compares pack versions."
+                : OnlineLobby.IsOwner ? "Update your mods or save a new pack selection in Room settings."
+                : me?.spectating == true ? "You're watching. Update your mods to join the next race."
+                : "Update or disable mods to race, or spectate from here.";
+        }
+
+        async void ManageMods()
+        {
+            if (OnlineLobby.Me?.spectating == false)
+            {
+                var result = await OnlineLobby.Spectate(true);
+                if (!result.Ok) { SetStatus(result.message, false); return; }
+            }
+            if (Flow != null && Flow.Current == this) ModsScreen.OpenModsSection(Flow);
+        }
+
+        async void ToggleSpectating()
+        {
+            if (OnlineLobby.Me == null) return;
+            var result = await OnlineLobby.Spectate(!OnlineLobby.Me.spectating);
+            SetStatus(result.Ok ? null : result.message, false);
         }
 
         void ShowBanner(LobbyState lobby, LobbyMember me)
@@ -296,6 +354,8 @@ namespace MHK.UI
             var soloRace = OnlineRace.Current != null && OnlineRace.Current.Solo && OnlineRace.Current.AiCount > 0;
             var (text, icon) = lobby.Phase switch
             {
+                _ when me?.spectating == true => ("Spectating", "sports_score"),
+                _ when me?.blocked == true => ("Waiting for matching packs", "extension"),
                 LobbyPhase.Waiting when alone && !lobby.IsPrivate => (aloneText, "hourglass_top"),
                 LobbyPhase.Waiting => (lobby.IsPrivate ? OnlineLobby.IsOwner ? waitingOwnerText : waitingOthersText : aloneText, "hourglass_top"),
                 LobbyPhase.Voting => (votingText, "how_to_vote"),
@@ -448,7 +508,9 @@ namespace MHK.UI
             if (m.owner) InfoChips.Add(badges, "crown", null, "Room owner", InfoChipState.On);
             if (m.moderator) InfoChips.Add(badges, "shield_person", null, "Moderator");
             if (lobby.IsPrivate && m.ready) InfoChips.Add(badges, "check", null, "Ready", InfoChipState.Good);
-            if (waiting) InfoChips.Add(badges, "hourglass_top", null, "Races in the next one");
+            if (m.spectating) InfoChips.Add(badges, "sports_score", null, "Spectating");
+            else if (m.blocked) InfoChips.Add(badges, "extension", null, "Waiting for matching packs");
+            else if (waiting) InfoChips.Add(badges, "hourglass_top", null, "Races in the next one");
             if (lobby.Phase == LobbyPhase.Voting && lobby.VoteOf(m.accountId) != null) InfoChips.Add(badges, "how_to_vote", null, "Voted");
             var kick = card.Q<Button>("mem-kick");
             var kickable = !mine && (OnlineService.IsModerator || OnlineLobby.IsOwner);
@@ -499,23 +561,26 @@ namespace MHK.UI
             Q<Label>("loadout-name").text = character != null ? character.DisplayName : noLoadoutText;
             Q<Label>("loadout-kart").text = kart != null ? kart.DisplayName : "";
             var between = lobby.Phase is LobbyPhase.Waiting or LobbyPhase.Voting or LobbyPhase.Results or LobbyPhase.SetResults;
+            var racing = me?.Participating == true && string.IsNullOrEmpty(contactIssue);
+            Root.Q(className: "lob-loadout").SetVisible(racing);
+            SetVisible("pick-driver", racing);
             Q<Button>("pick-driver").SetEnabled(between);
             var alone = CanRaceAlone;
             var ready = Q<Button>("ready");
-            ready.SetVisible(lobby.IsPrivate && !OnlineLobby.IsOwner && lobby.Phase == LobbyPhase.Waiting);
+            ready.SetVisible(racing && lobby.IsPrivate && !OnlineLobby.IsOwner && lobby.Phase == LobbyPhase.Waiting);
             var isReady = me != null && me.ready;
             ready.EnableInClassList("selected", isReady);
             Q<Label>("ready-label").text = isReady ? readyText : notReadyText;
             var vote = Q<Button>("vote");
-            vote.SetVisible(lobby.Phase == LobbyPhase.Voting);
+            vote.SetVisible(racing && lobby.Phase == LobbyPhase.Voting);
             Q<Label>("vote-label").text = me != null && lobby.VoteOf(me.accountId) != null ? changeVoteText : voteText;
             var solo = Q<Button>("solo");
-            solo.SetVisible(alone);
+            solo.SetVisible(racing && alone);
             Q<Label>("solo-label").text = soloText;
             var owner = OnlineLobby.IsOwner && lobby.Phase == LobbyPhase.Waiting;
             var start = Q<Button>("start");
-            start.SetVisible(owner);
-            if (owner) Q<Label>("start-label").text = StartLabel(lobby);
+            start.SetVisible(racing && owner);
+            if (racing && owner) Q<Label>("start-label").text = StartLabel(lobby);
             SetVisible("room-settings", OnlineLobby.IsOwner && lobby.Phase == LobbyPhase.Waiting);
         }
 
@@ -547,6 +612,21 @@ namespace MHK.UI
         {
             var list = Q<VisualElement>("result-list");
             list.Clear();
+            if (OnlineLobby.Me?.spectating == true && lobby.Phase == LobbyPhase.Racing)
+            {
+                SetVisible("results", true);
+                Q<Label>("results-title").text = lobby.standings.Count == 0 ? "Waiting for positions" : "Live standings";
+                foreach (var driver in lobby.standings)
+                {
+                    var row = new VisualElement();
+                    row.AddToClassList("lob-result-row");
+                    row.Add(Cell((list.childCount + 1).ToString(CultureInfo.InvariantCulture), "lob-result-pos"));
+                    row.Add(Cell(string.IsNullOrEmpty(driver.username) ? OnlineRace.CharacterName(driver.characterId) : driver.username, "lob-result-name"));
+                    row.Add(Cell(driver.finished ? "Finished" : driver.eliminated ? "Out" : IsBattle ? $"{driver.health} HP" : $"Lap {driver.lap}", "lob-result-time"));
+                    list.Add(row);
+                }
+                return;
+            }
             var rows = lobby.lastResults.Count > 0 ? lobby.lastResults : OnlineLobby.LastResults?.rows ?? new List<RaceResultRow>();
             SetVisible("results", rows.Count > 0);
             if (rows.Count == 0) return;
@@ -613,7 +693,7 @@ namespace MHK.UI
                 autoVoteFor = default;
                 return;
             }
-            if (me == null || lobby.VoteOf(me.accountId) != null) return;
+            if (me == null || !me.Participating || !string.IsNullOrEmpty(contactIssue) || lobby.VoteOf(me.accountId) != null) return;
             var round = (lobby.summary.lobbyId, lobby.setRace);
             if (autoVoteFor == round || Flow.Current != this) return;
             autoVoteFor = round;
@@ -665,7 +745,7 @@ namespace MHK.UI
 
         void OpenVote()
         {
-            if (OnlineLobby.Current?.Phase != LobbyPhase.Voting || Flow.Current != this) return;
+            if (OnlineLobby.Current?.Phase != LobbyPhase.Voting || OnlineLobby.Me?.Participating != true || Flow.Current != this) return;
             Selection.lobbyPick = LobbyPick.Vote;
             Flow.Show<TrackScreen>();
         }

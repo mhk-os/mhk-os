@@ -145,6 +145,7 @@ namespace MHK.Online
 
         /// <summary>The server in effect (command line, setting or built-in), canonical; the raw text when it does not parse.</summary>
         public static string EndpointText => Instance == null ? "" : instance.endpoint != null ? instance.endpoint.Text : instance.ConfiguredText;
+        internal static OnlineEndpoint Endpoint => Instance != null ? instance.endpoint : null;
 
         /// <summary>Why the configured server address is unusable, null when it parses.</summary>
         public static string EndpointError => Instance != null ? instance.endpointError : null;
@@ -183,8 +184,9 @@ namespace MHK.Online
             if (s == null) return;
             var root = GameRoot.Instance;
             root.Settings.onlineServer = (text ?? "").Trim();
-            root.SaveSettings();
             s.UseConfiguredEndpoint(false);
+            if (!RaceTelemetry.Enabled) RaceTelemetry.Disable(root.Settings);
+            root.SaveSettings();
         }
 
         /// <summary>Creates an account and logs it in (the session is stored for this server).</summary>
@@ -397,6 +399,12 @@ namespace MHK.Online
             }
         }
 
+        internal static HelloRequest Greeting() => new()
+        {
+            gameCommit = BuildInfo.Commit, gameBuild = BuildInfo.Number, rulesVersion = RulesVersion.Current,
+            modApi = ModSdk.ApiLevel, platform = Application.platform.ToString(),
+        };
+
         async Awaitable ConnectAndGreetAsync(int gen)
         {
             lastError = null;
@@ -424,12 +432,7 @@ namespace MHK.Online
             closing = null;
             try
             {
-                var hello = new HelloRequest
-                {
-                    gameCommit = BuildInfo.Commit, gameBuild = buildNumber, rulesVersion = RulesVersion.Current,
-                    modApi = ModSdk.ApiLevel, platform = Application.platform.ToString(),
-                };
-                var r = await c.RequestAsync(MessageType.Hello, hello.Write, RequestTimeout);
+                var r = await c.RequestAsync(MessageType.Hello, Greeting().Write, RequestTimeout);
                 if (gen != generation) return;
                 if (!r.Ok)
                 {

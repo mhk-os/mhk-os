@@ -34,8 +34,10 @@ namespace MHK.Online
         /// without AI.
         /// </summary>
         public int AiHostSlot { get; private set; }
-        /// <summary>This client simulates and reports for the AI karts (see docs/protocol.md, "AI drivers").</summary>
-        public bool IsAiHost => AiHostSlot == LocalSlot && !LocalLeft;
+        public uint Epoch { get; private set; }
+        bool awaitingMotionRecovery;
+        /// <summary>This client simulates and reports for the AI karts after the handover snapshot is applied.</summary>
+        public bool IsAiHost => AiHostSlot == LocalSlot && !LocalLeft && !awaitingMotionRecovery;
         /// <summary>AI karts in the race.</summary>
         public int AiCount => aiSlots.Count;
         public bool Battle => Setup.Battle;
@@ -155,18 +157,27 @@ namespace MHK.Online
         /// </summary>
         public bool IsLoaded(int slot) => slot == LocalSlot ? Loaded != null : rttBySlot.ContainsKey(slot) && !leftSlots.Contains(slot);
 
-        /// <summary>Sends a race notify of this race. Dropped while not connected (the server then removes the racer anyway).</summary>
-        public void Notify(IRaceNotify m)
+        /// <summary>True if the notify was queued on this race's connection.</summary>
+        public bool Notify(IRaceNotify m)
         {
-            if (m == null || ending) return;
+            if (m == null || ending || Recovering && m.Type != RaceProtocol.PlanAck) return false;
             try
             {
-                if (!OnlineService.Notify(m.Type, m.Write)) Debug.LogWarning($"[OnlineRace] Notify {m.Type} not sent: not connected.");
+                if (m.Type is RaceProtocol.RaceLoaded or RaceProtocol.UnknownContent or RaceProtocol.PlanAck)
+                    return OnlineService.Notify(m.Type, m.Write);
+                if (OnlineService.Notify(RaceRecovery.Owned, w =>
+                {
+                    w.U32(Epoch);
+                    w.U16(m.Type);
+                    m.Write(w);
+                })) return true;
+                Debug.LogWarning($"[OnlineRace] Notify {m.Type} not sent: not connected.");
             }
             catch (ArgumentException e)
             {
                 Debug.LogException(e);
             }
+            return false;
         }
 
         // ---- Lifetime -------------------------------------------------------------------------------------------
@@ -182,12 +193,23 @@ namespace MHK.Online
         // the race they name.
         static void OnServicePush(ushort type, WireReader body)
         {
-            if (type != RaceProtocol.ProjectileGone && (type < RaceProtocol.RaceSetup || type > RaceProtocol.AiHost || type == RaceProtocol.RaceResults)) return;
+            if (type != RaceProtocol.ProjectileGone && type is not (>= 540 and <= RaceRecovery.Snapshot) &&
+                (type < RaceProtocol.RaceSetup || type > RaceProtocol.AiHost || type == RaceProtocol.RaceResults)) return;
             try
             {
                 if (type == RaceProtocol.RaceSetup)
                 {
                     Begin(RaceSetup.Read(body));
+                    return;
+                }
+                if (type == RaceRecovery.Event)
+                {
+                    if (Current != null) Current.ReceiveEvent(body);
+                    return;
+                }
+                if (type == RaceRecovery.Snapshot)
+                {
+                    if (Current != null) Current.Restore(RaceRecovery.Read(body));
                     return;
                 }
                 var push = ReadPush(type, body);
@@ -199,18 +221,22 @@ namespace MHK.Online
             }
         }
 
-        static IRacePush ReadPush(ushort type, WireReader r) => type switch
+        internal static IRacePush ReadPush(ushort type, WireReader r) => type switch
         {
+            RaceProtocol.RacePlan => RacePlan.Read(r),
             RaceProtocol.RaceGo => RaceGo.Read(r),
             RaceProtocol.ItemGranted => ItemGranted.Read(r),
             RaceProtocol.ItemBoxTaken => ItemBoxTaken.Read(r),
             RaceProtocol.ItemDenied => ItemDenied.Read(r),
+            Inventory.Push => Inventory.Read(r),
             RaceProtocol.ItemUsed => ItemUsed.Read(r),
             RaceProtocol.ItemUseRejected => ItemUseRejected.Read(r),
             RaceProtocol.ProjectileCorrect => ProjectileCorrect.Read(r),
             RaceProtocol.ProjectileGone => ProjectileGone.Read(r),
             RaceProtocol.HitApplied => HitApplied.Read(r),
             RaceProtocol.HitForce => HitForce.Read(r),
+            ContactApplied.Push => ContactApplied.Read(r),
+            EffectEnded.Push => EffectEnded.Read(r),
             RaceProtocol.PlayerFinished => PlayerFinished.Read(r),
             RaceProtocol.PlayerLeftRace => PlayerLeftRace.Read(r),
             RaceProtocol.Eliminated => Eliminated.Read(r),
@@ -243,7 +269,9 @@ namespace MHK.Online
             go.transform.SetParent(root.transform, false);
             var race = go.AddComponent<OnlineRace>();
             race.Setup = setup;
+            race.raceServer = OnlineService.EndpointText;
             race.AiHostSlot = setup.aiHost;
+            race.Epoch = setup.aiHost == RaceProtocol.NoSlot ? 0u : 1u;
             foreach (var s in setup.grid)
                 if (s.ai) race.aiSlots.Add(s.slot);
                 else race.humans++;
@@ -252,7 +280,7 @@ namespace MHK.Online
             BackgroundRun.Keep(race, true);
             race.previousMaxDeltaTime = Time.maximumDeltaTime;
             Time.maximumDeltaTime = Mathf.Max(Time.maximumDeltaTime, OnlineMaxDeltaTime);
-            race.udp = new OnlineRaceUdp(OnlineService.EndpointHost, setup.udpPort, setup.udpToken, setup.udpKey);
+            race.udp = new OnlineRaceUdp(OnlineService.EndpointHost, setup, race.Epoch);
             Debug.Log($"[OnlineRace] Race {setup.raceId} on {setup.trackId}: slot {setup.yourSlot} of {setup.grid.Count}, " +
                       $"{race.aiSlots.Count} AI (host slot {setup.aiHost}), UDP {OnlineService.EndpointHost}:{setup.udpPort}.");
             OnlineLobby.ResultsReceived += race.TakeResults;
@@ -263,6 +291,12 @@ namespace MHK.Online
 
         void Update()
         {
+            if (LocalLeft && !HasGo && !SceneFlow.Busy && !ending)
+            {
+                End();
+                OnlineLobby.ReturnToLobby();
+                return;
+            }
             if (startRequested && !SceneFlow.Busy)
             {
                 startRequested = false;
@@ -270,15 +304,18 @@ namespace MHK.Online
             }
             SyncGameClock();
             PumpUdp();
-            if (OnlineService.State != OnlineState.LoggedIn && !ending) Abandon("Connection to the server lost");
+            UpdateConnection();
         }
 
         // States reach the stand-ins every physics step, not only once per frame: at low frame rates several steps run
         // per frame and would otherwise all see the states of the previous frame.
         void FixedUpdate()
         {
+            ServerStepTick = HasGo && ClockSynced
+                ? (ServerMsAtGameTime(Time.fixedTimeAsDouble) - GoServerMs) * RaceProtocol.TickRate / 1000.0
+                : null;
             PumpUdp();
-            if (++fixedSteps % StateEveryTicks != 0) return;
+            if (Recovering || ++fixedSteps % StateEveryTicks != 0) return;
             SendLocalState();
             SendAiStates();
         }
@@ -425,10 +462,23 @@ namespace MHK.Online
         /// <summary>The track and karts are ready: sends RaceLoaded with this client's view of the race content.</summary>
         public void SendLoaded(RaceLoaded loaded)
         {
+            if (LocalLeft || ending) return;
             loaded.raceId = RaceId;
+            loaded.revision = Setup.revision;
             if (!Setup.slipstream) loaded.effects.RemoveAll(id => string.Equals(id, KartSlipstream.EffectId, StringComparison.OrdinalIgnoreCase));
+            if (string.IsNullOrEmpty(loaded.problem)) BuildContactRules(loaded);
+            if (loaded.boxes.Count > RaceProtocol.MaxItemBoxes || loaded.bridges.Count > RaceProtocol.MaxBridges)
+                loaded.problem = $"Track {loaded.trackId} has too many boxes or bridges for online play.";
+            if (loaded.pool.Count > RaceProtocol.MaxPool || loaded.effects.Count > RaceProtocol.MaxEffects ||
+                loaded.contactRules.Count > RaceProtocol.MaxPool || loaded.specialPool.Count > RaceProtocol.MaxPool ||
+                loaded.randomSpecials.Count > RaceProtocol.MaxPool)
+                loaded.problem = "Too many powerups or effects. Reduce the selected gameplay packs.";
+            if (!string.IsNullOrEmpty(loaded.problem))
+            {
+                ReportLoadProblem(loaded.problem);
+                return;
+            }
             Loaded = loaded;
-            IndexEffects(loaded.effects);
             Notify(loaded);
             Debug.Log($"[OnlineRace] Loaded: track version {loaded.trackVersion}, variant '{loaded.variant}', {loaded.laps} laps, {loaded.boxes.Count} boxes, " +
                       $"{loaded.pool.Count} pool entries, {loaded.effects.Count} effects.");
@@ -438,12 +488,12 @@ namespace MHK.Online
         /// Sorted ids of the status effects that are content of a lobby with <paramref name="packs"/> (null: all loaded):
         /// the effect index table every racer must agree on.
         /// </summary>
-        public static List<string> EffectTable(IReadOnlyList<string> packs)
+        public static List<string> EffectTable(ContentRegistry registry, IReadOnlyList<string> packs)
         {
-            var registry = GameRoot.Instance.Content;
             var ids = new List<string>();
-            foreach (var e in registry.All<StatusEffectDefinition>())
-                if (packs == null || ContentManifests.IsLobbyContent(registry, e, packs)) ids.Add(e.Id);
+            foreach (var def in registry.Effective)
+                if (def is StatusEffectDefinition e && (packs == null || ContentManifests.IsLobbyContent(registry, e, packs)))
+                    ids.Add(e.Id.ToLowerInvariant());
             ids.Sort(StringComparer.Ordinal);
             return ids;
         }
@@ -474,7 +524,7 @@ namespace MHK.Online
             NoteFinish(p.FinishTime);
             var m = new Finished { raceId = RaceId, finishMs = Mathf.RoundToInt(p.FinishTime * 1000f), tick = Tick, slot = slot };
             foreach (var lap in p.LapTimes) m.lapMs.Add(Mathf.RoundToInt(lap * 1000f));
-            Notify(m);
+            if (!Notify(m) && kart == localKart) pendingFinish = m;
         }
 
         /// <summary>Engine classes of this game (<see cref="GameConfig.difficulties"/>), at least 1.</summary>
@@ -514,17 +564,28 @@ namespace MHK.Online
         {
             switch (push)
             {
+                case RacePlan plan:
+                    AcceptPlan(plan);
+                    break;
                 case RaceGo g:
+                    if (PlanRevision == 0 || PlanRevision != Setup.revision || LocalLeft) return;
                     goServerMs = g.goMs;
                     goReceivedAt = Time.realtimeSinceStartup;
                     Debug.Log($"[OnlineRace] GO in {SecondsToGo:0.000} s (clock {(udp != null && udp.Synced ? "synced" : "not synced")}, RTT {RttMs(LocalSlot)} ms).");
+                    break;
+                case ContactApplied contact:
+                    ApplyContact(contact);
+                    break;
+                case EffectEnded ended:
+                    EndContact(ended);
                     break;
                 case PlayerFinished f:
                     if (IsAi(f.slot)) FinishAi(f);
                     else FinishRemote(f);
                     break;
                 case AiHost h:
-                    ChangeAiHost(h.slot);
+                    if (h.epoch <= Epoch) return;
+                    ChangeAiHost(h.slot, h.epoch);
                     break;
                 case PlayerLeftRace left:
                     RemoveRacer(left);
@@ -566,17 +627,38 @@ namespace MHK.Online
         // Laps of a finish by its lap times (an empty list counts as the whole race).
         static int FinishedLaps(PlayerFinished f) => f.lapMs.Count > 0 ? f.lapMs.Count : int.MaxValue;
 
-        // Start from the latest states and report any finishes the previous host never sent.
-        void ChangeAiHost(int slot)
+        // During loading there is no recovery message. Once GO is scheduled, ownership and recovery
+        // travel in separate reliable messages and may arrive on different frames.
+        internal void ChangeAiHost(int slot, uint epoch)
         {
+            if (epoch <= Epoch) return;
+            Epoch = epoch;
+            udp?.ChangeEpoch(epoch);
             AiHostSlot = slot;
-            Debug.Log($"[OnlineRace] AI host is slot {slot}{(IsAiHost ? " (this client)" : "")}.");
-            foreach (var slotAndKart in kartsBySlot)
-                if (aiSlots.Contains(slotAndKart.Key) && slotAndKart.Value != null) HostOrFollow(slotAndKart.Key, slotAndKart.Value);
-            if (!IsAiHost) return;
-            foreach (var slotAndKart in kartsBySlot)
-                if (aiSlots.Contains(slotAndKart.Key) && slotAndKart.Value != null && slotAndKart.Value.Progress.Finished)
-                    OnKartFinished(slotAndKart.Value, slotAndKart.Value.Progress);
+            awaitingMotionRecovery = HasGo && slot == LocalSlot;
+            aiFinishSent.Clear();
+            Debug.Log($"[OnlineRace] AI host is slot {slot}, epoch {epoch}.");
+            foreach (var ai in aiSlots)
+            {
+                var kart = KartOf(ai);
+                if (kart == null) continue;
+                if (remotes.TryGetValue(ai, out var remote) && remote != null) remote.ResetMotion();
+                HostOrFollow(ai, kart);
+                Powerups.OnlineItems.ForgetMotion(ai);
+            }
+        }
+
+        internal void CompleteMotionRecovery()
+        {
+            if (!awaitingMotionRecovery) return;
+            awaitingMotionRecovery = false;
+            foreach (var ai in aiSlots)
+            {
+                var kart = KartOf(ai);
+                if (kart == null) continue;
+                HostOrFollow(ai, kart);
+                if (kart.Progress.Finished) OnKartFinished(kart, kart.Progress);
+            }
         }
 
         void RemoveRacer(PlayerLeftRace left)
@@ -586,6 +668,7 @@ namespace MHK.Online
                 LocalLeft = true;
                 LocalLeftOutcome = left.outcome;
                 LocalLeftMessage = left.message ?? "";
+                if (!HasGo) planProblem = LocalLeftMessage;
                 var own = KartOf(left.slot);
                 if (own != null) own.ControlsEnabled = false;
                 Debug.Log($"[OnlineRace] Removed from the race (outcome {left.outcome}): {left.message}");

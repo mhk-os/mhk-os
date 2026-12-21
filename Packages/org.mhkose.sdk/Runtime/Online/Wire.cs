@@ -276,6 +276,13 @@ namespace MHK.Online
             }
         }
 
+        internal WireReader Body(int maxLength)
+        {
+            var count = VarUInt();
+            if (count > maxLength) throw new WireFormatException($"Body exceeds {maxLength} bytes.");
+            return new WireReader(data, Take(count), count);
+        }
+
         public byte[] Bytes(int maxLength)
         {
             var count = VarUInt();

@@ -80,13 +80,17 @@ namespace MHK.Race
             gameObject.AddComponent<UI.OnlineNotices>();
             var loaded = new RaceLoaded
             {
+                trackId = Track.Id.ToLowerInvariant(),
                 trackVersion = Variant.ContentVersion,
                 variant = Variant.Key,
                 laps = IsBattle ? 0 : Mathf.Clamp(Laps, 1, RaceProtocol.MaxLaps),
-                effects = OnlineRace.EffectTable(OnlineLobby.Current != null ? OnlineLobby.Current.settings.packs : null),
+                effects = OnlineRace.EffectTable(GameRoot.Instance.Content, OnlineLobby.Current != null ? OnlineLobby.Current.settings.packs : null),
             };
-            Powerups.NetItemContent.Fill(loaded, this);
+            if (!IsBattle && Variant.Key != Online.Setup.variant)
+                for (var i = 0; i < Variant.Set.Modifiers.Count; i++)
+                    if (Variant.Set.Modifiers[i].IsCourse) loaded.course = Variant.OptionOf(i).Id.ToLowerInvariant();
             Powerups.OnlineItems.Begin(Online);
+            Powerups.NetItemContent.Fill(loaded, this);
             Online.SendLoaded(loaded);
         }
 

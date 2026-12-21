@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
+    [System.Serializable]
+    public struct GameplayDependency
+    {
+        public string packId;
+        [Min(1)] public int version;
+    }
+
     /// <summary>
     /// A mod: a named bundle of content definitions. The original games ship as the 'core' mod exactly like third-party
     /// mods (an <c>.mhkmod</c> AssetBundle in the build's mods folder, see <see cref="ModLoader"/>) and can be disabled.
@@ -16,6 +23,10 @@ namespace MHK.Modding
         public string author;
         [Tooltip("Commit of the repository the pack was built from, written by the mod build. Leave it empty in the project.")]
         public string version;
+        [Min(1), Tooltip("Bump this for changes to simulation or the meaning of an online event. Keep it for art, sound and platform builds.")]
+        public int gameplayVersion = 1;
+        [Tooltip("Other packs this pack needs to race, with their exact gameplay versions. Omit optional cosmetics.")]
+        public List<GameplayDependency> gameplayDependencies = new();
         [TextArea] public string description;
         [Tooltip("Default place in the mod load order: a higher value is higher in the Mods screen list and replaces content " +
                  "with the same id of the mods below (logged at load). The player can reorder mods.")]
