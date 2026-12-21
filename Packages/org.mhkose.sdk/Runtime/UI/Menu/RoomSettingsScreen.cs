@@ -202,7 +202,7 @@ namespace MHK.UI
         {
             var list = new List<string>();
             foreach (var m in ContentManifests.Build(Registry))
-                if (m.items.Count > 0 && !string.Equals(m.packId, ContentManifests.GamePackId, StringComparison.OrdinalIgnoreCase)) list.Add(m.packId);
+                if (m.hasGameplay && !string.Equals(m.packId, ContentManifests.GamePackId, StringComparison.OrdinalIgnoreCase)) list.Add(m.packId);
             return list;
         }
 
@@ -341,6 +341,8 @@ namespace MHK.UI
                 chips.Clear();
                 var n = TracksOf(id);
                 var battle = settings.mode == RoomMode.BattleSet;
+                var pack = OnlineUi.FindPack(id);
+                if (pack != null) InfoChips.Add(chips, "extension", $"v{pack.gameplayVersion}", $"Gameplay: {id} @ {pack.gameplayVersion}");
                 InfoChips.Add(chips, battle ? "swords" : "map", string.Format(battle ? arenasFormat : tracksFormat, n), null,
                     n > 0 ? InfoChipState.Normal : InfoChipState.Off);
             }

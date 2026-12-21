@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MHK.Core;
+using MHK.Modding;
 
 namespace MHK.Online
 {
@@ -34,6 +35,7 @@ namespace MHK.Online
         public const ushort KickMember = 269;
         /// <summary>cupId, trackIds (the cup's tracks in race order) → empty: the owner of an owner-pick race room starts a cup as the next set.</summary>
         public const ushort StartCup = 270;
+        public const ushort Spectate = 271;
     }
 
     /// <summary>Push types of lobbies and the race results (their own numbering, see <see cref="PushType"/>).</summary>
@@ -63,6 +65,9 @@ namespace MHK.Online
         Arena = 7,
         /// <summary>A track with the arena layout that also hosts races (race track and arena at once).</summary>
         RaceableArena = 8,
+        Overlay = 9,
+        Option = 10,
+        Modifier = 11,
     }
 
     /// <summary>RoomSettings.mode and LobbySummary.mode (u8).</summary>
@@ -112,6 +117,7 @@ namespace MHK.Online
     public static class LobbyLimits
     {
         public const int PackId = 64, Commit = 40, ContentId = 96, AnnouncedPacks = 64, Variant = 128;
+        public const int Release = 96, Issues = 256, Issue = 512;
         public const int ManifestItems = 4096, RoomName = 32, LobbyName = 64, RoomPacks = 32;
         public const int Lobbies = 500, Members = 50, Code = 8, RaceRows = 50, KickReason = 256, Message = 256;
         public const int ItemOdds = 64, Username = 20, Country = 2, Laps = 100, AiDrivers = 49, TrackIds = 35;
@@ -206,17 +212,59 @@ namespace MHK.Online
         public static PackRef Read(WireReader r) => new() { packId = r.String(LobbyLimits.PackId), commit = r.String(LobbyLimits.Commit) };
     }
 
-    /// <summary>Request 256: every enabled pack by id and commit.</summary>
+    public sealed class GameplayPack
+    {
+        public string packId, release, commit;
+        public int version;
+        public readonly List<GameplayDependency> requires = new();
+        public readonly List<(string track, string option, string overlay, bool isDefault)> bindings = new();
+
+        internal void Write(WireWriter w)
+        {
+            w.String(packId, LobbyLimits.PackId);
+            w.I32(version);
+            w.String(release ?? "", LobbyLimits.Release);
+            w.String(commit ?? "", LobbyLimits.Commit);
+            WriteVersions(w, requires);
+            w.ListCount(bindings.Count, LobbyLimits.ManifestItems);
+            foreach (var (track, option, overlay, isDefault) in bindings)
+            {
+                w.String(track, LobbyLimits.ContentId);
+                w.String(option, LobbyLimits.ContentId);
+                w.String(overlay, LobbyLimits.ContentId);
+                w.Bool(isDefault);
+            }
+        }
+
+        internal static void WriteVersions(WireWriter w, List<GameplayDependency> versions)
+        {
+            w.ListCount(versions.Count, LobbyLimits.AnnouncedPacks);
+            foreach (var dep in versions)
+            {
+                w.String(dep.packId, LobbyLimits.PackId);
+                w.I32(dep.version);
+            }
+        }
+    }
+
+    /// <summary>ContentHello announces gameplay versions separately from cache keys.</summary>
     public sealed class ContentHelloRequest
     {
         public int rulesVersion;
         public List<PackRef> packs = new();
+        public List<GameplayPack> gameplay;
+        public string problem;
 
         public void Write(WireWriter w)
         {
             w.I32(rulesVersion);
             w.ListCount(packs.Count, LobbyLimits.AnnouncedPacks);
             foreach (var p in packs) p.Write(w);
+            if (gameplay == null) return;
+            w.U8(10);
+            w.ListCount(gameplay.Count, LobbyLimits.AnnouncedPacks);
+            foreach (var p in gameplay) p.Write(w);
+            w.String(LobbyWire.Clip(problem, LobbyLimits.Issue), LobbyLimits.Issue);
         }
     }
 
@@ -248,6 +296,8 @@ namespace MHK.Online
     /// <summary>The gameplay content of one pack version (ContentManifests).</summary>
     public sealed class PackManifest
     {
+        public readonly GameplayPack gameplay = new();
+        public bool hasGameplay;
         public string packId = "";
         public string commit = "";
         public int rulesVersion;
@@ -258,6 +308,11 @@ namespace MHK.Online
             w.String(packId, LobbyLimits.PackId);
             w.String(commit, LobbyLimits.Commit);
             w.I32(rulesVersion);
+            WriteItems(w);
+        }
+
+        internal void WriteItems(WireWriter w)
+        {
             w.ListCount(items.Count, LobbyLimits.ManifestItems);
             foreach (var item in items)
             {
@@ -441,6 +496,8 @@ namespace MHK.Online
         public string kartId = "";
         /// <summary>Private rooms.</summary>
         public bool ready;
+        public bool spectating, blocked;
+        public bool Participating => !spectating && !blocked;
         public bool owner;
         public bool moderator;
         /// <summary>Racing in the current race (false while a race runs: waiting for the next one).</summary>
@@ -558,6 +615,13 @@ namespace MHK.Online
         public static AiDriver Read(WireReader r) => new() { characterId = r.String(LobbyLimits.ContentId), kartId = r.String(LobbyLimits.ContentId), setPoints = r.I32() };
     }
 
+    public sealed class LiveStanding
+    {
+        public string username, characterId;
+        public byte lap, health;
+        public bool finished, eliminated;
+    }
+
     /// <summary>Everything about the lobby the player is in (push 256 and the answer of joins).</summary>
     public sealed class LobbyState
     {
@@ -587,6 +651,11 @@ namespace MHK.Online
         public string cupId = "";
         /// <summary>Tracks of <see cref="cupId"/> in race order; empty without it.</summary>
         public List<string> cupTrackIds = new();
+        public uint revision;
+        public bool compareOnly;
+        public readonly List<GameplayDependency> requirements = new();
+        public List<string> issues = new();
+        public readonly List<LiveStanding> standings = new();
 
         public LobbyPhase Phase => summary.phase;
         public bool IsPrivate => !summary.isPublic;
@@ -629,6 +698,27 @@ namespace MHK.Online
             foreach (var d in aiDrivers) d.Write(w);
             w.String(cupId, LobbyLimits.ContentId);
             LobbyWire.Strings(w, cupTrackIds, LobbyLimits.CupTracks, LobbyLimits.ContentId);
+            if (revision == 0) return;
+            w.U8(10);
+            w.U32(revision);
+            w.Bool(compareOnly);
+            GameplayPack.WriteVersions(w, requirements);
+            foreach (var member in members)
+            {
+                w.Bool(member.spectating);
+                w.Bool(member.blocked);
+            }
+            LobbyWire.Strings(w, issues, LobbyLimits.Issues, LobbyLimits.Issue);
+            w.ListCount(standings.Count, LobbyLimits.RaceRows);
+            foreach (var row in standings)
+            {
+                w.String(row.username, LobbyLimits.Username);
+                w.String(row.characterId, LobbyLimits.ContentId);
+                w.U8(row.lap);
+                w.U8(row.health);
+                w.Bool(row.finished);
+                w.Bool(row.eliminated);
+            }
         }
 
         public static LobbyState Read(WireReader r)
@@ -649,6 +739,25 @@ namespace MHK.Online
             for (var i = 0; i < count; i++) s.aiDrivers.Add(AiDriver.Read(r));
             s.cupId = r.String(LobbyLimits.ContentId);
             s.cupTrackIds = LobbyWire.Strings(r, LobbyLimits.CupTracks, LobbyLimits.ContentId);
+            if (r.Remaining == 0 || r.U8() != 10) return s;
+            s.revision = r.U32();
+            s.compareOnly = r.Bool();
+            count = r.ListCount(LobbyLimits.AnnouncedPacks, 5);
+            for (var i = 0; i < count; i++)
+                s.requirements.Add(new GameplayDependency { packId = r.String(LobbyLimits.PackId), version = r.I32() });
+            foreach (var member in s.members)
+            {
+                member.spectating = r.Bool();
+                member.blocked = r.Bool();
+            }
+            s.issues = LobbyWire.Strings(r, LobbyLimits.Issues, LobbyLimits.Issue);
+            count = r.ListCount(LobbyLimits.RaceRows, 6);
+            for (var i = 0; i < count; i++)
+                s.standings.Add(new LiveStanding
+                {
+                    username = r.String(LobbyLimits.Username), characterId = r.String(LobbyLimits.ContentId),
+                    lap = r.U8(), health = r.U8(), finished = r.Bool(), eliminated = r.Bool(),
+                });
             return s;
         }
     }

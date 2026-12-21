@@ -211,6 +211,11 @@
 .lob-phase { -unity-font-definition: var(--font-display); font-size: 34px; color: var(--mhk-gray-900); margin: 0; padding: 0; }
 .lob-phase-sub { font-size: 17px; color: var(--mhk-gray-500); white-space: normal; margin: 0; padding: 0; }
 .lob-countdown { -unity-font-definition: var(--font-display); font-size: 52px; color: var(--mhk-accent-deep); min-width: 80px; -unity-text-align: middle-right; margin: 0; padding: 0; }
+.panel.lob-review { padding: 14px 22px; margin-bottom: 16px; max-height: 48%; flex-shrink: 0; border-left-width: 6px; border-left-color: var(--mhk-accent-deep); }
+.lob-review-title { -unity-font-definition: var(--font-display); color: var(--mhk-gray-900); font-size: 26px; padding: 0; margin: 0 0 6px 0; }
+.lob-review-scroll { flex-shrink: 1; min-height: 36px; max-height: 156px; }
+.lob-review-text, .lob-review-help { white-space: normal; font-size: 18px; color: var(--mhk-gray-700); margin: 0; padding: 0; }
+.lob-review-help { margin-top: 8px; -unity-font-definition: var(--font-bold); color: var(--mhk-gray-900); }
 .lob-members-scroll { flex-grow: 1; flex-shrink: 1; min-height: 0; }
 .lob-members { flex-direction: row; flex-wrap: wrap; }
 .mem-card {

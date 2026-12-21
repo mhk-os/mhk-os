@@ -111,6 +111,38 @@ namespace MHK.Race
             if (!Finished && track != null && crossings - 1 >= totalLaps) Finish(lapStartTime, totalLaps);
         }
 
+        // Merely changing the displayed lap leaves the old crossing count in control on the next step.
+        // Rebase the line side and checkpoint stage at the restored pose before resuming the driver.
+        internal void RestoreMotion(int lap, float distance)
+        {
+            Mirror = Remote = false;
+            if (Finished) return;
+            Lap = crossings = Mathf.Clamp(lap, 0, totalLaps);
+            RaceDistance = distance;
+            lapsCounted = crossings;
+            var completed = Mathf.Max(0, crossings - 1);
+            if (LapTimes.Count > completed)
+            {
+                for (var i = completed; i < LapTimes.Count; i++) lapStartTime -= LapTimes[i];
+                LapTimes.RemoveRange(completed, LapTimes.Count - completed);
+                BestLap = -1f;
+                foreach (var duration in LapTimes)
+                    if (BestLap < 0f || duration < BestLap) BestLap = duration;
+            }
+            if (track == null || !track.HasMainPath) return;
+            var path = track.MainPath;
+            lapDistance = Mathf.Clamp(distance - (crossings - 1) * path.Length, 0f, path.Length);
+            lineSide = SideOfLine(lapDistance);
+            stage = 0;
+            while (stage < path.CheckpointCount && lapDistance >= path.GetCheckpointDistance(stage)) stage++;
+            lastCrossForward = crossings > 0 && lineSide >= 0f;
+            undoStage = -1;
+            LastSafeDistance = lapDistance;
+            safeBranch = -1;
+            RespawnOverride = null;
+            ResetProjection();
+        }
+
         /// <summary>
         /// Online end at the line. Someone finished, so this racer finishes the next time a lap counts at the line, also
         /// with fewer laps than the race has.

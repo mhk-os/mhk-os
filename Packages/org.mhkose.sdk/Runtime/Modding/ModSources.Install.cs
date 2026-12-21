@@ -215,14 +215,15 @@ namespace MHK.Modding
         /// </summary>
         internal static void ApplyPending()
         {
-            foreach (var root in new[] { ModsFolder, PacksFolder })
+            foreach (var kind in new[] { Kind.Mod, Kind.AssetPack })
             {
+                var root = RootOf(kind);
                 try
                 {
                     if (!Directory.Exists(root)) continue;
                     foreach (var suffix in new[] { OldSuffix, StagingSuffix, PendingSuffix })
                         foreach (var dir in Directory.GetDirectories(root, ".*" + suffix))
-                            ApplyHidden(root, PackIdOf(dir, suffix), suffix, dir);
+                            ApplyHidden(kind, root, PackIdOf(dir, suffix), suffix, dir);
                     foreach (var marker in Directory.GetFiles(root, ".*" + RemoveSuffix))
                     {
                         DeleteFolder(InstalledFolder(root, PackIdOf(marker, RemoveSuffix)));
@@ -251,12 +252,18 @@ namespace MHK.Modding
             RaiseChanged();
         }
 
-        static void ApplyHidden(string root, string packId, string suffix, string dir)
+        static void ApplyHidden(Kind kind, string root, string packId, string suffix, string dir)
         {
             if (string.IsNullOrEmpty(packId)) return;
             if (suffix == StagingSuffix) DeleteFolder(dir);
             else if (suffix == PendingSuffix)
             {
+                // A different game build may have staged this update while its bundles were locked.
+                if (kind == Kind.Mod)
+                {
+                    var manifest = ModManifest.Parse(ReadText(Path.Combine(dir, ManifestFile)));
+                    if (manifest == null || manifest.packId != packId || !ModSdk.IsCompatible(manifest.sdkApi)) return;
+                }
                 if (!Replace(root, packId, dir)) Debug.Log($"[ModSources] Pending install of '{packId}' applied.");
             }
             else if (Directory.Exists(InstalledFolder(root, packId))) DeleteFolder(dir);

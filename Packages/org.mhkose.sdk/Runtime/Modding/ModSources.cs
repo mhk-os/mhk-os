@@ -55,7 +55,7 @@ namespace MHK.Modding
 
             internal Release latest;
             internal bool newestNeedsNewerGame, newestNeedsModUpdate, busy;
-            internal int installedSdkBuild;
+            internal bool installedModProblem;
             internal string installedTag;
             internal CancellationTokenSource pause;
 

@@ -16,7 +16,8 @@ namespace MHK.Online
         const int CutRepeat = 3;
         // Moved further than this between two states (m, plus twice the distance its speed explains): a teleport.
         const float TeleportSlack = 3f;
-        const double StallMs = 1000;
+        // Sample once per physics step. All stand-ins render against the same instant.
+        internal double? ServerStepTick { get; private set; }
 
         /// <summary>
         /// A kart whose states this client sends (its own; the AI karts while it hosts them) and what the teleport check
@@ -52,7 +53,7 @@ namespace MHK.Online
         readonly List<KartState> aiStates = new();
         readonly List<int> aiStateSlots = new();
         readonly Dictionary<int, RemoteKart> remotes = new();
-        readonly Dictionary<string, int> effectIndex = new();
+        readonly Dictionary<string, int> effectIndex = new(System.StringComparer.OrdinalIgnoreCase);
         readonly List<StatusEffectDefinition> remoteEffects = new();
         Kart localKart;
         SentKart localSent;
@@ -93,39 +94,16 @@ namespace MHK.Online
         /// <summary>The receive clock of the realtime channel (Unix ms, monotonic).</summary>
         public double LocalNowMs => udp != null ? udp.LocalNowMs : Time.realtimeSinceStartupAsDouble * 1000.0;
 
-        /// <summary>
-        /// Other racers are in the race but nothing new comes from them for over a second (the HUD shows a connection
-        /// icon): no World at all, or after GO, Worlds whose states all stopped advancing (the server repeats the
-        /// latest state of a racer it hears nothing from).
-        /// </summary>
-        public bool ConnectionTrouble
-        {
-            get
-            {
-                if (udp == null || Loaded == null || !AnyRemoteRacing()) return false;
-                var now = udp.LocalNowMs;
-                var last = udp.LastWorldMs;
-                if (last < 0 ? HasGo : now - last > StallMs) return true;
-                return HasGo && SecondsToGo < -StallMs / 1000.0 && lastFreshMs >= 0 && now - lastFreshMs > StallMs;
-            }
-        }
+        /// <summary>The connection icon covers individual stalled streams even if the rest of the grid is moving.</summary>
+        public bool ConnectionTrouble => Recovering || (udp != null && Loaded != null && HasGo &&
+            HasStaleMotion(udp.LocalNowMs, ClockSynced ? -SecondsToGo * RaceProtocol.TickRate : Tick));
 
-        bool AnyRemoteRacing()
+        bool HasStaleMotion(double nowMs, double serverTick)
         {
-            foreach (var slot in remotes.Keys)
-                if (!leftSlots.Contains(slot)) return true;
+            if (serverTick <= RaceProtocol.TickRate) return false;
+            foreach (var pair in remotes)
+                if (!leftSlots.Contains(pair.Key) && pair.Value != null && pair.Value.Stalled(nowMs, serverTick)) return true;
             return false;
-        }
-
-        // Newest tick per other racer and when any of them last advanced (receive clock), for ConnectionTrouble.
-        readonly Dictionary<int, int> newestTick = new();
-        double lastFreshMs = -1;
-
-        void NoteFresh(int slot, int tick, double receivedMs)
-        {
-            if (newestTick.TryGetValue(slot, out var known) && tick <= known) return;
-            newestTick[slot] = tick;
-            if (tick > 0) lastFreshMs = receivedMs;
         }
 
         /// <summary>Queues the newest state of each shot or drop for the next datagram with room.</summary>
@@ -168,7 +146,7 @@ namespace MHK.Online
                     remote.Release();
                     remotes.Remove(slot);
                 }
-                if (!hostedAi.ContainsKey(slot)) hostedAi.Add(slot, new SentKart(kart, slot) { cutPending = followed ? CutRepeat : 0 });
+                if (!hostedAi.ContainsKey(slot)) hostedAi.Add(slot, new SentKart(kart, slot) { cutPending = Epoch > 1 ? CutRepeat : 0 });
                 return;
             }
             if (hostedAi.Remove(slot, out var sent))
@@ -179,6 +157,48 @@ namespace MHK.Online
                     if ((reports[i].useId >> 24) - 1 == slot) reports.RemoveAt(i);
             }
             if (!followed) remotes[slot] = RemoteKart.Follow(kart, slot, this);
+        }
+
+        // Restore the server's accepted pose, never an interpolation or a prediction. A takeover
+        // can arrive before this client has seen any of the previous host's UDP traffic.
+        internal void RestoreMotion(int slot, KartState state)
+        {
+            var kart = KartOf(slot);
+            if (kart == null) return;
+            if (remotes.TryGetValue(slot, out var remote) && remote != null)
+            {
+                remote.ResetMotion();
+                remote.Push(state, Time.timeAsDouble, LocalNowMs);
+                if (IsAi(slot) && AiHostSlot == LocalSlot)
+                {
+                    remote.Release();
+                    remotes.Remove(slot);
+                }
+                else
+                {
+                    remote.SnapToLatest();
+                    RemoteState?.Invoke(slot, state);
+                    return;
+                }
+            }
+            else
+            {
+                var input = RemoteKart.InputOf(state, state.steer);
+                kart.Physics.StepRemote(state.pos, state.rot, state.vel, state.steer, input.throttle > 0f, input.brake > 0f,
+                    state.Has(KartStateFlags.Airborne), state.Has(KartStateFlags.Intangible), true, Time.fixedDeltaTime, state.pos);
+                kart.Physics.Body.angularVelocity = Vector3.zero;
+                kart.Physics.Body.linearVelocity = state.vel;
+                kart.Physics.PrimeInput(state.steer, input.throttle > 0f, input.brake > 0f);
+                kart.SetRemoteInput(input);
+                kart.ControlsEnabled = state.Has(KartStateFlags.ControlsEnabled);
+                kart.SetHeadlights(state.Has(KartStateFlags.Headlights));
+                kart.RestoreHealth(state.health);
+                kart.Progress.RestoreMotion(state.lap, state.raceDistance);
+            }
+            // The old owner may have disconnected on the grid, before enabling the driver at GO.
+            if (state.tick == 0 && Tick > 0 && !kart.Progress.Finished && !kart.Eliminated) kart.ControlsEnabled = true;
+            if (IsAi(slot) && state.Has(KartStateFlags.Finished) && !kart.Progress.Finished)
+                kart.Progress.ForceFinish(state.tick / (float)RaceProtocol.TickRate);
         }
 
         void ReleaseSentKarts()
@@ -211,7 +231,6 @@ namespace MHK.Online
                 if (r.slot != LocalSlot && !leftSlots.Contains(r.slot) && !(IsAiHost && IsAi(r.slot)))
                 {
                     rttBySlot[r.slot] = r.rttMs;
-                    NoteFresh(r.slot, r.state.tick, r.receivedMs);
                     if (remotes.TryGetValue(r.slot, out var remote) && remote != null)
                         remote.Push(r.state, gameClockKnown ? r.receivedMs / 1000.0 + gameMinusUdpSeconds : frame - System.Math.Max(0.0, (now - r.receivedMs) / 1000.0),
                             r.receivedMs);
@@ -274,6 +293,7 @@ namespace MHK.Online
             var body = k.Physics.Body;
             var pos = body.position;
             var vel = body.linearVelocity;
+            s.cursor = EventCursor;
             s.tick = Mathf.Max(0, Tick - 1);
             s.pos = pos;
             s.rot = body.rotation;
@@ -337,7 +357,7 @@ namespace MHK.Online
         public IReadOnlyList<StatusEffectDefinition> EffectsOf(KartState s)
         {
             remoteEffects.Clear();
-            if (Loaded == null) return remoteEffects;
+            if (PlanRevision == 0) return remoteEffects;
             var effectIds = Loaded.effects;
             var content = Core.GameRoot.Instance.Content;
             foreach (var index in s.effects)

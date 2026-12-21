@@ -67,7 +67,9 @@ namespace MHK.Editor.Modding.Import
             c.DestroyModels();
             c.Library.Save();
             if (!EditorSceneManager.SaveScene(scene, c.ScenePath)) throw new IOException("cannot save " + c.ScenePath);
-            if (c.Settings.chunkLargeMeshes && MeshChunker.ChunkScene(scene).chunked.Count > 0) EditorSceneManager.SaveScene(scene);
+            var changed = TrackObjectIds.Bake(scene);
+            if (c.Settings.chunkLargeMeshes && MeshChunker.ChunkScene(scene).chunked.Count > 0) changed = true;
+            if (changed && !EditorSceneManager.SaveScene(scene)) throw new IOException("cannot save " + c.ScenePath);
             TrackDefinitionWriter.Write(c);
             Debug.Log($"[Import] Track {c.Id}: {path.Count} path nodes ({path.Length:0} m), {runtime.Routes.Count} routes, " +
                       $"{slots} grid slots, {items} item boxes, kill height {runtime.killHeight:0.0} → {c.ScenePath}");

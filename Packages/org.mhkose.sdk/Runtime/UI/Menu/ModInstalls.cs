@@ -32,6 +32,7 @@ namespace MHK.UI
         public static void ReloadContent()
         {
             GameRoot.Instance.SaveSettings();
+            if (MHK.Online.OnlineLobby.InLobby) MenuFlow.OpenOnStart = typeof(LobbyScreen);
             SceneFlow.ReloadContent();
         }
     }

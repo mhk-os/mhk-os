@@ -21,6 +21,7 @@ namespace MHK.Online
         /// <summary>One other kart's state from a World datagram (another racer's, or an AI kart another client hosts).</summary>
         public sealed class Received
         {
+            public uint epoch;
             public int slot;
             public int rttMs;
             /// <summary><see cref="LocalNowMs"/> when the datagram arrived.</summary>
@@ -32,8 +33,8 @@ namespace MHK.Online
         const int ClockSamples = 16;
         const int MaxSampleRttMs = 5000;
         const double RttSmoothing = 1.0 / 8.0;
-        // Payload bytes of a State or AiStates datagram besides its one count byte.
-        const int EntryRoom = RaceProtocol.UdpMaxDatagram - RaceProtocol.UdpHeaderSize - RaceProtocol.UdpMacSize - 1;
+        const int MotionHeaderSize = sizeof(long) + sizeof(uint);
+        const int EntryRoom = RaceProtocol.UdpMaxDatagram - RaceProtocol.UdpHeaderSize - RaceProtocol.UdpMacSize - MotionHeaderSize - 1;
 
         readonly string host;
         readonly int port;
@@ -41,8 +42,7 @@ namespace MHK.Online
         readonly byte[] key;
         readonly Stopwatch watch = Stopwatch.StartNew();
         readonly long epochMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        readonly ConcurrentQueue<Received> incoming = new();
-        readonly ConcurrentQueue<Received> pool = new();
+        readonly WorldStream stream;
         readonly object clockLock = new();
         readonly Thread thread;
         readonly CancellationTokenSource stop = new();
@@ -70,13 +70,14 @@ namespace MHK.Online
         long bytesUp, bytesDown, datagramsUp, datagramsDown, worlds, dropped;
         double lastWorldMs = -1;
 
-        public OnlineRaceUdp(string host, int port, ulong token, byte[] key)
+        public OnlineRaceUdp(string host, RaceSetup setup, uint epoch)
         {
             this.host = host;
-            this.port = port;
-            this.token = token;
-            this.key = key ?? Array.Empty<byte>();
-            stateMac = new HMACSHA256(this.key);
+            port = setup.udpPort;
+            token = setup.udpToken;
+            key = setup.udpKey ?? Array.Empty<byte>();
+            stream = new WorldStream(setup.raceId, epoch);
+            stateMac = new HMACSHA256(key);
             thread = new Thread(Run) { IsBackground = true, Name = "MHK race UDP" };
             thread.Start();
         }
@@ -135,14 +136,13 @@ namespace MHK.Online
         public long Dropped => Interlocked.Read(ref dropped);
 
         /// <summary>Next received state for the main thread; give it back with <see cref="Recycle"/>.</summary>
-        public bool TryReceive(out Received r) => incoming.TryDequeue(out r);
+        public bool TryReceive(out Received r) => stream.TryReceive(out r);
 
-        public void Recycle(Received r)
-        {
-            if (r != null) pool.Enqueue(r);
-        }
+        public void Recycle(Received r) => stream.Recycle(r);
 
-        /// <summary>Sends a State datagram: <paramref name="state"/> and up to 30 piggybacked projectile reports (main thread).</summary>
+        public void ChangeEpoch(uint epoch) => stream.Epoch = epoch;
+
+        /// <summary>Sends a State datagram with its piggybacked projectile reports (main thread).</summary>
         public void SendState(KartState state, List<ProjectileReport> reports, int reportStart, int reportCount)
         {
             var s = socket;
@@ -150,14 +150,14 @@ namespace MHK.Online
             var w = stateWriter;
             w.Clear();
             Header(w, RaceProtocol.UdpState);
-            state.Write(w);
+            state.WriteMotion(w);
             w.U8((byte)reportCount);
             for (var i = 0; i < reportCount; i++) reports[reportStart + i].Write(w);
             Send(s, w, stateMac, stateHash);
         }
 
         /// <summary>Most reports one State can carry next to <paramref name="state"/> (datagram limit).</summary>
-        public static int ReportCapacity(KartState state) => (EntryRoom - state.EncodedSize) / ProjectileReport.Size;
+        public static int ReportCapacity(KartState state) => (EntryRoom - state.MotionSize) / ProjectileReport.Size;
 
         /// <summary>
         /// Sends an AiStates datagram (AI host, main thread): the states of AI slots <paramref name="slots"/>, entries
@@ -174,7 +174,7 @@ namespace MHK.Online
             for (var i = start; i < start + count; i++)
             {
                 RaceWire.U8(w, slots[i]);
-                states[i].Write(w);
+                states[i].WriteMotion(w);
             }
             Send(s, w, stateMac, stateHash);
         }
@@ -186,7 +186,7 @@ namespace MHK.Online
             var n = 0;
             while (start + n < states.Count && n < byte.MaxValue)
             {
-                room -= 1 + states[start + n].EncodedSize;
+                room -= 1 + states[start + n].MotionSize;
                 if (room < 0) break;
                 n++;
             }
@@ -194,12 +194,17 @@ namespace MHK.Online
         }
 
         // The sequence number is written last, under sendLock together with the MAC and the send, so datagrams leave in
-        // the order of their numbers whichever thread sends them (the server drops anything not newer than the newest).
+        // the order of their numbers whichever thread sends them.
         void Header(WireWriter w, byte type)
         {
             w.U8(type);
             w.U64(token);
             w.U32(0);
+            if (type != RaceProtocol.UdpPing)
+            {
+                w.I64(stream.RaceId);
+                w.U32(stream.Epoch);
+            }
         }
 
         void Send(Socket s, WireWriter w, HMACSHA256 mac, byte[] hash)
@@ -371,60 +376,92 @@ namespace MHK.Online
             }
         }
 
-        // Newest tick received per slot (receive thread), -1 before the first state. The server splits a World into
-        // several datagrams when it is large, so a datagram that arrives late still carries karts nothing newer came for.
-        readonly int[] newestTicks = NewTicks();
-        readonly uint[] gridSequence = new uint[256];
-
-        static int[] NewTicks()
-        {
-            var ticks = new int[256];
-            for (var i = 0; i < ticks.Length; i++) ticks[i] = -1;
-            return ticks;
-        }
-
-        // Before GO each tick is zero. Order those poses by sequence per slot and never let a late grid packet
-        // rewind a racing kart or its launch velocity.
         void World(WireReader r, uint sequence)
         {
-            r.I64(); // serverTime: the race clock comes from the ticks
-            var n = r.U8();
             var now = LocalNowMs;
-            var fresh = 0;
-            for (var i = 0; i < n; i++)
-            {
-                if (!pool.TryDequeue(out var e)) e = new Received();
-                try
-                {
-                    e.slot = r.U8();
-                    e.rttMs = r.U16();
-                    e.state.Read(r);
-                }
-                catch (WireFormatException)
-                {
-                    pool.Enqueue(e);
-                    throw;
-                }
-                var tick = e.state.tick;
-                var previous = newestTicks[e.slot];
-                if (tick < previous || (tick == previous && (tick != 0 || sequence <= gridSequence[e.slot])))
-                {
-                    pool.Enqueue(e);
-                    continue;
-                }
-                newestTicks[e.slot] = tick;
-                if (tick == 0) gridSequence[e.slot] = sequence;
-                e.receivedMs = now;
-                incoming.Enqueue(e);
-                fresh++;
-            }
-            if (n > 0 && fresh == 0)
+            if (!stream.Read(r, sequence, now))
             {
                 Interlocked.Increment(ref dropped);
                 return;
             }
             Interlocked.Increment(ref worlds);
             Interlocked.Exchange(ref lastWorldMs, now);
+        }
+
+        // A split World can arrive backwards. Order snapshots per slot, never by a global packet number.
+        internal sealed class WorldStream
+        {
+            struct Latest
+            {
+                public uint epoch, sequence;
+                public int tick;
+            }
+
+            readonly Latest[] latest = new Latest[RaceProtocol.MaxRacers];
+            readonly ConcurrentQueue<Received> incoming = new();
+            readonly ConcurrentQueue<Received> pool = new();
+            public readonly long RaceId;
+            public volatile uint Epoch;
+
+            public WorldStream(long raceId, uint epoch)
+            {
+                RaceId = raceId;
+                Epoch = epoch;
+            }
+
+            public void Recycle(Received r) => pool.Enqueue(r);
+
+            // An old packet can already be in the queue when the control connection changes owners.
+            public bool TryReceive(out Received r)
+            {
+                while (incoming.TryDequeue(out r))
+                {
+                    if (r.epoch == Epoch) return true;
+                    Recycle(r);
+                }
+                return false;
+            }
+
+            public bool Read(WireReader r, uint sequence, double receivedMs)
+            {
+                if (r.I64() != RaceId) return false;
+                var epoch = r.U32();
+                if (epoch != Epoch) return false;
+                r.I64(); // Server send time. Ping/Pong synchronizes the render clock.
+                var n = r.U8();
+                var fresh = false;
+                for (var i = 0; i < n; i++)
+                {
+                    var slot = r.U8();
+                    if (slot >= latest.Length) throw new WireFormatException("Invalid World slot.");
+                    if (!pool.TryDequeue(out var e)) e = new Received();
+                    try
+                    {
+                        e.epoch = epoch;
+                        e.slot = slot;
+                        e.rttMs = r.U16();
+                        e.state.ReadMotion(r);
+                    }
+                    catch (WireFormatException)
+                    {
+                        Recycle(e);
+                        throw;
+                    }
+                    var tick = e.state.tick;
+                    ref var prev = ref latest[slot];
+                    // Grid states all have tick zero. A new owner may start behind the old clock.
+                    if (tick < 0 || (prev.epoch == epoch && (sequence <= prev.sequence || tick < prev.tick || (tick == prev.tick && tick != 0))))
+                    {
+                        Recycle(e);
+                        continue;
+                    }
+                    prev = new Latest { epoch = epoch, sequence = sequence, tick = tick };
+                    e.receivedMs = receivedMs;
+                    incoming.Enqueue(e);
+                    fresh = true;
+                }
+                return fresh;
+            }
         }
 
         public void Dispose()

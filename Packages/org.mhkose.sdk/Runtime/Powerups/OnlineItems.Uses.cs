@@ -52,7 +52,7 @@ namespace MHK.Powerups
 
         [AutoStaticsCleanup] static readonly Dictionary<int, Use> uses = new();
         [AutoStaticsCleanup] static readonly List<int> endedUses = new();
-        // Reported hits per victim slot and use ((long)slot << 32 | use): the AI host reports one use hitting several karts.
+        // Confirmed hits per victim slot and use ((long)slot << 32 | use): the AI host can change during a use.
         [AutoStaticsCleanup] static readonly HashSet<long> hitsTaken = new();
         [AutoStaticsCleanup] static readonly HashSet<long> hitsSeen = new();
         [AutoStaticsCleanup] static readonly HashSet<string> unknownPowerups = new();
@@ -113,7 +113,7 @@ namespace MHK.Powerups
         /// Announces reported kart <paramref name="k"/>'s use <paramref name="useId"/> from the pose it was spawned at, with
         /// the target its behaviours chose (<see cref="PowerupBehaviour.ChosenTarget"/>).
         /// </summary>
-        internal static void SendUse(Kart k, int useId, Vector3 pos, Quaternion rot, bool backwards, GameObject spawned)
+        internal static bool SendUse(Kart k, int useId, Vector3 pos, Quaternion rot, bool backwards, GameObject spawned)
         {
             Kart target = null;
             if (spawned != null)
@@ -127,21 +127,22 @@ namespace MHK.Powerups
                             break;
                         }
                 }
-            race.Notify(new ItemUse
+            if (race.Notify(new ItemUse
             {
                 raceId = race.RaceId, useId = useId, tick = race.Tick, pos = pos, rot = rot, backwards = backwards,
-                targetSlot = race.SlotOf(target), slot = NotifySlot(k),
-            });
+                targetSlot = race.SlotOf(target), slot = NotifySlot(k), revision = k.Inventory.ExpectedRevision,
+            })) return true;
+            RejectUse(new ItemUseRejected { useId = useId });
+            return false;
         }
 
         // Another kart's use: spawned from the pose it was used at (a stand-in, an AI kart of another host too, is drawn
-        // ~100 ms behind) with the sender's target, then simulated up to now. An AI kart spends the charge here too.
+        // ~100 ms behind) with the sender's target, then simulated up to now. Inventory carries the AI charge count.
         static void SpawnRemote(ItemUsed m)
         {
             var owner = race.KartOf(m.slot);
             var def = Content.Get<PowerupDefinition>(m.powerupId);
-            if (race.IsAi(m.slot) && (!usesMade.TryGetValue(m.slot, out var made) || made < ItemUse.UseCount(m.useId)))
-                usesMade[m.slot] = ItemUse.UseCount(m.useId);
+            if (race.IsAi(m.slot)) AdvanceUseCounter(m.slot, (uint)m.useId);
             if (def == null && !race.IsAi(m.slot) && unknownPowerups.Add(m.powerupId))
                 race.Notify(new UnknownContent { raceId = race.RaceId, slot = m.slot, kind = PowerupContentKind, id = m.powerupId });
             if (owner == null || def == null || def.usePrefab == null || uses.ContainsKey(m.useId)) return;
@@ -164,7 +165,7 @@ namespace MHK.Powerups
             }
             AudioManager.PlaySfx(def.useSound, t);
             FastForward(m.useId, race.Tick - m.tick);
-            if (IsMirror(owner)) owner.Inventory.SpendShared(m.tick);
+            if (IsMirror(owner) && MHK.Core.GameRoot.Instance.Config.usingItemCancelsBuffs) owner.Effects.EndExclusiveBuffs();
         }
 
         static bool Finite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
@@ -195,7 +196,7 @@ namespace MHK.Powerups
             }
         }
 
-        // A cooldown refusal did not spend the predicted charge on the server.
+        // Discard the predicted launch. The server sends the remaining charges separately.
         static void RejectUse(ItemUseRejected m)
         {
             var useId = m.useId;
@@ -208,7 +209,7 @@ namespace MHK.Powerups
             var k = race.KartOf((useId >> 24) - 1);
             if (k == null || !IsReported(k)) return;
             k.Effects.RemoveUsage(useId);
-            k.Inventory.RejectUse(useId, m.reason);
+            if (k.Inventory.Awaiting(RaceProtocol.UseGrantBox, (uint)useId)) CancelPickup(k.Inventory);
         }
 
         static bool Alive(PowerupBehaviour b) => b != null && b.gameObject.activeSelf;
@@ -317,6 +318,17 @@ namespace MHK.Powerups
 
         // ---- Hits -------------------------------------------------------------------------------------------------
 
+        static long HitKey(int slot, int usage) => (long)slot << 32 | (uint)usage;
+
+        // A confirmed ray strike starts the shrink window. Its victim doesn't predict a health change.
+        internal static bool ReportShrink(Kart victim, StatusEffectDefinition effect, Kart source, int usage)
+        {
+            if (victim.Effects.Refuses(effect) || !IsReported(victim) || source == null || source == victim || usage == 0) return false;
+            if (!hitsTaken.Add(HitKey(race.SlotOf(victim), usage))) return false;
+            SendHitTaken(race.SlotOf(source), usage, effect.Id.ToLowerInvariant(), NotifySlot(victim));
+            return true;
+        }
+
         /// <summary>
         /// A hostile effect landed on <paramref name="victim"/> here. On a reported kart (<see cref="IsReported"/>): reported
         /// to the server (HitTaken), once per kart and use, hazards once per new effect.
@@ -325,7 +337,7 @@ namespace MHK.Powerups
         {
             if (!IsReported(victim)) return;
             var slot = race.SlotOf(victim);
-            if (usage != 0 ? !hitsTaken.Add((long)slot << 32 | (uint)usage) : !started) return;
+            if (usage != 0 ? !hitsTaken.Add(HitKey(slot, usage)) : !started) return;
             SendHitTaken(AttackerSlot(victim, source, usage), usage, def.Id, NotifySlot(victim));
         }
 
@@ -342,7 +354,7 @@ namespace MHK.Powerups
             if (!Active || usage == 0 || victim.IsGhost) return;
             var slot = race.SlotOf(victim);
             // Remember AI contacts too, but only their host decides hits on them.
-            if (slot < 0 || !hitsSeen.Add((long)slot << 32 | (uint)usage) || race.IsAiKart(victim)) return;
+            if (slot < 0 || !hitsSeen.Add(HitKey(slot, usage)) || race.IsAiKart(victim)) return;
             race.Notify(new HitSeen
             {
                 raceId = race.RaceId, victimSlot = slot, attackerSlot = AttackerSlot(victim, source, usage), useId = usage, effectId = def.Id, tick = race.Tick,
@@ -355,10 +367,16 @@ namespace MHK.Powerups
         {
             var victim = race.KartOf(m.victimSlot);
             if (victim == null || !victim.IsRemote) return;
+            if (m.useId != 0 && !hitsTaken.Add(HitKey(m.victimSlot, m.useId))) return;
             var def = Content.Get<StatusEffectDefinition>(m.effectId);
             if (def != null) victim.Effects.ShowRemote(def, race.KartOf(m.attackerSlot), -1f, m.useId);
-            if (m.useId == 0 || !uses.TryGetValue(m.useId, out var use)) return;
-            if (use.spawned > 0 && (!OwnsUse(m.useId) || hitsSeen.Contains((long)m.victimSlot << 32 | (uint)m.useId))) return;
+            ConfirmProjectile(m.victimSlot, m.useId, victim);
+        }
+
+        internal static void ConfirmProjectile(int victimSlot, int useId, Kart victim)
+        {
+            if (useId == 0 || !uses.TryGetValue(useId, out var use)) return;
+            if (use.spawned > 0 && (!OwnsUse(useId) || hitsSeen.Contains(HitKey(victimSlot, useId)))) return;
             var at = victim.transform.position;
             PowerupBehaviour hitter = null;
             var best = float.PositiveInfinity;
@@ -389,11 +407,11 @@ namespace MHK.Powerups
         static void OnHitForce(HitForce m)
         {
             var k = LocalKart;
-            if (k == null || k.IsGhost) return;
-            if (m.useId != 0) hitsTaken.Add((long)race.LocalSlot << 32 | (uint)m.useId);
+            if (k == null || k.IsGhost || hitsTaken.Contains(HitKey(race.LocalSlot, m.useId))) return;
+            var attacker = race.KartOf(m.attackerSlot);
+            // Only a successful application confirms itself through OnLocalHit.
             var def = Content.Get<StatusEffectDefinition>(m.effectId);
-            if (def != null) KartReactions.Apply(k, def, race.KartOf(m.attackerSlot), -1f, m.useId);
-            SendHitTaken(m.attackerSlot, m.useId, m.effectId, RaceProtocol.NoSlot);
+            if (def != null && def.hostile) KartReactions.Apply(k, def, attacker, -1f, m.useId);
         }
     }
 }

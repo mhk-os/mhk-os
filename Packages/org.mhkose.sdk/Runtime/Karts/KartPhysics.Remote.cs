@@ -4,6 +4,23 @@ namespace MHK.Karts
 {
     public partial class KartPhysics
     {
+        Vector3 remoteContactTravel;
+
+        internal void HoldRemote()
+        {
+            remoteContactTravel = Vector3.zero;
+            ForwardSpeed = 0f;
+            Throttle = BrakeAmount = 0f;
+        }
+
+        // A stand-in is deliberately drawn behind its owner. The victim can also be touched along the short
+        // part of the owner's path already received but not drawn yet (never across a cut).
+        internal Vector3 RemoteContactPosition(Vector3 point)
+        {
+            var start = Body.position;
+            return start + remoteContactTravel * Core.GeometryUtil.SegmentT(point, start, remoteContactTravel, 1e-8f);
+        }
+
         /// <summary>
         /// One tick of a remote racer's kinematic stand-in (<see cref="Kart.IsRemote"/>): moves the body to the
         /// interpolated pose and sets the state the visuals, sounds, the camera and item targeting read, derived from the
@@ -12,11 +29,15 @@ namespace MHK.Karts
         /// intangible whatever the state says.
         /// </summary>
         internal void StepRemote(Vector3 position, Quaternion rotation, Vector3 velocity, float steer01, bool throttle, bool brake, bool airborne,
-            bool intangible, bool snap, float h)
+            bool intangible, bool snap, float h, Vector3 contactEnd)
         {
             physicsScene = gameObject.scene.GetPhysicsScene();
+            remoteContactTravel = snap ? Vector3.zero : contactEnd - Body.position;
             UpdateIntangible(intangible || GhostKart, h);
-            UpdateRunOver(effects != null && effects.RunOverActive, h);
+            // A solid kinematic copy would shove its victim ahead of a ram, or stop a bigger kart at a
+            // shrunk opponent's delayed pose before that opponent could see the contact.
+            UpdateRunOver(effects != null && (effects.RunOverActive || effects.PloughActive ||
+                Powerups.CrushOnKartContact.IsCrushable(kart)), h);
             if (snap)
             {
                 SnapPose(position, rotation);

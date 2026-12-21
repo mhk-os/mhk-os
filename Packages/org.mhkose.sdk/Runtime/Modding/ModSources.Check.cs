@@ -128,12 +128,15 @@ namespace MHK.Modding
         static State Evaluate(Source s)
         {
             if (s.latest == null)
+            {
+                // Older games can outlive every compatible release on GitHub's first page.
+                if (s.kind == Kind.Mod && s.installed && !s.installedModProblem) return State.UpToDate;
                 return s.newestNeedsNewerGame ? State.NeedsNewerGame : s.newestNeedsModUpdate ? State.NeedsModUpdate : State.NoRelease;
+            }
             var current = s.installed && IsInstalled(s, s.latest);
             if (!current && PartialBytes(s) > 0) return State.Paused;
             if (!s.installed) return State.NotInstalled;
-            if (!current) return State.UpdateAvailable;
-            return s.newestNeedsNewerGame ? State.NeedsNewerGame : State.UpToDate;
+            return current ? State.UpToDate : State.UpdateAvailable;
         }
 
         static void SetEvaluated(Source s)
@@ -149,15 +152,13 @@ namespace MHK.Modding
             });
         }
 
-        // Installed identity of a mod: (commit, sdkBuild) of the installed mod.json, of an asset pack: (release tag,
-        // pack.json commit). A manual install has only its commit.
+        // A rebuild of the same mod commit only matters if this game cannot use the installed copy.
         static bool IsInstalled(Source s, Release latest)
         {
             if (latest.kind == Kind.AssetPack)
                 return s.managed ? s.installedTag == latest.tag && (latest.pack?.commit == null || s.installedCommit == latest.pack.commit)
                                  : latest.pack?.commit != null && s.installedCommit == latest.pack.commit;
-            if (!SameCommit(s.installedCommit, latest.commit)) return false;
-            return !s.managed || s.installedSdkBuild == latest.manifest.sdkBuild;
+            return !s.installedModProblem && SameCommit(s.installedCommit, latest.commit);
         }
 
         static bool SameCommit(string a, string b)
@@ -167,32 +168,41 @@ namespace MHK.Modding
             return string.Compare(a, 0, b, 0, ShortSha, StringComparison.OrdinalIgnoreCase) == 0;
         }
 
-        // A pending install (applied at the next content reload) counts as installed.
+        // Only a download from this session can be waiting for Apply. Other builds share the Mods folder.
         static void RefreshInstalled(Source s)
         {
             s.installed = s.managed = false;
             s.installedCommit = s.installedTag = null;
-            s.installedSdkBuild = 0;
+            s.installedModProblem = false;
             if (string.IsNullOrEmpty(s.packId) || s.kind == Kind.Unknown) return;
             if (s.kind == Kind.AssetPack)
             {
                 RefreshInstalledPack(s);
                 return;
             }
-            foreach (var folder in new[] { HiddenFolder(ModsFolder, s.packId, PendingSuffix), InstalledFolder(ModsFolder, s.packId) })
+            if (s.pendingReload && ReadInstalledMod(s, HiddenFolder(ModsFolder, s.packId, PendingSuffix))) return;
+            var folder = InstalledFolder(ModsFolder, s.packId);
+            var pack = FindAvailable(s.packId);
+            if (ReadInstalledMod(s, folder))
             {
-                var record = ReadJson<ModSourceRecord>(Path.Combine(folder, SourceFile));
-                if (record == null || !SameRepo(record.repo, s.repo)) continue;
-                var manifest = ModManifest.Parse(ReadText(Path.Combine(folder, ManifestFile)));
-                s.installed = s.managed = true;
-                s.installedTag = record.tag;
-                s.installedCommit = manifest?.commit;
-                s.installedSdkBuild = manifest != null ? manifest.sdkBuild : 0;
+                if (!s.pendingReload && pack != null) s.installedModProblem = ModLoader.ProblemOf(pack) != ModProblem.None;
                 return;
             }
-            var pack = FindAvailable(s.packId);
-            s.installed = pack != null || File.Exists(Path.Combine(InstalledFolder(ModsFolder, s.packId), s.packId + ModLoader.ModFileExtension));
+            s.installed = pack != null || File.Exists(Path.Combine(folder, s.packId + ModLoader.ModFileExtension));
+            s.installedModProblem = pack == null || ModLoader.ProblemOf(pack) != ModProblem.None;
             if (pack != null && !string.IsNullOrEmpty(pack.version)) s.installedCommit = pack.version;
+        }
+
+        static bool ReadInstalledMod(Source s, string folder)
+        {
+            var record = ReadJson<ModSourceRecord>(Path.Combine(folder, SourceFile));
+            if (record == null || !SameRepo(record.repo, s.repo)) return false;
+            var manifest = ModManifest.Parse(ReadText(Path.Combine(folder, ManifestFile)));
+            s.installed = s.managed = true;
+            s.installedTag = record.tag;
+            s.installedCommit = manifest?.commit;
+            s.installedModProblem = manifest == null || !ModSdk.IsCompatible(manifest.sdkApi);
+            return true;
         }
 
         // An added source's kind, pack id, title and description: from its last check, else from the folder it installed.

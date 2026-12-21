@@ -91,7 +91,10 @@ namespace MHK.Race
         GhostData replayData;
         int replayTrigger = -1;
 
-        /// <summary>Online bridge id: index in the stable order of the track's bridges (<see cref="Powerups.StableOrder"/>), -1 offline.</summary>
+        [Tooltip("Unique online ID in this track, including its overlays. Leave blank for the scene baker to assign once.")]
+        public string gameplayId;
+
+        /// <summary>Index in the agreed race plan, -1 until mapped.</summary>
         public int NetId { get; internal set; } = -1;
 
         void Awake()

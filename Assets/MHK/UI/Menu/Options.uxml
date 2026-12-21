@@ -38,6 +38,35 @@
                     </ui:Instance>
                 </ui:VisualElement>
             </ui:VisualElement>
+            <ui:VisualElement name="telemetry-page" class="page-main wide center" style="display: none;">
+                <ui:VisualElement class="panel diagnostics-panel">
+                    <ui:ScrollView class="diagnostics-scroll" horizontal-scroller-visibility="Hidden">
+                        <ui:Label name="sharing" class="credits-name" />
+                        <ui:Label class="diagnostics-copy" text="Race reports help us find and fix bugs." />
+                        <ui:Label class="diagnostics-heading" text="What's in a report?" />
+                        <ui:Label class="diagnostics-copy" text="Reports show your platform and which versions of the game and mods you use. They include the track, race settings, kart movement, items used, hits and respawns." />
+                        <ui:Label class="diagnostics-copy" text="The game records errors and slowdowns. In multiplayer, the server also tracks your kart and connection quality." />
+                        <ui:Label class="diagnostics-heading" text="Where do reports go?" />
+                        <ui:Label name="race-destination" class="diagnostics-copy" enable-rich-text="false" />
+                        <ui:Label class="diagnostics-copy" text="The server sees your IP address and keeps reports for up to 7 days." />
+                        <ui:Label name="last-report" class="diagnostics-note" />
+                    </ui:ScrollView>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="reports-page" class="page-main wide diagnostics-dashboard" style="display: none;">
+                <ui:VisualElement class="panel diagnostics-index">
+                    <ui:Label name="report-count" class="diagnostics-heading" />
+                    <ui:TextField name="report-filter" class="acc-input" />
+                    <ui:ScrollView name="report-list" class="diagnostics-scroll" horizontal-scroller-visibility="Hidden" />
+                </ui:VisualElement>
+                <ui:VisualElement class="panel diagnostics-detail">
+                    <ui:Label name="report-title" class="credits-name" enable-rich-text="false" />
+                    <ui:ScrollView name="report-scroll" class="diagnostics-scroll" horizontal-scroller-visibility="Hidden">
+                        <ui:Label name="report-stats" class="diagnostics-copy" enable-rich-text="false" />
+                        <ui:Label name="report-events" class="diagnostics-timeline" enable-rich-text="false" />
+                    </ui:ScrollView>
+                </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="footer" class="page-footer anim">
             <ui:VisualElement class="checker-strip" />
@@ -47,7 +76,27 @@
                     <ui:Label text="Back" class="button-label" />
                 </ui:Button>
             </ui:VisualElement>
-            <ui:VisualElement class="footer-right" />
+            <ui:VisualElement class="footer-right">
+                <ui:Button name="telemetry" class="mhk-button small secondary">
+                    <ui:VisualElement class="icon i-info" />
+                    <ui:Label name="telemetry-label" text="Telemetry" class="button-label" />
+                </ui:Button>
+                <ui:Button name="dashboard" class="mhk-button small secondary" style="display: none;">
+                    <ui:VisualElement class="icon i-leaderboard" />
+                    <ui:Label text="Dashboard" class="button-label" />
+                </ui:Button>
+                <ui:Button name="share" class="mhk-button small" style="display: none;">
+                    <ui:Label name="share-label" class="button-label" />
+                </ui:Button>
+                <ui:Button name="reload-reports" class="mhk-button small secondary" style="display: none;">
+                    <ui:VisualElement class="icon i-sync" />
+                    <ui:Label text="Refresh" class="button-label" />
+                </ui:Button>
+                <ui:Button name="copy-report" class="mhk-button small" style="display: none;">
+                    <ui:VisualElement class="icon i-content_copy" />
+                    <ui:Label name="copy-label" text="Copy JSON" class="button-label" />
+                </ui:Button>
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

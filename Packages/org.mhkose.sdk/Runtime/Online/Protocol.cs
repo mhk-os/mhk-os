@@ -6,7 +6,7 @@ namespace MHK.Online
     public static class Protocol
     {
         /// <summary>Protocol revision this client speaks (Hello). Bumped for incompatible changes only.</summary>
-        public const ushort Version = 9;
+        public const ushort Version = 10;
         /// <summary>First field of Hello: the bytes "MHKO" read as a little-endian u32.</summary>
         public const uint Magic = 0x4F4B484D;
         public const int DefaultPort = 7350;
@@ -53,6 +53,7 @@ namespace MHK.Online
         public const ushort Hello = 1;
         /// <summary><see cref="PingRequest"/> → <see cref="PingResponse"/>.</summary>
         public const ushort Ping = 2;
+        public const ushort RaceTelemetry = 3;
         /// <summary><see cref="CredentialsRequest"/> → <see cref="Session"/>.</summary>
         public const ushort Register = 16;
         /// <summary><see cref="CredentialsRequest"/> → <see cref="Session"/>.</summary>
@@ -98,6 +99,7 @@ namespace MHK.Online
         public const ushort ModGetAccount = 70;
         /// <summary><see cref="IdPageRequest"/> (board, 0 = all) → total, hidden runs.</summary>
         public const ushort ModListHidden = 71;
+        public const ushort AdminTelemetry = 72;
 
         /// <summary><see cref="ListBoardsRequest"/> → list of <see cref="BoardInfo"/>.</summary>
         public const ushort ListBoards = 128;

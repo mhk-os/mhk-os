@@ -41,6 +41,32 @@ namespace MHK.Tests
         }
 
         [Test]
+        public void NetworkManifest_VisualReplacementsAreNotGameplayOverrides()
+        {
+            var hat = Add<CosmeticDefinition>("hat");
+            content.RegisterRoot(pack);
+            var skins = ScriptableObject.CreateInstance<ContentPack>();
+            var replacement = ScriptableObject.CreateInstance<CosmeticDefinition>();
+            try
+            {
+                skins.packId = "skins";
+                replacement.name = hat.Id;
+                skins.content.Add(replacement);
+                content.RegisterRoot(skins);
+                Assert.AreSame(replacement, content.Get<CosmeticDefinition>(hat.Id));
+                var manifests = ContentManifests.Build(content);
+                Assert.IsFalse(manifests[0].hasGameplay);
+                Assert.IsFalse(manifests[1].hasGameplay);
+                Assert.IsNull(ContentManifests.Problem);
+            }
+            finally
+            {
+                Object.DestroyImmediate(replacement);
+                Object.DestroyImmediate(skins);
+            }
+        }
+
+        [Test]
         public void LegacySettings_KeepDisabledAndUnloadedItemsAndEnableNewOnes()
         {
             Add<PowerupDefinition>("boost");
@@ -158,6 +184,102 @@ namespace MHK.Tests
             ItemOdds.Resolve(content, new[] { pack.packId }, custom, session.powerupOdds);
             CollectionAssert.AreEqual(custom, session.powerupOdds);
             Assert.AreEqual(0, ItemOdds.Total(session.powerupOdds));
+        }
+
+        [Test]
+        public void NetworkManifest_EffectiveItemsSeparateOverridesFromTheOriginalRelease()
+        {
+            pack.version = "v1";
+            Add<PowerupDefinition>("BOOST");
+            content.RegisterRoot(pack);
+            var original = ContentManifests.Build(content)[0];
+            StringAssert.StartsWith("m1:f842d9bbbdc96a5b:", original.commit);
+            Assert.AreEqual("v1", original.gameplay.commit);
+            var replacement = ScriptableObject.CreateInstance<ContentPack>();
+            var boost = ScriptableObject.CreateInstance<PowerupDefinition>();
+            try
+            {
+                replacement.packId = "other";
+                boost.name = "pool.boost";
+                replacement.content.Add(boost);
+                content.RegisterRoot(replacement);
+                var modified = ContentManifests.Build(content);
+                Assert.AreEqual("other", modified[0].packId);
+                Assert.AreEqual("pool.boost", modified[0].items[0].id);
+                Assert.AreEqual("pool", modified[1].packId);
+                Assert.IsEmpty(modified[1].items);
+                Assert.AreNotEqual(original.commit, modified[1].commit);
+                Assert.IsTrue(modified[1].hasGameplay);
+                Assert.IsTrue(ContentManifests.IsLobbyContent(content, boost, new[] { "pool" }));
+                Assert.IsFalse(ContentManifests.IsLobbyContent(content, boost, new[] { "other" }));
+            }
+            finally
+            {
+                Object.DestroyImmediate(boost);
+                Object.DestroyImmediate(replacement);
+            }
+        }
+
+        [Test]
+        public void NetworkManifest_IncludesAuthorVersionsAndReportsDuplicateIds()
+        {
+            pack.gameplayVersion = 4;
+            pack.gameplayDependencies.Add(new GameplayDependency { packId = "Other", version = 3 });
+            Add<PowerupDefinition>("boost");
+            content.RegisterRoot(pack);
+            var original = ContentManifests.Build(content)[0];
+            Assert.AreEqual(4, original.gameplay.version);
+            Assert.AreEqual("other", original.gameplay.requires[0].packId);
+            Assert.AreEqual(3, original.gameplay.requires[0].version);
+            content.Clear();
+            pack.gameplayVersion++;
+            content.RegisterRoot(pack);
+            Assert.AreNotEqual(original.commit, ContentManifests.Build(content)[0].commit);
+            content.Clear();
+            Add<PowerupDefinition>("BOOST");
+            content.RegisterRoot(pack);
+            ContentManifests.Build(content);
+            StringAssert.Contains("twice", ContentManifests.Problem);
+        }
+
+        [Test]
+        public void NetworkTables_IgnoreModOrderAndIdentifierCaseButKeepContentVersions()
+        {
+            var kart = Add<KartDefinition>("kart");
+            kart.contentVersion = 2;
+            Add<StatusEffectDefinition>("ZAP");
+            Add<StatusEffectDefinition>("burn");
+            var second = ScriptableObject.CreateInstance<ContentPack>();
+            var ice = ScriptableObject.CreateInstance<StatusEffectDefinition>();
+            try
+            {
+                second.packId = "ICE";
+                ice.name = "Ice.freeze";
+                second.content.Add(ice);
+                var packs = new[] { "POOL", "ice" };
+                content.RegisterRoot(second);
+                content.RegisterRoot(pack);
+                var first = ContentManifests.Build(content);
+                CollectionAssert.AreEqual(new[] { "ice.freeze", "pool.burn", "pool.zap" }, OnlineRace.EffectTable(content, packs));
+                content.Clear();
+                pack.content.Reverse();
+                content.RegisterRoot(pack);
+                content.RegisterRoot(second);
+                var reordered = ContentManifests.Build(content);
+                Assert.AreEqual(first[0].commit, reordered[0].commit);
+                Assert.AreEqual(first[1].commit, reordered[1].commit);
+                CollectionAssert.AreEqual(new[] { "ice.freeze", "pool.burn", "pool.zap" }, OnlineRace.EffectTable(content, packs));
+                CollectionAssert.AreEqual(new[] { "pool.burn", "pool.zap" }, OnlineRace.EffectTable(content, new[] { "pool" }));
+                content.Clear();
+                kart.contentVersion++;
+                content.RegisterRoot(pack);
+                Assert.AreNotEqual(first[1].commit, ContentManifests.Build(content)[0].commit);
+            }
+            finally
+            {
+                Object.DestroyImmediate(ice);
+                Object.DestroyImmediate(second);
+            }
         }
 
         [Test]

@@ -19,6 +19,7 @@ namespace MHK.Audio
         public const string MenuKey = "menu";
         /// <summary>Playlist key of a track playlist: this prefix plus the track id (<see cref="PlayTrack"/>).</summary>
         public const string TrackKeyPrefix = "track:";
+        static readonly string[] ChampionshipSongs = { ModLoader.CorePackId + "/" + MusicLibrary.Folder + "core_highscore.ogg" };
         const float RestartThreshold = 3f;
         const float SeekEndMargin = 0.05f;
         const float FadeOutSeconds = 1f;
@@ -39,9 +40,11 @@ namespace MHK.Audio
         CancellationTokenSource loadCancel;
         Resume menuResume;
 
-        // Where the menu playlist was when another playlist replaced it, so returning to the menu continues it.
-        sealed class Resume
+        // A temporary playlist (race or championship finale) must not lose the previous song or shuffle order.
+        internal sealed class Resume
         {
+            public string key;
+            public float volume;
             public readonly List<string> songs = new(), order = new();
             public bool shuffle;
             public int index;
@@ -139,6 +142,20 @@ namespace MHK.Audio
                 return;
             }
             p.Open(playlistKey, playlist, shuffled, volume, null, Mathf.Max(0, start), 0f, start >= 0);
+        }
+
+        internal static Resume PlayChampionshipFinale(float volume)
+        {
+            var p = Instance;
+            var race = p.Capture();
+            Play("championship-finale", ChampionshipSongs, false, volume);
+            return race;
+        }
+
+        internal static void ResumeRace(Resume race)
+        {
+            if (race == null) Stop();
+            else Instance.Open(race.key, race.songs, race.shuffle, race.volume, race.order, race.index, race.time);
         }
 
         /// <summary>Stops the music (the menu playlist's place is kept for <see cref="PlayMenu"/>).</summary>
@@ -247,15 +264,20 @@ namespace MHK.Audio
 
         void Remember()
         {
-            if (key != MenuKey || index < 0) return;
-            menuResume ??= new Resume();
-            menuResume.songs.Clear();
-            menuResume.songs.AddRange(songs);
-            menuResume.order.Clear();
-            menuResume.order.AddRange(order);
-            menuResume.shuffle = shuffle;
-            menuResume.index = index;
-            menuResume.time = started ? source.time : pendingTime;
+            if (key == MenuKey && index >= 0) menuResume = Capture();
+        }
+
+        Resume Capture()
+        {
+            if (key == null) return null;
+            var resume = new Resume
+            {
+                key = key, volume = clipVolume, shuffle = shuffle, index = index,
+                time = started ? source.time : pendingTime
+            };
+            resume.songs.AddRange(songs);
+            resume.order.AddRange(order);
+            return resume;
         }
 
         // Stops at once, or lets a song that plays fade out (Update ends it).
@@ -323,6 +345,7 @@ namespace MHK.Audio
             loadCancel = new CancellationTokenSource();
             var ct = loadCancel.Token;
             var path = order[index];
+            pendingTime = time;
             loading = true;
             started = false;
             if (fading) EndClip();
@@ -351,7 +374,6 @@ namespace MHK.Audio
             failures = 0;
             source.clip = clip;
             source.loop = order.Count == 1;
-            pendingTime = time;
             if (!paused) StartClip(time);
             version++;
         }

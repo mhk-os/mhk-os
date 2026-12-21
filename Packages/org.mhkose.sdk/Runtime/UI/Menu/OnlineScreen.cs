@@ -211,7 +211,7 @@ namespace MHK.UI
             box.Q(className: "icon")?.SetIcon(good ? "sync" : "warning");
         }
 
-        bool Joinable(LobbySummary l) => l != null && l.players < l.maxPlayers && OnlineLobby.ContentProblem(l.packs) == null;
+        static bool Joinable(LobbySummary l) => l != null && l.players < l.maxPlayers;
 
         // One row per public lobby: races first, then mod set (category order), without AI first, then number.
         void FillRows(bool keepFocus)
@@ -287,7 +287,7 @@ namespace MHK.UI
                 InfoChips.AddFormat(phaseInfo, "Race {0}/{1}", l.setRace, l.setSize);
             row.Q("row-phase-icon").SetIcon(icon);
             row.SetText("row-join", full ? "Full" : "Join");
-            row.tooltip = OnlineLobby.ContentProblem(l.packs) ?? "";
+            row.tooltip = Joinable(l) ? "Join to race or spectate" : "This lobby is full.";
             row.RegisterCallback<FocusInEvent>(_ => focusedLobby = l.lobbyId);
             row.clicked += () =>
             {

@@ -124,6 +124,7 @@ namespace MHK.Core
         [Tooltip("Game server (Account screen, advanced): tls://host:port, tcp://host:port (local network only) or host[:port]. " +
                  "Empty = the built-in server. The -server command-line option wins over it.")]
         public string onlineServer = "";
+        public string telemetryConsent = "";
         [Tooltip("Upload a new time-trial personal best to the leaderboards right after the race while logged in (Records screen).")]
         public bool autoUploadBests = true;
         [Tooltip("Driver and kart last chosen in an online lobby (the default loadout of the next lobby).")]

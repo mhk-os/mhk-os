@@ -40,6 +40,8 @@ namespace MHK.Karts
         public static bool Apply(Kart victim, StatusEffectDefinition reaction, Kart source = null, float durationOverride = -1f, int usage = 0)
         {
             if (victim == null || reaction == null || (victim.IsGhost && source != null && source != victim)) return false;
+            if (!victim.IsRemote && Powerups.OnlineItems.Active && Online.OnlineRace.Current.IsShrinkSource(reaction))
+                return Powerups.OnlineItems.ReportShrink(victim, reaction, source, usage);
             if (!victim.Effects.Apply(reaction, source, durationOverride, usage)) return false;
             if (reaction.hostile) Achievements.RaceAchievements.KartHit(victim, source, usage);
             return true;

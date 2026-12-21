@@ -1,38 +1,54 @@
+using System;
 using System.Collections.Generic;
-using System.Text;
+using MHK.Online;
 using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// Orders scene objects by their hierarchy path (scene, then names and sibling indices from the root), which is the
-    /// same on every client that loaded the same track: online ids of item boxes and bridges are indexes in this order.
-    /// Builds strings: call it once per race load.
-    /// </summary>
+    /// <summary>Resolves scene objects in the exact wire order selected by the server.</summary>
     public static class StableOrder
     {
-        /// <summary>Fills <paramref name="into"/> with every <typeparamref name="T"/> in the loaded scenes (inactive ones too), in path order.</summary>
-        public static void Collect<T>(List<T> into) where T : Component
+        public static bool ValidId(string id) => ContentManifests.IsContentId(id) && id == id.ToLowerInvariant();
+
+        // Bundles predating authored IDs can still agree on distinct anchors. Use only a wholly
+        // unbaked scene. Mixed or coincident objects must be resolved by the track author.
+        public static void IdentifyLegacyTrack(IReadOnlyList<ItemBox> boxes, IReadOnlyList<MHK.Race.CollapsingBridge> bridges)
         {
-            into.Clear();
-            into.AddRange(UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include));
-            var paths = new Dictionary<T, string>(into.Count);
-            var b = new StringBuilder();
-            foreach (var c in into) paths[c] = PathOf(c.transform, b);
-            into.Sort((x, y) => string.CompareOrdinal(paths[x], paths[y]));
+            foreach (var box in boxes)
+                if (!string.IsNullOrEmpty(box.gameplayId)) return;
+            foreach (var bridge in bridges)
+                if (!string.IsNullOrEmpty(bridge.gameplayId)) return;
+
+            foreach (var box in boxes) box.gameplayId = Anchor("box", box.transform.position);
+            foreach (var bridge in bridges) bridge.gameplayId = Anchor("bridge", bridge.transform.position);
+
+            // The server also compares the actual layout, settings and cooldowns for each ID.
+            static string Anchor(string kind, Vector3 p) =>
+                $"legacy.{kind}.{Mathf.RoundToInt(p.x * 10):x}.{Mathf.RoundToInt(p.y * 10):x}.{Mathf.RoundToInt(p.z * 10):x}";
         }
 
-        static string PathOf(Transform t, StringBuilder b)
+        /// <summary>Returns the first unresolved ID. Neither input changes on failure.</summary>
+        public static string Resolve<T, TEntry>(IReadOnlyList<T> local, Func<T, string> localId,
+            IReadOnlyList<TEntry> plan, Func<TEntry, string> wireId, string kind, out T[] ordered) where T : Component
         {
-            b.Clear();
-            Append(t, b);
-            return b.Insert(0, t.gameObject.scene.name).ToString();
-        }
-
-        static void Append(Transform t, StringBuilder b)
-        {
-            if (t.parent != null) Append(t.parent, b);
-            b.Append('/').Append(t.name).Append('#').Append(t.GetSiblingIndex().ToString("D5", System.Globalization.CultureInfo.InvariantCulture));
+            ordered = null;
+            var byId = new Dictionary<string, T>(local.Count, StringComparer.Ordinal);
+            foreach (var component in local)
+            {
+                if (component == null) return $"A {kind} disappeared during loading";
+                var id = localId(component);
+                if (!ValidId(id)) return $"Missing or invalid {kind} ID '{id}' on {component.name}";
+                if (!byId.TryAdd(id, component)) return $"Duplicate {kind} ID {id}";
+            }
+            var resolved = plan.Count == 0 ? Array.Empty<T>() : new T[plan.Count];
+            for (var i = 0; i < plan.Count; i++)
+            {
+                var id = wireId(plan[i]);
+                if (string.IsNullOrEmpty(id) || !byId.Remove(id, out resolved[i])) return $"Missing or repeated {kind} {id}";
+            }
+            foreach (var extra in byId.Keys) return $"Unexpected {kind} {extra}";
+            ordered = resolved;
+            return null;
         }
     }
 }

@@ -3,6 +3,7 @@
     "rootNamespace": "MHK.Tests",
     "references": [
         "MHK.Runtime",
+        "MHK.Editor",
         "MHK.Game.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

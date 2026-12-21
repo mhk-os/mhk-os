@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using MHK.Core;
 using MHK.Modding;
 using MHK.Online;
@@ -10,8 +9,7 @@ namespace MHK.Powerups
 {
     /// <summary>
     /// The item part of an online race's <see cref="RaceLoaded"/>: what this client's track and content make of the
-    /// item boxes, the item pool, the character specials and the item rules. The server takes the racers' majority and
-    /// draws items from it, so every value here must be the same on every client with the same content.
+    /// item boxes, the item pool, the character specials and the item rules. The server draws from the agreed table.
     /// </summary>
     public static class NetItemContent
     {
@@ -19,37 +17,80 @@ namespace MHK.Powerups
         const float MsPerSecond = 1000f;
 
         /// <summary>
-        /// Fills <paramref name="loaded"/> with boxes in <see cref="StableOrder"/>, the pool, specials per grid slot
-        /// and rules for <paramref name="race"/> once its track and karts are loaded.
+        /// Declares scene objects and item rules after <see cref="OnlineItems.Begin"/> collects the loaded objects.
         /// </summary>
         public static void Fill(RaceLoaded loaded, RaceManager race)
         {
             var content = GameRoot.Instance.Content;
             var config = GameRoot.Instance.Config;
+            var packs = OnlineLobby.Current != null ? OnlineLobby.Current.settings.packs : null;
 
             loaded.boxes.Clear();
-            var boxes = new List<ItemBox>();
-            StableOrder.Collect(boxes);
-            foreach (var b in boxes)
+            foreach (var b in OnlineItems.Boxes)
+            {
+                if (!StableOrder.ValidId(b.gameplayId))
+                {
+                    loaded.problem = $"Update or rebuild the track pack. Missing or invalid box ID '{b.gameplayId}' on {b.name}.";
+                    return;
+                }
+                var id = b.fixedPowerupId ?? "";
+                if (b.FixedPickup && packs != null)
+                {
+                    // A local status pickup would otherwise still apply even if the server denied the box.
+                    var def = content.Get<ContentDefinition>(id);
+                    var pack = ContentManifests.PackOf(id);
+                    if (def is not (PowerupDefinition or StatusEffectDefinition) &&
+                        (pack == ContentManifests.GamePackId || packs.Contains(pack)))
+                    {
+                        loaded.problem = $"Missing fixed pickup {id} on box {b.gameplayId}";
+                        return;
+                    }
+                    if (def is not (PowerupDefinition or StatusEffectDefinition) || !ContentManifests.IsLobbyContent(content, def, packs))
+                    {
+                        b.gameObject.SetActive(false);
+                        id = "@disabled";
+                    }
+                }
                 loaded.boxes.Add(new ItemBoxInfo
                 {
+                    id = b.gameplayId,
                     pos = b.transform.position,
                     respawnTenths = b.RespawnTenths,
-                    fixedContent = b.fixedPowerupId ?? "",
+                    fixedContent = id,
                 });
+            }
+
+            loaded.bridges.Clear();
+            foreach (var b in OnlineItems.Bridges)
+            {
+                if (!StableOrder.ValidId(b.gameplayId) || b.gates.Count < 2)
+                {
+                    loaded.problem = $"Update or rebuild the track pack. Missing or invalid bridge ID or gates '{b.gameplayId}' on {b.name}.";
+                    return;
+                }
+                loaded.bridges.Add(new BridgeInfo
+                {
+                    id = b.gameplayId,
+                    start = Centre(b.gates[0]),
+                    end = Centre(b.gates[^1]),
+                    triggerMs = Milliseconds(b.triggerWait),
+                    dropMs = Milliseconds(b.dropWait),
+                });
+                Vector3 Centre(CollapsingBridge.Gate gate) => b.transform.TransformPoint((gate.left + gate.right) * 0.5f);
+            }
 
             // A cross-pack special resolves only on clients with that pack installed.
             loaded.specials.Clear();
             var online = OnlineRace.Current;
-            var packs = OnlineLobby.Current != null ? OnlineLobby.Current.settings.packs : null;
             if (online != null)
-                foreach (var k in race.Karts)
+                // A stand-in or an already despawned kart must not change a grid slot's special.
+                foreach (var slot in online.Setup.grid)
                 {
-                    var slot = online.SlotOf(k);
-                    var special = k.Character != null ? k.Character.specialPowerup : null;
-                    if (slot < 0 || !ItemOdds.Allows(special, race.Session)) continue;
+                    var character = content.Get<CharacterDefinition>(slot.characterId);
+                    var special = character != null ? character.specialPowerup : null;
+                    if (!ItemOdds.Allows(special, race.Session)) continue;
                     if (packs != null && !ContentManifests.IsLobbyContent(content, special, packs)) continue;
-                    loaded.specials.Add(new SpecialEntry { slot = slot, powerupId = special.Id });
+                    loaded.specials.Add(new SpecialEntry { slot = slot.slot, powerupId = special.Id });
                 }
             loaded.specials.Sort((a, b) => a.slot.CompareTo(b.slot));
 
@@ -71,6 +112,7 @@ namespace MHK.Powerups
             loaded.randomSpecials.Sort(string.CompareOrdinal);
             FillPool(loaded, content, race.Session);
 
+            loaded.battleLoadMs = Milliseconds(config.battleItemLoadSeconds);
             loaded.rules = new ItemRules
             {
                 replacesHeld = config.itemBoxReplacesHeld,
@@ -112,6 +154,17 @@ namespace MHK.Powerups
             }
         }
 
-        static PoolEntry Entry(PowerupDefinition p) => new() { powerupId = p.Id, charges = p.charges, battleCharges = p.battleCharges };
+        static int Milliseconds(float seconds) => Mathf.Clamp(Mathf.RoundToInt(seconds * MsPerSecond), 0, ushort.MaxValue);
+
+        static PoolEntry Entry(PowerupDefinition p)
+        {
+            var cooldown = p.useCooldown;
+            if (p.usePrefab != null && p.usePrefab.TryGetComponent<HammerSwingPowerup>(out var hammer))
+                cooldown = Mathf.Min(cooldown, hammer.MissCooldown);
+            return new PoolEntry
+            {
+                powerupId = p.Id, charges = p.charges, battleCharges = p.battleCharges, cooldownMs = Milliseconds(cooldown),
+            };
+        }
     }
 }

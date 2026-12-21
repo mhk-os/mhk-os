@@ -9,7 +9,7 @@ namespace MHK.UI
     /// <see cref="UiLayoutScreen"/>, the graphics row the <see cref="GraphicsScreen"/>, the controls row (desktop only) the <see cref="ControlsScreen"/>.
     /// The race's pause menu opens the same screens in an overlay <see cref="MenuFlow"/> (<see cref="PauseMenu"/>).
     /// </summary>
-    public class OptionsScreen : MenuScreen
+    public partial class OptionsScreen : MenuScreen
     {
         [SerializeField, Tooltip("Camera row values, in CameraMode order (Close, Far, POV).")]
         string[] cameraModeNames = { "Close", "Far", "POV" };
@@ -21,6 +21,7 @@ namespace MHK.UI
         protected override void Bind()
         {
             var s = Settings;
+            BindTelemetry();
             BindSlider("master-volume", s.masterVolume, v => s.masterVolume = v);
             BindSlider("music-volume", s.musicVolume, v => s.musicVolume = v);
             BindSlider("effects-volume", s.sfxVolume, v => s.sfxVolume = v);

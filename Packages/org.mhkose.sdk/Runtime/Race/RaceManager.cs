@@ -178,6 +178,8 @@ namespace MHK.Race
                 PrepareOnlineMenu();
                 yield break;
             }
+            if (!IsAttract && !Session.IsReplay && MHK.Online.RaceTelemetry.Enabled)
+                gameObject.AddComponent<MHK.Online.RaceTelemetry>().Begin(this);
             Track = GameRoot.Instance.Content.Get<TrackDefinition>(Session.CurrentTrackId);
             if (Track == null || !Track.scene.IsSet)
             {
@@ -192,11 +194,17 @@ namespace MHK.Race
                 FailLoad($"[Race] Track '{Track.Id}' has no variant '{Session.CurrentVariantKey}' (a mod with its options is missing).");
                 yield break;
             }
+            if (Online != null && Online.GridProblem() is string problem)
+            {
+                FailLoad(problem);
+                yield break;
+            }
             Laps = LapsFor(Session, Track);
             SecondsToGo = IntroSeconds + GameRoot.Instance.Config.countdownSeconds;
 
             var loadStart = Time.realtimeSinceStartup;
             yield return LoadTrack();
+            if (LoadFailed) yield break;
             if (TrackRuntime == null)
             {
                 FailLoad($"[Race] Track scene '{Track.scene.Path}' has no TrackRuntime.");
@@ -264,8 +272,11 @@ namespace MHK.Race
             Debug.LogError(message);
             LoadFailed = true;
             if (!IsOnline) return;
-            // The server takes the racer out after its load timeout; here the race's UDP seat and overrides end now.
-            if (MHK.Online.OnlineRace.Current != null) MHK.Online.OnlineRace.Current.End();
+            if (Online != null)
+            {
+                Online.ReportLoadProblem(message);
+                Online.End();
+            }
             PrepareOnlineMenu();
         }
 
@@ -288,6 +299,7 @@ namespace MHK.Race
             UnityEngine.SceneManagement.Scene scene = default;
             yield return TrackSceneLoader.Load(Track.scene.Path, s => scene = s, p => LoadProgress = p / steps * TrackLoadShare);
             TrackScene = scene;
+            if (!scene.IsValid()) yield break;
             PropMass.Apply(scene, GameRoot.Instance.Config);
             TrackRuntime = TrackSceneLoader.Find(scene);
             if (TrackRuntime == null) yield break;
@@ -300,6 +312,11 @@ namespace MHK.Race
                     p => LoadProgress = (step + p) / steps * TrackLoadShare, false);
                 if (!overlayScene.IsValid())
                 {
+                    if (IsOnline)
+                    {
+                        FailLoad($"Missing overlay {overlayDefs[i].def.Id} on track {Track.Id}");
+                        yield break;
+                    }
                     Debug.LogError($"[Race] Overlay '{overlayDefs[i].def.Id}' of '{Track.Id}' did not load: the variant runs without it.");
                     continue;
                 }

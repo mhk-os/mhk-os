@@ -51,6 +51,8 @@ namespace MHK.Powerups
         [SerializeField, Min(0f)] float edgeMargin = 1.5f;
         [Tooltip("Effect on the user for the dash (ghost, an aura that zaps karts it passes). Removed when the dash ends. Empty = none.")]
         [SerializeField] StatusEffectDefinition dashEffect;
+        internal StatusEffectDefinition DashEffect => dashEffect;
+        internal float DashDuration => duration;
 
         [Header("Sounds")]
         [Tooltip("One-shot at the kart when the dash starts.")]

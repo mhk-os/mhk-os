@@ -189,8 +189,9 @@ namespace MHK.AI
             return (position - road).sqrMagnitude <= AILanes.SameLevelHeight * AILanes.SameLevelHeight;
         }
 
-        static bool PassedThrough(Kart k) => k.Physics.Intangible || k.Physics.RunOver || k.Effects.Ghost ||
-            k.Effects.RunOverActive || k.Effects.PloughActive;
+        // A shrunk stand-in is passable so we can actually catch it, but it is still a flattening target.
+        static bool PassedThrough(Kart k) => k.Physics.Intangible || k.Effects.Ghost || k.Effects.RunOverActive ||
+            k.Effects.PloughActive || (k.Physics.RunOver && !(k.IsRemote && CrushOnKartContact.IsCrushable(k)));
 
         bool Blocks(in Traffic o)
         {

@@ -44,6 +44,7 @@ namespace MHK.Online
         readonly KartState[] buffer = new KartState[BufferSize];
         int start, count;
         double newestArrival = -1;
+        double waitingSinceMs;
         double renderTick;
         bool clockStarted, applied, leaving;
         bool snapPending;
@@ -118,6 +119,7 @@ namespace MHK.Online
             var r = Create(k, slot, race);
             r.ai = true;
             r.aiDriver = driver;
+            r.ResetMotion();
             return r;
         }
 
@@ -139,11 +141,46 @@ namespace MHK.Online
         {
             var latest = count > 0 ? At(count - 1) : null;
             if (latest != null)
-                Apply(latest, latest.pos, latest.rot, latest.vel, latest.steer, latest.raceDistance, true, Time.fixedDeltaTime);
+            {
+                SnapToLatest();
+                kart.Physics.PrimeInput(latest.steer, kart.CurrentInput.throttle > 0f, kart.CurrentInput.brake > 0f);
+                kart.Progress.RestoreMotion(latest.lap, latest.raceDistance);
+            }
+            else kart.Progress.StopMirror();
             enabled = false;
-            kart.Progress.StopMirror();
             kart.BecomeLocal(aiDriver, latest != null ? latest.vel : Vector3.zero);
-            Destroy(this);
+            if (Application.isPlaying) Destroy(this);
+            else DestroyImmediate(this);
+        }
+
+        internal void SnapToLatest()
+        {
+            var s = At(count - 1);
+            Apply(s, s.pos, s.rot, s.vel, s.steer, s.raceDistance, true, Time.fixedDeltaTime);
+        }
+
+        internal bool Stalled(double nowMs, double serverTick)
+        {
+            if (leaving || kart.Progress.Finished) return false;
+            if (count == 0) return nowMs - waitingSinceMs > 1000.0;
+            return nowMs - lastArrivalReal > 1000.0 || serverTick - At(count - 1).tick > RaceProtocol.TickRate;
+        }
+
+        internal void ResetMotion()
+        {
+            ResetInterpolation();
+            lastArrivalReal = -1;
+            waitingSinceMs = race.LocalNowMs;
+            kart.Physics.HoldRemote();
+        }
+
+        void ResetInterpolation()
+        {
+            start = count = 0;
+            clockStarted = hasTarget = drawnValid = false;
+            snapPending = true;
+            blendOffset = Vector3.zero;
+            blendRotation = Quaternion.identity;
         }
 
         KartState At(int i) => buffer[(start + i) % BufferSize];
@@ -159,13 +196,6 @@ namespace MHK.Online
             {
                 var newest = At(count - 1);
                 if (s.tick < newest.tick || (s.tick == newest.tick && s.tick != 0)) return;
-                if (s.tick == 0 && newest.tick == 0)
-                {
-                    newest.CopyFrom(s);
-                    newestArrival = arrival;
-                    lastArrivalReal = realMs;
-                    return;
-                }
             }
             if (lastArrivalReal >= 0)
             {
@@ -183,11 +213,14 @@ namespace MHK.Online
                 var reach = CutSlack + 2f * dt * Mathf.Sqrt(Mathf.Max(s.vel.sqrMagnitude, prev.vel.sqrMagnitude));
                 // The sender repeats a cut over several packets. Flush history once, even if several new
                 // states are drained in the same step, and never smooth through a second jump.
-                if ((s.Has(KartStateFlags.Cut) && !prev.Has(KartStateFlags.Cut)) || (s.pos - prev.pos).sqrMagnitude > reach * reach)
+                if ((s.Has(KartStateFlags.Cut) && !prev.Has(KartStateFlags.Cut)) ||
+                    (s.pos - prev.pos).sqrMagnitude > reach * reach || s.tick - prev.tick > MaxExtrapolateTicks)
+                    ResetInterpolation();
+                else if (s.tick == 0)
                 {
-                    start = count = 0;
-                    snapPending = true;
-                    clockStarted = false;
+                    prev.CopyFrom(s);
+                    newestArrival = arrival;
+                    return;
                 }
             }
             if (count == BufferSize)
@@ -220,7 +253,9 @@ namespace MHK.Online
             Destroy(kart.gameObject);
         }
 
-        void FixedUpdate()
+        void FixedUpdate() => Step(Time.fixedTimeAsDouble, race.ServerStepTick);
+
+        void Step(double gameTime, double? serverTick)
         {
             if (count == 0 || kart == null) return;
             var h = Time.fixedDeltaTime;
@@ -231,15 +266,14 @@ namespace MHK.Online
                 Apply(newest, newest.pos, newest.rot, newest.vel, newest.steer, newest.raceDistance, !applied, h);
                 return;
             }
-            AdvanceClock(newest);
+            var newestNow = newest.tick + (gameTime - newestArrival) * RaceProtocol.TickRate;
+            AdvanceClock(serverTick ?? newestNow, newestNow);
             Sample(h);
         }
 
-        void AdvanceClock(KartState newest)
+        void AdvanceClock(double now, double newestNow)
         {
-            var newestNow = newest.tick + (Time.fixedTimeAsDouble - newestArrival) * RaceProtocol.TickRate;
             // Network transit consumes the interpolation budget instead of adding another full delay on top.
-            var now = race.HasGo && race.ClockSynced ? race.Tick : newestNow;
             var target = Math.Min(now - DelayTicks, newestNow - 1.0);
             var expected = renderTick + 1.0;
             if (!clockStarted || Math.Abs(target - expected) > ResyncTicks)
@@ -318,8 +352,14 @@ namespace MHK.Online
             if (snap && applied) snaps++;
             applied = true;
             var input = InputOf(s, steer);
+            race.ApplyRemoteEffects(kart, s);
+            // Limit contact catch-up to the interpolation buffer. Don't sweep a stall, a teleport or
+            // a speculative extrapolation back towards an old packet.
+            var latest = At(count - 1);
+            var ahead = latest.tick - renderTick;
+            var contactEnd = ahead > 0 && ahead <= DelayTicks ? latest.pos : pos;
             kart.Physics.StepRemote(pos, rot, vel, steer, input.throttle > 0f, input.brake > 0f, s.Has(KartStateFlags.Airborne),
-                s.Has(KartStateFlags.Intangible), snap, h);
+                s.Has(KartStateFlags.Intangible), snap, h, contactEnd);
             kart.SetRemoteInput(input);
             kart.ControlsEnabled = s.Has(KartStateFlags.ControlsEnabled) && !leaving;
             if (ai) kart.Progress.ApplyMirror(s.lap, raceDistance);
@@ -327,7 +367,6 @@ namespace MHK.Online
             if (snap) kart.Progress.ResetProjection();
             kart.SetRemoteHealth(s.health);
             kart.SetHeadlights(s.Has(KartStateFlags.Headlights));
-            race.ApplyRemoteEffects(kart, s);
         }
 
         // Turns the followed pose into the drawn one. A step whose followed pose jumps away from where the previous one
@@ -366,7 +405,7 @@ namespace MHK.Online
             rot = blendRotation * targetRot;
         }
 
-        static KartInput InputOf(KartState s, float steer)
+        internal static KartInput InputOf(KartState s, float steer)
         {
             var keys = (GhostInputKeys)s.keys;
             return new KartInput

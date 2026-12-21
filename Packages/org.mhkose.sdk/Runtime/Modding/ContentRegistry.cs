@@ -21,6 +21,9 @@ namespace MHK.Modding
         /// <summary>Every registered pack, including packs bundled inside other packs.</summary>
         public IReadOnlyList<ContentPack> Packs => packs;
 
+        /// <summary>One winning definition per id, including hidden definitions referenced by other content.</summary>
+        internal IReadOnlyList<ContentDefinition> Effective => ordered;
+
         /// <summary>Changes whenever registrations change (caches keyed by content compare it).</summary>
         public int Version { get; private set; }
 

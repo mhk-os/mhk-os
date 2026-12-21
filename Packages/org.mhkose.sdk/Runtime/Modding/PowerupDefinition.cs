@@ -2,12 +2,21 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
+    /// <summary>Required online behavior, even when a platform build lost the corresponding prefab component.</summary>
+    public enum ContactCapability : byte
+    {
+        Auto, Ram, Shrink, Guard,
+    }
+
     /// <summary>An item: what it spawns when used, how it is held and how often item boxes give it.</summary>
     [CreateAssetMenu(menuName = "MHK/Content/Powerup", fileName = "Powerup")]
     public class PowerupDefinition : ContentDefinition
     {
         [Tooltip("Spawned when the powerup is used. Must carry a PowerupBehaviour component.")]
         public GameObject usePrefab;
+        [Tooltip("Online contact behavior required by this item. Auto derives it from the use prefab and its effects. " +
+                 "Set this explicitly to block a race if a build is missing the required behavior.")]
+        public ContactCapability requiredContact;
         [Tooltip("Shown on the kart while the item is held, including between charges (optional).")]
         public GameObject heldPrefab;
         [Tooltip("Where heldPrefab is attached, its own local position is added. Use-prefabs that animate the held " +

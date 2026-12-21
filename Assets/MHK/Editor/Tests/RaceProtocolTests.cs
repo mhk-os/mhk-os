@@ -19,7 +19,7 @@ namespace MHK.Tests
         public void HelloMatchesGo()
         {
             var hello = new HelloRequest { gameCommit = "ab", gameBuild = 2, rulesVersion = 3, modApi = 4, platform = "W" };
-            Assert.AreEqual("4d484b4f" + "0900" + "026162" + "02000000" + "03000000" + "04000000" + "0157", Hex(hello.Write));
+            Assert.AreEqual("4d484b4f" + "0a00" + "026162" + "02000000" + "03000000" + "04000000" + "0157", Hex(hello.Write));
         }
 
         [Test]
@@ -64,6 +64,9 @@ namespace MHK.Tests
             var old = RaceSetup.Read(Reader(beforeCosmetics));
             Assert.AreEqual(0, old.grid[1].cosmetics.Count);
             Assert.AreEqual(hex, Hex(old.Write));
+            setup.revision = 42;
+            Assert.AreEqual(hex + "2a000000", Hex(setup.Write));
+            Assert.AreEqual(42, RaceSetup.Read(Reader(hex + "2a000000")).revision);
         }
 
         // The trailing lists of TestRaceSetupCosmetics and the cosmetics of TestSetLoadoutCosmetics in cosmetics_test.go.
@@ -141,6 +144,48 @@ namespace MHK.Tests
         }
 
         [Test]
+        public void RacePlanMatchesGo()
+        {
+            var loaded = new RaceLoaded
+            {
+                raceId = 1, trackVersion = 2, variant = "core.night", laps = 3, revision = 7, trackId = "t", battleLoadMs = 2000,
+            };
+            const string wire = "0100000000000000" + "02000000" + "0a636f72652e6e69676874" + "03" + "00" + "00" + "00" + "00"
+                                + "0000" + "00" + "00" + "00" + "07000000" + "0174" + "00" + "00" + "00" + "d007" + "00";
+            Assert.AreEqual(wire, Hex(loaded.Write));
+            var plan = RacePlan.Read(Reader(wire + "0500000000000000" + "00" + "02" + "01" + "00" + "1e00" + "00" + "01" + "00" + "00"));
+            Assert.AreEqual(7, plan.declaration.revision);
+            Assert.AreEqual(2000, plan.declaration.battleLoadMs);
+            Assert.AreEqual(30, plan.finishWait);
+            Assert.IsTrue(plan.ghostItems);
+            var ack = new PlanAck { raceId = plan.RaceId, revision = plan.declaration.revision };
+            Assert.AreEqual("01000000000000000700000000", Hex(ack.Write));
+        }
+
+        [Test]
+        public void DeclarationKeepsIdsWithContent()
+        {
+            var loaded = new RaceLoaded { raceId = 21, revision = 14, trackId = "mhk2.egypt", trackVersion = 5 };
+            loaded.boxes.Add(new ItemBoxInfo { id = "gate", pos = Vector3.left });
+            loaded.boxes.Add(new ItemBoxInfo { id = "tunnel", fixedContent = "@special" });
+            loaded.bridges.Add(new BridgeInfo { id = "lower", triggerMs = 1000, dropMs = 500 });
+            loaded.pool.Add(new PoolEntry { powerupId = "mhk2.hit", cooldownMs = 350 });
+            loaded.pool.Add(new PoolEntry { powerupId = "mhk2.egg", cooldownMs = 825 });
+            loaded.effects.Add("mhk2.shield");
+            loaded.contactRules.Add(new ContactRule
+            {
+                powerupId = "mhk2.egg", effectId = "mhk2.shield", reactionId = "", kind = ContactRule.Guard,
+                durationTicks = 90, scalePermille = 1000,
+            });
+            var back = RaceLoaded.Read(Reader(Hex(loaded.Write)));
+            Assert.AreEqual("tunnel", back.boxes[1].id);
+            Assert.AreEqual("@special", back.boxes[1].fixedContent);
+            Assert.AreEqual(loaded.bridges[0], back.bridges[0]);
+            Assert.AreEqual(825, back.pool[1].cooldownMs);
+            Assert.AreEqual(loaded.contactRules[0], back.contactRules[0]);
+        }
+
+        [Test]
         public void PushesMatchGo()
         {
             var granted = ItemGranted.Read(Reader("0100000000000000" + "0200" + "0170" + "03" + "04000000" + "05"));
@@ -165,6 +210,33 @@ namespace MHK.Tests
             finished.lapMs.Add(20000);
             Assert.AreEqual("0100000000000000" + "60ea0000" + "01" + "204e0000" + "100e0000" + "01", Hex(finished.Write));
             Assert.AreEqual("0100000000000000" + "ff" + "09000000" + "02", Hex(new EliminatedSelf { raceId = 1, tick = 9, slot = 2 }.Write));
+        }
+
+        [Test]
+        public void NumberedPickupAndInventoryMatchGo()
+        {
+            const string race = "0100000000000000";
+            Assert.AreEqual(race + "ff020003000000", Hex(new InventoryRequest { raceId = 1, boxId = 2, requestId = 3 }.Write));
+            Assert.AreEqual(race + "0200030000000000803f0000000000000000ff04000000",
+                Hex(new ItemPickup { raceId = 1, boxId = 2, tick = 3, pos = Vector3.right, requestId = 4 }.Write));
+            var grant = ItemGranted.Read(Reader(race + "02000170030400000005060000000700000008000000"));
+            Assert.AreEqual(6u, grant.requestId);
+            Assert.AreEqual(7u, grant.revision);
+            Assert.AreEqual(8u, grant.usableAtTick);
+            var denial = ItemDenied.Read(Reader(race + "020003040500000006000000"));
+            Assert.AreEqual(5u, denial.requestId);
+            Assert.AreEqual(6u, denial.boxFreeAtTick);
+            const string state = race + "040200030000000500000001000005070000000800000009000000017002";
+            var inventory = Inventory.Read(Reader(state));
+            Assert.AreEqual(4, inventory.slot);
+            Assert.AreEqual(5u, inventory.lastPickup);
+            Assert.AreEqual((uint)ItemUse.UseId(4, 1), inventory.lastUseId);
+            Assert.AreEqual(7u, inventory.revision);
+            Assert.AreEqual(8u, inventory.usableAtTick);
+            Assert.AreEqual(9u, inventory.boxFreeAtTick);
+            Assert.AreEqual("p", inventory.powerupId);
+            Assert.AreEqual(2, inventory.charges);
+            Assert.AreEqual(state, Hex(inventory.Write));
         }
 
         [Test]
