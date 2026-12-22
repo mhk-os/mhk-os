@@ -198,6 +198,14 @@ namespace MHK.UI
                 s.slipstream ? "Follow a kart closely for a speed boost" : "Following a kart gives no boost",
                 s.slipstream ? InfoChipState.Normal : InfoChipState.Off);
             if (!detailed) return;
+            var collisions = s.racerCollisions switch
+            {
+                RacerCollisionMode.Off => "No collisions",
+                RacerCollisionMode.PowerupStops => "Pass stopped racers",
+                _ => "Racer collisions",
+            };
+            InfoChips.Add(row, "compare_arrows", collisions, RuleRows.CollisionTip(s.racerCollisions),
+                s.racerCollisions == RacerCollisionMode.Off ? InfoChipState.Off : InfoChipState.Normal);
             if (toLine)
             {
                 InfoChips.Add(row, "hourglass_top", "Wait " + Duration(s.finishWait), "The race goes on this long after the first kart finished.");

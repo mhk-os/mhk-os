@@ -1,4 +1,5 @@
 using System;
+using MHK.Core;
 using UnityEngine.UIElements;
 
 namespace MHK.UI
@@ -78,6 +79,22 @@ namespace MHK.UI
                 Changed?.Invoke();
             }, valueTip, click);
         }
+
+        internal static string CollisionTip(RacerCollisionMode mode) => mode switch
+        {
+            RacerCollisionMode.Off => "Racers pass through each other",
+            RacerCollisionMode.PowerupStops => "You can drive through a kart while it is affected by a powerup.",
+            _ => "Racers can bump into each other",
+        };
+
+        internal void RacerCollisions(Func<RacerCollisionMode> get, Action<RacerCollisionMode> set) =>
+            Choice("compare_arrows", "Racer collisions", "When racers can bump into each other", () => 3, () => (int)get(),
+                i => (RacerCollisionMode)i switch
+                {
+                    RacerCollisionMode.Off => "Off",
+                    RacerCollisionMode.PowerupStops => "Pass stopped racers",
+                    _ => "On",
+                }, i => set((RacerCollisionMode)i), i => CollisionTip((RacerCollisionMode)i));
 
         /// <summary>A value pill row showing <paramref name="value"/> that opens another screen (<paramref name="open"/>).</summary>
         public Button Link(string icon, string label, string tip, string value, Action open)

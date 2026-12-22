@@ -53,8 +53,6 @@ namespace MHK.Karts
         readonly List<ActiveEffect> expired = new();
         readonly List<StatusEffectDefinition> landingEffects = new();
         Kart kart;
-        StatusEffectDefinition spin;
-        float spinSpeed, spinDeceleration;
 
         public IReadOnlyList<ActiveEffect> Active => active;
 
@@ -123,10 +121,13 @@ namespace MHK.Karts
         /// <summary>A vanish effect (<see cref="StatusEffectDefinition.hideKart"/>) has hidden the kart: not drawn, no item pickups.</summary>
         public bool Hidden => Modifiers.hidden;
         /// <summary>
-        /// Visual yaw offset (degrees, 0–360) of the spin-out (<see cref="StatusEffectDefinition.Spins"/>), advanced every
-        /// rendered frame. Visual only.
+        /// Visual yaw offset (degrees, 0–360) at the current physics tick, also recorded in ghosts. A change of
+        /// spin speed keeps the current angle. Only ending the last spin snaps the model back to the kart's heading.
         /// </summary>
         public float SpinAngle { get; private set; }
+        internal float RenderSpinAngle => Modifiers.spinSpeed > 0f
+            ? Mathf.Repeat(SpinAngle + Modifiers.spinSpeed * Time.fixedDeltaTime * Powerups.PoseInterpolation.StepShare, 360f)
+            : 0f;
         /// <summary>
         /// Hostile effects are ignored before this race tick (<see cref="Race.RaceClock.Ticks"/>, respawn protection).
         /// Ticks, not seconds: a hit right at its end lands on the same step in every run.
@@ -182,7 +183,7 @@ namespace MHK.Karts
             }
             else active.Add(new ActiveEffect(def, duration, SpawnAttachedVfx(def), usage));
 
-            ApplyImpulses(def);
+            ApplyImpulses(def, source);
             ApplyHealthAndInventory(def, source, usage);
             if (existing == null || soundOnRefresh) PlayApplySound(def);
 
@@ -263,7 +264,7 @@ namespace MHK.Karts
             instance.Usage = usage;
             instance.Duration = Mathf.Max(def.duration, remaining);
             instance.TimeLeft = remaining;
-            if (!predicted && !restore && !kart.IsRemote) ApplyImpulses(def);
+            if (!predicted && !restore && !kart.IsRemote) ApplyImpulses(def, source);
             Recalculate();
             if (predicted || restore) return;
             if (!kart.IsRemote && def.snapToTopSpeed) SnapToTopSpeed();
@@ -279,7 +280,7 @@ namespace MHK.Karts
                 var e = active[i];
                 if (e.Usage != usage || !string.Equals(e.Definition.Id, effectId, StringComparison.OrdinalIgnoreCase)) continue;
                 End(i, false, false);
-                Recalculate(cancelled: true);
+                Recalculate();
                 return;
             }
         }
@@ -289,7 +290,7 @@ namespace MHK.Karts
             for (var i = active.Count - 1; i >= 0; i--)
                 if (active[i].NetworkExpiry != 0 || Online.OnlineRace.Current.IsContactSource(active[i].Definition))
                     End(i, false, false);
-            Recalculate(cancelled: true);
+            Recalculate();
         }
 
         /// <summary>
@@ -325,7 +326,7 @@ namespace MHK.Karts
             if (usage == 0) return;
             for (var i = active.Count - 1; i >= 0; i--)
                 if (active[i].Usage == usage) End(i, false);
-            Recalculate(cancelled: true);
+            Recalculate();
         }
 
         /// <summary>
@@ -385,7 +386,7 @@ namespace MHK.Karts
             if (def.applySound != null) AudioManager.PlaySfx(def.applySound, transform);
         }
 
-        void ApplyImpulses(StatusEffectDefinition def)
+        void ApplyImpulses(StatusEffectDefinition def, Kart source)
         {
             if (kart == null || kart.Physics == null) return;
             var rb = kart.Physics.Body;
@@ -398,6 +399,15 @@ namespace MHK.Karts
             }
             if (def.forwardImpulse != 0f) rb.linearVelocity += transform.forward * (def.forwardImpulse * kart.Physics.SpeedScale);
             if (def.upwardImpulse != 0f) rb.linearVelocity += Vector3.up * def.upwardImpulse;
+            if (def.sideKnockSpeed > 0f && source != null && source != kart)
+            {
+                var away = source.transform.right;
+                away.y = 0f;
+                away.Normalize();
+                if (Vector3.Dot(rb.position - source.transform.position, away) < 0f) away = -away;
+                var missing = def.sideKnockSpeed - Vector3.Dot(rb.linearVelocity, away);
+                if (missing > 0f) rb.linearVelocity += away * missing;
+            }
         }
 
         /// <summary>
@@ -447,14 +457,13 @@ namespace MHK.Karts
         {
             for (var i = active.Count - 1; i >= 0; i--)
                 if (Same(active[i].Definition, def)) End(i, false);
-            Recalculate(cancelled: true);
+            Recalculate();
         }
 
         /// <summary>Ends all effects without triggering their end-of-effect respawn (eliminations).</summary>
         public void ClearAll()
         {
             for (var i = active.Count - 1; i >= 0; i--) End(i, false);
-            StopSpin();
             Recalculate();
         }
 
@@ -467,7 +476,7 @@ namespace MHK.Karts
         public void ClearForRespawn()
         {
             // The teleport cuts to forward. A hit that survives it still spins for its remaining time.
-            StopSpin();
+            SpinAngle = 0f;
             EndWhere(e => !e.Definition.hostile || e.Definition.respawnOnEnd || e.Definition.endOnRespawn);
         }
 
@@ -478,7 +487,7 @@ namespace MHK.Karts
         {
             for (var i = active.Count - 1; i >= 0; i--)
                 if (match(active[i])) End(i, false);
-            Recalculate(cancelled: true);
+            Recalculate();
         }
 
         void End(int index, bool natural, bool notify = true)
@@ -503,6 +512,7 @@ namespace MHK.Karts
 
         void Tick(float dt)
         {
+            if (Modifiers.spinSpeed > 0f) SpinAngle = Mathf.Repeat(SpinAngle + Modifiers.spinSpeed * dt, 360f);
             TickTimers(dt);
             if (kart != null && kart.Physics != null && kart.Physics.JustLanded) Land();
             Recalculate();
@@ -574,11 +584,12 @@ namespace MHK.Karts
             var rb = kart.Physics.Body;
             var damping = 0f;
             foreach (var e in active) damping += e.Definition.velocityDamping;
-            if (Frozen)
+            if (Frozen && (Modifiers.hangs || kart.Physics.OnAllWheels))
             {
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
             }
+            else if (Frozen) rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
             else if (damping > 0f)
             {
                 var k = Mathf.Exp(-damping * dt);
@@ -587,68 +598,18 @@ namespace MHK.Karts
             }
         }
 
-        void Update()
-        {
-            if (spinSpeed > 0f) AdvanceSpin(Time.deltaTime);
-        }
-
-        void AdvanceSpin(float dt)
-        {
-            var nextSpeed = spinSpeed - spinDeceleration * dt;
-            if (nextSpeed <= 0f)
-            {
-                StopSpin();
-                return;
-            }
-            SpinAngle = Mathf.Repeat(SpinAngle + (spinSpeed + nextSpeed) * (0.5f * dt), 360f);
-            spinSpeed = nextSpeed;
-        }
-
-        void StopSpin()
-        {
-            spin = null;
-            spinSpeed = spinDeceleration = SpinAngle = 0f;
-        }
-
-        void SetSpin(StatusEffectDefinition next, bool cancelled)
-        {
-            if (spin == next) return;
-            if (next != null)
-            {
-                // A new hit, even during ease-out, carries on from the angle already on screen.
-                spinSpeed = 360f * (next.spinTurnsPerSecond > 0f ? next.spinTurnsPerSecond : Core.GameRoot.Instance.Config.spinTurnsPerSecond);
-                spinDeceleration = 0f;
-            }
-            else if (cancelled || spin.steadySpin) StopSpin();
-            else
-            {
-                // With constant braking, distance = initial speed × time / 2. Pick the nearest forward
-                // finish in the direction of travel and solve for braking, keeping the release speed.
-                var aim = SpinAngle + spinSpeed * (0.5f * spin.spinSeconds);
-                var finish = Mathf.Max(1f, Mathf.Round(aim / 360f)) * 360f;
-                spinDeceleration = spinSpeed * spinSpeed / (2f * (finish - SpinAngle));
-            }
-            spin = next;
-        }
-
-        void Recalculate(bool cancelled = false)
+        void Recalculate()
         {
             var forwardSpeed = kart != null && kart.Physics != null ? kart.Physics.ForwardSpeedOriginal : 0f;
             var m = StatusModifiers.Identity;
-            StatusEffectDefinition nextSpin = null;
-            foreach (var e in active)
-            {
-                m.Accumulate(e, forwardSpeed);
-                // Only a spinning hit drives yaw. This includes a partial lock (Thunder banana), but not
-                // an unrelated stun or freeze that happens to outlast a spin.
-                var d = e.Definition;
-                if (d.Spins && (nextSpin == null || d.steadySpin)) nextSpin = d;
-            }
+            foreach (var e in active) m.Accumulate(e, forwardSpeed);
+            if (m.spinSpeed == 0f) SpinAngle = 0f;
             // An item can be used after the kart's Step but before PhysX simulates this same tick.
             if (m.hazardBurst != null && Modifiers.hazardBurst == null && kart != null && !kart.IsRemote && kart.Physics != null)
                 kart.Physics.BeginHazardPassage(m.hazardBurst);
+            var affectedChanged = m.affectedByPowerup != Modifiers.affectedByPowerup;
             Modifiers = m;
-            SetSpin(nextSpin, cancelled);
+            if (affectedChanged && kart != null && kart.Physics != null) kart.Physics.RefreshRacerCollisions();
         }
 
         /// <summary>

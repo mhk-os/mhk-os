@@ -38,6 +38,7 @@ Shader "MHK/Particle"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "MHKAmbient.hlsl"
             #include "MHKParticleLight.hlsl"
+            #include "MHKViewFog.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
@@ -62,7 +63,7 @@ Shader "MHK/Particle"
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 half4 color : COLOR;
-                half fogFactor : TEXCOORD1;
+                half2 fog : TEXCOORD1; // x = factor of the scene's fog, y = share of its hard end
             };
 
             Varyings vert(Attributes v)
@@ -74,14 +75,14 @@ Shader "MHK/Particle"
                 half near = saturate(distance(world, _WorldSpaceCameraPos) / max(_NearFade, 1e-3));
                 half3 light = MHKParticleLight(world, o.positionCS, _SceneLight, _LampLight);
                 o.color = half4(v.color.rgb * _BaseColor.rgb * light, v.color.a * _BaseColor.a * near * near);
-                o.fogFactor = ComputeFogFactor(o.positionCS.z);
+                o.fog = half2(ComputeFogFactor(o.positionCS.z), MHKViewFog(world));
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
                 half4 col = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv) * i.color;
-                col.rgb = MixFog(col.rgb, i.fogFactor);
+                col.rgb = lerp(MixFog(col.rgb, i.fog.x), _MHKViewFogColor.rgb, i.fog.y);
                 return col;
             }
             ENDHLSL

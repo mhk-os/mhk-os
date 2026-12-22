@@ -162,6 +162,31 @@ namespace MHK.Tests
             Assert.IsTrue(ball.Flying);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MissileTracksOvertakesBeforeAndAfterLockOn(bool onlineUse)
+        {
+            var owner = KartAt(Vector3.zero, 3);
+            var first = KartAt(Vector3.forward * 16f, 1);
+            var second = KartAt(Vector3.forward * 14f, 2);
+            var missile = Item<TrackHomingMissile>();
+            typeof(TrackHomingMissile).GetField("armDelay", PrivateInstance).SetValue(missile, 0f);
+            missile.Launch(new PowerupContext(owner, null, false, 1, 0, onlineUse ? first : null, onlineUse));
+            Assert.AreSame(first, missile.Hunted);
+
+            Rank(first, 2);
+            Rank(second, 1);
+            Tick(missile);
+            Assert.AreSame(second, missile.Hunted);
+            Assert.IsTrue(missile.Locked);
+
+            Rank(second, 2);
+            Rank(first, 1);
+            Tick(missile);
+            Assert.AreSame(first, missile.Hunted);
+            Assert.IsTrue(missile.Locked);
+        }
+
         [Test]
         public void LockedMissileChasesTheLeaderThroughTheApertureRatherThanTheVoid()
         {

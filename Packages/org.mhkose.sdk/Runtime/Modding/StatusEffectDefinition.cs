@@ -38,8 +38,13 @@ namespace MHK.Modding
         public float modifiersMinSpeed;
         public float steeringMultiplier = 1f;
         public float gripMultiplier = 1f;
+        [Tooltip("Fishtail on the ground: the nose swings left and right while the kart slides the other way, even " +
+                 "without steering. 0 = off, 1 = full oil slick.")]
+        [Range(0f, 1f)] public float fishtail;
         [Tooltip("Velocity change applied once along the kart's forward axis (original m/s, × KartPhysics.SpeedScale).")]
         public float forwardImpulse;
+        [Tooltip("Minimum sideways speed in m/s away from the attacking kart's path on impact.")]
+        [Min(0f)] public float sideKnockSpeed;
         [Tooltip("Multiply current velocity once on apply (0 = full stop, 1 = unchanged).")]
         public float velocityRetain = 1f;
         [Tooltip("Continuous velocity damping while active (1/s), e.g. x-field slide.")]
@@ -61,25 +66,22 @@ namespace MHK.Modding
         [Tooltip("Kart is held in place (velocities zeroed every tick) while active. A knock-out characterAnimation " +
                  "(ShotDown, Burning, Crushed, Drop) holds the kart as well, whatever this says.")]
         public bool freezeKart;
+        [Tooltip("A held kart that was hit in the air drops straight down until it stands on its wheels (melting). " +
+                 "Off = it hangs where it was hit (ice, black hole).")]
+        public bool fallsWhileHeld;
         /// <summary>
         /// The kart is held in place while this effect runs. Either <see cref="freezeKart"/> is set, or the effect plays a
         /// knock-out animation (<see cref="CharacterAnimRoles.IsKnockout"/>), since a driver shown shot down, burning,
         /// crushed or falling never drives on. Physics and visuals read this instead of <see cref="freezeKart"/>.
         /// </summary>
         public bool HoldsKart => freezeKart || (useCharacterAnimation && characterAnimation.IsKnockout());
-        [Tooltip("Above 0: spin the kart model for as long as this effect runs, including refreshes. The number itself " +
-                 "does not set the speed. Visual only: lockControls and the driving modifiers still decide the control loss.")]
+        [Tooltip("Above 0: spin the kart model at full speed for the effect's duration, including refreshes, then " +
+                 "snap back to its heading. Visual only: lockControls and the driving modifiers decide the control loss.")]
         public float spinTurns;
         /// <summary>The effect spins the kart model out (<see cref="spinTurns"/> above 0).</summary>
         public bool Spins => spinTurns > 0f;
         [Tooltip("Full turns per second while spinning. 0 uses GameConfig.spinTurnsPerSecond.")]
         [Min(0f)] public float spinTurnsPerSecond;
-        [Tooltip("Preferred ease-out time (s) after the last spin effect ends. Adjusted to come to rest facing forward " +
-                 "without a jump in speed. Ignored for a steady spin.")]
-        [Min(0.1f)] public float spinSeconds = 1.5f;
-        [Tooltip("When the last spin effect ends: on = snap forward immediately (MHK Extra water bomb), off = ease out " +
-                 "to face forward. A steady spin takes priority while it overlaps another spin.")]
-        public bool steadySpin;
         [Tooltip("Launch upwards (m/s) e.g. for explosions.")]
         public float upwardImpulse;
         [Tooltip("Respawn the kart on the track when the effect ends (MHK2 hits).")]
@@ -93,6 +95,16 @@ namespace MHK.Modding
         /// such as the black hole, keeps its own sound.
         /// </summary>
         public bool IsFall => Id == Karts.KartReactions.Fall || (Core.GameRoot.Instance != null && Core.GameRoot.Instance.Config.dropEffect == this);
+        /// <summary>The slip reaction (<see cref="Karts.KartReactions.Slip"/>) or an effect based on it, such as oil and soap.</summary>
+        public bool IsSlip
+        {
+            get
+            {
+                for (var d = this; d != null; d = d.reaction)
+                    if (d.Id == Karts.KartReactions.Slip) return true;
+                return false;
+            }
+        }
         [Tooltip("Any respawn of the kart ends this effect, also a hit that otherwise runs on with its time left after a " +
                  "respawn (MHK3 shrunk: a squashed shrunk kart comes back at full size).")]
         public bool endOnRespawn;
@@ -156,8 +168,7 @@ namespace MHK.Modding
         [Tooltip("Plough: other karts pass through the kart and props in its way fly off (as knocksProps). " +
                  "Use blocksHostileEffects for items and hazardBurst for track machines.")]
         public bool ploughsThrough;
-        [Tooltip("Props in the kart's way fly off at propKnockSpeed instead of slowing it down. Other karts still collide " +
-                 "with it (Thunder tank).")]
+        [Tooltip("Knock loose props aside at propKnockSpeed without changing collisions with other karts.")]
         public bool knocksProps;
         [Tooltip("Speed (m/s) a knocked prop flies off with, away from the kart and a little upwards, on top of the " +
                  "kart's own velocity.")]

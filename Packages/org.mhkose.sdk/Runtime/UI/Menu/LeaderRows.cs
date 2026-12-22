@@ -20,6 +20,13 @@ namespace MHK.UI
 
         static readonly string[] MedalClasses = { "medal-1", "medal-2", "medal-3" };
 
+        internal static bool NeedsEarlierPage(ref int offset, int total, int size)
+        {
+            if (offset == 0 || offset < total) return false;
+            offset = total > 0 ? (total - 1) / size * size : 0;
+            return total > 0;
+        }
+
         /// <summary>
         /// Texts, pictures and state classes of <paramref name="row"/>: rank (medals for the top three), driver and kart
         /// pictures, name (and You when it is the logged-in account's), country, <paramref name="sub"/> (null hides the

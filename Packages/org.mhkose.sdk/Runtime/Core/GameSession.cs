@@ -11,6 +11,8 @@ namespace MHK.Core
     /// </summary>
     public enum GameMode { SingleRace = 0, Championship = 1, TimeTrial = 2, Battle = 3, LastManStanding = 4 }
 
+    public enum RacerCollisionMode : byte { On = 0, Off = 1, PowerupStops = 2 }
+
     /// <summary>
     /// Engine class (50cc, 100cc, 150cc, 200cc, 250cc) and computer driver skill. The values are wire bytes and part of
     /// ghost file names, so keep them when adding or renaming one.
@@ -62,6 +64,7 @@ namespace MHK.Core
         public int laps = 3;
         public bool lapsFromTrack = true;
         public bool slipstream;
+        public RacerCollisionMode racerCollisions;
         public List<RacerSetup> racers = new();
         public List<string> trackIds = new();
         /// <summary>

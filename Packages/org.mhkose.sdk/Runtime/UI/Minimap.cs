@@ -7,8 +7,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// The race minimap. Shows the followed racer's <see cref="TrackMinimap"/> segment, with a dot per kart and
-    /// <see cref="MinimapBlip"/> on it. Alternative routes and shortcuts stay off the map. Call <see cref="Tick"/> once per frame.
+    /// Shows the followed racer's <see cref="TrackMinimap"/> segment with driver portraits, bot dots and
+    /// <see cref="MinimapBlip"/> markers. Call <see cref="Tick"/> once per frame.
     /// </summary>
     [UxmlElement]
     public partial class Minimap : VisualElement
@@ -26,7 +26,7 @@ namespace MHK.UI
         const float DefaultWidth = 8f, UnsetWidth = 1.01f, MinPxPerMetre = 0.01f;
         const float DotPx = 17f, MinDotPx = 11f, TouchDotFactor = 1.25f, MinBlipScale = 0.2f;
         const float RingBorderShare = 0.24f, MinRingBorder = 2.5f, DotBorderShare = 0.14f, MinDotBorder = 1.5f;
-        const float EliminatedAlpha = 0.35f;
+        const float DriverScale = 1.8f, EliminatedAlpha = 0.35f;
         const int RotationSteps = 60;
         const float RotationStepDeg = 3f, RotationStartDeg = -87f, RotationTolerance = 0.96f;
 
@@ -55,7 +55,8 @@ namespace MHK.UI
             public float size = -1f;
             public Color color = Color.clear;
             public bool visible = true;
-            public bool ring;
+            public bool ring, eliminated;
+            public Texture2D portrait;
         }
 
         bool touch;
@@ -65,6 +66,7 @@ namespace MHK.UI
         readonly float[] fits = new float[RotationSteps];
 
         TrackRuntime source;
+        Texture2D samplePortrait;
         int sourceNodes = -1;
         TrackMinimap layoutMap;
         int segment;
@@ -138,7 +140,7 @@ namespace MHK.UI
             SetShown(true);
             if (lines.Count > 1 && race != null) FollowRacer(race);
             Fit(scale);
-            UpdateDots();
+            UpdateDots(race != null ? race.Online : null);
         }
 
         /// <summary>Draws the sample track and karts in the UI Layout screen each frame at box size <paramref name="scale"/>.</summary>
@@ -150,7 +152,9 @@ namespace MHK.UI
             for (var i = 0; i < SampleKarts.Length; i++)
             {
                 var p = SamplePoint(SampleKarts[i]);
-                SetDot(i, new Vector3(p.x, 0f, p.y), i == SampleKarts.Length - 1 ? playerColor : opponentColor, dotSize);
+                var player = i == SampleKarts.Length - 1;
+                SetDot(i, new Vector3(p.x, 0f, p.y), player ? playerColor : opponentColor,
+                    player ? dotSize * DriverScale : dotSize, portrait: player ? samplePortrait : null);
             }
             HideUnusedDots(SampleKarts.Length);
         }
@@ -203,6 +207,8 @@ namespace MHK.UI
         {
             source = null;
             sourceNodes = SampleNodes;
+            var drivers = Core.GameRoot.Instance?.Content?.All<Modding.CharacterDefinition>();
+            samplePortrait = drivers is { Count: > 0 } ? drivers[0].Portrait : null;
             layoutMap = null;
             lines.Clear();
             appliedScale = -Vector2.one;
@@ -375,7 +381,10 @@ namespace MHK.UI
         // Interpolated transforms can still show the approach on the physics tick that moves the kart.
         Vector3 KartPosition(Kart kart) => layoutMap.Closed ? kart.transform.position : kart.Physics.Body.position;
 
-        void UpdateDots()
+        internal static Color RemoteColor(int slot) =>
+            Color.HSVToRGB(Mathf.Repeat(0.46f + 0.72f * Mathf.Repeat(slot * 0.618034f, 1f), 1f), 0.7f, 1f);
+
+        void UpdateDots(Online.OnlineRace online)
         {
             var used = 0;
             var blips = MinimapBlip.All;
@@ -387,20 +396,23 @@ namespace MHK.UI
                 if (layoutMap.SegmentAt(position) != segment) continue;
                 SetDot(used++, position, b.color, dotSize * Mathf.Max(MinBlipScale, b.size), b.ring);
             }
-            // Opponents first, humans last so the player's dot is drawn on top.
+            // Draw the local player over remote drivers, and both over bots.
             var karts = Kart.All;
-            for (var pass = 0; pass < 2; pass++)
+            for (var pass = 0; pass < 3; pass++)
             {
-                var humans = pass == 1;
+                if (pass == 1 && online == null) continue;
                 for (var i = 0; i < karts.Count; i++)
                 {
                     var k = karts[i];
-                    if (k == null || k.IsHuman != humans) continue;
+                    if (k == null || k.IsHuman != (pass == 2)) continue;
+                    var remote = !k.IsHuman && online != null && !online.IsAiKart(k);
+                    if (remote != (pass == 1)) continue;
                     var position = KartPosition(k);
                     if (layoutMap.SegmentAt(position) != segment) continue;
-                    var c = humans ? playerColor : opponentColor;
-                    if (k.Eliminated) c.a = EliminatedAlpha;
-                    SetDot(used++, position, c, dotSize);
+                    var color = k.IsHuman ? playerColor : remote ? RemoteColor(k.Setup.onlineSlot) : opponentColor;
+                    var portrait = pass != 0 && k.Character != null ? k.Character.Portrait : null;
+                    SetDot(used++, position, color, pass == 0 ? dotSize : dotSize * DriverScale,
+                        portrait: portrait, eliminated: k.Eliminated);
                 }
             }
             HideUnusedDots(used);
@@ -417,7 +429,7 @@ namespace MHK.UI
             }
         }
 
-        void SetDot(int index, Vector3 world, Color color, float size, bool ring = false)
+        void SetDot(int index, Vector3 world, Color color, float size, bool ring = false, Texture2D portrait = null, bool eliminated = false)
         {
             var d = EnsureDot(index);
             if (!d.visible)
@@ -425,8 +437,18 @@ namespace MHK.UI
                 d.visible = true;
                 d.element.SetVisible(true);
             }
-            var restyle = d.ring != ring;
+            if (d.eliminated != eliminated)
+            {
+                d.eliminated = eliminated;
+                d.element.style.opacity = eliminated ? EliminatedAlpha : 1f;
+            }
+            var restyle = d.ring != ring || d.portrait != portrait;
             d.ring = ring;
+            if (d.portrait != portrait)
+            {
+                d.portrait = portrait;
+                d.element.SetImage(portrait);
+            }
             if (restyle || !Mathf.Approximately(d.size, size)) ApplyDotSize(d, size, ring);
             if (restyle || d.color != color) ApplyDotColor(d, color, ring);
             var m = MapRotated(lines[segment].Rotate(new Vector2(world.x, world.z)));
@@ -464,9 +486,9 @@ namespace MHK.UI
         {
             d.color = color;
             var s = d.element.style;
-            s.backgroundColor = ring ? ringFillColor : color;
-            var border = ring ? color : dotBorderColor;
-            if (!ring) border.a *= color.a;
+            s.backgroundColor = ring ? ringFillColor : d.portrait != null ? dotBorderColor : color;
+            var border = ring || d.portrait != null ? color : dotBorderColor;
+            if (!ring && d.portrait == null) border.a *= color.a;
             s.borderLeftColor = border;
             s.borderRightColor = border;
             s.borderTopColor = border;

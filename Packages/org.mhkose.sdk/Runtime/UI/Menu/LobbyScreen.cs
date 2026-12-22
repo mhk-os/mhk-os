@@ -318,8 +318,10 @@ namespace MHK.UI
             var watch = Q<Button>("watch");
             var blocked = me?.blocked == true || !string.IsNullOrEmpty(contactIssue);
             watch.SetVisible(me != null && !me.inRace && (!me.spectating || !blocked));
-            watch.tooltip = me?.spectating == true ? "Join the next grid" : "Follow live positions from the lobby without racing";
-            Q<Label>("watch-label").text = me?.spectating == true ? "Race next" : "Spectate";
+            var spectating = me?.spectating == true;
+            watch.Q(className: "icon").SetIcon(spectating ? "sports_score" : "visibility");
+            watch.tooltip = spectating ? "Join the next grid" : "Follow live positions from the lobby without racing";
+            Q<Label>("watch-label").text = spectating ? "Race next" : lobby.WatchingRace(me) ? "Spectate only" : "Spectate";
             if (!review) return;
             Q<Label>("pack-heading").text = blocked ? "Your packs don't match the room" : "Pack differences";
             var details = string.Join("\n", lobby.issues);
@@ -354,14 +356,15 @@ namespace MHK.UI
             var soloRace = OnlineRace.Current != null && OnlineRace.Current.Solo && OnlineRace.Current.AiCount > 0;
             var (text, icon) = lobby.Phase switch
             {
-                _ when me?.spectating == true => ("Spectating", "sports_score"),
+                _ when me?.spectating == true => ("Spectating", "visibility"),
                 _ when me?.blocked == true => ("Waiting for matching packs", "extension"),
+                _ when lobby.WatchingRace(me) => (sittingOutText, "sports_score"),
                 LobbyPhase.Waiting when alone && !lobby.IsPrivate => (aloneText, "hourglass_top"),
                 LobbyPhase.Waiting => (lobby.IsPrivate ? OnlineLobby.IsOwner ? waitingOwnerText : waitingOthersText : aloneText, "hourglass_top"),
                 LobbyPhase.Voting => (votingText, "how_to_vote"),
                 LobbyPhase.Loading => (string.Format(loadingFormat, ContentDisplay.TrackName(lobby.trackId)), "sync"),
                 LobbyPhase.Countdown => (countdownText, "counter_3"),
-                LobbyPhase.Racing => (me != null && !me.inRace ? sittingOutText : soloRace ? soloRacingText : racingText, "sports_score"),
+                LobbyPhase.Racing => (soloRace ? soloRacingText : racingText, "sports_score"),
                 LobbyPhase.Results => (resultsText, "emoji_events"),
                 _ => (setResultsText, "emoji_events"),
             };
@@ -373,7 +376,7 @@ namespace MHK.UI
             if (lobby.RunsCup) InfoChips.Add(sub, "emoji_events", OnlineUi.CupName(lobby.cupId));
             if (!string.IsNullOrEmpty(lobby.trackId) && lobby.Phase is not (LobbyPhase.Waiting or LobbyPhase.Voting))
             {
-                if (lobby.Phase != LobbyPhase.Loading) InfoChips.Add(sub, "map", ContentDisplay.TrackName(lobby.trackId));
+                if (lobby.Phase != LobbyPhase.Loading || lobby.WatchingRace(me)) InfoChips.Add(sub, "map", ContentDisplay.TrackName(lobby.trackId));
                 InfoChips.AddVariant(sub, lobby.trackId, lobby.variant);
             }
             sub.SetVisible(sub.childCount > 0);
@@ -479,7 +482,7 @@ namespace MHK.UI
             card.userData = m.accountId;
             var mine = me != null && m.accountId == me.accountId;
             card.EnableInClassList("mine", mine);
-            var waiting = lobby.Phase is LobbyPhase.Loading or LobbyPhase.Countdown or LobbyPhase.Racing && !m.inRace;
+            var waiting = lobby.WatchingRace(m);
             card.EnableInClassList("waiting", waiting);
             var country = card.Q<Label>("mem-country");
             country.SetVisible(!string.IsNullOrEmpty(m.country));
@@ -560,11 +563,10 @@ namespace MHK.UI
             ContentDisplay.SetDriver(Root.Q(className: "lob-loadout"), me?.characterId, me?.kartId);
             Q<Label>("loadout-name").text = character != null ? character.DisplayName : noLoadoutText;
             Q<Label>("loadout-kart").text = kart != null ? kart.DisplayName : "";
-            var between = lobby.Phase is LobbyPhase.Waiting or LobbyPhase.Voting or LobbyPhase.Results or LobbyPhase.SetResults;
             var racing = me?.Participating == true && string.IsNullOrEmpty(contactIssue);
             Root.Q(className: "lob-loadout").SetVisible(racing);
             SetVisible("pick-driver", racing);
-            Q<Button>("pick-driver").SetEnabled(between);
+            Q<Button>("pick-driver").SetEnabled(me?.inRace == false);
             var alone = CanRaceAlone;
             var ready = Q<Button>("ready");
             ready.SetVisible(racing && lobby.IsPrivate && !OnlineLobby.IsOwner && lobby.Phase == LobbyPhase.Waiting);
@@ -612,17 +614,26 @@ namespace MHK.UI
         {
             var list = Q<VisualElement>("result-list");
             list.Clear();
-            if (OnlineLobby.Me?.spectating == true && lobby.Phase == LobbyPhase.Racing)
+            if (lobby.WatchingRace(OnlineLobby.Me))
             {
                 SetVisible("results", true);
-                Q<Label>("results-title").text = lobby.standings.Count == 0 ? "Waiting for positions" : "Live standings";
+                Q<Label>("results-title").text = lobby.Phase != LobbyPhase.Racing ? OnlineScreen.PhaseOf(lobby.Phase).text
+                    : lobby.standings.Count == 0 ? "Waiting for positions" : "Live standings";
                 foreach (var driver in lobby.standings)
                 {
                     var row = new VisualElement();
                     row.AddToClassList("lob-result-row");
                     row.Add(Cell((list.childCount + 1).ToString(CultureInfo.InvariantCulture), "lob-result-pos"));
                     row.Add(Cell(string.IsNullOrEmpty(driver.username) ? OnlineRace.CharacterName(driver.characterId) : driver.username, "lob-result-name"));
-                    row.Add(Cell(driver.finished ? "Finished" : driver.eliminated ? "Out" : IsBattle ? $"{driver.health} HP" : $"Lap {driver.lap}", "lob-result-time"));
+                    var progress = driver switch
+                    {
+                        { finished: true } => "Finished",
+                        { eliminated: true } => "Out",
+                        _ when IsBattle => $"{driver.health} HP",
+                        { lap: 0 } => "Starting",
+                        _ => $"Lap {driver.lap}",
+                    };
+                    row.Add(Cell(progress, "lob-result-time"));
                     list.Add(row);
                 }
                 return;

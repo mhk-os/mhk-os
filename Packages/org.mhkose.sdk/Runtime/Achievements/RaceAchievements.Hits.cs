@@ -15,15 +15,6 @@ namespace MHK.Achievements
         // Hits without a use (rams, run-overs) closer together than this (s) are one hit that applies several effects.
         const float ContactHitSpread = 0.25f;
 
-        sealed class Use
-        {
-            public Kart user;
-            public PowerupDefinition definition;
-            // The stat of karts hit and the karts hit, of a local player's use only (null for other karts' uses).
-            public string stat;
-            public HashSet<Kart> victims;
-        }
-
         // The hits one local player took in a row and the uses among them.
         sealed class HitsTaken
         {
@@ -39,7 +30,6 @@ namespace MHK.Achievements
             public readonly List<float> times = new();
         }
 
-        readonly Dictionary<int, Use> uses = new();
         readonly HashSet<int> ownHazardUses = new();
         // Local players who used a powerup this race.
         readonly HashSet<Kart> armed = new();
@@ -48,31 +38,17 @@ namespace MHK.Achievements
         // The powerup each kart hit a local player with the last time, by (local player, attacker).
         readonly Dictionary<(Kart player, Kart attacker), string> lastHitWith = new();
 
-        /// <summary>
-        /// <paramref name="user"/> used <paramref name="def"/> (a local or remote use). The karts a local player's use
-        /// hits are counted, and the powerup any use hits a local player with is remembered.
-        /// </summary>
-        internal static void ItemUsed(Kart user, PowerupDefinition def, int usage)
+        internal static void ItemUsed(Kart user)
         {
-            if (current == null || usage == 0 || def == null || user == null) return;
-            var use = new Use { user = user, definition = def };
-            if (IsLocalPlayer(user))
-            {
-                use.stat = AchievementStats.PowerupHits(def.Id);
-                use.victims = new HashSet<Kart>();
-                current.armed.Add(user);
-            }
-            current.uses[usage] = use;
+            if (current != null) current.armed.Add(user);
         }
 
-        /// <summary>A hit of use <paramref name="usage"/> (0 = none) by <paramref name="source"/> landed on <paramref name="victim"/>.</summary>
-        internal static void KartHit(Kart victim, Kart source, int usage)
+        // RaceManager resolves the item and counts distinct victims for both the HUD and the hit stats.
+        internal static void KartHit(Kart victim, Kart source, int usage, PowerupDefinition item, int victimCount)
         {
-            if (current == null || victim == null) return;
-            Use use = null;
-            if (usage != 0) current.uses.TryGetValue(usage, out use);
-            if (source != null && source != victim && IsLocalPlayer(victim)) current.TookHit(victim, source, usage, use);
-            if (use != null && use.victims != null && use.user == source && victim != source && use.victims.Add(victim)) current.DealtHit(use, victim);
+            if (current == null) return;
+            if (IsLocalPlayer(victim)) current.TookHit(victim, source, usage, item);
+            if (victimCount > 0) current.DealtHit(source, victim, item, victimCount);
         }
 
         /// <summary>A hazard planted by use <paramref name="usage"/> of <paramref name="kart"/> caught that kart itself.</summary>
@@ -91,9 +67,9 @@ namespace MHK.Achievements
         }
 
         // Several effects or parts of one use, and the effects of one ram, count as one hit.
-        void TookHit(Kart victim, Kart source, int usage, Use use)
+        void TookHit(Kart victim, Kart source, int usage, PowerupDefinition item)
         {
-            if (use != null && use.user == source) lastHitWith[(victim, source)] = use.definition.Id;
+            if (item != null) lastHitWith[(victim, source)] = item.Id;
             if (!hitsTaken.TryGetValue(victim, out var taken)) hitsTaken[victim] = taken = new HitsTaken();
             var now = Time.time;
             if (usage != 0 ? taken.usages.Contains(usage) : now - taken.last < ContactHitSpread) return;
@@ -109,11 +85,10 @@ namespace MHK.Achievements
         }
 
         // A local player's use hit a kart it had not hit yet.
-        void DealtHit(Use use, Kart victim)
+        void DealtHit(Kart player, Kart victim, PowerupDefinition item, int victimCount)
         {
-            AchievementStats.Max(use.stat, use.victims.Count);
-            var player = use.user;
-            if (lastHitWith.TryGetValue((player, victim), out var theirs) && theirs == use.definition.Id)
+            AchievementStats.Max(AchievementStats.PowerupHits(item.Id), victimCount);
+            if (lastHitWith.TryGetValue((player, victim), out var theirs) && theirs == item.Id)
             {
                 lastHitWith.Remove((player, victim));
                 AchievementStats.Add(AchievementStats.Paybacks);

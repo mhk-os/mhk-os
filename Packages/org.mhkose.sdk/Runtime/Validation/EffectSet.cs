@@ -71,8 +71,9 @@ namespace MHK.Validation
                 fx.acceleration *= Math.Max(1f, d.accelerationMultiplier);
                 fx.gravity *= d.gravityMultiplier;
                 fx.speedBoost |= d.maxSpeedMultiplier > 1f || d.accelerationMultiplier > 1f || d.forwardImpulse > 0f;
-                fx.movesKart |= d.forwardImpulse != 0f || d.upwardImpulse != 0f || d.velocityRetain != 1f || d.velocityDamping != 0f
-                                || d.snapToTopSpeed || d.HoldsKart || d.respawnOnEnd || d.Spins || d.ghost || d.hideKart;
+                fx.movesKart |= d.forwardImpulse != 0f || d.upwardImpulse != 0f || d.sideKnockSpeed > 0f
+                                || d.velocityRetain != 1f || d.velocityDamping != 0f
+                                || d.snapToTopSpeed || d.HoldsKart || d.respawnOnEnd || d.Spins || d.fishtail > 0f || d.ghost || d.hideKart;
             }
             return fx;
         }

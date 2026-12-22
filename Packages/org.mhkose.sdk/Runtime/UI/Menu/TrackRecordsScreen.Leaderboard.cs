@@ -15,11 +15,9 @@ namespace MHK.UI
     /// The Version dropdown and the leaderboard of the track records page. Versions come from the track's boards of the
     /// shown class, variant and laps and from the stored ghosts: one entry per rules and track version, Current (this
     /// game's rules version and the variant's <see cref="TrackVariant.ContentVersion"/>) first. The chosen one filters both
-    /// lists. The leaderboard lists every uploaded run best to worst with its submission date, in pages of
-    /// <see cref="pageSize"/> rows with the player's best pinned; it has filters, Watch and picking, rank tags and
-    /// player cards on the names, and for moderators a Hidden tab (the board's hidden runs with Unhide) and the row
-    /// actions. Browsing needs no login; an unreachable server shows inline with Retry, and the board reloads when the
-    /// connection or login changes.
+    /// lists. The leaderboard shows each player's best matching time or all runs in pages of
+    /// <see cref="pageSize"/> rows with the player's best pinned. Players can watch or pick ghosts and open
+    /// player cards. Moderators also see hidden runs and moderation actions. Browsing needs no login.
     /// </summary>
     public partial class TrackRecordsScreen
     {
@@ -42,8 +40,8 @@ namespace MHK.UI
         string stateLoading = "Loading", stateNoRuns = "No runs yet", stateNoMatch = "No matches", stateOffline = "Offline";
         [SerializeField, Tooltip("Pager text ({0} = first row, {1} = last row, {2} = all rows).")]
         string pageRangeFormat = "{0}-{1} / {2}";
-        [SerializeField, Tooltip("Moderators' tabs of the leaderboard: visible runs, hidden runs.")]
-        string leaderboardTab = "Leaderboard", hiddenTab = "Hidden";
+        [SerializeField, Tooltip("Leaderboard tabs. Only moderators see Hidden.")]
+        string bestTab = "Personal bests", allTab = "All runs", hiddenTab = "Hidden";
         [SerializeField, Tooltip("Hidden tab state without hidden runs on the board.")]
         string stateNoHidden = "No hidden runs";
         [SerializeField, Tooltip("Second line of a leaderboard row: when the run was submitted ({0} = date), the date format.")]
@@ -74,7 +72,9 @@ namespace MHK.UI
         // Filters, kept for the whole visit.
         string search = "", scopeContinent = "", scopeCountry = "", kartFilter = "", characterFilter = "";
         int request;
-        bool shownLoggedIn, shownModerator, shownOnline, offlineShown, showHidden;
+        enum BoardTab { Best, All, Hidden }
+        BoardTab tab;
+        bool shownLoggedIn, shownModerator, shownOnline, offlineShown;
         readonly RankTags ranks = new();
         PlayerCardOptions cardOptions;
 
@@ -94,16 +94,18 @@ namespace MHK.UI
 
         long BoardId => version?.board?.boardId ?? 0;
 
-        /// <summary>
-        /// Opens the records of <paramref name="id"/> in <paramref name="engineClass"/> with the leaderboard searched for
-        /// <paramref name="username"/> (the player runs page's Open track).
-        /// </summary>
-        public void OpenSearched(string id, Difficulty engineClass, string variant, bool singleLap, string username)
+        /// <summary>Opens the player's runs on the selected run's board, including archived versions.</summary>
+        public void OpenSearched(RunEntry run)
         {
-            search = OnlineTimeTrials.Clip(username?.Trim(), RunEntry.MaxUsername);
-            showHidden = false;
+            SetSlot(run.trackId, ClassOf(run.engineClass), run.variant, run.laps == 1);
+            version = new VersionEntry { rulesVersion = run.rulesVersion, trackVersion = run.trackVersion };
+            versionPicked = true;
+            search = run.username;
+            scopeContinent = scopeCountry = kartFilter = characterFilter = "";
+            tab = BoardTab.All;
+            showGlobal = true;
             offset = 0;
-            Open(id, engineClass, variant, singleLap);
+            Flow.Show(this);
         }
 
         void BindLeaderboard()
@@ -149,20 +151,24 @@ namespace MHK.UI
             Reload();
         }
 
-        // Moderators: Leaderboard | Hidden. The Hidden tab lists the board's hidden runs (no filters, no own row).
         void BindTabs()
         {
-            if (!shownModerator) showHidden = false;
+            if (!shownModerator && tab == BoardTab.Hidden)
+            {
+                tab = BoardTab.Best;
+                offset = 0;
+            }
             var tabs = Q<VisualElement>("lb-tabs");
-            tabs.SetVisible(shownModerator);
-            ChipGroup.Fill(tabs, chipTemplate, new[] { leaderboardTab, hiddenTab }, showHidden ? 1 : 0, index =>
+            tabs.SetVisible(true);
+            var labels = shownModerator ? new[] { bestTab, allTab, hiddenTab } : new[] { bestTab, allTab };
+            ChipGroup.Fill(tabs, chipTemplate, labels, (int)tab, index =>
             {
                 Click();
-                if (showHidden == (index == 1)) return;
-                showHidden = index == 1;
+                if (tab == (BoardTab)index) return;
+                tab = (BoardTab)index;
                 FilterChanged();
             });
-            Q<VisualElement>("lb-filters").SetVisible(!showHidden);
+            Q<VisualElement>("lb-filters").SetVisible(tab != BoardTab.Hidden);
         }
 
         void UnbindLeaderboard()
@@ -201,6 +207,7 @@ namespace MHK.UI
             var kept = version;
             versions.Clear();
             var laps = Laps;
+            if (boards == null && versionPicked) Entry(kept.rulesVersion, kept.trackVersion);
             if (boards != null)
                 foreach (var b in boards)
                 {
@@ -387,7 +394,7 @@ namespace MHK.UI
         void FilterChanged()
         {
             offset = 0;
-            if (lbList != null) Q<VisualElement>("lb-filters").SetVisible(!showHidden);
+            Q<VisualElement>("lb-filters").SetVisible(tab != BoardTab.Hidden);
             LoadPage();
         }
 
@@ -398,7 +405,7 @@ namespace MHK.UI
             country = scopeCountry,
             kartId = kartFilter,
             characterId = characterFilter,
-            includeHidden = false,
+            allRuns = tab == BoardTab.All,
         };
 
         // ---- Loading ----
@@ -446,7 +453,7 @@ namespace MHK.UI
             ShowState("sync", stateLoading, false);
             var size = Mathf.Clamp(pageSize, 1, LeaderboardPage.MaxLimit);
             LeaderboardPage page;
-            if (showHidden)
+            if (tab == BoardTab.Hidden)
             {
                 var hidden = await OnlineModeration.ListHidden(BoardId, offset, size);
                 if (id != request || !IsBound) return;
@@ -468,14 +475,8 @@ namespace MHK.UI
                 }
                 page = r.value;
             }
-            // A page that emptied (rows hidden or filtered away meanwhile) steps back to the last one.
-            if (page.entries.Count == 0 && offset > 0 && page.total > 0)
-            {
-                offset = Mathf.Max(0, (page.total - 1) / size * size);
-                LoadPage();
-                return;
-            }
-            FillRows(page);
+            if (LeaderRows.NeedsEarlierPage(ref offset, page.total, size)) LoadPage();
+            else FillRows(page);
         }
 
         void Page(int direction)
@@ -517,7 +518,7 @@ namespace MHK.UI
             if (page.entries.Count == 0)
             {
                 var filtered = search.Length > 0 || scopeContinent.Length > 0 || scopeCountry.Length > 0 || kartFilter.Length > 0 || characterFilter.Length > 0;
-                if (showHidden) ShowState("visibility", stateNoHidden, false);
+                if (tab == BoardTab.Hidden) ShowState("visibility", stateNoHidden, false);
                 else ShowState(filtered ? "search" : "leaderboard", filtered ? stateNoMatch : stateNoRuns, false);
                 return;
             }

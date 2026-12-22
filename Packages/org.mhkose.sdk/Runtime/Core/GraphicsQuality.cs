@@ -17,8 +17,9 @@ namespace MHK.Core
     /// <summary>
     /// Applies <see cref="GraphicsOptions"/>: the Quality level and URP asset of the preset, frame pacing, texture
     /// quality, the shader detail of its tier (<see cref="MHKLitIds.DetailCut"/>: rain, water and lit particle shaders
-    /// take cheaper uniform branches on Medium and Low), the lights and cameras of loaded scenes and the HD water of a
-    /// running race (<see cref="TrackWater"/>). Never writes project assets.
+    /// take cheaper uniform branches on Medium and Low), the lights and cameras of loaded scenes and the HD water and
+    /// animated textures of a running race (<see cref="TrackWater"/>, <see cref="TrackTextures"/>). Never writes project
+    /// assets.
     /// </summary>
     public static partial class GraphicsQuality
     {
@@ -69,6 +70,19 @@ namespace MHK.Core
         public static bool HdWater => current == null || current.hdWater;
 
         /// <summary>
+        /// The track's animated textures move (<see cref="TrackTextures"/>), by the player's option (off in the Low
+        /// preset). They move when no options were applied (editor scenes).
+        /// </summary>
+        public static bool AnimatedTextures => current == null || current.animatedTextures;
+
+        /// <summary>
+        /// Share of a track's own render distance the race camera sees (<see cref="RenderDistance"/>), 1 when no options
+        /// were applied (editor scenes).
+        /// </summary>
+        public static float RenderDistanceScale => current == null ? 1f
+            : Mathf.Clamp(current.renderDistance, GraphicsOptions.MinRenderDistance, GraphicsOptions.MaxRenderDistance) / 100f;
+
+        /// <summary>
         /// Render-resolution tier of the applied options: 0 = 720p or lower, 1 = 1080p, 2 = native or none applied. Auto
         /// counts as its preset tier (Low 0, Medium 1, High 2).
         /// </summary>
@@ -98,7 +112,10 @@ namespace MHK.Core
             ApplyTextures(o.textures);
             Shader.SetGlobalFloat(MHKLitIds.DetailCut, (int)GraphicsPreset.High - (int)tier);
             ApplyToScene();
+            TrackTextures.Release();
             TrackWater.Refresh();
+            TrackTextures.Hold();
+            RenderDistance.Refresh();
         }
 
         /// <summary>Applies the per-object settings (light shadows, camera anti-aliasing and renderer) to all loaded scenes.</summary>
@@ -140,12 +157,7 @@ namespace MHK.Core
         public static int AutoRenderHeight(GraphicsOptions o) =>
             Mathf.Min(GraphicsOptions.AutoRenderHeight(TierOf(o), Application.isMobilePlatform), Screen.height);
 
-        static GraphicsPreset TierOf(GraphicsOptions o) => o.preset != GraphicsPreset.Custom ? o.preset : o.shadows switch
-        {
-            ShadowLevel.High => GraphicsPreset.High,
-            ShadowLevel.Medium => GraphicsPreset.Medium,
-            _ => GraphicsPreset.Low,
-        };
+        static GraphicsPreset TierOf(GraphicsOptions o) => o.preset != GraphicsPreset.Custom ? o.preset : GraphicsOptions.TierOf(o.shadows);
 
         static float RenderScale(GraphicsOptions o)
         {

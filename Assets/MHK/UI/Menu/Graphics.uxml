@@ -33,6 +33,7 @@
                         <ui:AttributeOverrides element-name="setting-label" text="Render resolution" />
                         <ui:AttributeOverrides element-name="setting-value-label" text="Auto (1080p)" />
                     </ui:Instance>
+                    <ui:Slider name="render-distance" label="Render distance (75%)" low-value="50" high-value="200" value="75" tooltip="How far you can see on a track. Fog hides what lies beyond. Lower values help slow devices on large tracks." class="setting-slider anim from-left" style="transition-delay: 312ms;" />
                     <ui:Instance template="SettingRow" name="shadows" class="setting-row setting-dropdown anim from-left" style="transition-delay: 330ms;">
                         <ui:AttributeOverrides element-name="setting-label" text="Shadows" />
                         <ui:AttributeOverrides element-name="setting-value-label" text="Low" />
@@ -53,7 +54,11 @@
                         <ui:AttributeOverrides element-name="setting-label" text="HD water" />
                         <ui:AttributeOverrides element-name="setting-value-label" text="Off" />
                     </ui:Instance>
-                    <ui:Instance template="SettingRow" name="animate-ui" class="setting-row anim from-left" style="transition-delay: 505ms;">
+                    <ui:Instance template="SettingRow" name="animated-textures" class="setting-row anim from-left" style="transition-delay: 505ms;">
+                        <ui:AttributeOverrides element-name="setting-label" text="Animated track textures" />
+                        <ui:AttributeOverrides element-name="setting-value-label" text="Off" />
+                    </ui:Instance>
+                    <ui:Instance template="SettingRow" name="animate-ui" class="setting-row anim from-left" style="transition-delay: 540ms;">
                         <ui:AttributeOverrides element-name="setting-label" text="Animate UI elements" />
                         <ui:AttributeOverrides element-name="setting-value-label" text="Off" />
                     </ui:Instance>

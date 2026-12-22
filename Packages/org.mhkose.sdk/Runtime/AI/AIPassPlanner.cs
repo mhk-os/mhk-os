@@ -161,6 +161,7 @@ namespace MHK.AI
                     u = at.Lane;
                     continue;
                 }
+                if (kart.Physics.IgnoresRacer(o.Physics)) continue;
                 var half = (halfWidth + w * Mathf.Abs(alignment) + l * across + cfg.aiPassSideGap) / at.Width;
                 // Start moving when the brake lights come on. Use the measured speed for actual emergency braking.
                 var pace = v > 0f ? Mathf.Max(0f, v - o.Physics.BrakeAmount * cfg.aiPlanBraking * BrakePreview) : v;

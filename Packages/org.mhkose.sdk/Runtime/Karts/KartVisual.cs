@@ -62,7 +62,7 @@ namespace MHK.Karts
         /// <summary>Driver and kart model cut to their rest pose (respawn).</summary>
         public event Action PoseSnapped;
 
-        /// <summary>Opacity drawn now (follows <see cref="IKartView.Opacity"/> at a fixed rate).</summary>
+        /// <summary>Opacity drawn now.</summary>
         public float ShownOpacity => seeThrough != null ? seeThrough.ShownOpacity : 1f;
 
         /// <summary>

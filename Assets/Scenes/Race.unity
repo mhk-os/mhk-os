@@ -996,6 +996,8 @@ MonoBehaviour:
   - Final Lap
   - Wrong Way
   - Messages
+  - Hits Dealt
+  - Hits Taken
   hudMock: {fileID: 9197481963319205126, guid: 82ef2a7f402b44b829782a6d850830a1, type: 3}
   hiddenOpacity: 0.3
   wheelScaleStep: 0.05

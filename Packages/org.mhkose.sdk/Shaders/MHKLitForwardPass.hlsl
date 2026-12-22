@@ -4,6 +4,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "MHKAmbient.hlsl"
 #include "MHKWet.hlsl"
+#include "MHKViewFog.hlsl"
 
 // Share of the lightning flash reaching covered surfaces (the wet cover map: tunnels, under roofs).
 #define MHK_FLASH_COVERED 0.15
@@ -236,7 +237,9 @@ half4 frag(Varyings i) : SV_Target
         col = lerp(col, _MeltWater.rgb, saturate(bubbles.x * bubbleStrength * 0.85)) + bubbles.y * bubbleStrength * 0.5;
     }
     col = MHKGlitchColor(col, i.positionCS, i.positionWS);
-    col = lerp(col, MixFog(col, i.fogFactor), _Fog);
+    // An additive glow (_DstBlend One) fades out at the end of the fog, where its colour would light the fog up.
+    half3 fogged = _DstBlend == 1.0 ? MixFog(col, i.fogFactor) * (1.0 - MHKViewFog(i.positionWS)) : MHKMixFog(col, i.fogFactor, i.positionWS);
+    col = lerp(col, fogged, _Fog);
     return half4(col, tex.a * _Tint.a);
 }
 

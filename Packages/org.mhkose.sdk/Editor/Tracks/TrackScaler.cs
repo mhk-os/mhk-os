@@ -31,7 +31,7 @@ namespace MHK.Editor.Tracks
         // so its pieces fall the scaled depth in the same time.
         static readonly (System.Type type, string[] properties)[] Distances =
         {
-            (typeof(TrackRuntime), new[] { "killHeight", "fallDepth", "farClip" }),
+            (typeof(TrackRuntime), new[] { "killHeight", "fallDepth", "farClip", "renderDistance" }),
             (typeof(TrackZone), new[] { "pushFalloffMinDistance" }),
             (typeof(CollapsingBridge), new[] { "sideMargin", "heightRange", "fallDepth", "fallAcceleration",
                                                 "soundRange.fullVolumeDistance", "soundRange.fadeDistance" }),

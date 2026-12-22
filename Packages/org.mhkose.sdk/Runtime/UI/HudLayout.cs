@@ -55,6 +55,8 @@ namespace MHK.UI
             HudElementType.Countdown => "countdown-slot",
             HudElementType.FinalLap => "banner-slot",
             HudElementType.WrongWay => "warn-slot",
+            HudElementType.HitsDealt => "hits-dealt",
+            HudElementType.HitsTaken => "hits-taken",
             _ => "flash-slot",
         };
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using MHK.Core;
+using MHK.Race;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Application = UnityEngine.Device.Application;
@@ -55,12 +56,15 @@ namespace MHK.UI
         };
         [SerializeField, Tooltip("Tooltip of the render resolution value Auto.")]
         string autoRenderTip = "Auto renders at the resolution of the preset for this display.";
+        [SerializeField, Tooltip("Label of the render distance slider. {0} = percent of the track's own render distance.")]
+        string renderDistanceFormat = "Render distance ({0}%)";
         [SerializeField, Tooltip("Tooltip of the screen size value Auto.")]
         string autoScreenTip = "Auto uses the size of the display.";
 
         readonly List<SettingChoice> choices = new();
         List<Vector2Int> sizes = new();
         GraphicsOptions options;
+        Slider renderDistance;
 
         protected override void Bind()
         {
@@ -81,10 +85,13 @@ namespace MHK.UI
             if (GraphicsQuality.AmbientOcclusionAvailable) Switch("ambient-occlusion", () => g.ambientOcclusion, on => g.ambientOcclusion = on);
             else SetVisible("ambient-occlusion", false);
             Switch("hd-water", () => g.hdWater, on => g.hdWater = on);
+            Switch("animated-textures", () => g.animatedTextures, on => g.animatedTextures = on);
             Switch("animate-ui", () => g.animateUi, on => g.animateUi = on);
+            BindRenderDistance(g);
             var scroll = Q<ScrollView>("settings-panel");
             scroll.RegisterCallback<FocusInEvent>(e =>
             {
+                if (e.target is Slider slider && slider.parent == scroll.contentContainer) scroll.ScrollTo(slider);
                 if (e.target is Button button && scroll.contentContainer.Contains(button)) scroll.ScrollTo(button.parent);
             });
         }
@@ -93,6 +100,33 @@ namespace MHK.UI
         {
             base.Unbind();
             choices.Clear();
+        }
+
+        // The running race follows while the slider moves. Nothing else has to be applied again.
+        void BindRenderDistance(GraphicsOptions g)
+        {
+            renderDistance = Q<Slider>("render-distance");
+            renderDistance.lowValue = GraphicsOptions.MinRenderDistance;
+            renderDistance.highValue = GraphicsOptions.MaxRenderDistance;
+            renderDistance.pageSize = GraphicsOptions.RenderDistanceStep;
+            renderDistance.RegisterValueChangedCallback(e =>
+            {
+                var percent = Mathf.RoundToInt(e.newValue / GraphicsOptions.RenderDistanceStep) * GraphicsOptions.RenderDistanceStep;
+                if (percent != g.renderDistance)
+                {
+                    g.renderDistance = percent;
+                    g.MarkCustom();
+                    RenderDistance.Refresh();
+                }
+                RefreshLabels();
+            });
+            RefreshRenderDistance();
+        }
+
+        void RefreshRenderDistance()
+        {
+            renderDistance.SetValueWithoutNotify(options.renderDistance);
+            renderDistance.label = string.Format(CultureInfo.InvariantCulture, renderDistanceFormat, options.renderDistance);
         }
 
         // Screen size and mode apply on a later frame, so their labels (and Auto's render height) refresh once more after it.
@@ -151,6 +185,7 @@ namespace MHK.UI
         {
             if (ScreenSetup.Available) sizes = ScreenSetup.Sizes(options.screenMode);
             foreach (var choice in choices) choice.Refresh();
+            RefreshRenderDistance();
         }
 
         string PresetTip(GraphicsPreset p)

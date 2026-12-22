@@ -286,8 +286,10 @@ namespace MHK.UI
             if (l.setRace > 0 && l.phase is LobbyPhase.Loading or LobbyPhase.Countdown or LobbyPhase.Racing or LobbyPhase.Results)
                 InfoChips.AddFormat(phaseInfo, "Race {0}/{1}", l.setRace, l.setSize);
             row.Q("row-phase-icon").SetIcon(icon);
-            row.SetText("row-join", full ? "Full" : "Join");
-            row.tooltip = Joinable(l) ? "Join to race or spectate" : "This lobby is full.";
+            var watch = !full && l.RaceInProgress;
+            row.SetText("row-join", full ? "Full" : watch ? "Watch" : "Join");
+            if (watch) row.Q(className: "onl-join-pill").Q(className: "icon").SetIcon("visibility");
+            row.tooltip = full ? "This lobby is full." : watch ? "Follow live standings and choose whether to race next" : "Join to race or spectate";
             row.RegisterCallback<FocusInEvent>(_ => focusedLobby = l.lobbyId);
             row.clicked += () =>
             {

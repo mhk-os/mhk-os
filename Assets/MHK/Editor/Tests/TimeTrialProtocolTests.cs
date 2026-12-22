@@ -29,6 +29,22 @@ namespace MHK.Tests
         }
 
         [Test]
+        public void LeaderboardRunSelectionMatchesGo()
+        {
+            const string best = "0100000000000000" + "19000000" + "1900" + "026162" + "0000000000";
+            var request = new GetLeaderboardRequest { boardId = 1, offset = 25, limit = 25, filter = new LeaderboardFilter { username = "ab" } };
+            Assert.AreEqual(best, Hex(request.Write));
+            Assert.IsFalse(GetLeaderboardRequest.Read(Reader(best)).filter.allRuns);
+            request.filter.allRuns = true;
+            Assert.AreEqual(best + "01", Hex(request.Write));
+            var page = GetLeaderboardRequest.Read(Reader(best + "01"));
+            Assert.IsTrue(page.filter.allRuns);
+            Assert.IsFalse(page.filter.includeHidden);
+            Assert.AreEqual("ab", page.filter.username);
+            Assert.AreEqual(25, page.offset);
+        }
+
+        [Test]
         public void BoardMatchesGo()
         {
             var board = new BoardInfo { boardId = 1, trackId = "t", trackVersion = 2, variant = "core.rain", engineClass = 1, laps = 3, rulesVersion = 1, players = 4, bestMs = 5 };

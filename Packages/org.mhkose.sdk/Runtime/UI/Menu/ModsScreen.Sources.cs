@@ -40,8 +40,8 @@ namespace MHK.UI
         string repoUrlFormat = "https://github.com/{0}";
         [SerializeField, Tooltip("State of a downloaded item the content has not loaded yet, and its tooltip.")]
         string downloadedText = "Downloaded", downloadedTip = "Apply loads it.";
-        [SerializeField, Tooltip("State of an installed item whose update the content has not loaded yet (it runs the old version until then), and its tooltip.")]
-        string updatedText = "Updated – Apply to load", updatedTip = "The update is installed. Apply loads it.";
+        [SerializeField, Tooltip("Tooltip for an update waiting for Apply.")]
+        string updatedTip = "Select Apply to load the update.";
         [SerializeField, Tooltip("Check for Updates: its text, its text while the check runs, and its tooltip.")]
         string checkText = "Check for Updates", checkingText = "Checking", checkTip = "Checks every mod and asset pack for a new release.";
         [SerializeField, Tooltip("Error line when Check for Updates could not reach GitHub.")]
@@ -298,7 +298,7 @@ namespace MHK.UI
             if (size != null) InfoChips.Add(details, null, size);
             var state = row.Q("src-state");
             sourceTexts.ShowState(state, source);
-            if (source.installed && !ModSourceTexts.InProgress(source)) ShowAwaitingLoad(state, downloadedText, "cloud_done", downloadedTip);
+            if (source.installed && !ModSourceTexts.InProgress(source)) ShowAwaitingLoad(state);
             sourceTexts.ShowProgress(row.Q("src-progress"), source);
             var retry = !source.installed && source.state is ModSources.State.Offline or ModSources.State.Error;
             var action = row.Q<Button>("src-action");
@@ -313,19 +313,18 @@ namespace MHK.UI
         }
 
         // An install the content has not loaded yet.
-        static void ShowAwaitingLoad(VisualElement state, string text, string icon, string tip)
+        void ShowAwaitingLoad(VisualElement state)
         {
-            InfoChips.Set(state.Q<Label>(), text);
-            state.Q(className: "icon")?.SetIcon(icon);
+            InfoChips.Set(state.Q<Label>(), downloadedText);
+            state.Q(className: "icon")?.SetIcon("cloud_done");
             state.RemoveFromClassList("src-muted");
             state.RemoveFromClassList("src-accent");
             state.RemoveFromClassList("src-bad");
             state.AddToClassList("src-good");
-            state.tooltip = tip;
+            state.tooltip = downloadedTip;
         }
 
         // An installed item from a source, once a check told its state: the state with the installed commit, Update and Remove.
-        // An installed update the content has not loaded yet says so instead (unless a newer one turned up or downloads).
         void ShowInstalled(VisualElement row, ModSources.Source source)
         {
             var known = source.state != ModSources.State.Unknown;
@@ -333,14 +332,10 @@ namespace MHK.UI
             var state = row.Q("mod-source");
             sourceTexts.ShowState(state, source);
             var updatable = source.state == ModSources.State.UpdateAvailable;
-            if (source.pendingReload && !updatable && !ModSourceTexts.InProgress(source))
-                ShowAwaitingLoad(state, updatedText, "restart_alt", updatedTip);
-            else
-            {
-                if (!string.IsNullOrEmpty(source.installedCommit) && !ModSourceTexts.InProgress(source))
-                    InfoChips.Set(state.Q<Label>(), sourceTexts.State(source), source.installedCommit);
-                state.tooltip = sourceTexts.StateTip(source) ?? source.repo;
-            }
+            if (!string.IsNullOrEmpty(source.installedCommit) && !ModSourceTexts.InProgress(source))
+                InfoChips.Add(state.Q<Label>(), null, source.installedCommit);
+            state.tooltip = source.pendingReload && source.state == ModSources.State.UpToDate
+                ? updatedTip : sourceTexts.StateTip(source) ?? source.repo;
             sourceTexts.ShowProgress(row.Q("mod-progress"), source);
             var update = row.Q<Button>("mod-update");
             if (!updatable && update.focusController?.focusedElement == update)

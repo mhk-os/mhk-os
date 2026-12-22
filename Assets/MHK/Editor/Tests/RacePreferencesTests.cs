@@ -33,11 +33,13 @@ namespace MHK.Tests
             selection.championshipOpponents = count;
             selection.difficulty = Difficulty.VeryHard;
             selection.slipstream = false;
+            selection.racerCollisions = RacerCollisionMode.PowerupStops;
             selection.RememberRace(settings);
             selection.SelectMode(GameMode.Battle, settings, content);
             selection.opponents = 9;
             selection.difficulty = Difficulty.Easy;
             selection.slipstream = true;
+            selection.racerCollisions = RacerCollisionMode.Off;
             selection.RememberRace(settings);
             settings = Restart(settings);
             selection = new MenuSelection();
@@ -47,7 +49,9 @@ namespace MHK.Tests
             Assert.AreEqual(count, selection.championshipOpponents);
             Assert.AreEqual(Difficulty.VeryHard, selection.difficulty);
             Assert.IsFalse(selection.slipstream);
+            Assert.AreEqual(RacerCollisionMode.PowerupStops, selection.racerCollisions);
             selection.SelectMode(GameMode.Battle, settings, content);
+            Assert.AreEqual(RacerCollisionMode.Off, selection.racerCollisions);
             Assert.AreEqual(9, selection.opponents);
             Assert.AreEqual(Difficulty.Easy, selection.difficulty);
             Assert.IsTrue(selection.slipstream);
@@ -67,6 +71,8 @@ namespace MHK.Tests
             var room = settings.RoomFor(RoomMode.BattleSet);
             Assert.AreEqual(6, room.maxAi);
             Assert.IsFalse(room.slipstream);
+            Assert.AreEqual(RacerCollisionMode.On, selection.racerCollisions);
+            Assert.AreEqual(RacerCollisionMode.On, room.racerCollisions);
         }
 
         [Test]
@@ -229,7 +235,7 @@ namespace MHK.Tests
         public void RememberRoom_RestoresEachModeWithoutSharingMutableListsWithLiveRooms()
         {
             var settings = new UserSettings();
-            var host = new RoomSettings { mode = RoomMode.Championship, maxAi = 6, slipstream = false };
+            var host = new RoomSettings { mode = RoomMode.Championship, maxAi = 6, slipstream = false, racerCollisions = RacerCollisionMode.Off };
             host.packs.Add("memory");
             host.trackIds.AddRange(new[] { "memory.coast", "memory.hill", "memory.coast" });
             settings.RememberRoom(host);
@@ -241,6 +247,8 @@ namespace MHK.Tests
 
             Assert.AreEqual(6, cup.maxAi);
             Assert.IsFalse(cup.slipstream);
+            Assert.AreEqual(RacerCollisionMode.Off, cup.racerCollisions);
+            Assert.AreEqual(RacerCollisionMode.On, settings.lastRoom.racerCollisions);
             CollectionAssert.AreEqual(new[] { "memory.coast", "memory.hill", "memory.coast" }, cup.trackIds);
             cup.packs.Clear();
             CollectionAssert.AreEqual(new[] { "memory" }, settings.RoomFor(RoomMode.Championship).packs);

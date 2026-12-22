@@ -150,7 +150,7 @@ namespace MHK.Powerups
             if (!Finite(m.pos) || !TryNormalize(m.rot, out var rot)) return;
             var target = m.targetSlot >= 0 ? race.KartOf(m.targetSlot) : null;
             var ctx = new PowerupContext(owner, def, m.backwards, m.useId, m.tick, target, true);
-            Achievements.RaceAchievements.ItemUsed(owner, def, m.useId);
+            Race.RaceManager.ItemUsed(owner, def, m.useId);
             // Launches read the owner's transform: it stands at the use pose while the use spawns.
             var t = owner.transform;
             t.GetPositionAndRotation(out var shownPosition, out var shownRotation);
@@ -369,7 +369,9 @@ namespace MHK.Powerups
             if (victim == null || !victim.IsRemote) return;
             if (m.useId != 0 && !hitsTaken.Add(HitKey(m.victimSlot, m.useId))) return;
             var def = Content.Get<StatusEffectDefinition>(m.effectId);
-            if (def != null) victim.Effects.ShowRemote(def, race.KartOf(m.attackerSlot), -1f, m.useId);
+            var attacker = race.KartOf(m.attackerSlot);
+            if (def != null) victim.Effects.ShowRemote(def, attacker, -1f, m.useId);
+            Race.RaceManager.KartHit(victim, attacker, m.useId);
             ConfirmProjectile(m.victimSlot, m.useId, victim);
         }
 

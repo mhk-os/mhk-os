@@ -1,4 +1,5 @@
 using System;
+using MHK.Core;
 using MHK.Online;
 using NUnit.Framework;
 using UnityEngine;
@@ -67,6 +68,10 @@ namespace MHK.Tests
             setup.revision = 42;
             Assert.AreEqual(hex + "2a000000", Hex(setup.Write));
             Assert.AreEqual(42, RaceSetup.Read(Reader(hex + "2a000000")).revision);
+            Assert.AreEqual(RacerCollisionMode.On, old.racerCollisions);
+            setup.racerCollisions = RacerCollisionMode.PowerupStops;
+            Assert.AreEqual(hex + "2a0000000a02", Hex(setup.Write));
+            Assert.AreEqual(setup.racerCollisions, RaceSetup.Read(Reader(hex + "2a0000000a02")).racerCollisions);
         }
 
         // The trailing lists of TestRaceSetupCosmetics and the cosmetics of TestSetLoadoutCosmetics in cosmetics_test.go.
@@ -153,13 +158,18 @@ namespace MHK.Tests
             const string wire = "0100000000000000" + "02000000" + "0a636f72652e6e69676874" + "03" + "00" + "00" + "00" + "00"
                                 + "0000" + "00" + "00" + "00" + "07000000" + "0174" + "00" + "00" + "00" + "d007" + "00";
             Assert.AreEqual(wire, Hex(loaded.Write));
-            var plan = RacePlan.Read(Reader(wire + "0500000000000000" + "00" + "02" + "01" + "00" + "1e00" + "00" + "01" + "00" + "00"));
+            const string planHex = wire + "0500000000000000" + "00" + "02" + "01" + "00" + "1e00" + "00" + "01" + "00" + "00";
+            var plan = RacePlan.Read(Reader(planHex));
             Assert.AreEqual(7, plan.declaration.revision);
             Assert.AreEqual(2000, plan.declaration.battleLoadMs);
             Assert.AreEqual(30, plan.finishWait);
             Assert.IsTrue(plan.ghostItems);
             var ack = new PlanAck { raceId = plan.RaceId, revision = plan.declaration.revision };
             Assert.AreEqual("01000000000000000700000000", Hex(ack.Write));
+            Assert.AreEqual(RacerCollisionMode.On, plan.racerCollisions);
+            ack.racerCollisions = RacePlan.Read(Reader(planHex + "0a01")).racerCollisions;
+            Assert.AreEqual(RacerCollisionMode.Off, ack.racerCollisions);
+            Assert.AreEqual("010000000000000007000000000a01", Hex(ack.Write));
         }
 
         [Test]

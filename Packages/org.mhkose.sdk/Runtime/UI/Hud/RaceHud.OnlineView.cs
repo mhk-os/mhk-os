@@ -362,6 +362,7 @@ namespace MHK.UI
                 box.AddToClassList("hud-ghost-box");
                 var plate = new VisualElement { pickingMode = PickingMode.Ignore };
                 plate.AddToClassList("hud-net-tag");
+                plate.style.borderLeftColor = Minimap.RemoteColor(slot);
                 var name = new Label(kart.DisplayName) { pickingMode = PickingMode.Ignore };
                 name.AddToClassList("hud-net-name");
                 plate.Add(name);

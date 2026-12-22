@@ -17,7 +17,7 @@ namespace MHK.Tests
         readonly List<TrackHazard> hazards = new();
         GameObject root;
         Kart kart;
-        StatusEffectDefinition buff, squash;
+        StatusEffectDefinition buff, squash, spin;
         Transform fx, oldFx;
         int oldCount;
         PropAnimator group;
@@ -63,6 +63,7 @@ namespace MHK.Tests
             Object.DestroyImmediate(root);
             Object.DestroyImmediate(buff);
             Object.DestroyImmediate(squash);
+            if (spin != null) Object.DestroyImmediate(spin);
             if (clip != null) Object.DestroyImmediate(clip);
         }
 
@@ -130,6 +131,75 @@ namespace MHK.Tests
             Step();
             Invoke(h, "Touch", kart.Physics.Chassis);
             Assert.AreEqual(squash.verticalScale, kart.Effects.VerticalScale);
+        }
+
+        [Test]
+        public void RespawnGivesTimeToClearOnlyTheRollerThatHitYou()
+        {
+            var first = Machine("First", HazardKind.Touch);
+            var second = Machine("Second", HazardKind.Touch);
+            squash.respawnOnEnd = true;
+            foreach (var roller in hazards)
+            {
+                typeof(TrackHazard).GetField("effect", Private).SetValue(roller, squash);
+                typeof(TrackHazard).GetField("effectResolved", Private).SetValue(roller, true);
+            }
+
+            Invoke(first, "Touch", kart.Physics.Chassis);
+            Assert.IsTrue(kart.Effects.HasRespawnPending);
+            Invoke(kart.Physics, "UpdateHazardPassage", null, 3f);
+            kart.Effects.ClearForRespawn();
+            Invoke(kart.Physics, "UpdateHazardPassage", null, 1f);
+            Invoke(first, "Touch", kart.Physics.Chassis);
+            Assert.IsFalse(kart.Effects.HasRespawnPending);
+
+            Invoke(kart.Physics, "UpdateHazardPassage", null, 2f);
+            Invoke(first, "Touch", kart.Physics.Chassis);
+            Assert.IsTrue(kart.Effects.HasRespawnPending);
+            kart.Effects.ClearForRespawn();
+            Invoke(second, "Touch", kart.Physics.Chassis);
+            Assert.IsTrue(kart.Effects.HasRespawnPending);
+        }
+
+        [Test]
+        public void BumperOnlyChangesOutwardSpeedAndDoesNotStackKicks()
+        {
+            var post = Machine("Bumper", HazardKind.Solid);
+            post.effectId = "";
+            post.knockback = 16f;
+            kart.Physics.Body.linearVelocity = new Vector3(-12f, -2f, 9f);
+            Invoke(post, "Rebound", kart.Physics.Chassis, Vector3.right);
+            Invoke(post, "Rebound", kart.Physics.Chassis, Vector3.right);
+            Assert.AreEqual(new Vector3(16f, -2f, 9f), kart.Physics.Body.linearVelocity);
+            Assert.IsEmpty(kart.Effects.Active);
+        }
+
+        [Test]
+        public void FlipperSpinsOnImpactUnlessProtected()
+        {
+            var paddle = Machine("Paddle", HazardKind.Solid);
+            paddle.knockback = 12f;
+            spin = ScriptableObject.CreateInstance<StatusEffectDefinition>();
+            spin.duration = 0.2f;
+            spin.spinTurns = 1f;
+            spin.spinTurnsPerSecond = 5f;
+            spin.lockControls = true;
+            spin.useCharacterAnimation = false;
+            typeof(TrackHazard).GetField("effect", Private).SetValue(paddle, spin);
+            typeof(TrackHazard).GetField("effectResolved", Private).SetValue(paddle, true);
+            kart.Effects.Apply(buff);
+            Invoke(paddle, "Rebound", kart.Physics.Chassis, Vector3.forward);
+            Assert.AreEqual(Vector3.zero, kart.Physics.Body.linearVelocity);
+            Assert.IsFalse(kart.Effects.Has(spin));
+            kart.Effects.Remove(buff);
+            Invoke(paddle, "Rebound", kart.Physics.Chassis, Vector3.forward);
+            Assert.AreEqual(Vector3.forward * 12f, kart.Physics.Body.linearVelocity);
+            Invoke(kart.Effects, "Tick", 0.1f);
+            Assert.IsTrue(kart.Effects.ControlsLocked);
+            Assert.AreEqual(180f, kart.Effects.SpinAngle);
+            Invoke(kart.Effects, "Tick", 0.1f);
+            Assert.IsFalse(kart.Effects.ControlsLocked);
+            Assert.AreEqual(0f, kart.Effects.SpinAngle);
         }
 
         [Test]

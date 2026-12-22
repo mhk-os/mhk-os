@@ -12,8 +12,19 @@ namespace MHK.Karts
         const float OverlayFadeShare = 0.4f;
 
         public float acceleration, maxSpeed, steering, grip, scale, gravity, opacity, verticalScale, damageDealt, damageTaken;
+        /// <summary>Signed oil slick strength. Positive swings the nose right and the rear left.</summary>
+        public float fishtail;
+        /// <summary>Fastest active visual spin, in degrees per second.</summary>
+        public float spinSpeed;
         public bool controlsLocked, steeringInverted, shielded, burned, frozen, forceThrottle, throttleBlocked, itemUseBlocked;
         public bool ghost, runOver, hidden, wheelsHidden, glitched, starred;
+        /// <summary>An effect holds the kart in the air too (<see cref="StatusEffectDefinition.fallsWhileHeld"/> is off).</summary>
+        public bool hangs;
+        /// <summary>
+        /// A powerup hit is running (spun out, shot down, frozen, shrunk...). The owner's buffs (shield, blue light) and
+        /// slipping on oil or soap (<see cref="StatusEffectDefinition.IsSlip"/>) do not count.
+        /// </summary>
+        public bool affectedByPowerup;
         /// <summary>An effect ploughs through karts (<see cref="StatusEffectDefinition.ploughsThrough"/>).</summary>
         public bool plough;
         /// <summary>
@@ -55,13 +66,24 @@ namespace MHK.Karts
             speedBoost |= d.maxSpeedMultiplier > 1f || d.accelerationMultiplier > 1f || d.forwardImpulse > 0f;
             steering *= d.steeringMultiplier;
             grip *= d.gripMultiplier;
+            if (d.fishtail > 0f)
+            {
+                // One cycle per second, starting with a kick even on a short patch of oil.
+                var swing = d.fishtail * Mathf.Cos(2f * Mathf.PI * e.Elapsed);
+                if (Mathf.Abs(swing) > Mathf.Abs(fishtail)) fishtail = swing;
+            }
+            if (d.Spins)
+            {
+                var rate = d.spinTurnsPerSecond > 0f ? d.spinTurnsPerSecond : Core.GameRoot.Instance.Config.spinTurnsPerSecond;
+                spinSpeed = Mathf.Max(spinSpeed, 360f * rate);
+            }
             scale *= d.scaleMultiplier;
             gravity *= d.gravityMultiplier;
             opacity = Mathf.Min(opacity, d.opacity);
             ghost |= d.ghost || d.hideKart;
             hidden |= d.hideKart && e.Elapsed >= d.hideDelay;
             runOver |= d.runOver;
-            controlsLocked |= d.lockControls || d.HoldsKart;
+            controlsLocked |= d.lockControls;
             steeringInverted |= d.invertSteering;
             shielded |= d.blocksHostileEffects;
             burned |= d.burnVisual;
@@ -72,7 +94,12 @@ namespace MHK.Karts
             plough |= d.ploughsThrough;
             if (d.hazardBurst != null) hazardBurst = d.hazardBurst;
             if (d.ploughsThrough || d.knocksProps) propKnockSpeed = Mathf.Max(propKnockSpeed, d.propKnockSpeed);
-            frozen |= d.HoldsKart;
+            if (d.HoldsKart)
+            {
+                controlsLocked = frozen = true;
+                hangs |= !d.fallsWhileHeld;
+            }
+            affectedByPowerup |= e.Usage != 0 && d.hostile && !d.IsSlip;
             forceThrottle |= d.forceThrottle;
             throttleBlocked |= d.blockThrottle;
             itemUseBlocked |= d.blocksItemUse;

@@ -74,9 +74,9 @@ namespace MHK.UI
         [SerializeField, Tooltip("Uploaded mark: rank text ({0} = rank), its tooltip, the tooltip of a hidden run.")]
         string uploadedRankFormat = "#{0}", uploadedRankTip = "On the leaderboard: rank {0}",
             uploadedHiddenTip = "Uploaded, but hidden by a moderator.";
-        [SerializeField, Tooltip("Status after uploading ({0} = rank): a new best, already there, slower than the best on the board.")]
+        [SerializeField, Tooltip("Upload results for a personal best ({0} = rank), a duplicate and an unranked run.")]
         string uploadedFormat = "Uploaded: rank {0} on the leaderboard.", duplicateText = "This ghost was already uploaded.",
-            uploadedSlowerFormat = "Uploaded: rank {0} on the leaderboard. Your best there is faster.";
+            uploadedUnrankedText = "Uploaded without a rank.";
         [SerializeField, Tooltip("Status while picked ghosts download ({0} = done, {1} = all).")]
         string downloadingFormat = "Downloading ghosts: {0} of {1}";
         [SerializeField, Tooltip("Status when downloads failed ({0} = failed, {1} = all, {2} = reason).")]
@@ -121,6 +121,9 @@ namespace MHK.UI
             var oneLap = (singleLap ?? (same ? this.singleLap : saved?.singleLap == true)) && (track == null || track.defaultLaps > 1);
             var cls = engineClass ?? (same ? this.engineClass : BestClass(id, key, oneLap));
             SetSlot(id, cls, key, oneLap);
+            tab = BoardTab.Best;
+            search = "";
+            offset = 0;
             Flow.Show(this);
         }
 
@@ -419,7 +422,7 @@ namespace MHK.UI
                     return;
                 }
                 HiddenReasons.Detach(uploaded);
-                uploaded.tooltip = string.Format(uploadedRankTip, run.rank);
+                uploaded.tooltip = run.rank > 0 ? string.Format(uploadedRankTip, run.rank) : uploadedUnrankedText;
                 return;
             }
             var running = uploading.Contains(entry.Id) ||
@@ -450,7 +453,7 @@ namespace MHK.UI
             if (r.Ok)
             {
                 var u = r.value;
-                SetStatus(u.duplicate ? duplicateText : string.Format(u.personalBest ? uploadedFormat : uploadedSlowerFormat, u.run.rank));
+                SetStatus(u.duplicate ? duplicateText : u.run.rank > 0 ? string.Format(uploadedFormat, u.run.rank) : uploadedUnrankedText);
                 ReloadBoardsAfterUpload(u.run.boardId);
             }
             else SetStatus(r.result.message);

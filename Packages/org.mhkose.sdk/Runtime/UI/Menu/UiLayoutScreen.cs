@@ -32,7 +32,7 @@ namespace MHK.UI
         string[] hudNames =
         {
             "Race Position", "Item Slot", "Lap", "Time", "Best Lap", "Split Time", "Health", "Speedometer", "Minimap",
-            "Replay Info", "Countdown", "Final Lap", "Wrong Way", "Messages",
+            "Replay Info", "Countdown", "Final Lap", "Wrong Way", "Messages", "Hits Dealt", "Hits Taken",
         };
         [SerializeField, Tooltip("Race HUD (RaceHud.uxml) shown with its sample values behind the controls.")]
         VisualTreeAsset hudMock;
@@ -447,6 +447,8 @@ namespace MHK.UI
             HudElementType.Countdown => "i-counter_3",
             HudElementType.FinalLap => "i-sports_score",
             HudElementType.WrongWay => "i-warning",
+            HudElementType.HitsDealt => "i-swords",
+            HudElementType.HitsTaken => "i-personal_injury",
             _ => "i-chat",
         };
     }

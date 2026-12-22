@@ -20,8 +20,8 @@ namespace MHK.Ghosts
 
         /// <summary>
         /// The recorded state at race time <paramref name="time"/> (s from GO): position by cubic Hermite interpolation
-        /// with the recorded velocities, rotation by slerp, the other values as at the last tick. Never interpolates into
-        /// a <see cref="GhostFrameFlags.Cut"/> tick. Before GO and after the end: the first and last tick.
+        /// with the recorded velocities, rotation by slerp, spin at the recorded rate, other values as at the last tick.
+        /// Never interpolates into a <see cref="GhostFrameFlags.Cut"/> tick. Before GO and after the end: the first and last tick.
         /// </summary>
         public void Sample(double time, out GhostFrame state)
         {
@@ -43,6 +43,16 @@ namespace MHK.Ghosts
             var b = frames[i + 1];
             if (b.Has(GhostFrameFlags.Cut)) return;
             Interpolate(ref state, frames[i], b, dt, u);
+            if (state.Has(GhostFrameFlags.Spinning))
+            {
+                // A spin ends with a snap. Carry the last turn rate up to it instead of winding backwards.
+                float turn;
+                if (b.Has(GhostFrameFlags.Spinning)) turn = b.spinAngle - state.spinAngle;
+                else if (i > 0 && !state.Has(GhostFrameFlags.Cut) && frames[i - 1].Has(GhostFrameFlags.Spinning))
+                    turn = state.spinAngle - frames[i - 1].spinAngle;
+                else return;
+                state.spinAngle = Mathf.Repeat(state.spinAngle + Mathf.Repeat(turn, 360f) * u, 360f);
+            }
         }
 
         static bool TryTickPosition(double time, float dt, int n, out int i, out float u)

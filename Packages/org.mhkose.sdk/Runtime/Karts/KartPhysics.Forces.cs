@@ -8,6 +8,9 @@ namespace MHK.Karts
         const float DownshiftRpmShare = 0.95f;
         const float FreeWheelSpinDecay = 0.995f;
         const float LandingMinAirTime = 0.3f;
+        const float FishtailFullSpeed = 8f; // original m/s
+        const float FishtailYawAcceleration = 18f; // rad/s²
+        const float FishtailSlideRate = 60f; // degrees/s
         const float AirAlignMinSpeedSq = 4f, AirAlignMinNoseSq = 0.04f;
         // Share of the boosted top speed over which a speed boost's drive lift fades out (DrivePitchShare).
         const float BoostPitchFadeStart = 0.85f, BoostPitchFadeEnd = 0.95f;
@@ -220,6 +223,14 @@ namespace MHK.Karts
                 var steerShare = s.p.maxSteeringAngle > 0f ? Mathf.Clamp(s.steer / s.p.maxSteeringAngle, -1f, 1f) : 0f;
                 SteerInAir(ref s.v, steerShare, s.h);
                 AlignHeadingInAir(ref s.w, s.v, s.fwd, steerShare, s.h);
+            }
+            else if (s.fx.fishtail != 0f && !s.fx.frozen)
+            {
+                // Swing the nose and turn the momentum the other way without adding speed. Tyres and steering
+                // still oppose the slide. A stationary kart cannot turn or take off on its own.
+                var swing = s.fx.fishtail * s.h * Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / (s.speedScale * FishtailFullSpeed));
+                s.w += s.up * (FishtailYawAcceleration * swing);
+                s.v = Quaternion.AngleAxis(-FishtailSlideRate * swing, s.up) * s.v;
             }
             SolveContacts(ref s.v, ref s.w, s.rot, s.h, s.p);
             Body.linearVelocity = s.v;

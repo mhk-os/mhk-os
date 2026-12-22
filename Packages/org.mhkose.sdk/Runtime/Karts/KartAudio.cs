@@ -9,8 +9,9 @@ namespace MHK.Karts
 {
     /// <summary>
     /// Kart sounds following the MHK2 Car update rules. The engine pitch follows the rpm, loops play while the kart skids
-    /// or drives on loose ground, and one-shots mark crashes and landings. Respawns and falls sound like the kart's game,
-    /// squashes like the driver's. The horn plays a voice line of the character.
+    /// or drives on loose ground, and one-shots mark crashes and landings. Wind rushes past a kart in another one's
+    /// slipstream (<see cref="KartSlipstream"/>). Respawns and falls sound like the kart's game, squashes like the
+    /// driver's. The horn plays a voice line of the character.
     /// </summary>
     [RequireComponent(typeof(Kart))]
     public class KartAudio : MonoBehaviour
@@ -21,6 +22,10 @@ namespace MHK.Karts
         [SerializeField] private AudioClip crashSound;
         [SerializeField] private AudioClip scratchSound;
         [SerializeField] private AudioClip landSound;
+        [Tooltip("Wind loop of a kart that follows in another one's slipstream.")]
+        [SerializeField] private AudioClip slipstreamLoop;
+        [Tooltip("Whoosh of the burst a full slipstream gives.")]
+        [SerializeField] private AudioClip slipstreamBurst;
         [Tooltip("Played when the kart is put back on the track. Empty = the respawn sound of the kart's game, then the driver's (ContentPack.respawnSound).")]
         [SerializeField] private AudioClip respawnSound;
         [Tooltip("Played when a fall effect starts, in place of its own sound. Empty = the fall sound of the kart's game, then the driver's (ContentPack.fallSound).")]
@@ -33,6 +38,14 @@ namespace MHK.Karts
         [SerializeField] private float skidVolume = 0.5f;
         [Tooltip("Surface loop volume at full speed (× the surface's own sound volume).")]
         [SerializeField] private float surfaceVolume = 1f;
+        [Tooltip("Slipstream wind volume during the burst.")]
+        [SerializeField] private float slipstreamVolume = 0.8f;
+        [Tooltip("Slipstream wind pitch, from the first breath of the charge (x) to the burst (y).")]
+        [SerializeField] private Vector2 slipstreamPitch = new(0.8f, 1.25f);
+        [Tooltip("How fast the slipstream wind swells and dies down (1/s).")]
+        [SerializeField] private float slipstreamFadeRate = 3f;
+        [Tooltip("Slipstream wind: silent beyond this distance (m).")]
+        [SerializeField] private float slipstreamMaxDistance = 20f;
         [Tooltip("Speed (original m/s) at which the surface loop reaches full volume (MHK2: 30).")]
         [SerializeField] private float surfaceFullSpeed = 30f;
         [Tooltip("Engine loop: full volume within this distance (m).")]
@@ -67,8 +80,8 @@ namespace MHK.Karts
         const float MinFullSpeed = 0.1f;
 
         Kart kart;
-        AudioSource engine, skid, surfaceLoop;
-        float hornCooldown, collisionCooldown;
+        AudioSource engine, skid, surfaceLoop, slipstream;
+        float hornCooldown, collisionCooldown, wind;
         KartWheelFx fx;
 
         void Awake()
@@ -78,6 +91,7 @@ namespace MHK.Karts
             engine = AudioSources.Create3D(gameObject, true, engineMinDistance, engineMaxDistance);
             skid = AudioSources.Create3D(gameObject, true, LoopMinDistance, loopMaxDistance);
             surfaceLoop = AudioSources.Create3D(gameObject, true, LoopMinDistance, loopMaxDistance);
+            slipstream = AudioSources.Create3D(gameObject, true, LoopMinDistance, slipstreamMaxDistance);
         }
 
         void Start()
@@ -135,6 +149,7 @@ namespace MHK.Karts
         void OnEffectStarted(StatusEffectDefinition def, Kart source)
         {
             if (def.hostile) Voice(CharacterVoice.Hit);
+            if (def.Id == KartSlipstream.EffectId) AudioManager.PlaySfx(slipstreamBurst, transform);
         }
 
         void OnRespawned(Kart k) => AudioManager.PlaySfx(respawnSound, transform);
@@ -189,6 +204,9 @@ namespace MHK.Karts
             // Own levels only: the effects setting and mix gain apply through AudioListener.volume (AudioManager).
             if (engine.clip != null) UpdateEngine(phys, dt);
             UpdateGroundLoops(phys);
+            wind = Mathf.MoveTowards(wind, kart.Slipstream.WindStrength, slipstreamFadeRate * dt);
+            slipstream.pitch = Mathf.Lerp(slipstreamPitch.x, slipstreamPitch.y, wind);
+            UpdateLoop(slipstream, slipstreamLoop, wind, slipstreamVolume);
             collisionCooldown -= dt;
 
             if (phys.JustLanded) AudioManager.PlaySfx(landSound, transform, landVolume);

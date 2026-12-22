@@ -89,7 +89,12 @@ namespace MHK.Online
             var r = await OnlineService.Call(MessageType.UploadRun, new UploadRunRequest { file = file }.Write, UploadResult.Read, true, TransferTimeout);
             if (r.Ok)
             {
-                Remember(r.value.run);
+                var run = r.value.run;
+                Remember(run);
+                if (r.value.personalBest && uploaded != null)
+                    foreach (var previous in uploaded.Values)
+                        if (previous.boardId == run.boardId && previous.runId != run.runId)
+                            previous.rank = 0;
                 Achievements.AchievementStats.Add(Achievements.AchievementStats.TimeTrialsUploaded);
                 Changed?.Invoke();
             }

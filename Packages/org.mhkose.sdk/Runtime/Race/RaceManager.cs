@@ -162,9 +162,11 @@ namespace MHK.Race
             Time.timeScale = 1f;
             environment?.Release();
             mirrorView?.Release();
+            TrackTextures.End();
             TrackWeather.End();
             TrackWater.End();
             TrackLights.End();
+            RenderDistance.End();
         }
 
         IEnumerator Start()
@@ -330,6 +332,7 @@ namespace MHK.Race
             TrackLights.Begin(scene, overlayScenes);
             TrackWeather.Begin(Variant, environment.Cover);
             WorldSkyDome.Apply(scene, Track, TrackRuntime, GameRoot.Instance.Config);
+            TrackTextures.Begin();
             SetUpCamera(RaceCamera);
             PortalViews.Bind(TrackRuntime, RaceCamera, GameRoot.Instance.Config.portalShader);
         }
@@ -349,6 +352,7 @@ namespace MHK.Race
             if (cam == null) return;
             cam.farClipPlane = Mathf.Max(MinFarClip, TrackRuntime.farClip);
             cam.nearClipPlane = NearClip;
+            RenderDistance.Begin(cam, TrackRuntime);
             cam.clearFlags = RenderSettings.skybox != null ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
             cam.backgroundColor = TrackRuntime.backgroundColor;
             if (Variant.Mirror) mirrorView = new MirrorView(cam);

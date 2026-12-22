@@ -92,6 +92,7 @@ namespace MHK.Race
             go.transform.SetParent(transform, false);
             linked = go.AddComponent<Camera>();
             linked.enabled = false;
+            RenderDistance.Add(linked);
             var data = linked.GetUniversalAdditionalCameraData();
             data.renderShadows = false;
             data.renderPostProcessing = false;

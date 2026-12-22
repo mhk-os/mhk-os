@@ -29,9 +29,10 @@ namespace MHK.Race
     {
         [Tooltip("Touch: any contact hits. Stomp: only coming down on a kart's roof hits. Solid: blocks without damage.")]
         public HazardKind kind = HazardKind.Touch;
-        [Tooltip("Status effect id applied to the hit kart (resolved through the content registry). A shared reaction such " +
-                 "as core.reaction.flatten, or a track game's own effect based on one (mhk3.hit.crushed).")]
+        [Tooltip("Reaction on contact. Leave empty for a bumper that only pushes.")]
         public string effectId = KartReactions.Flatten;
+        [Tooltip("Solid: minimum outgoing speed along the wall normal (m/s). Zero makes an ordinary moving wall.")]
+        [Min(0f)] public float knockback;
         [Tooltip("Stomp: minimum downward speed of the hazard relative to the kart at the contact (m/s).")]
         public float minDownSpeed = 0.3f;
         [Tooltip("Stomp: the contact normal must be at least this vertical (|dot(normal, kart up)|).")]
@@ -132,15 +133,37 @@ namespace MHK.Race
             }
         }
 
-        // Solid machines only block; they do not apply a hit.
-        void OnCollisionEnter(Collision c) => Hit(c);
+        void OnCollisionEnter(Collision c)
+        {
+            if (kind == HazardKind.Solid && knockback > 0f && c.contactCount > 0)
+                Rebound(c.collider, -c.GetContact(0).normal);
+            else Hit(c);
+        }
+
+        // A sustained contact must not retrigger the kick or extend a spin.
+        void Rebound(Collider other, Vector3 away)
+        {
+            var kart = LocalKart(other);
+            if (kart == null || kart.Effects.IsProtected || Powerups.OnlineItems.IsMirror(kart)) return;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f) return;
+            away.Normalize();
+            if (!string.IsNullOrEmpty(effectId) && !kart.Effects.Has(Effect))
+                KartReactions.Apply(kart, Effect);
+            var rb = kart.Physics.Body;
+            var missing = knockback - Vector3.Dot(rb.linearVelocity, away);
+            if (missing > 0f) rb.linearVelocity += missing * away;
+        }
+
         void OnCollisionStay(Collision c) => Hit(c);
         void OnTriggerEnter(Collider other) => Touch(other);
         void OnTriggerStay(Collider other) => Touch(other);
 
         void Touch(Collider other)
         {
-            if (kind == HazardKind.Touch && Victim(other, out var kart, out var def)) KartReactions.ApplyHazard(kart, def);
+            if (kind != HazardKind.Touch || !Victim(other, out var kart, out var def)) return;
+            if (KartReactions.ApplyHazard(kart, def) && def.respawnOnEnd)
+                kart.Physics.BeginHazardRecovery(body);
         }
 
         void Hit(Collision c)
@@ -148,14 +171,20 @@ namespace MHK.Race
             if (kind == HazardKind.Stomp && Victim(c.collider, out var kart, out var def) && Stomps(kart, c)) KartReactions.ApplyHazard(kart, def);
         }
 
+        Kart LocalKart(Collider other)
+        {
+            var kart = Kart.FromCollider(other);
+            // A remote racer is hit by hazards on its own client. Trains keep running past parked finishers.
+            return kart == null || kart.IsRemote || kart.Eliminated || kart.Progress.Finished || kart.Effects.Ghost
+                || kart.Effects.HasRespawnPending || kart.Effects.Modifiers.hazardBurst != null || kart.Physics.PassingHazard(body)
+                ? null : kart;
+        }
+
         bool Victim(Collider other, out Kart kart, out StatusEffectDefinition def)
         {
-            kart = Kart.FromCollider(other);
-            // A remote racer is hit by hazards on its own client (its state shows the effect).
-            // Trains keep running past the parked finishers while the results screen is up.
-            def = kart == null || kart.IsRemote || kart.Eliminated || kart.Progress.Finished || kart.Effects.Ghost
-                || kart.Effects.Modifiers.hazardBurst != null || kart.Physics.PassingHazard(body) ? null : Effect;
-            return def != null && !kart.Effects.Has(def) && !kart.Effects.HasRespawnPending;
+            kart = LocalKart(other);
+            def = kart != null ? Effect : null;
+            return def != null && !kart.Effects.Has(def);
         }
 
         bool Stomps(Kart kart, Collision c)

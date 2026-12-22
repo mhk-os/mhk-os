@@ -216,7 +216,7 @@ namespace MHK.Online
                 foreach (var active in victim.Effects.Active)
                     if (active.Usage == usage && IsShrinkSource(active.Definition)) usage = 0;
             victim.Effects.ApplyContact(effect, attacker, m.useId, m.expires, Tick, false);
-            if (effect.hostile) Achievements.RaceAchievements.KartHit(victim, attacker, usage);
+            if (effect.hostile) Race.RaceManager.KartHit(victim, attacker, usage);
         }
 
         void EndContact(EffectEnded m) => KartOf(m.slot)?.Effects.EndContact(m.effectId, m.useId);

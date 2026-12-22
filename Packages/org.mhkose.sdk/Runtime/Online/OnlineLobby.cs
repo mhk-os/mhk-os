@@ -33,6 +33,8 @@ namespace MHK.Online
         const float ClockRefreshSeconds = 60f;
 
         [AutoStaticsCleanup] static LobbyState current;
+        [AutoStaticsCleanup] static bool joining;
+        [AutoStaticsCleanup] static LobbyState joiningState;
         [AutoStaticsCleanup] static RaceResults lastResults;
         [AutoStaticsCleanup] static LobbyLeftPush lastLeft;
         [AutoStaticsCleanup] static ContentAnnouncement content;
@@ -240,7 +242,12 @@ namespace MHK.Online
         {
             var ready = await EnsureContent();
             if (!ready.Ok) return ready;
+            if (joining) return OnlineResult.Failed("Already joining a lobby.");
+            joining = true;
             var r = await OnlineService.Call(type, body, LobbyState.Read, true);
+            joining = false;
+            var pushed = joiningState;
+            joiningState = null;
             if (!r.Ok) return r.result;
             if (r.value.revision == 0)
             {
@@ -251,7 +258,11 @@ namespace MHK.Online
             }
             lastLeft = null;
             if (current == null || current.summary.lobbyId != r.value.summary.lobbyId) lastResults = null;
-            Apply(r.value);
+            // A live update can arrive before the join response resumes on the main thread.
+            var joined = r.value;
+            if (pushed?.summary.lobbyId == joined.summary.lobbyId && pushed.revision >= joined.revision &&
+                pushed.Member(MyAccountId)?.joined == joined.Member(MyAccountId)?.joined) joined = pushed;
+            Apply(joined);
             RefreshClock();
             ChooseDefaultLoadout();
             return OnlineResult.Success;
@@ -260,7 +271,8 @@ namespace MHK.Online
         public static Task<OnlineResult> Spectate(bool watch) => Request(LobbyMessageType.Spectate, w => w.Bool(watch));
 
         /// <summary>Changes the settings of the player's room (owner, while it waits).</summary>
-        public static Task<OnlineResult> UpdateRoom(RoomSettings settings) => Request(LobbyMessageType.UpdateRoom, settings.Write);
+        public static Task<OnlineResult> UpdateRoom(RoomSettings settings) =>
+            Request(LobbyMessageType.UpdateRoom, settings.WriteFields, settings.WriteCollisions);
 
         /// <summary>Leaves the lobby (also when the server is gone: the lobby is forgotten here either way).</summary>
         public static async Task<OnlineResult> Leave()
@@ -340,7 +352,7 @@ namespace MHK.Online
             w.String(LobbyWire.Clip(reason, LobbyLimits.KickReason), LobbyLimits.KickReason);
         });
 
-        static async Task<OnlineResult> Request(ushort type, Action<WireWriter> body)
+        static async Task<OnlineResult> Request(ushort type, Action<WireWriter> body, Action<WireWriter> afterRevision = null)
         {
             var lobby = current;
             var ready = await EnsureContent();
@@ -357,6 +369,7 @@ namespace MHK.Online
             {
                 body(w);
                 w.U32(lobby.revision);
+                afterRevision?.Invoke(w);
             }, true);
         }
 
@@ -427,7 +440,12 @@ namespace MHK.Online
                 {
                     case LobbyPushType.LobbyState:
                         var state = LobbyState.Read(body);
-                        if (current == null || current.summary.lobbyId != state.summary.lobbyId || current.revision > state.revision) return;
+                        if (current == null || current.summary.lobbyId != state.summary.lobbyId)
+                        {
+                            if (joining) joiningState = state;
+                            return;
+                        }
+                        if (current.revision > state.revision) return;
                         var inactive = Me?.Participating != true || current.revision != state.revision;
                         Apply(state);
                         if (inactive) ChooseDefaultLoadout();

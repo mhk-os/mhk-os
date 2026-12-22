@@ -11,10 +11,11 @@ namespace MHK.Powerups
     /// <summary>
     /// Holds the kart's current powerup and fires it on input. Items with several charges wait
     /// <see cref="PowerupDefinition.useCooldown"/> between uses. Fire presses during the wait do nothing. Each use gets
-    /// its own <see cref="PowerupContext.usage"/> id. In a battle a new item first loads for
+    /// its own <see cref="PowerupContext.usage"/> id. In a battle an item from a box first loads for
     /// <see cref="GameConfig.battleItemLoadSeconds"/> after the roulette stops (<see cref="Loading"/>), and the kart
-    /// drives through boxes until it has loaded. All timers run in physics steps. Online the server
-    /// decides what a box gives. The roulette stops on the server's reply or a timeout.
+    /// drives through boxes until it has loaded. The special a random special turns into does not load again. All timers
+    /// run in physics steps. Online the server decides what a box gives. The roulette stops on the server's reply or a
+    /// timeout.
     /// </summary>
     [RequireComponent(typeof(Kart))]
     public partial class PowerupInventory : MonoBehaviour
@@ -92,14 +93,17 @@ namespace MHK.Powerups
 
         void Awake() => kart = GetComponent<Kart>();
 
-        /// <summary>Starts the roulette for <paramref name="def"/> if the kart can receive an item.</summary>
-        public void Give(PowerupDefinition def)
+        /// <summary>
+        /// Starts the roulette for <paramref name="def"/> if the kart can receive an item. <paramref name="loads"/> = false
+        /// skips the battle loading (the special from a random special).
+        /// </summary>
+        public void Give(PowerupDefinition def, bool loads = true)
         {
             if (def == null || !CanReceive) return;
-            Take(def, Mathf.Max(1, ChargesOf(def)), RaceClock.Ticks);
+            Take(def, Mathf.Max(1, ChargesOf(def)), RaceClock.Ticks, loads);
         }
 
-        void Take(PowerupDefinition def, int charges, int tick)
+        void Take(PowerupDefinition def, int charges, int tick, bool loads)
         {
             DestroyHeldVisual();
             Held = def;
@@ -108,7 +112,7 @@ namespace MHK.Powerups
             cooldownUntilTick = 0;
             heldHiddenUntil = 0f;
             var roulette = Config.itemRouletteSeconds;
-            var load = PowerupRoller.Battle ? Config.battleItemLoadSeconds : 0f;
+            var load = loads && PowerupRoller.Battle ? Config.battleItemLoadSeconds : 0f;
             rollUntilTick = tick + StepsOf(roulette);
             loadUntilTick = tick + StepsOf(roulette + load);
             loadFromTick = loadUntilTick - StepsOf(load);
@@ -170,7 +174,7 @@ namespace MHK.Powerups
                 Clear();
                 return;
             }
-            Take(def, m.charges, m.tick);
+            Take(def, m.charges, m.tick, m.boxId != RaceProtocol.UseGrantBox);
             loadUntilTick = (int)m.usableAtTick;
         }
 
@@ -210,9 +214,13 @@ namespace MHK.Powerups
             var readyAt = (int)usableAtTick;
             if (charges == Mathf.Max(1, ChargesOf(def)))
             {
-                var load = PowerupRoller.Battle ? StepsOf(Config.battleItemLoadSeconds) : 0;
-                rollUntilTick = loadFromTick = readyAt - load;
-                loadUntilTick = readyAt;
+                // An item this only confirms keeps its timers, which know whether it loads after its roulette.
+                if (!sameItem || loadUntilTick != readyAt)
+                {
+                    var load = PowerupRoller.Battle ? StepsOf(Config.battleItemLoadSeconds) : 0;
+                    rollUntilTick = loadFromTick = readyAt - load;
+                    loadUntilTick = readyAt;
+                }
                 cooldownUntilTick = 0;
             }
             else
@@ -329,7 +337,7 @@ namespace MHK.Powerups
             if (Config.usingItemCancelsBuffs) kart.Effects.EndExclusiveBuffs();
             var online = OnlineItems.IsReported(kart);
             var usage = online ? OnlineItems.NextUseId(kart) : NextUsage();
-            Achievements.RaceAchievements.ItemUsed(kart, def, usage);
+            RaceManager.ItemUsed(kart, def, usage);
             transform.GetPositionAndRotation(out var position, out var rotation);
             GameObject spawned = null;
             if (def.usePrefab != null)

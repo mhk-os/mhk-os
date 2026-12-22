@@ -81,6 +81,7 @@ namespace MHK.Karts
         public float LateralSlip { get; private set; }
         /// <summary>Wheels touching the ground in the last step.</summary>
         public int ContactCount { get; private set; }
+        internal bool OnAllWheels => ContactCount == WheelCount;
         public float SpeedKmh => ForwardSpeed * Units.KmhPerMs;
 
         /// <summary>Engine class factor (MHK2 50/100/150cc = 0.9/1.1/1.3): diff ratio ÷ f, torque × f.</summary>
@@ -308,7 +309,7 @@ namespace MHK.Karts
             if (profile == null) return;
             physicsScene = gameObject.scene.GetPhysicsScene();
             UpdateIntangible(GhostKart || (effects != null && effects.GhostActive), h);
-            UpdateHazardPassage(effects != null ? effects.Modifiers.hazardBurst : null);
+            UpdateHazardPassage(effects != null ? effects.Modifiers.hazardBurst : null, h);
             // A ploughing kart lets other karts through like a flattened one.
             UpdateRunOver(effects != null && (effects.RunOverActive || effects.PloughActive), h);
             UpdatePropKnock(effects != null && !Suspended ? effects.PropKnockSpeed : 0f, h);

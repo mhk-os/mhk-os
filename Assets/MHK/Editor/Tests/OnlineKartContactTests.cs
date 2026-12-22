@@ -5,6 +5,7 @@ using MHK.Karts;
 using MHK.Modding;
 using MHK.Online;
 using MHK.Powerups;
+using MHK.Race;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace MHK.Tests
         readonly List<Kart> karts = new();
         GameObject root;
         GameRoot previousRoot;
+        RaceManager previousRace;
         GameConfig config;
         ContentPack pack;
         OnlineRace race;
@@ -33,6 +35,7 @@ namespace MHK.Tests
         [SetUp]
         public void SetUp()
         {
+            previousRace = RaceManager.Current;
             root = new GameObject("Online kart contacts");
             root.transform.position = Origin;
             var game = root.AddComponent<GameRoot>();
@@ -99,6 +102,7 @@ namespace MHK.Tests
         {
             Items("Stop");
             typeof(OnlineRace).GetProperty(nameof(OnlineRace.Current)).SetValue(null, null);
+            typeof(RaceManager).GetProperty(nameof(RaceManager.Current)).SetValue(null, previousRace);
             typeof(GameRoot).GetField("instance", Static).SetValue(null, previousRoot);
             foreach (var k in karts)
             {
@@ -112,6 +116,108 @@ namespace MHK.Tests
             foreach (var effect in pack.content) Object.DestroyImmediate(effect);
             Object.DestroyImmediate(pack);
             Object.DestroyImmediate(config);
+        }
+
+        void ConfigureCollisions(RacerCollisionMode mode) =>
+            typeof(KartPhysics).GetMethod("ConfigureRacerCollisions", Static).Invoke(null, new object[] { karts, mode });
+
+        [Test]
+        public void PowerupHitsLetRacersPassUntilBothRecover()
+        {
+            var third = AddKart(2);
+            var held = Effect("held");
+            held.freezeKart = true;
+            ConfigureCollisions(RacerCollisionMode.PowerupStops);
+            var a = local.Physics.Chassis;
+            var b = remote.Physics.Chassis;
+            var c = third.Physics.Chassis;
+            Assert.IsFalse(Physics.GetIgnoreCollision(a, b));
+            local.Effects.Apply(held);
+            Assert.IsTrue(local.Effects.Frozen);
+            Assert.IsFalse(Physics.GetIgnoreCollision(a, b), "A track hazard is not a powerup");
+            local.Effects.Remove(held);
+            local.Effects.Apply(spin, local, usage: 1);
+            Assert.IsFalse(local.Effects.Frozen);
+            Assert.IsTrue(Physics.GetIgnoreCollision(a, b), "A spinning kart is affected even while it still moves");
+            local.Effects.Remove(spin);
+            Assert.IsFalse(Physics.GetIgnoreCollision(a, b));
+
+            remote.Effects.ShowRemote(held, local, usage: 2);
+            Assert.IsTrue(Physics.GetIgnoreCollision(a, b));
+            Assert.IsTrue(Physics.GetIgnoreCollision(b, c));
+            Assert.IsFalse(Physics.GetIgnoreCollision(a, c));
+            local.Effects.Apply(held, local, usage: 3);
+            remote.Effects.Remove(held);
+            Assert.IsTrue(Physics.GetIgnoreCollision(a, b));
+            Assert.IsFalse(Physics.GetIgnoreCollision(b, c));
+            local.Effects.Remove(held);
+            Assert.IsFalse(Physics.GetIgnoreCollision(a, b));
+            Assert.IsFalse(Physics.GetIgnoreCollision(a, c));
+        }
+
+        [TestCase("Slip", false)]
+        [TestCase("SpinOut", true)]
+        [TestCase("Blast", true)]
+        public void HitsLetRacersPassUnlessTheKartOnlySlips(string reaction, bool passes)
+        {
+            var hit = Effect("hit");
+            hit.reaction = AssetDatabase.LoadAssetAtPath<StatusEffectDefinition>(
+                $"Packages/org.mhkose.sdk/Settings/Reactions/{reaction}.asset");
+            Assert.IsNotNull(hit.reaction);
+            ConfigureCollisions(RacerCollisionMode.PowerupStops);
+            remote.Effects.ShowRemote(hit, local, usage: 1);
+            Assert.AreEqual(passes, Physics.GetIgnoreCollision(local.Physics.Chassis, remote.Physics.Chassis));
+        }
+
+        [Test]
+        public void ProtectiveBuffsKeepTheOwnerSolid()
+        {
+            var shield = Effect("shield");
+            shield.hostile = false;
+            shield.blocksHostileEffects = true;
+            ConfigureCollisions(RacerCollisionMode.PowerupStops);
+            remote.Effects.ShowRemote(shield, remote, usage: 1);
+            Assert.IsTrue(remote.Effects.Shielded);
+            Assert.IsFalse(Physics.GetIgnoreCollision(local.Physics.Chassis, remote.Physics.Chassis));
+        }
+
+        [Test]
+        public void WheelProbesPassThroughKartsHeldByPowerupsUntilTheyRecover()
+        {
+            var chassis = remote.Physics.Chassis;
+            chassis.size = new Vector3(10f, 1f, 10f);
+            chassis.center = Vector3.down * (local.Physics.RestHeight + 0.48f);
+            ConfigureCollisions(RacerCollisionMode.PowerupStops);
+            Physics.SyncTransforms();
+            local.Physics.Step(default, Time.fixedDeltaTime);
+            Assert.Greater(local.Physics.ContactCount, 0);
+
+            var held = Effect("held");
+            held.freezeKart = true;
+            remote.Effects.ShowRemote(held, local, usage: 1);
+            local.Physics.Step(default, Time.fixedDeltaTime);
+            Assert.Zero(local.Physics.ContactCount);
+            remote.Effects.Remove(held);
+            local.Physics.Step(default, Time.fixedDeltaTime);
+            Assert.Greater(local.Physics.ContactCount, 0);
+        }
+
+        [TestCase(RacerCollisionMode.On, false)]
+        [TestCase(RacerCollisionMode.Off, true)]
+        public void FixedCollisionRulesOnlyAffectRacerPairs(RacerCollisionMode mode, bool ignored)
+        {
+            ConfigureCollisions(mode);
+            var held = Effect("held");
+            held.freezeKart = true;
+            remote.Effects.ShowRemote(held, local, usage: 1);
+            var chassis = local.Physics.Chassis;
+            Assert.AreEqual(ignored, Physics.GetIgnoreCollision(chassis, remote.Physics.Chassis));
+            Assert.IsFalse(Physics.GetIgnoreCollision(chassis, Child("Wall").AddComponent<BoxCollider>()));
+            var item = Child("Item").AddComponent<BoxCollider>();
+            item.gameObject.layer = GameLayers.Item;
+            Assert.IsFalse(Physics.GetIgnoreCollision(chassis, item));
+            Assert.IsFalse(local.Physics.Intangible);
+            Assert.IsTrue(local.Physics.Body.detectCollisions);
         }
 
         [TestCase(false)]
@@ -172,9 +278,11 @@ namespace MHK.Tests
             Assert.AreEqual(76, local.Health);
         }
 
-        [Test]
-        public void ShrunkVictimTakesOneSeparateRunOverFromAnOrdinaryRemoteKart()
+        [TestCase(RacerCollisionMode.On)]
+        [TestCase(RacerCollisionMode.Off)]
+        public void ShrunkVictimTakesOneSeparateRunOverFromAnOrdinaryRemoteKart(RacerCollisionMode mode)
         {
+            ConfigureCollisions(mode);
             var crush = Shrink(local);
             var before = local.Health;
             Pose(-2f, 60f);
@@ -381,6 +489,82 @@ namespace MHK.Tests
             Assert.IsFalse(local.Effects.Has(squash));
             Assert.AreEqual(before - spin.damage, local.Health);
         }
+
+        [Test]
+        public void HitNoticesWaitForRemoteConfirmationEvenWhenTheShotAppearsToConnect()
+        {
+            var hits = ListenForHits();
+            var usage = ItemUse.UseId(0, 1);
+            Use(local, ramItem, usage);
+            KartReactions.Apply(remote, spin, local, usage: usage);
+            Assert.IsEmpty(hits);
+            var confirmation = new HitApplied { victimSlot = 1, attackerSlot = 0, useId = usage, effectId = spin.Id };
+            Items("OnHitApplied", confirmation);
+            Items("OnHitApplied", confirmation);
+            CollectionAssert.AreEqual(new[] { (remote, ramItem, false) }, hits);
+        }
+
+        [Test]
+        public void HitNoticesIgnoreBlockedForcedHitsAndIdentifyTheAttackerOnSuccess()
+        {
+            var hits = ListenForHits();
+            Use(remote, ramItem, RamUse);
+            var force = new HitForce { attackerSlot = 1, useId = RamUse, effectId = spin.Id };
+            local.Effects.Apply(ram, local);
+            Items("OnHitForce", force);
+            Assert.IsEmpty(hits);
+            local.Effects.Remove(ram);
+            Items("OnHitForce", force);
+            Items("OnHitForce", force);
+            CollectionAssert.AreEqual(new[] { (remote, ramItem, true) }, hits);
+        }
+
+        [Test]
+        public void HitNoticesDistinguishTheRayFromAnUnarmedRunOver()
+        {
+            var hits = ListenForHits();
+            Use(remote, shrinkItem, ShrinkUse);
+            KartReactions.Apply(local, shrink, remote, usage: ShrinkUse);
+            Assert.IsEmpty(hits);
+            Shrink(local);
+            Decide(0, 1, ShrinkUse, squash, (ushort)squash.damage);
+            CollectionAssert.AreEqual(new[] { (remote, shrinkItem, true) }, hits);
+        }
+
+        [Test]
+        public void OfflineHitNoticesCountEachVictimOnceAndKeepTheOriginalItem()
+        {
+            Items("Stop");
+            var hits = ListenForHits();
+            var first = AddKart(2);
+            var second = AddKart(3);
+            Use(local, ramItem, 1);
+            Use(local, shrinkItem, 2);
+            Use(first, shrinkItem, 3);
+            KartReactions.Apply(first, spin, local, usage: 1);
+            KartReactions.Apply(first, spin, local, usage: 1);
+            KartReactions.Apply(second, spin, local, usage: 1);
+            KartReactions.Apply(local, spin, local, usage: 2);
+            KartReactions.Apply(second, spin, first, usage: 3);
+            KartReactions.Apply(local, spin, first, usage: 3);
+            KartReactions.Apply(local, spin, first, usage: 3);
+            CollectionAssert.AreEqual(new[] { (first, ramItem, false), (second, ramItem, false), (first, shrinkItem, true) }, hits);
+        }
+
+        List<(Kart, PowerupDefinition, bool)> ListenForHits()
+        {
+            var manager = root.AddComponent<RaceManager>();
+            Invoke(manager, "Awake");
+            Set(manager, nameof(RaceManager.LocalPlayer), local);
+            Set(local, nameof(Kart.Setup), new RacerSetup { isHuman = true });
+            var hits = new List<(Kart, PowerupDefinition, bool)>();
+            System.Action<Kart, PowerupDefinition, bool> heard = (other, item, incoming) => hits.Add((other, item, incoming));
+            typeof(RaceManager).GetEvent("PowerupHit", Private).GetAddMethod(true).Invoke(manager, new object[] { heard });
+            return hits;
+        }
+
+        static void Use(Kart owner, PowerupDefinition item, int usage) =>
+            typeof(RaceManager).GetMethod("ItemUsed", Static).Invoke(null, new object[] { owner, item, usage });
 
         StatusEffectDefinition Effect(string id)
         {

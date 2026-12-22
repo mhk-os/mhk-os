@@ -41,6 +41,7 @@ namespace MHK.UI
         public int laps = 3;
         public bool useTrackLaps = true;
         public bool slipstream;
+        public RacerCollisionMode racerCollisions;
         RacePreferences preferences;
         /// <summary>Picking another track restores that track's variant and time trial laps in this mode.</summary>
         public TrackDefinition track
@@ -108,6 +109,7 @@ namespace MHK.UI
             preferences = settings.RaceFor(mode);
             difficulty = preferences.difficulty;
             slipstream = mode != GameMode.TimeTrial && preferences.slipstream;
+            racerCollisions = preferences.racerCollisions;
             championshipOpponents = mode == GameMode.Championship ? preferences.opponents : -1;
             var minimum = mode is GameMode.Battle or GameMode.LastManStanding ? 1 : 0;
             opponents = mode == GameMode.Championship ? GameSession.DefaultOpponents : Math.Max(minimum, preferences.opponents);
@@ -121,6 +123,7 @@ namespace MHK.UI
             preferences = settings.RaceFor(mode);
             preferences.difficulty = settings.lastDifficulty = difficulty;
             preferences.slipstream = mode != GameMode.TimeTrial && slipstream;
+            preferences.racerCollisions = racerCollisions;
             preferences.opponents = mode == GameMode.Championship ? championshipOpponents : opponents;
             if (mode == GameMode.SingleRace) preferences.laps = useTrackLaps ? 0 : laps;
             if (mode != GameMode.Championship && track != null)
@@ -175,6 +178,7 @@ namespace MHK.UI
                 laps = Math.Clamp(laps, 1, CustomRaceSetup.MaxLaps),
                 lapsFromTrack = useTrackLaps || mode != GameMode.SingleRace,
                 slipstream = mode != GameMode.TimeTrial && slipstream,
+                racerCollisions = racerCollisions,
             };
             session.trackIds.AddRange(list.Select(t => t.Id));
             if (mode != GameMode.TimeTrial) ApplyItemOdds(session);

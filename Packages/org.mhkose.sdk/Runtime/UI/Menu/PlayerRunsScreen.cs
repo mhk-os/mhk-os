@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// One player's time trial runs (PlayerRuns.uxml), opened from player cards and the Players page: every run the
-    /// server lists for the account (<see cref="OnlineProfiles.PlayerRuns"/>, up to <see cref="maxRuns"/>), grouped by
+    /// One player's time trial runs (PlayerRuns.uxml), opened from player cards and the Players page.
+    /// Each page of <see cref="OnlineProfiles.PlayerRuns"/> groups the runs by
     /// track, each with its class, time, board rank and upload date. A row opens the track's records with the leaderboard
     /// searched for the player (<see cref="TrackRecordsScreen.OpenSearched"/>), Watch downloads and replays it,
     /// moderators also Hide / Unhide (hidden runs are listed for them). The name opens the player card.
@@ -21,8 +21,8 @@ namespace MHK.UI
     {
         [SerializeField, Tooltip("Run row (Templates/LeaderRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("Most runs listed (fetched 100 at a time).")]
-        int maxRuns = 500;
+        [SerializeField, Tooltip("Runs per page (1-100).")]
+        int pageSize = 100;
 
         [Header("Texts")]
         [SerializeField, Tooltip("Row line ({0} = track variant, laps when not the track's, and engine class, {1} = upload date).")]
@@ -37,8 +37,8 @@ namespace MHK.UI
         string trackRunsFormat = "{0} runs", oneTrackRunText = "1 run";
         [SerializeField, Tooltip("States: loading, no runs, offline (the reason is the tooltip).")]
         string stateLoading = "Loading", stateNone = "No runs uploaded yet", stateOffline = "Offline";
-        [SerializeField, Tooltip("Note when more runs exist than listed ({0} = listed, {1} = all).")]
-        string truncatedFormat = "Showing {0} of {1} runs";
+        [SerializeField, Tooltip("Page range ({0} = first run, {1} = last run, {2} = total).")]
+        string pageRangeFormat = "Runs {0} to {1} of {2}";
         [SerializeField, Tooltip("Status while a run downloads for watching.")]
         string downloadingText = "Downloading the ghost...";
         [SerializeField, Tooltip("Status when a downloaded ghost can't be read.")]
@@ -48,12 +48,13 @@ namespace MHK.UI
 
         long accountId;
         string username = "";
-        int request;
+        int request, offset;
+        int Size => Mathf.Clamp(pageSize, 1, LeaderboardPage.MaxLimit);
         bool busy;
         VisualElement list, state, stateIcon;
         ScrollView scroll;
         Label stateLabel, status;
-        Button retry;
+        Button retry, prev, next;
         readonly RankTags ranks = new();
         PlayerCardOptions cardOptions;
 
@@ -64,6 +65,7 @@ namespace MHK.UI
         {
             accountId = id;
             username = name ?? "";
+            offset = 0;
             Flow.Show(this);
         }
 
@@ -84,13 +86,14 @@ namespace MHK.UI
                 Load();
             });
             OnClick("refresh", Load);
+            prev = OnClick("pr-prev", () => Page(-1));
+            next = OnClick("pr-next", () => Page(1));
             cardOptions = new PlayerCardOptions { report = SetStatus, changed = Load };
             ranks.Attach(Root);
             var name = Q<Label>("pr-name");
             name.text = username;
             ranks.Add(Q<Label>("pr-rank"), accountId);
             PlayerCard.Attach(name, accountId, username, cardOptions);
-            Q<Label>("pr-note").SetVisible(false);
             Load();
         }
 
@@ -105,7 +108,7 @@ namespace MHK.UI
             list = state = stateIcon = null;
             scroll = null;
             stateLabel = status = null;
-            retry = null;
+            retry = prev = next = null;
         }
 
         void SetStatus(string text, bool good)
@@ -120,27 +123,29 @@ namespace MHK.UI
             if (list != null) LoadAsync(++request).LogExceptionsAndForget();
         }
 
-        // Pages of 100 until every run (or maxRuns) arrived.
+        void Page(int direction)
+        {
+            offset = Mathf.Max(0, offset + direction * Size);
+            Load();
+        }
+
         async Awaitable LoadAsync(int id)
         {
             ShowState("sync", stateLoading, false);
-            var runs = new List<RunEntry>();
-            var total = 0;
-            var most = Mathf.Max(1, maxRuns);
-            do
+            var r = await OnlineProfiles.PlayerRuns(accountId, offset, Size);
+            if (id != request || list == null) return;
+            if (!r.Ok)
             {
-                var r = await OnlineProfiles.PlayerRuns(accountId, runs.Count, Mathf.Min(LeaderboardPage.MaxLimit, most - runs.Count));
-                if (id != request || list == null) return;
-                if (!r.Ok)
-                {
-                    if (r.result.status == null) ShowState("cloud_off", stateOffline, true, r.result.message);
-                    else ShowState("error", r.result.message, true);
-                    return;
-                }
-                total = r.value.total;
-                runs.AddRange(r.value.runs);
-                if (r.value.runs.Count == 0) break;
-            } while (runs.Count < total && runs.Count < most);
+                if (r.result.status == null) ShowState("cloud_off", stateOffline, true, r.result.message);
+                else ShowState("error", r.result.message, true);
+                return;
+            }
+            var (total, runs) = r.value;
+            if (LeaderRows.NeedsEarlierPage(ref offset, total, Size))
+            {
+                Load();
+                return;
+            }
             if (runs.Count > 0 && runs[0].username.Length > 0)
             {
                 username = runs[0].username;
@@ -158,14 +163,19 @@ namespace MHK.UI
             stateLabel.tooltip = tip ?? "";
             retry.SetVisible(showRetry);
             scroll.SetVisible(false);
+            ShowPager(false);
+        }
+
+        void ShowPager(bool visible)
+        {
+            Q<Label>("pr-note").SetVisible(visible);
+            prev.SetVisible(visible);
+            next.SetVisible(visible);
         }
 
         void Fill(List<RunEntry> runs, int total)
         {
             list.Clear();
-            var note = Q<Label>("pr-note");
-            note.text = string.Format(Invariant, truncatedFormat, runs.Count, total);
-            note.SetVisible(total > runs.Count);
             if (runs.Count == 0)
             {
                 ShowState("timer", stateNone, false);
@@ -173,6 +183,11 @@ namespace MHK.UI
             }
             state.SetVisible(false);
             scroll.SetVisible(true);
+            scroll.scrollOffset = Vector2.zero;
+            ShowPager(total > runs.Count);
+            Q<Label>("pr-note").text = string.Format(Invariant, pageRangeFormat, offset + 1, offset + runs.Count, total);
+            prev.SetEnabled(offset > 0);
+            next.SetEnabled(offset + runs.Count < total);
             var mod = OnlineService.IsModerator;
             list.EnableInClassList("lb-list-mod", mod);
             // By track name, then class; the board's ranked run first, then by time.
@@ -228,7 +243,7 @@ namespace MHK.UI
             main.clicked += () =>
             {
                 Click();
-                Flow.Get<TrackRecordsScreen>()?.OpenSearched(run.trackId, ClassOf(run.engineClass), run.variant, run.laps == 1, username);
+                Flow.Get<TrackRecordsScreen>()?.OpenSearched(run);
             };
             var watch = row.Q<Button>("lb-watch");
             watch.SetEnabled(Content.Get<TrackDefinition>(run.trackId) != null);
@@ -248,9 +263,6 @@ namespace MHK.UI
             var classes = GameRoot.Instance.Config.difficulties;
             return engineClass >= 0 && engineClass < classes.Length ? classes[engineClass].label : engineClass.ToString(Invariant);
         }
-
-        static Difficulty ClassOf(int engineClass) =>
-            (Difficulty)Mathf.Clamp(engineClass, 0, Mathf.Max(0, GameRoot.Instance.Config.difficulties.Length - 1));
 
         void Watch(RunEntry run)
         {

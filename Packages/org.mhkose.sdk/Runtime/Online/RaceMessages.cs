@@ -216,6 +216,7 @@ namespace MHK.Online
         public bool ghostItems = true;
         /// <summary>Driving behind another kart can earn a speed boost.</summary>
         public bool slipstream;
+        public Core.RacerCollisionMode racerCollisions;
 
         /// <summary>Room revision frozen by the vote. The race id scopes this revision to one start.</summary>
         public uint revision;
@@ -262,7 +263,8 @@ namespace MHK.Online
             // The racers' cosmetics, one list per grid entry in grid order, after the fields older readers know.
             w.ListCount(grid.Count, RaceProtocol.MaxRacers);
             foreach (var s in grid) CosmeticWire.Write(w, s.cosmetics, RaceProtocol.MaxContentId);
-            if (revision != 0) w.U32(revision);
+            if (revision != 0 || racerCollisions != Core.RacerCollisionMode.On) w.U32(revision);
+            LobbyWire.RacerCollisions(w, racerCollisions);
         }
 
         public static RaceSetup Read(WireReader r)
@@ -288,6 +290,7 @@ namespace MHK.Online
             m.slipstream = r.Bool();
             if (r.Remaining > 0) ReadCosmetics(r, m.grid);
             if (r.Remaining > 0) m.revision = r.U32();
+            m.racerCollisions = LobbyWire.RacerCollisions(r);
             return m;
         }
 

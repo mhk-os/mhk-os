@@ -320,6 +320,35 @@
 .preview-messages .sunburst.hud-countdown-burst { opacity: 0.6; }
 .hud-countdown-num.go { color: var(--mhk-accent); }
 
+/* Keep each layout rectangle stable as the racer changes. Fade the plate, not the draggable slot. */
+.hud-hit-slot { position: absolute; right: 28px; width: 350px; height: 72px; align-items: flex-end; }
+.hud-hit-slot.dealt { top: 272px; }
+.hud-hit-slot.taken { top: 352px; }
+.hud-hit {
+    background-color: var(--mhk-glass);
+    border-radius: 22px;
+    padding: 4px 6px 4px 10px;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.18s;
+}
+.hud-hit.shown, .preview-messages .hud-hit { opacity: 1; }
+.hud-hit-driver, .hud-hit-item { width: 64px; height: 64px; background-size: contain; }
+.hud-hit-text { margin: 0 6px 0 10px; max-width: 190px; }
+.hud-hit-title, .hud-hit-name { padding: 0; margin: 0; }
+.hud-hit-title { -unity-font-definition: var(--font-display); font-size: 23px; color: var(--mhk-good); }
+.taken .hud-hit-title { color: var(--mhk-bad); }
+.hud-hit-name {
+    -unity-font-definition: var(--font-bold);
+    font-size: 20px;
+    color: var(--mhk-white);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.preview-messages .dealt .hud-hit-driver { background-image: url("Samples/character_hank.png"); }
+.preview-messages .taken .hud-hit-driver { background-image: url("Samples/character_pumpkin.png"); }
+.preview-messages .hud-hit-item { background-image: url("Samples/homing_missile.png"); }
 .hud-banner-anchor { position: absolute; left: 0; right: 0; top: 34%; align-items: center; }
 .ribbon.hud-banner {
     height: 92px; min-width: 560px;
@@ -728,6 +757,7 @@ TemplateContainer.sample-same .hud-std-move.up .icon.hud-std-move-icon { backgro
 .hud-net-tag {
     flex-direction: row;
     align-items: center;
+    border-left-width: 5px;
     background-color: rgba(23, 25, 29, 0.6);
     border-radius: 9px;
     padding: 1px 6px 2px 8px;

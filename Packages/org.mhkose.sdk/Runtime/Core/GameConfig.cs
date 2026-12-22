@@ -104,9 +104,9 @@ namespace MHK.Core
                  "partly driven by the kart's actual turning, so it follows what the kart does instead of snapping with " +
                  "the steering key.")]
         public KartDriverAnimation.TurnPoseSettings kartTurnPose = new();
-        [Tooltip("Default full turns per second of the kart model while a spin-out effect is active. Effects can override " +
-                 "the speed and choose to ease out or snap forward at the end. The kart's heading and motion are unchanged.")]
-        [Min(0.5f)] public float spinTurnsPerSecond = 2f;
+        [Tooltip("Default full turns per second of the kart model during a spin-out. Effects can override the speed. " +
+                 "When the last spin ends the model immediately faces the kart's actual heading.")]
+        [Min(0.5f)] public float spinTurnsPerSecond = 6f;
 
         [Header("Race (defaults = Moorhuhn Kart 2 rules)")]
         [Tooltip("Countdown length. MHK2: 3.999 s (1 s wait, then the 3-2-1 beeps, GO at 0).")]
@@ -137,7 +137,7 @@ namespace MHK.Core
         public bool usingItemCancelsBuffs = true;
         [Tooltip("Item roulette duration after pickup (MHK2: none).")]
         public float itemRouletteSeconds;
-        [Tooltip("Battles: a received item loads this many seconds after the roulette stops before it can be used (the HUD " +
+        [Tooltip("Battles: an item from a box loads this many seconds after the roulette stops before it can be used (the HUD " +
                  "shows it grayed with a pie timer). Until then the kart drives through item boxes. Races have no loading.")]
         [Min(0f)] public float battleItemLoadSeconds = 2f;
         [Tooltip("Seconds after placing / throwing a hazard (trap, mine, x-field, black hole, glibber ball, charge...) during " +

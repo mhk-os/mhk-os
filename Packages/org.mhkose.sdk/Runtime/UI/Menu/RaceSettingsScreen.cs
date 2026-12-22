@@ -135,6 +135,7 @@ namespace MHK.UI
             {
                 rules.Link("redeem", "Powerups", "Choose which powerups can appear in boxes", PowerupsValue(), () => Flow.Show<ItemOddsScreen>());
                 rules.Switch("bolt", "Slipstream", "Follow another kart closely to earn a speed boost", () => s.slipstream, v => s.slipstream = v);
+                rules.RacerCollisions(() => s.racerCollisions, v => s.racerCollisions = v);
                 var preferences = Settings.RaceFor(s.mode);
                 rules.Switch("checkroom", "Opponent cosmetics", "Computer drivers can wear any loaded cosmetic, including locked ones",
                     () => preferences.aiCosmetics, v => preferences.aiCosmetics = Settings.aiCosmetics = v);

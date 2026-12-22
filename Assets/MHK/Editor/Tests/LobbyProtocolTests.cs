@@ -59,6 +59,11 @@ namespace MHK.Tests
             Assert.IsFalse(back.ghostItems);
             Assert.IsTrue(back.slipstream);
             Assert.AreEqual(100f, back.itemOdds[0].percent);
+            Assert.AreEqual(RacerCollisionMode.On, back.racerCollisions);
+            s.racerCollisions = RacerCollisionMode.PowerupStops;
+            Assert.AreEqual(SettingsHex + "0a02", Hex(s.Write));
+            Assert.AreEqual(s.racerCollisions, RoomSettings.Read(Reader(SettingsHex + "0a02")).racerCollisions);
+            Assert.Throws<WireFormatException>(() => RoomSettings.Read(Reader(SettingsHex + "0a03")));
         }
 
         [Test]
@@ -139,6 +144,11 @@ namespace MHK.Tests
             Assert.AreEqual("bad", modern.issues[0]);
             Assert.IsTrue(modern.standings[0].finished);
             Assert.AreEqual(2, modern.standings[0].lap);
+            modern.settings.racerCollisions = RacerCollisionMode.Off;
+            var updated = LobbyState.Read(Reader(Hex(modern.Write)));
+            Assert.AreEqual(RacerCollisionMode.Off, updated.settings.racerCollisions);
+            Assert.AreEqual(5u, updated.revision);
+            Assert.IsTrue(updated.standings[0].finished);
             Assert.AreEqual(1, state.aiDrivers.Count);
             Assert.AreEqual("c", state.aiDrivers[0].characterId);
             Assert.AreEqual(-1, state.aiDrivers[0].setPoints);
@@ -163,6 +173,25 @@ namespace MHK.Tests
             Assert.AreEqual(resultsHex, Hex(back.Write));
             Assert.AreEqual(LobbyLimits.RaceRows, back.rows.Count);
             Assert.IsTrue(back.setDone);
+        }
+
+        [TestCase(LobbyPhase.Loading)]
+        [TestCase(LobbyPhase.Countdown)]
+        [TestCase(LobbyPhase.Racing)]
+        public void LateJoinerCanQueueWithoutLosingTheLiveView(LobbyPhase phase)
+        {
+            var lobby = new LobbyState { summary = new LobbySummary { phase = phase } };
+            var me = new LobbyMember { spectating = true };
+            Assert.IsTrue(lobby.WatchingRace(me));
+            Assert.IsFalse(me.Participating);
+            me.spectating = false;
+            Assert.IsTrue(me.Participating);
+            Assert.IsTrue(lobby.WatchingRace(me));
+            lobby.summary.phase = LobbyPhase.Results;
+            Assert.IsFalse(lobby.WatchingRace(me));
+            lobby.summary.phase = LobbyPhase.Loading;
+            me.inRace = true;
+            Assert.IsFalse(lobby.WatchingRace(me));
         }
 
         [Test]
