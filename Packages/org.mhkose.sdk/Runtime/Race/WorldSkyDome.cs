@@ -169,6 +169,11 @@ namespace MHK.Race
                 widest = Mathf.Max(widest, Width(r.bounds));
             }
             runtime.farClip = Mathf.Max(runtime.farClip, FarthestDistance(CameraArea(runtime, bounds), bounds));
+            if (FadesToSky)
+            {
+                runtime.renderDistance = panoramaFog.y;
+                runtime.SkyHidesDistance = true;
+            }
             var made = new Dictionary<(Material, bool), Material>();
             foreach (var r in renderers)
             {

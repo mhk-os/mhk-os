@@ -315,6 +315,55 @@ namespace MHK.Tests
             Assert.IsTrue(second.Available);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InABattleOnlyTheBoxItemLoadsNotTheSpecialARandomSpecialGives(bool online)
+        {
+            const int Roulette = 30, Load = 120;
+            config.itemRouletteSeconds = Roulette * Time.fixedDeltaTime;
+            config.battleItemLoadSeconds = Load * Time.fixedDeltaTime;
+            race.Session.mode = GameMode.Battle;
+            if (online) AttachOnline();
+            Go();
+            var boxGrant = Grant(first, 1, 1, 1);
+            boxGrant.usableAtTick += Roulette + Load;
+            if (online) Push(boxGrant);
+            else Inventory.Give(item);
+            At(1 + Roulette);
+            Assert.IsTrue(Inventory.Loading);
+            Assert.IsFalse(Inventory.CanReceive);
+            At(1 + Roulette + Load);
+            Assert.IsFalse(Inventory.Loading);
+
+            Inventory.Clear();
+            var used = RaceClock.Ticks;
+            if (online)
+            {
+                var use = (uint)ItemUse.UseId(0, 1);
+                Inventory.BeginPending(RaceProtocol.UseGrantBox, use);
+                Push(new ItemGranted
+                {
+                    boxId = RaceProtocol.UseGrantBox, requestId = use, revision = 2, powerupId = item.Id, charges = 3,
+                    tick = used, usableAtTick = (uint)(used + Roulette),
+                });
+                // The server confirms the inventory after every use, which must not cut the roulette short.
+                Push(new MHK.Online.Inventory
+                {
+                    boxId = RaceProtocol.UseGrantBox, lastPickup = 1, lastUseId = use, revision = 3, powerupId = item.Id,
+                    charges = 3, usableAtTick = (uint)(used + Roulette),
+                });
+            }
+            else Inventory.Give(item, loads: false);
+            At(used + Roulette - 1);
+            Assert.IsTrue(Inventory.Rolling);
+            At(used + Roulette);
+            Assert.IsTrue(Inventory.HasItem);
+            Assert.IsFalse(Inventory.Loading);
+            Assert.IsTrue(Inventory.CanReceive);
+        }
+
+        void At(int tick) => Set(race, nameof(RaceManager.RaceTicks), tick);
+
         ItemGranted Grant(ItemBox box, uint request, uint revision, int charges, int tick = -1) => new()
         {
             boxId = box.NetId, requestId = request, revision = revision, powerupId = item.Id, charges = charges,

@@ -30,6 +30,7 @@ namespace MHK.Race
                 LoadProgress = TrackLoadShare + (KartsLoadedProgress - TrackLoadShare) * (i + 1) / count;
             }
             karts.AddRange(spawned);
+            KartPhysics.ConfigureRacerCollisions(karts, Session.racerCollisions);
             LocalPlayer = player != null ? player : karts.Count > 0 ? karts[0] : null;
             if (Session.IsReplay) AttachReplayViewer();
             FocusCameraOnPlayer();

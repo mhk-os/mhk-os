@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MHK.Core;
 using MHK.Race;
 using Unity.Collections;
 using Unity.Scripting.LifecycleManagement;
@@ -41,12 +42,43 @@ namespace MHK.Karts
         List<Rigidbody> passing = new(), lastPassage = new();
         int machineRevision = -1;
         GameObject passageBurst;
+        Rigidbody crushingMachine;
+        float escapeTime;
         // Props the chassis passes through while it knocks them away (StatusEffectDefinition.knocksProps).
         readonly HashSet<Collider> propIgnored = new();
         LayerMask chassisExcludeLayers;
         bool passThroughLayersSet;
         float ghostRescan, ghostExitTime, runOverExitTime, propRescan;
         EntityId wallSlideId = EntityId.None;
+        RacerCollisionMode racerCollisions;
+        IReadOnlyList<Kart> collisionGrid;
+
+        internal static void ConfigureRacerCollisions(IReadOnlyList<Kart> grid, RacerCollisionMode mode)
+        {
+            if (mode == RacerCollisionMode.On) return;
+            for (var i = 0; i < grid.Count; i++)
+            {
+                var kart = grid[i].Physics;
+                kart.racerCollisions = mode;
+                if (mode == RacerCollisionMode.PowerupStops) kart.collisionGrid = grid;
+                for (var j = 0; j < i; j++) kart.SetRacerPair(grid[j].Physics);
+            }
+        }
+
+        internal bool IgnoresRacer(KartPhysics other) => racerCollisions == RacerCollisionMode.Off ||
+            (racerCollisions == RacerCollisionMode.PowerupStops && (effects.Modifiers.affectedByPowerup || other.effects.Modifiers.affectedByPowerup));
+
+        void SetRacerPair(KartPhysics other) => Physics.IgnoreCollision(chassis, other.chassis, IgnoresRacer(other));
+
+        internal void RefreshRacerCollisions()
+        {
+            if (collisionGrid == null) return;
+            for (var i = 0; i < collisionGrid.Count; i++)
+            {
+                var other = collisionGrid[i];
+                if (other != null && other != kart && other.isActiveAndEnabled) SetRacerPair(other.Physics);
+            }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void SubscribeContactModification()
@@ -97,6 +129,7 @@ namespace MHK.Karts
         {
             if (Intangible) EndIntangible();
             ReleaseProps();
+            crushingMachine = null;
             passing.Clear();
             ReleaseMachines();
             if (RunOver)
@@ -106,7 +139,15 @@ namespace MHK.Karts
             }
         }
 
-        internal bool PassingHazard(Rigidbody machine) => passing.Contains(machine);
+        internal bool PassingHazard(Rigidbody machine) => machine == crushingMachine || passing.Contains(machine);
+
+        // A roller can cross the respawn point again before the kart has even landed. Give it time to
+        // drive clear of this machine only, not the next one in the lane.
+        internal void BeginHazardRecovery(Rigidbody machine)
+        {
+            crushingMachine = machine;
+            escapeTime = 2.5f;
+        }
 
         internal void BeginHazardPassage(GameObject burst)
         {
@@ -125,8 +166,13 @@ namespace MHK.Karts
 
         // Ignored pairs have no collision callbacks. Test the actual chassis footprint at the end of each travelled
         // step, keeping a machine passable until the kart has cleared it even if the effect just ended.
-        void UpdateHazardPassage(GameObject burst)
+        void UpdateHazardPassage(GameObject burst, float step)
         {
+            if (crushingMachine != null && !effects.HasRespawnPending)
+            {
+                escapeTime -= step;
+                if (escapeTime <= 0f) crushingMachine = null;
+            }
             if (chassis == null || (burst == null && machineIgnored.Count == 0)) return;
             if (burst != null && machineRevision != TrackHazard.Revision)
             {
@@ -367,6 +413,7 @@ namespace MHK.Karts
             if (rb != null && passThroughBodies.Contains(rb)) return true;
             if (propIgnored.Contains(hit.collider) || machineIgnored.Contains(hit.collider)) return true;
             var layer = 1 << hit.collider.gameObject.layer;
+            if (racerCollisions != RacerCollisionMode.On && layer == GameLayers.KartMask && Physics.GetIgnoreCollision(chassis, hit.collider)) return true;
             if (RunOver && (runOverExcludeLayers.value & layer) != 0) return true;
             return Intangible && (ghostIgnored.Contains(hit.collider) || (ghostExcludeLayers.value & layer) != 0);
         }

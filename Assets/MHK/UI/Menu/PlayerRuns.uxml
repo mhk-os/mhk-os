@@ -14,7 +14,13 @@
                             <ui:VisualElement class="icon i-person pr-head-icon" />
                             <ui:Label name="pr-name" text="SmokeRacer" class="trk-section-title" />
                             <ui:Label name="pr-rank" text="#12" class="player-rank" />
-                            <ui:Label name="pr-note" text="Showing 500 of 612 runs" class="pr-note" />
+                            <ui:Label name="pr-note" text="Runs 1 to 100 of 612" class="pr-note" />
+                            <ui:Button name="pr-prev" tooltip="Previous page" class="mhk-button small secondary icon-only">
+                                <ui:VisualElement class="icon i-chevron_left" />
+                            </ui:Button>
+                            <ui:Button name="pr-next" tooltip="Next page" class="mhk-button small secondary icon-only">
+                                <ui:VisualElement class="icon i-chevron_right" />
+                            </ui:Button>
                         </ui:VisualElement>
                         <ui:ScrollView name="pr-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="trk-scroll">
                             <ui:VisualElement name="pr-list" class="lb-list">

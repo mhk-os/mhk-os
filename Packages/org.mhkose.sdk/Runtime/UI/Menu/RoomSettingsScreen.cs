@@ -375,6 +375,7 @@ namespace MHK.UI
                     () => settings.endAtLine, v => settings.endAtLine = v);
             }
             rules.Switch("bolt", "Slipstream", "Follow another kart closely to earn a speed boost", () => settings.slipstream, v => settings.slipstream = v);
+            rules.RacerCollisions(() => settings.racerCollisions, v => settings.racerCollisions = v);
             rules.Switch("redeem", "Items", "Item boxes give powerups", () => settings.items, v =>
             {
                 settings.items = v;

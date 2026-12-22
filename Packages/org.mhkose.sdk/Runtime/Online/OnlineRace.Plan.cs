@@ -61,7 +61,7 @@ namespace MHK.Online
                 IndexEffects(Loaded.effects);
                 PlanRevision = declaration.revision;
             }
-            Notify(new PlanAck { raceId = RaceId, revision = declaration.revision, problem = problem });
+            Notify(new PlanAck { raceId = RaceId, revision = declaration.revision, problem = problem, racerCollisions = Setup.racerCollisions });
         }
 
         string ResolvePlan(RacePlan plan)
@@ -73,7 +73,7 @@ namespace MHK.Online
                 return $"Different track, variant or lap count for {d.trackId} ({d.variant})";
             if (plan.seed != Setup.seed || plan.mode != Setup.mode || plan.engineClass != Setup.engineClass || plan.items != Setup.items ||
                 plan.finishWait != Setup.finishWait || plan.ghostItems != Setup.ghostItems || plan.endAtLine != Setup.endAtLine ||
-                plan.slipstream != Setup.slipstream || plan.itemOdds.Count != Setup.itemOdds.Count ||
+                plan.slipstream != Setup.slipstream || plan.racerCollisions != Setup.racerCollisions || plan.itemOdds.Count != Setup.itemOdds.Count ||
                 !d.rules.Equals(Loaded.rules) || d.battleLoadMs != Loaded.battleLoadMs) return "Different race rules";
             for (var i = 0; i < plan.itemOdds.Count; i++)
                 if (!plan.itemOdds[i].Equals(Setup.itemOdds[i])) return $"Different item setting for {plan.itemOdds[i].powerupId}";

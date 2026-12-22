@@ -216,6 +216,8 @@
 .setting-row.setting-dropdown .mhk-button.setting-value, .setting-row.setting-link .mhk-button.setting-value { padding-left: 44px; }
 .setting-row.setting-dropdown .mhk-button.setting-value .setting-next .icon { rotate: 90deg; }
 .settings-panel .unity-slider { margin: 8px 6px 8px 12px; min-height: 40px; }
+.settings-panel .unity-slider.setting-slider { flex-shrink: 0; margin-right: 14px; }
+.menu-page .setting-slider .unity-base-slider__label { min-width: 290px; -unity-font-definition: var(--font-bold); color: var(--mhk-gray-800); }
 .settings-note { font-size: 15px; color: var(--mhk-gray-500); white-space: normal; margin-top: 8px; -unity-text-align: middle-center; }
 
 /* Rule rows (RuleRows): the setting rows of the race settings and the room settings in one look. An icon and a bold label
@@ -373,6 +375,8 @@ TemplateContainer.sample-empty .rec-driver { visibility: hidden; }
 .mhk-button.mod-move:disabled { opacity: 0.3; }
 .mod-title-row { flex-direction: row; align-items: center; }
 .mod-title-row .mod-title { flex-shrink: 1; }
+.mod-row .metadata-chips { flex-wrap: nowrap; white-space: nowrap; }
+.mod-row .metadata-chips .info-chip-label { white-space: nowrap; text-overflow: ellipsis; }
 .mod-title-row .mod-title.metadata-chips .info-chip-label { font-size: 21px; }
 .mod-info .mod-text.metadata-chips { margin-top: 4px; }
 .src-state.src-good .metadata-chips .info-chip-label { color: var(--mhk-good-ink); }

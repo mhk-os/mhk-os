@@ -69,6 +69,7 @@ namespace MHK.Online
         public ulong seed;
         public int mode, engineClass, finishWait;
         public bool items, endAtLine, ghostItems, slipstream;
+        public Core.RacerCollisionMode racerCollisions;
         public List<RaceOdds> itemOdds;
         public List<RaceSlot> grid;
 
@@ -82,6 +83,7 @@ namespace MHK.Online
             var count = r.ListCount(RaceProtocol.MaxRacers, 15);
             plan.grid = new List<RaceSlot>(count);
             for (var i = 0; i < count; i++) plan.grid.Add(RaceSlot.Read(r));
+            plan.racerCollisions = LobbyWire.RacerCollisions(r);
             return plan;
         }
     }
@@ -93,12 +95,14 @@ namespace MHK.Online
         public long raceId;
         public uint revision;
         public string problem;
+        public Core.RacerCollisionMode racerCollisions;
 
         public void Write(WireWriter w)
         {
             w.I64(raceId);
             w.U32(revision);
             w.String(LobbyWire.Clip(problem, RaceProtocol.MaxPlanProblem), RaceProtocol.MaxPlanProblem);
+            LobbyWire.RacerCollisions(w, racerCollisions);
         }
     }
 }

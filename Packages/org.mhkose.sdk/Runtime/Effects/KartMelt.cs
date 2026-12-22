@@ -4,11 +4,13 @@ using MHK.Karts;
 using MHK.Modding;
 using MHK.Rendering;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace MHK.Effects
 {
     /// <summary>
-    /// An attached status-effect visual: kart and driver soften into one warm, wobbling pool in MHK/Lit.
+    /// The visual of a melting hit. Kart and driver soften into one warm, wobbling pool in MHK/Lit. Whatever pose the
+    /// hit froze (raised by a drill, squashed, jumping), the pool settles onto the road.
     /// Property blocks, the visual Body pose and conservative renderer bounds change; physics and meshes stay untouched.
     /// </summary>
     [DefaultExecutionOrder(200)]
@@ -20,7 +22,7 @@ namespace MHK.Effects
         [SerializeField, Range(0f, 2f)] float pooling = 0.9f;
         [Tooltip("Uniform visual scale when fully melted, blended from the normal model size. Does not change the chassis.")]
         [SerializeField, Range(0.1f, 1f)] float flattenedScale = 1f;
-        [Tooltip("Minimum full-melt clearance above the wheel-contact support plane (metres). Only lifts the visual Body.")]
+        [Tooltip("Full-melt clearance above the wheel-contact support plane (metres). Only moves the visual Body.")]
         [SerializeField, Min(0f)] float groundClearance = 0.02f;
         [Tooltip("Boiling ripple amplitude as a fraction of the combined kart and driver height.")]
         [SerializeField, Range(0f, 0.1f)] float wobbleHeight = 0.025f;
@@ -37,6 +39,8 @@ namespace MHK.Effects
             public Bounds originalBounds;
         }
 
+        const float HiddenScale = 0.01f;
+
         readonly List<MeltRenderer> renderers = new();
         MaterialPropertyBlock block;
         Kart kart;
@@ -44,6 +48,7 @@ namespace MHK.Effects
         KartEffects.ActiveEffect effect;
         Bounds bodyBounds;
         Vector3 originalBodyPosition, originalBodyScale, appliedBodyPosition;
+        Quaternion originalBodyRotation;
         float appliedScale = 1f;
         bool showing;
         GameObject boilingVfx;
@@ -64,6 +69,7 @@ namespace MHK.Effects
             if (body == null) return;
             originalBodyPosition = body.localPosition;
             originalBodyScale = body.localScale;
+            originalBodyRotation = body.localRotation;
             appliedBodyPosition = originalBodyPosition;
             CacheRenderers();
             if (renderers.Count == 0) return;
@@ -92,6 +98,8 @@ namespace MHK.Effects
         void CacheRenderers()
         {
             var materials = new List<Material>();
+            var bottom = float.PositiveInfinity;
+            var baked = new Mesh();
             foreach (var r in body.GetComponentsInChildren<Renderer>(true))
             {
                 if (!BoundsUtil.ModelSpace(r, out var space) || r.transform.IsChildOf(transform)
@@ -111,8 +119,35 @@ namespace MHK.Effects
                     if (renderers.Count == 0 && i == 0) bodyBounds = new Bounds(p, Vector3.zero);
                     else bodyBounds.Encapsulate(p);
                 }
+                if (r.enabled && r.gameObject.activeInHierarchy) bottom = Mathf.Min(bottom, PoseBottom(r, bounds, toBody, baked));
                 renderers.Add(new MeltRenderer { renderer = r, originalBounds = bounds });
             }
+            Destroy(baked);
+            // The bounds reach below the model (all clips of a skin, the box corners of a turned wheel). Their floor would
+            // hold the pool above the road.
+            if (bottom < bodyBounds.max.y) bodyBounds.min = new Vector3(bodyBounds.min.x, bottom, bodyBounds.min.z);
+        }
+
+        // Lowest point of a renderer in Body space, in the pose the melt holds.
+        float PoseBottom(Renderer r, Bounds bounds, Matrix4x4 toBody, Mesh baked)
+        {
+            if (r is SkinnedMeshRenderer skin && skin.sharedMesh != null)
+            {
+                skin.BakeMesh(baked, true);
+                var skinToBody = body.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                var bottom = float.PositiveInfinity;
+                using (ListPool<Vector3>.Get(out var vertices))
+                {
+                    baked.GetVertices(vertices);
+                    foreach (var v in vertices) bottom = Mathf.Min(bottom, skinToBody.MultiplyPoint3x4(v).y);
+                }
+                return bottom;
+            }
+            // An animation hides props by scaling them to nothing (the drill and shield of a TINcan robot).
+            if (toBody.lossyScale.sqrMagnitude < HiddenScale * HiddenScale) return float.PositiveInfinity;
+            // Rigid parts are not readable. The lowest ones are wheels, round in their box however far they have turned.
+            var reach = Vector3.Scale(bounds.extents, new Vector3(toBody.m10, toBody.m11, toBody.m12)).magnitude;
+            return toBody.MultiplyPoint3x4(bounds.center).y - reach;
         }
 
         void ExpandBounds()
@@ -150,6 +185,7 @@ namespace MHK.Effects
             var scale = Mathf.Lerp(1f, flattenedScale, strength);
             ApplyPose(scale, strength);
             var origin = body.TransformPoint(new Vector3(bodyBounds.center.x, bodyBounds.min.y, bodyBounds.center.z));
+            if (boilingVfx != null) boilingVfx.transform.position = origin;
             var height = body.TransformVector(Vector3.up * bodyBounds.size.y).magnitude;
             var up = body.up;
             var right = body.right;
@@ -182,29 +218,37 @@ namespace MHK.Effects
                 body.localScale = originalBodyScale * scale;
                 appliedScale = scale;
             }
+            // A pose frozen in a bob levels out, or its tilt would keep one side of the pool off the road.
+            if (originalBodyRotation != Quaternion.identity)
+                body.localRotation = Quaternion.Slerp(originalBodyRotation, Quaternion.identity, strength);
             var anchor = new Vector3(bodyBounds.center.x, bodyBounds.min.y, bodyBounds.center.z);
-            // Shrink about the cached model base, then lift that base to the actual road, not its mesh bounds.
+            // Shrink about the cached model base, then bring that base to the actual road.
             var position = originalBodyPosition
-                + body.localRotation * Vector3.Scale(anchor, originalBodyScale * (1f - scale));
+                + originalBodyRotation * Vector3.Scale(anchor, originalBodyScale)
+                - body.localRotation * Vector3.Scale(anchor, originalBodyScale * scale);
             var origin = body.parent.TransformPoint(position) + body.TransformVector(anchor);
-            position += body.parent.InverseTransformVector(GroundLift(origin, strength));
+            position += body.parent.InverseTransformVector(GroundShift(origin, strength));
             if (position.Equals(appliedBodyPosition)) return;
             body.localPosition = position;
             appliedBodyPosition = position;
         }
 
-        Vector3 GroundLift(Vector3 origin, float strength)
+        // World offset that brings the pool's base from origin onto the road, up or down.
+        Vector3 GroundShift(Vector3 origin, float strength)
         {
             var physics = kart.Physics;
-            if (strength <= 0f || physics == null || !physics.IsGrounded) return Vector3.zero;
+            if (strength <= 0f || physics == null) return Vector3.zero;
             var normal = Vector3.zero;
             for (var i = 0; i < 4; i++)
                 if (physics.WheelOnGround(i)) normal += physics.WheelContactNormal(i);
-            if (normal.sqrMagnitude < 0.001f) return Vector3.zero;
-            normal.Normalize();
+            // In the air the pool rests where the wheels hang, so it does not jump down when the kart lands.
+            var airborne = normal.sqrMagnitude < 0.001f;
+            normal = airborne ? kart.transform.up : normal.normalized;
             // The shader clamps pooled height to zero. Its base is the lowest point only while facing the road.
             if (Vector3.Dot(normal, body.up) <= 0f) return Vector3.zero;
-            var roadHeight = float.NegativeInfinity;
+            var roadHeight = airborne
+                ? Vector3.Dot(kart.transform.position - origin, normal) - physics.RestHeight
+                : float.NegativeInfinity;
             for (var i = 0; i < 4; i++)
                 if (physics.WheelOnGround(i))
                     roadHeight = Mathf.Max(roadHeight, Vector3.Dot(physics.WheelContactPoint(i) - origin, normal));
@@ -217,7 +261,7 @@ namespace MHK.Effects
             var edgeDepth = Mathf.Abs(Vector3.Dot(normal, body.right)) * halfWidth
                 + Mathf.Abs(Vector3.Dot(normal, body.forward)) * halfLength;
             // Blend in without a start pop; at full melt the entire conservative pool clears the support plane.
-            return normal * (Mathf.Max(0f, roadHeight + edgeDepth + groundClearance) * strength);
+            return normal * ((roadHeight + edgeDepth + groundClearance) * strength);
         }
 
         void OnEnded(StatusEffectDefinition definition)
@@ -235,7 +279,7 @@ namespace MHK.Effects
             showing = false;
             if (body != null)
             {
-                body.localPosition = originalBodyPosition;
+                body.SetLocalPositionAndRotation(originalBodyPosition, originalBodyRotation);
                 body.localScale = originalBodyScale;
             }
             if (boilingVfx != null) Destroy(boilingVfx);

@@ -655,7 +655,8 @@ MonoBehaviour:
   stateNoMatch: No matches
   stateOffline: Offline
   pageRangeFormat: '{0}-{1} / {2}'
-  leaderboardTab: Leaderboard
+  bestTab: Personal bests
+  allTab: All runs
   hiddenTab: Hidden
   stateNoHidden: No hidden runs
   submittedFormat: Submitted {0}
@@ -692,7 +693,7 @@ MonoBehaviour:
   uploadedHiddenTip: Uploaded, but hidden by a moderator.
   uploadedFormat: 'Uploaded: rank {0} on the leaderboard.'
   duplicateText: This ghost was already uploaded.
-  uploadedSlowerFormat: 'Uploaded: rank {0} on the leaderboard. Your best there is faster.'
+  uploadedUnrankedText: Uploaded without a rank.
   downloadingFormat: 'Downloading ghosts: {0} of {1}'
   downloadsFailedFormat: 'Downloads failed ({0} / {1}): {2}'
   unreadableDownloadText: The downloaded ghost could not be read.
@@ -991,7 +992,7 @@ MonoBehaviour:
   showcaseVisible: 0
   allowBack: 1
   rowTemplate: {fileID: 9197481963319205126, guid: f721e9d95e7eb44e1a8dd5f1047d5439, type: 3}
-  maxRuns: 500
+  pageSize: 100
   rowFormat: '{0} | {1}'
   lapsFormat: '{0} laps'
   dateFormat: d MMM yyyy
@@ -1001,7 +1002,7 @@ MonoBehaviour:
   stateLoading: Loading
   stateNone: No runs uploaded yet
   stateOffline: Offline
-  truncatedFormat: Showing {0} of {1} runs
+  pageRangeFormat: Runs {0} to {1} of {2}
   downloadingText: Downloading the ghost...
   unreadableDownloadText: The downloaded ghost could not be read.
 --- !u!1931382934 &593010138
@@ -2362,6 +2363,8 @@ MonoBehaviour:
   - Final Lap
   - Wrong Way
   - Messages
+  - Hits Dealt
+  - Hits Taken
   hudMock: {fileID: 9197481963319205126, guid: 82ef2a7f402b44b829782a6d850830a1, type: 3}
   hiddenOpacity: 0.3
   wheelScaleStep: 0.05
@@ -3982,8 +3985,7 @@ MonoBehaviour:
   repoUrlFormat: https://github.com/{0}
   downloadedText: Downloaded
   downloadedTip: Apply loads it.
-  updatedText: "Updated \u2013 Apply to load"
-  updatedTip: The update is installed. Apply loads it.
+  updatedTip: Select Apply to load the update.
   checkText: Check for Updates
   checkingText: Checking
   checkTip: Checks every mod and asset pack for a new release.

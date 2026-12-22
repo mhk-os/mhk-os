@@ -58,6 +58,9 @@ namespace MHK.Rendering
         public static readonly int WetCoverHeight = Shader.PropertyToID("_MHKWetCoverHeight");
         /// <summary>Lightning flash: rgb added to the light of every MHK/Lit surface and weather particle, 0 = none.</summary>
         public static readonly int Flash = Shader.PropertyToID("_MHKFlash");
+        /// <summary>Hard end of the fog (MHKViewFog.hlsl), x = start (m), y = 1 / length of the fade, 0 = off.</summary>
+        public static readonly int ViewFog = Shader.PropertyToID("_MHKViewFog");
+        public static readonly int ViewFogColor = Shader.PropertyToID("_MHKViewFogColor");
         /// <summary>
         /// Detail cut of the graphics tier (0 = full: High, 1 = Medium, 2 = Low) that MHK/Lit, MHK/Water and the lit particle
         /// shaders branch on (MHKDetail.hlsl), set by <see cref="MHK.Core.GraphicsQuality"/>.

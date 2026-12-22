@@ -131,7 +131,7 @@ namespace MHK.Online
         internal const int MinBytes = 8 + 4 + 8 + 1 + 1 + 4 + 4 + 1 + 1 + 4 + 1 + 1 + 8 + 8 + 4 + 1 + 4 + 8 + 1 + 1 + 4 + 1 + 1 + 4;
 
         public long runId;
-        /// <summary>Rank in the requested (filtered) list from 1, 0 when not ranked (hidden, or not the account's best).</summary>
+        /// <summary>Rank in the requested list, otherwise on the personal bests board. Zero when unranked.</summary>
         public int rank;
         public long accountId;
         public string username = "";
@@ -246,6 +246,8 @@ namespace MHK.Online
         public string characterId = "";
         /// <summary>Also hidden runs; honoured for moderators only.</summary>
         public bool includeHidden;
+        /// <summary>Include runs slower than each player's best matching time.</summary>
+        public bool allRuns;
 
         public void Write(WireWriter w)
         {
@@ -255,12 +257,14 @@ namespace MHK.Online
             w.String(kartId, RunEntry.MaxId);
             w.String(characterId, RunEntry.MaxId);
             w.Bool(includeHidden);
+            if (allRuns) w.Bool(true);
         }
 
         public static LeaderboardFilter Read(WireReader r) => new()
         {
             username = r.String(RunEntry.MaxUsername), country = r.String(RunEntry.MaxCountry), continent = r.String(MaxContinent),
             kartId = r.String(RunEntry.MaxId), characterId = r.String(RunEntry.MaxId), includeHidden = r.Bool(),
+            allRuns = r.Remaining > 0 && r.Bool(),
         };
     }
 

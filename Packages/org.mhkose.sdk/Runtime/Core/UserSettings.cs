@@ -29,6 +29,7 @@ namespace MHK.Core
         public Difficulty difficulty;
         public int opponents;
         public bool slipstream;
+        public RacerCollisionMode racerCollisions;
         public bool aiCosmetics;
         public int laps;
         public string cupId;

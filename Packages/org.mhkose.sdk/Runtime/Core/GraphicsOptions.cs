@@ -36,7 +36,10 @@ namespace MHK.Core
     public class GraphicsOptions
     {
         /// <summary>Layout of these options, <see cref="version"/> of every file written by this build.</summary>
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 5;
+
+        /// <summary>Range and step of <see cref="renderDistance"/>.</summary>
+        public const int MinRenderDistance = 50, MaxRenderDistance = 200, RenderDistanceStep = 5;
 
         [Tooltip("Preset the options below came from, Custom once any of them was changed by hand.")]
         public GraphicsPreset preset = GraphicsPreset.Low;
@@ -59,7 +62,11 @@ namespace MHK.Core
         public bool ambientOcclusion;
         [Tooltip("HD water (TrackWater) in place of the tracks' own water. Presets turn it off on Low.")]
         public bool hdWater;
+        [Tooltip("The track's scrolling and frame-animated textures move (TrackTextures). Presets hold them still on Low.")]
+        public bool animatedTextures;
         public bool animateUi;
+        [Tooltip("How far the race camera sees, in percent of the track's own render distance.")]
+        public int renderDistance = 75;
         [Tooltip("The player's own values, restored when the Custom preset is chosen again.")]
         public PresetValues custom;
         [Tooltip("Whether custom holds values the player set (else choosing Custom keeps the current values).")]
@@ -82,15 +89,17 @@ namespace MHK.Core
             public AntiAliasing antiAliasing;
             public bool ambientOcclusion;
             public bool hdWater;
+            public bool animatedTextures;
             public bool animateUi;
+            public int renderDistance;
         }
 
         // Values of each preset, indexed by GraphicsPreset (Low, Medium, High). Tune here, with the Auto render limits below.
         static readonly PresetValues[] Presets =
         {
-            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Low, textures = TextureLevel.Low, antiAliasing = AntiAliasing.Off, ambientOcclusion = false, hdWater = false, animateUi = false },
-            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Medium, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA2x, ambientOcclusion = false, hdWater = true, animateUi = true },
-            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.High, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA4x, ambientOcclusion = true, hdWater = true, animateUi = true },
+            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Low, textures = TextureLevel.Low, antiAliasing = AntiAliasing.Off, ambientOcclusion = false, hdWater = false, animatedTextures = false, animateUi = false, renderDistance = 75 },
+            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Medium, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA2x, ambientOcclusion = false, hdWater = true, animatedTextures = true, animateUi = true, renderDistance = 100 },
+            new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.High, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA4x, ambientOcclusion = true, hdWater = true, animatedTextures = true, animateUi = true, renderDistance = 150 },
         };
 
         // Highest Auto render height per tier (Low, Medium, High). Mobile GPUs pay more per pixel and sit closer to the eye.
@@ -129,7 +138,8 @@ namespace MHK.Core
         /// Migrates options read from an older settings file (also a fresh profile, harmless there). Version 0 presets
         /// capped the render at 720p or 1080p, they now use their Auto value. A Custom cap was the player's choice and stays.
         /// Version 1 had no HD water switch. A preset takes its current values, a Custom setup gets HD water from Medium
-        /// shadows up. Version 2 had no menu animation switch.
+        /// shadows up. Version 2 had no menu animation switch, version 3 no render distance and version 4 no switch for
+        /// the track's animated textures.
         /// </summary>
         public void Upgrade()
         {
@@ -140,15 +150,35 @@ namespace MHK.Core
                 else hdWater = shadows >= ShadowLevel.Medium;
                 custom.hdWater = custom.shadows >= ShadowLevel.Medium;
             }
-            animateUi = preset == GraphicsPreset.Custom ? shadows >= ShadowLevel.Medium : Presets[(int)preset].animateUi;
-            custom.animateUi = custom.shadows >= ShadowLevel.Medium;
+            if (version < 3)
+            {
+                animateUi = preset == GraphicsPreset.Custom ? shadows >= ShadowLevel.Medium : Presets[(int)preset].animateUi;
+                custom.animateUi = custom.shadows >= ShadowLevel.Medium;
+            }
+            var now = Presets[(int)(preset == GraphicsPreset.Custom ? TierOf(shadows) : preset)];
+            var own = Presets[(int)TierOf(custom.shadows)];
+            if (version < 4)
+            {
+                renderDistance = now.renderDistance;
+                custom.renderDistance = own.renderDistance;
+            }
+            animatedTextures = now.animatedTextures;
+            custom.animatedTextures = own.animatedTextures;
             version = CurrentVersion;
         }
+
+        /// <summary>The preset tier a Custom setup with <paramref name="shadows"/> counts as.</summary>
+        public static GraphicsPreset TierOf(ShadowLevel shadows) => shadows switch
+        {
+            ShadowLevel.High => GraphicsPreset.High,
+            ShadowLevel.Medium => GraphicsPreset.Medium,
+            _ => GraphicsPreset.Low,
+        };
 
         PresetValues Snapshot() => new()
         {
             resolution = resolution, shadows = shadows, textures = textures, antiAliasing = antiAliasing, ambientOcclusion = ambientOcclusion,
-            hdWater = hdWater, animateUi = animateUi,
+            hdWater = hdWater, animatedTextures = animatedTextures, animateUi = animateUi, renderDistance = renderDistance,
         };
 
         void Write(in PresetValues v)
@@ -159,7 +189,9 @@ namespace MHK.Core
             antiAliasing = v.antiAliasing;
             ambientOcclusion = v.ambientOcclusion;
             hdWater = v.hdWater;
+            animatedTextures = v.animatedTextures;
             animateUi = v.animateUi;
+            renderDistance = v.renderDistance;
         }
 
         public GraphicsOptions Clone() => (GraphicsOptions)MemberwiseClone();

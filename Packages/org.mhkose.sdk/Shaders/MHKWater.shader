@@ -101,6 +101,7 @@ Shader "MHK/Water"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "MHKAmbient.hlsl"
             #include "MHKRain.hlsl"
+            #include "MHKViewFog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             // Level faces (upward facing of the triangle) get the waves from 0.8 on, fully from 0.95.
@@ -287,7 +288,7 @@ Shader "MHK/Water"
                 alpha *= _Tint.a;
                 // The fog works on the colour the pixel shows, which then goes back to premultiplied.
                 half3 shown = c / max(alpha, 0.001);
-                shown = lerp(shown, MixFog(shown, fogFactor), _Fog);
+                shown = lerp(shown, MHKMixFog(shown, fogFactor, p), _Fog);
                 return half4(shown * alpha, alpha);
             }
 
@@ -355,7 +356,7 @@ Shader "MHK/Water"
                         i.fogFactor, foamUV, foamWidth);
                 col = lerp(col, sky, reflection) + specular * (_Specular * level);
                 col *= _Tint.rgb;
-                col = lerp(col, MixFog(col, i.fogFactor), _Fog);
+                col = lerp(col, MHKMixFog(col, i.fogFactor, p), _Fog);
                 // Blended water grows opaque where it mirrors the sky, as real water does.
                 half alpha = lerp(tex.a * _BaseColor.a, 1.0, reflection) * _Tint.a;
                 return half4(col, alpha);

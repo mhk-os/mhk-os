@@ -119,6 +119,7 @@ namespace MHK.Ghosts
             if (input.lookBack) flags |= GhostFrameFlags.LookBack;
             if (fx.Burned) flags |= GhostFrameFlags.Burned;
             if (kart.Headlights) flags |= GhostFrameFlags.Headlights;
+            if (fx.Modifiers.spinSpeed > 0f) flags |= GhostFrameFlags.Spinning;
             return flags;
         }
 

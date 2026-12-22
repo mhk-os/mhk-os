@@ -67,7 +67,7 @@ namespace MHK.Karts
             this.tinted = tinted;
         }
 
-        /// <summary>Opacity drawn now (follows <see cref="IKartView.Opacity"/> at a fixed rate).</summary>
+        /// <summary>Opacity drawn now.</summary>
         public float ShownOpacity { get; private set; } = 1f;
 
         /// <summary>
@@ -111,7 +111,8 @@ namespace MHK.Karts
         public void UpdateFade(float target, float dt)
         {
             if (Mathf.Approximately(ShownOpacity, target)) return;
-            ShownOpacity = Mathf.MoveTowards(ShownOpacity, target, FadeSpeed * dt);
+            ShownOpacity = target > 0f && target < ShownOpacity && view is Ghosts.GhostPlayer { Spectated: false }
+                ? target : Mathf.MoveTowards(ShownOpacity, target, FadeSpeed * dt);
             if (ShownOpacity >= 1f)
             {
                 EndFade();

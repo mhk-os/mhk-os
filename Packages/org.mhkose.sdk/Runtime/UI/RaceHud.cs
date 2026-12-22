@@ -86,6 +86,7 @@ namespace MHK.UI
         PositionView position;
         LapPanel lapPanel;
         ItemSlot itemSlot;
+        HitNotice hitsDealt, hitsTaken;
         Countdown countdown;
         Messages messages;
         TimeTrialView timeTrial;
@@ -133,6 +134,9 @@ namespace MHK.UI
             position.Bind();
             lapPanel.Bind();
             itemSlot.Bind();
+            hitsDealt = new HitNotice(Q<VisualElement>("hits-dealt"));
+            hitsTaken = new HitNotice(Q<VisualElement>("hits-taken"));
+            race.PowerupHit += OnPowerupHit;
             BindGauges(touchActive);
             countdown.Bind();
             messages.Bind();
@@ -192,6 +196,7 @@ namespace MHK.UI
             race.ResultsReady -= ShowResults;
             race.PauseChanged -= OnPause;
             race.KartFinished -= OnKartFinished;
+            race.PowerupHit -= OnPowerupHit;
             if (battle != null) battle.KartEliminated -= OnEliminated;
             if (lastManStanding != null) lastManStanding.KartEliminated -= OnEliminated;
             battle = null;
@@ -300,6 +305,8 @@ namespace MHK.UI
             var dt = Time.unscaledDeltaTime;
             countdown.Tick(dt);
             messages.Tick(dt);
+            hitsDealt.Tick(dt);
+            hitsTaken.Tick(dt);
             timeTrial.Tick(race.TimeTrial);
             online.Tick(dt);
             if (player != null) UpdatePlayer();

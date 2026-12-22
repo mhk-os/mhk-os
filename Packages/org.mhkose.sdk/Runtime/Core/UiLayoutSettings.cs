@@ -14,6 +14,7 @@ namespace MHK.Core
     public enum HudElementType
     {
         Position, Item, Lap, Time, BestLap, Split, Health, Speedometer, Minimap, Replay, Countdown, FinalLap, WrongWay, Messages,
+        HitsDealt, HitsTaken,
     }
 
     /// <summary>One on-screen touch control: type, place (kept at a distance from a screen corner), size and opacity.</summary>

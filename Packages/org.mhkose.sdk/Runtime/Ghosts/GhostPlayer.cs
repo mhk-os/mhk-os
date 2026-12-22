@@ -16,6 +16,7 @@ namespace MHK.Ghosts
     public class GhostPlayer : MonoBehaviour, IKartView
     {
         const float HiddenOpacity = 0.01f;
+        const float ContactOpacity = 0.05f, ContactDistance = 2f, FullDistance = 8f;
 
         static readonly ProfilerMarker UpdateMarker = new("Ghost.Update");
 
@@ -23,7 +24,8 @@ namespace MHK.Ghosts
         KartVisual visual;
         GhostFrame state;
         int nextEvent;
-        float baseOpacity = 1f, fade = 1f, fadeDelay;
+        float baseOpacity = 1f, fadeDelay;
+        bool fadingOut;
         float topSpeed = 1f;
         readonly List<(StatusEffectDefinition def, GameObject vfx)> effects = new();
         readonly List<StatusEffectDefinition> restoreScratch = new();
@@ -185,7 +187,7 @@ namespace MHK.Ghosts
 
         void FadeOut()
         {
-            fade = 0f;
+            fadingOut = true;
             if (visual != null && visual.ShownOpacity <= HiddenOpacity) gameObject.SetActive(false);
         }
 
@@ -345,7 +347,20 @@ namespace MHK.Ghosts
         public float SpinAngle => state.spinAngle;
         public float ScaleMultiplier => state.scale;
         public float VerticalScale => state.verticalScale;
-        public float Opacity => Mathf.Min(state.opacity, baseOpacity) * fade;
+        public float Opacity
+        {
+            get
+            {
+                if (fadingOut) return 0f;
+                var opacity = Mathf.Min(state.opacity, baseOpacity);
+                if (Spectated || race == null || race.LocalPlayer == null || opacity <= ContactOpacity) return opacity;
+                var distanceSq = (race.LocalPlayer.transform.position - state.position).sqrMagnitude;
+                if (distanceSq >= FullDistance * FullDistance) return opacity;
+                if (distanceSq <= ContactDistance * ContactDistance) return ContactOpacity;
+                var t = Mathf.InverseLerp(ContactDistance, FullDistance, Mathf.Sqrt(distanceSq));
+                return Mathf.Lerp(ContactOpacity, opacity, t);
+            }
+        }
         public bool Burned => state.Has(GhostFrameFlags.Burned);
         /// <summary>The recorded kart's headlights were on.</summary>
         public bool Headlights => state.Has(GhostFrameFlags.Headlights);

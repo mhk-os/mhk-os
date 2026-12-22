@@ -108,7 +108,7 @@ namespace MHK.Karts
         float IKartView.ForwardSpeedOriginal => Physics.ForwardSpeedOriginal;
         bool IKartView.JustLanded => Physics.JustLanded;
         int IKartView.GroundContacts => Physics.ContactCount;
-        float IKartView.SpinAngle => Effects.SpinAngle;
+        float IKartView.SpinAngle => Effects.RenderSpinAngle;
         float IKartView.ScaleMultiplier => Effects.ScaleMultiplier;
         float IKartView.VerticalScale => Effects.VerticalScale;
         float IKartView.Opacity => (IsGhost ? Mathf.Min(Effects.Opacity, GameRoot.Instance.Config.ghostKartOpacity) : Effects.Opacity) * LeaveFade;

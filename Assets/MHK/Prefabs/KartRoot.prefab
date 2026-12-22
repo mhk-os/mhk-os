@@ -182,9 +182,18 @@ MonoBehaviour:
   crashSound: {fileID: 0}
   scratchSound: {fileID: 0}
   landSound: {fileID: 0}
+  slipstreamLoop: {fileID: 8300000, guid: e6a6c2a9e495c4c0f80c725c090dfd2d, type: 3}
+  slipstreamBurst: {fileID: 8300000, guid: af1f8753a812d49ecaa4181d7c720441, type: 3}
+  respawnSound: {fileID: 0}
+  fallSound: {fileID: 0}
+  squashSound: {fileID: 0}
   engineVolume: 0.5
   skidVolume: 0.5
   surfaceVolume: 1
+  slipstreamVolume: 0.8
+  slipstreamPitch: {x: 0.8, y: 1.25}
+  slipstreamFadeRate: 3
+  slipstreamMaxDistance: 20
   surfaceFullSpeed: 30
   engineMinDistance: 3
   engineMaxDistance: 60

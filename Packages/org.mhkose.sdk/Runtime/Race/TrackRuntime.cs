@@ -32,8 +32,14 @@ namespace MHK.Race
         [Header("Race camera")]
         [Tooltip("Far clip plane (m) of the race camera.")]
         public float farClip = 1000f;
+        [Tooltip("The fog closes completely at this distance (m) and objects on the Scenery layer beyond it are not drawn, " +
+                 "to save work on a large track. 0 = the far clip plane. The player's render distance setting scales it.")]
+        [Min(0f)] public float renderDistance;
         [Tooltip("Background colour where nothing is drawn (used when the scene's lighting settings have no skybox).")]
         public Color backgroundColor = new(0.5f, 0.67f, 0.85f);
+
+        /// <summary>The sky covers everything from <see cref="renderDistance"/> on (<see cref="WorldSkyDome.FadesToSky"/>).</summary>
+        internal bool SkyHidesDistance { get; set; }
 
         /// <summary>Name of the child group holding the render geometry.</summary>
         public const string VisualGroup = "Visual";

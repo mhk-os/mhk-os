@@ -10,7 +10,8 @@ namespace MHK.Powerups
 {
     /// <summary>
     /// TINcan's question mark can. The user gets the special powerup of another driver at random, put into the item slot
-    /// with a new roulette like a box item, and uses it later. The draw covers the specials of every driver of the race's
+    /// with a new roulette like a box item, and uses it later. In a battle only the can itself loads, the special it gives
+    /// can be used as soon as the roulette stops. The draw covers the specials of every driver of the race's
     /// content (<see cref="CollectPool"/>), never the user's own special or another random special. Without one the kart
     /// gets a random item box roll. Online the server draws and grants it (RaceLoaded.specialPool), and the roulette spins
     /// from the use until its answer arrives.
@@ -43,7 +44,7 @@ namespace MHK.Powerups
             if (Owner != null && !Owner.Eliminated && !Owner.IsRemote)
             {
                 var pick = Draw();
-                Owner.Inventory.Give(pick != null ? pick : PowerupRoller.Roll(Owner));
+                Owner.Inventory.Give(pick != null ? pick : PowerupRoller.Roll(Owner), loads: false);
             }
             Remove();
         }

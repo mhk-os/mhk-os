@@ -41,9 +41,9 @@ namespace MHK.Karts
                 if (field[i] != null) field[i].Slipstream.Advance(field[i], field, mask, boost, charge, cooldown);
         }
 
+        // Also after the race, so a wind that was blowing at the finish dies down.
         void LateUpdate()
         {
-            if (!running) return;
             var field = race.Karts;
             var dt = Time.deltaTime;
             for (var i = 0; i < field.Count; i++)

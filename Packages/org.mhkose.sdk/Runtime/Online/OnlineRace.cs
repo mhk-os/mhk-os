@@ -395,6 +395,7 @@ namespace MHK.Online
                 online = true,
                 ghostItems = s.ghostItems,
                 slipstream = s.slipstream,
+                racerCollisions = s.racerCollisions,
             };
             session.trackIds.Add(s.trackId);
             session.variants.Add(s.variant);

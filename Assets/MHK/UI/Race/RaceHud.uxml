@@ -1,7 +1,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
     <!-- Race HUD (racing, single race). Code fills the item slot and the race position (top left), lap/time/best/health, speedometer (bottom left), minimap (bottom right, drawn from the track, no plate) and the messages.
          The item slot is the empty MHK3 slot with the held powerup's icon (a sprite without background) drawn over it. While a battle item loads, the icon is grayed (.cooling) under the item-loading pie timer.
-         UI Layout: HudLayout moves, scales and hides the elements named in HudLayout.ElementName (item-slot, position, lap-row, time-row, best-slot, split-slot, health-slot, speedometer, minimap, replay-plate, countdown-slot, banner-slot, warn-slot, flash-slot). Their default places are the ones below, so code animations and the fly-in (hud-widget) sit on other elements.
+         UI Layout: HudLayout moves, scales and hides the elements named in HudLayout.ElementName (item-slot, position, lap-row, time-row, best-slot, split-slot, health-slot, speedometer, minimap, replay-plate, countdown-slot, banner-slot, warn-slot, flash-slot, hits-dealt, hits-taken). Their default places are the ones below, so code animations and the fly-in (hud-widget) sit on other elements.
          Preview classes on hud: preview-messages (countdown, Final lap!, Wrong way!, flash), preview-battle (health bar, swords icon), preview-best-lap, preview-item (held item), preview-item-loading (with preview-item: the held battle item still loading, grayed under its pie timer), preview-time-trial (no item slot or position, split time against the ghost, a ghost name tag), preview-replay (replay plate instead of the item slot). Touch controls on (both above the touch buttons): touch-mode="true" on minimap / speedometer. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement name="hud" class="hud">
@@ -89,6 +89,26 @@
         </ui:VisualElement>
         <ui:VisualElement class="hud-fill hud-widget hud-from-bottom">
             <mhk:HudSpeedometer name="speedometer" speed="60" max-kmh="140" />
+        </ui:VisualElement>
+        <ui:VisualElement name="hits-dealt" class="hud-hit-slot dealt">
+            <ui:VisualElement class="row hud-hit">
+                <ui:VisualElement class="hud-hit-driver" />
+                <ui:VisualElement class="hud-hit-text">
+                    <ui:Label text="You hit" class="hud-hit-title" />
+                    <ui:Label text="Hank" class="hud-hit-name" />
+                </ui:VisualElement>
+                <ui:VisualElement class="hud-hit-item" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="hits-taken" class="hud-hit-slot taken">
+            <ui:VisualElement class="row hud-hit">
+                <ui:VisualElement class="hud-hit-driver" />
+                <ui:VisualElement class="hud-hit-text">
+                    <ui:Label text="Hit by" class="hud-hit-title" />
+                    <ui:Label text="Jack" class="hud-hit-name" />
+                </ui:VisualElement>
+                <ui:VisualElement class="hud-hit-item" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="countdown" class="hud-countdown">
             <ui:VisualElement name="countdown-slot">

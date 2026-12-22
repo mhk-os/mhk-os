@@ -18,6 +18,8 @@ namespace MHK.Ghosts
         Cut = 16,
         /// <summary>The kart's headlights are on (<see cref="Karts.Kart.Headlights"/>).</summary>
         Headlights = 32,
+        /// <summary>The model is spinning. A zero spin angle can be a full turn rather than the end of the hit.</summary>
+        Spinning = 64,
     }
 
     /// <summary>

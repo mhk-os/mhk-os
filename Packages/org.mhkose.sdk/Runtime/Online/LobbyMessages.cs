@@ -129,6 +129,21 @@ namespace MHK.Online
     /// <summary>Encoding helpers of the lobby structures.</summary>
     static class LobbyWire
     {
+        public static void RacerCollisions(WireWriter w, RacerCollisionMode mode)
+        {
+            if (mode == RacerCollisionMode.On) return;
+            w.U8(10);
+            w.U8((byte)mode);
+        }
+
+        public static RacerCollisionMode RacerCollisions(WireReader r)
+        {
+            if (r.Remaining == 0 || r.U8() != 10) return RacerCollisionMode.On;
+            var mode = r.U8();
+            if (mode > (byte)RacerCollisionMode.PowerupStops) throw new WireFormatException("Invalid racer collision mode.");
+            return (RacerCollisionMode)mode;
+        }
+
         /// <summary><paramref name="s"/> cut to at most <paramref name="maxBytes"/> UTF-8 bytes without splitting a character.</summary>
         public static string Clip(string s, int maxBytes)
         {
@@ -364,6 +379,7 @@ namespace MHK.Online
         public bool ghostItems = true;
         /// <summary>Driving behind another kart can earn a speed boost.</summary>
         public bool slipstream;
+        public RacerCollisionMode racerCollisions;
 
         /// <summary>Room size the Create room screen starts with.</summary>
         public const int DefaultMaxPlayers = 10;
@@ -387,6 +403,14 @@ namespace MHK.Online
 
         public void Write(WireWriter w)
         {
+            WriteFields(w);
+            WriteCollisions(w);
+        }
+
+        internal void WriteCollisions(WireWriter w) => LobbyWire.RacerCollisions(w, racerCollisions);
+
+        internal void WriteFields(WireWriter w)
+        {
             w.String(name, LobbyLimits.RoomName);
             w.U8((byte)mode);
             LobbyWire.Strings(w, packs, LobbyLimits.RoomPacks, LobbyLimits.PackId);
@@ -406,7 +430,14 @@ namespace MHK.Online
             w.Bool(slipstream);
         }
 
-        public static RoomSettings Read(WireReader r) => new()
+        public static RoomSettings Read(WireReader r)
+        {
+            var settings = ReadFields(r);
+            settings.racerCollisions = LobbyWire.RacerCollisions(r);
+            return settings;
+        }
+
+        internal static RoomSettings ReadFields(WireReader r) => new()
         {
             name = r.String(LobbyLimits.RoomName), mode = (RoomMode)r.U8(), packs = LobbyWire.Strings(r, LobbyLimits.RoomPacks, LobbyLimits.PackId),
             engineClass = r.U8(), laps = r.U8(), items = r.Bool(), itemOdds = LobbyWire.Odds(r),
@@ -436,6 +467,7 @@ namespace MHK.Online
         public int players;
         public int maxPlayers;
         public LobbyPhase phase;
+        public bool RaceInProgress => phase is LobbyPhase.Loading or LobbyPhase.Countdown or LobbyPhase.Racing;
         public int rulesVersion;
         /// <summary>0-4 (<see cref="Difficulty"/>).</summary>
         public int engineClass;
@@ -659,6 +691,7 @@ namespace MHK.Online
 
         public LobbyPhase Phase => summary.phase;
         public bool IsPrivate => !summary.isPublic;
+        public bool WatchingRace(LobbyMember member) => summary.RaceInProgress && member is { inRace: false };
 
         /// <summary>The current set is a cup the owner started.</summary>
         public bool RunsCup => !string.IsNullOrEmpty(cupId);
@@ -677,7 +710,7 @@ namespace MHK.Online
         {
             summary.Write(w);
             w.String(code, LobbyLimits.Code);
-            settings.Write(w);
+            settings.WriteFields(w);
             w.ListCount(members.Count, LobbyLimits.Members);
             foreach (var m in members) m.Write(w);
             w.I64(phaseEnds);
@@ -698,7 +731,7 @@ namespace MHK.Online
             foreach (var d in aiDrivers) d.Write(w);
             w.String(cupId, LobbyLimits.ContentId);
             LobbyWire.Strings(w, cupTrackIds, LobbyLimits.CupTracks, LobbyLimits.ContentId);
-            if (revision == 0) return;
+            if (revision == 0 && settings.racerCollisions == RacerCollisionMode.On) return;
             w.U8(10);
             w.U32(revision);
             w.Bool(compareOnly);
@@ -719,11 +752,12 @@ namespace MHK.Online
                 w.Bool(row.finished);
                 w.Bool(row.eliminated);
             }
+            settings.WriteCollisions(w);
         }
 
         public static LobbyState Read(WireReader r)
         {
-            var s = new LobbyState { summary = LobbySummary.Read(r), code = r.String(LobbyLimits.Code), settings = RoomSettings.Read(r) };
+            var s = new LobbyState { summary = LobbySummary.Read(r), code = r.String(LobbyLimits.Code), settings = RoomSettings.ReadFields(r) };
             var count = r.ListCount(LobbyLimits.Members, LobbyMember.MinBytes);
             for (var i = 0; i < count; i++) s.members.Add(LobbyMember.Read(r));
             s.phaseEnds = r.I64();
@@ -758,6 +792,7 @@ namespace MHK.Online
                     username = r.String(LobbyLimits.Username), characterId = r.String(LobbyLimits.ContentId),
                     lap = r.U8(), health = r.U8(), finished = r.Bool(), eliminated = r.Bool(),
                 });
+            s.settings.racerCollisions = LobbyWire.RacerCollisions(r);
             return s;
         }
     }

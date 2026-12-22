@@ -43,7 +43,8 @@ namespace MHK.Karts
             if (!victim.IsRemote && Powerups.OnlineItems.Active && Online.OnlineRace.Current.IsShrinkSource(reaction))
                 return Powerups.OnlineItems.ReportShrink(victim, reaction, source, usage);
             if (!victim.Effects.Apply(reaction, source, durationOverride, usage)) return false;
-            if (reaction.hostile) Achievements.RaceAchievements.KartHit(victim, source, usage);
+            // A stand-in only reported a sighting. Its owner's HitApplied decides whether the hit landed.
+            if (reaction.hostile && !victim.IsRemote) Race.RaceManager.KartHit(victim, source, usage);
             return true;
         }
 
