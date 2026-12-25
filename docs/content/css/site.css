@@ -1,0 +1,11 @@
+:root {
+  --md-accent-fg-color: #c98a00;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-accent-fg-color: #ffcf38;
+}
+
+.md-typeset table:not([class]) td:first-child {
+  white-space: nowrap;
+}

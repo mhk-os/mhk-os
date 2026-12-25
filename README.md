@@ -1,15 +1,28 @@
-# mhk-os
+<p align="center">
+  <img src="Assets/MHK/Branding/GameLogo.png" width="360" alt="">
+</p>
 
-Moorhuhn Kart: Open Source Edition is a fan remake of the Moorhuhn Kart games in Unity 6. Download latest build from [releases](/mhk-os/mhk-os/releases/latest)
+<h1 align="center">Moorhuhn Kart: Open Source</h1>
 
-Install mods and asset packs from the Mods menu. Updates select the most recently published compatible release.
+<p align="center">
+  A free fan remake of the Moorhuhn Kart games in Unity 6, with mods and online races.
+</p>
+
+## Installation
+
+Grab a release from the [releases](https://github.com/mhk-os/mhk-os/releases/latest) page. The game supports Windows, macOS, Linux and Android.
+
+## Mods
+
+The game finds mods in GitHub repositories with the topic `mhk-os-mod`. See the [documentation](https://mhk-os.github.io/mhk-os/) to make your own mod or asset pack.
 
 ## Credits
 
-the Moorhuhnverse Discord community for inspiration and valuable ideas that keep the project going, pyramidensurfer for reverse-engineering the original MHK game data and asset formats, MoorBOOST for the Affe, Alien and Tod portraits, and SKevo as author and lead developer of MHK: OS.
-
-Join the [Moorhuhnverse Discord community](https://discord.gg/buJ64SrHxY)!
+- The [Moorhuhnverse Discord community](https://discord.gg/buJ64SrHxY) for inspiration and ideas
+- pyramidensurfer for reverse-engineering the original game data and asset formats
+- MoorBOOST for the Affe, Alien and Tod portraits
+- SKevo, author and lead developer
 
 ## License
 
-MIT. Game assets belong to their respective owners. If there is a problem with any of them, message me.
+MIT. Game assets belong to their respective owners. If there is a problem with any of them, message me and I will remove it.
