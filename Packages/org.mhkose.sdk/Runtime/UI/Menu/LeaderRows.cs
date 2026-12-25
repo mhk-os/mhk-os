@@ -4,10 +4,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Fills Templates/LeaderRow.uxml rows (track records leaderboard and Hidden tab, Reports page, player runs) from a
-    /// <see cref="RunEntry"/>.
-    /// </summary>
+    /// <summary>Fills leaderboard rows and sets up their keyboard and gamepad navigation.</summary>
     public static class LeaderRows
     {
         public static string NoRankText { get; set; } = "-";
@@ -15,7 +12,7 @@ namespace MHK.UI
         public static string FlagsTipOne { get; set; } = "Reported by 1 player";
         public static string HideTip { get; set; } = "Hide this run";
         public static string UnhideTip { get; set; } = "Show this run again";
-        /// <summary>Tooltip of a hidden run until <see cref="HiddenReasons"/> knows why.</summary>
+        /// <summary>Shown until <see cref="HiddenReasons"/> knows the reason.</summary>
         public static string HiddenTip { get; set; } = "Hidden";
 
         static readonly string[] MedalClasses = { "medal-1", "medal-2", "medal-3" };
@@ -27,12 +24,7 @@ namespace MHK.UI
             return total > 0;
         }
 
-        /// <summary>
-        /// Texts, pictures and state classes of <paramref name="row"/>: rank (medals for the top three), driver and kart
-        /// pictures, name (and You when it is the logged-in account's), country, <paramref name="sub"/> (null hides the
-        /// line), flags (moderators only), hidden (its reason loaded on hover or focus), time and best lap.
-        /// <paramref name="alt"/> shades every second row.
-        /// </summary>
+        /// <summary><paramref name="sub"/> is the second line, null hides it. <paramref name="alt"/> shades the row.</summary>
         public static void Fill(VisualElement row, RunEntry run, bool alt, string sub = null)
         {
             var me = OnlineService.Account;
@@ -50,7 +42,6 @@ namespace MHK.UI
             country.tooltip = Countries.Name(run.country);
             country.SetVisible(!string.IsNullOrEmpty(run.country));
             row.SetText("lb-name", run.username);
-            // Shown by AttachPlayer once the uploader's rank is known.
             row.Q("lb-player-rank").SetVisible(false);
             var subLabel = row.Q<Label>("lb-sub");
             InfoChips.Set(subLabel, sub);
@@ -64,11 +55,7 @@ namespace MHK.UI
             row.Q("lb-hide").tooltip = run.hidden ? UnhideTip : HideTip;
         }
 
-        /// <summary>
-        /// The uploader's rank tag (lb-player-rank, through <paramref name="ranks"/>) and player card: hovering or tapping
-        /// the name, or the row's lb-profile button (the gamepad's way), opens it with <paramref name="options"/>. Runs of
-        /// deleted accounts (<see cref="RunEntry.Anonymous"/>) have neither, except for moderators.
-        /// </summary>
+        /// <summary>Adds the rank tag and player card. Runs of deleted accounts get them only for moderators.</summary>
         public static void AttachPlayer(VisualElement row, RunEntry run, RankTags ranks, PlayerCardOptions options)
         {
             var profile = row.Q<Button>("lb-profile");
@@ -83,10 +70,7 @@ namespace MHK.UI
             PlayerCard.Attach(profile, name, run.accountId, run.username, options);
         }
 
-        /// <summary>
-        /// Scrolls <paramref name="scroll"/> so the row of <paramref name="list"/> holding the focused element (a row's
-        /// button, not the row itself) stays visible. Its scrollbars take no focus (the arrows walk the rows).
-        /// </summary>
+        /// <summary>Scrolls to the row that contains the focused button.</summary>
         public static void KeepFocusedRowInView(ScrollView scroll, VisualElement list)
         {
             NoScrollbarFocus(scroll);
@@ -98,17 +82,14 @@ namespace MHK.UI
             });
         }
 
-        /// <summary>The scrollbars of <paramref name="scroll"/> take no focus, so Up / Down never stop on them.</summary>
+        /// <summary>Keeps Up and Down from stopping on the scrollbars.</summary>
         public static void NoScrollbarFocus(ScrollView scroll)
         {
             scroll.verticalScroller.slider.focusable = false;
             scroll.horizontalScroller.slider.focusable = false;
         }
 
-        /// <summary>
-        /// Up from the top of <paramref name="column"/> (nothing focusable above in it) focuses <paramref name="target"/>:
-        /// spatial navigation misses toolbars that do not lie straight above, or wraps to the footer.
-        /// </summary>
+        /// <summary>Moves the focus to <paramref name="target"/> when Up is pressed at the top of the column.</summary>
         public static void UpFromTopTo(VisualElement column, Func<VisualElement> target) =>
             column.RegisterCallback<NavigationMoveEvent>(e =>
             {
@@ -123,10 +104,7 @@ namespace MHK.UI
                 from.focusController?.IgnoreEvent(e);
             });
 
-        /// <summary>
-        /// Down from anything in <paramref name="container"/> (a toolbar or filter row) focuses <paramref name="target"/>
-        /// (the first row of the list below) when there is one: spatial navigation prefers the footer below wide rows.
-        /// </summary>
+        /// <summary>Moves the focus to <paramref name="target"/> when Down is pressed anywhere in the container.</summary>
         public static void DownFromTo(VisualElement container, Func<VisualElement> target) =>
             container.RegisterCallback<NavigationMoveEvent>(e =>
             {
@@ -138,7 +116,7 @@ namespace MHK.UI
                 from.focusController?.IgnoreEvent(e);
             });
 
-        /// <summary>The selected chip of a <see cref="ChipGroup"/> container, else its first.</summary>
+        /// <summary>The first chip when none is selected.</summary>
         public static VisualElement SelectedChip(VisualElement chips)
         {
             foreach (var c in chips.Children())
@@ -146,11 +124,7 @@ namespace MHK.UI
             return chips.childCount > 0 ? chips[0] : null;
         }
 
-        /// <summary>
-        /// Left / Right at the edge of a row and Up at the top of <paramref name="root"/> stay put instead of wrapping to
-        /// the far side of the page (spatial navigation jumps from the last leaderboard button to the ghost list, and
-        /// from the toolbar to the footer).
-        /// </summary>
+        /// <summary>Stops the focus from wrapping to the far side of the page at the left, right and top edges.</summary>
         public static void NoWrap(VisualElement root) =>
             root.RegisterCallback<NavigationMoveEvent>(e =>
             {
@@ -169,7 +143,6 @@ namespace MHK.UI
                 from.focusController?.IgnoreEvent(e);
             });
 
-        // Focusable and laid out on screen (children of a hidden container keep their own display but get no size).
         static bool Navigable(VisualElement v) =>
             v.canGrabFocus && v.resolvedStyle.display != DisplayStyle.None && v.resolvedStyle.visibility == Visibility.Visible
             && v.worldBound.width > 0f && v.worldBound.height > 0f;

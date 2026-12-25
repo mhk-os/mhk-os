@@ -7,53 +7,35 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>What a computer driver in a battle is doing.</summary>
+    /// <summary>What a computer driver does in a battle.</summary>
     internal enum BattleMode : byte
     {
-        /// <summary>Circuits: drives the track like a race in its direction (<see cref="AIBattlePlanner.Direction"/>), picking up item boxes on the way.</summary>
+        /// <summary>Drives the circuit like a race.</summary>
         Race,
-        /// <summary>Circuits: turns around on the road to its direction along the track.</summary>
+        /// <summary>Turns around on the circuit.</summary>
         Turn,
-        /// <summary>Hunts an opponent to take it down with its item.</summary>
+        /// <summary>Chases an opponent to use its item.</summary>
         Hunt,
-        /// <summary>Arenas: roams to item boxes and open spots at full speed.</summary>
+        /// <summary>Drives between item boxes and open spots in an arena.</summary>
         Roam,
     }
 
-    /// <summary>
-    /// What a computer driver in a battle does. On circuits it races the track in its direction (<see cref="BattleMode.Race"/>,
-    /// the race driving with its item box pickups), in arenas it roams to item boxes and open spots (<see cref="BattleMode.Roam"/>).
-    /// Holding an attacking item with an opponent in sight within <see cref="BattleAiSettings.huntRange"/> it hunts that
-    /// opponent (<see cref="BattleMode.Hunt"/>) until the item is used up, the target is gone or it stays too far or out
-    /// of sight; then it races on the way it faces (running into karts costs them nothing). With fewer than
-    /// <see cref="EndgameKarts"/> karts left an armed driver seeks out the others wherever they are. Once per
-    /// battle, at a seeded time after GO, it reverses its direction, and it turns back at dead ends (a gap jumped the
-    /// other way, the end of an open line); speed pads boost it the way it faces. Every change of direction is a
-    /// turn on the road (<see cref="BattleMode.Turn"/>).
-    /// </summary>
+    /// <summary>Decides what a computer driver does in a battle and where it goes.</summary>
     internal sealed class AIBattlePlanner
     {
         const float DecisionSpread = 0.2f;
         const int ReverseKey = 0x52455653;
-        // The nose more than TurnEnterAngle off the direction along the line starts a turn around, less than
-        // TurnLeaveAngle ends it (the navigator's turn uses the same angles).
+        /// <summary>Must match the turn angles of <see cref="AIBattleNavigator"/>.</summary>
         const float TurnEnterAngle = 110f, TurnLeaveAngle = 50f;
-        // Dead ends are looked for this often (s), as far as the stopping distance plus DeadEndMargin (at least DeadEndMin).
         const float DeadEndInterval = 0.1f, DeadEndMin = 12f, DeadEndMargin = 8f;
-        // Hunting: the cost of a target is its distance plus BehindCost when it is behind, HuntedCost per other computer
-        // driver hunting it, less bonuses for the current target, the item brain's aim target and a wounded one.
         const float BehindCost = 25f, HuntedCost = 15f, KeepTargetBonus = 10f, AimTargetBonus = 8f, WoundedBonus = 20f;
         const float LevelHeight = 4f;
         const float MaxLeadSeconds = 1.5f, MinLeadSpeed = 5f;
         const float ProgressStep = 3f, GiveUpSeconds = 4f, IgnoreSeconds = 8f;
-        // Arenas: a box costs its distance plus TurnCostPerDegree per degree to turn towards it, ContestCost when an
-        // empty-handed opponent is closer; spots lie within RoamCone of the heading (wider when none is safe).
         const float TurnCostPerDegree = 0.12f, ContestMargin = 4f, ContestCost = 20f, KeepShare = 0.8f;
         const float RoamCone = 60f, ArriveDistance = 5f, RoamSpeed = 8f, MinRoamSeconds = 4f, MinMoveSpeed = 2f;
         const int RoamTries = 6;
-        // A box giving the character's special costs this share of a normal one: preferred when about as easy to reach.
         const float SpecialShare = 0.7f;
-        // With fewer karts than this left in the battle, computer drivers hunt the rest across the whole track.
         const int EndgameKarts = 3;
 
         readonly BattleAiSettings skill;
@@ -71,7 +53,6 @@ namespace MHK.AI
         Object pursued;
         Vector3 roamPoint;
 
-        /// <param name="seed">Seed of this driver's rolls in this battle (the reversal time is rolled from it).</param>
         public AIBattlePlanner(BattleAiSettings skill, AIBlackboard board, bool arena, int seed)
         {
             this.skill = skill;
@@ -83,21 +64,17 @@ namespace MHK.AI
         }
 
         public BattleMode Mode { get; private set; }
-        /// <summary>Circuits: 1 along the track's direction, -1 against it.</summary>
+        /// <summary>1 along the track's direction, -1 against it.</summary>
         public int Direction { get; private set; } = 1;
-        /// <summary>Where the kart heads for (<see cref="BattleMode.Hunt"/>, <see cref="BattleMode.Roam"/>).</summary>
+        /// <summary>Only valid while hunting or roaming.</summary>
         public Vector3 Point { get; private set; }
-        /// <summary>Opponent hunted, null when not hunting.</summary>
+        /// <summary>Null unless hunting.</summary>
         public Kart Target => Mode == BattleMode.Hunt ? opponent : null;
-        /// <summary>Item box the kart roams to (arenas), null for none.</summary>
+        /// <summary>Null unless roaming to a box.</summary>
         public ItemBox Box => Mode == BattleMode.Roam ? box : null;
 
         Kart opponent;
 
-        /// <summary>
-        /// Updates mode, direction and goal for this physics step. <paramref name="line"/> is the kart's line follower (dead
-        /// ends ahead), <paramref name="leash"/> how far beyond the road edges spots may lie.
-        /// </summary>
         public void Tick(Kart kart, TrackRuntime track, AIRouteFollower line, float leash, GameConfig cfg, float dt)
         {
             var clock = kart.Progress.RaceClock;
@@ -127,7 +104,6 @@ namespace MHK.AI
             };
         }
 
-        // A new battle (first step, or the race clock started again): drive the way the kart faces, reversal still to come.
         void Restart(Kart kart, TrackRuntime track)
         {
             started = true;
@@ -141,7 +117,6 @@ namespace MHK.AI
             Direction = arena ? 1 : FacingSign(kart, track);
         }
 
-        // The one reversal, at the rolled time, while racing or roaming (a hunt or a turn finishes first).
         void WatchReverse(Kart kart, float clock)
         {
             if (reversed || clock < reverseAt || Mode is BattleMode.Hunt or BattleMode.Turn) return;
@@ -157,7 +132,6 @@ namespace MHK.AI
             Mode = BattleMode.Turn;
         }
 
-        // The endgame starts with fewer than EndgameKarts karts left: decide right away to go after the others.
         void WatchEndgame()
         {
             if (endgame || AIKartQueries.CountRacing() >= EndgameKarts) return;
@@ -165,8 +139,6 @@ namespace MHK.AI
             decideTimer = 0f;
         }
 
-        // Battle speed pads boost a kart the way it faces, so on circuits it races on in its direction. In arenas a pad sends
-        // the kart roaming on to a new spot ahead (not when heading for a box). Not while hunting: the way is the target's.
         void FollowSpeedPad(Kart kart)
         {
             var pad = SpeedPadAt(kart.transform.position);
@@ -185,8 +157,6 @@ namespace MHK.AI
             return null;
         }
 
-        // Circuits: a nose far off the direction (reversal, respawn, spin) turns the kart around; a dead end ahead turns
-        // the direction around.
         void WatchDirection(Kart kart, TrackRuntime track, AIRouteFollower line, GameConfig cfg)
         {
             if (Mode == BattleMode.Hunt) return;
@@ -210,14 +180,13 @@ namespace MHK.AI
             Mode = BattleMode.Turn;
         }
 
-        // Hunts start (or switch targets) at decisions, not while turning around. Arenas roam otherwise.
         void Decide(Kart kart, TrackRuntime track, bool armed, float leash, GameConfig cfg)
         {
             if (Mode != BattleMode.Turn && TryHunt(kart, armed, cfg)) return;
             if (arena) Roam(kart, track, leash, cfg);
         }
 
-        /// <summary>An item held that hurts opponents (shots, melee, ramming boosts...), not a trap or a dig.</summary>
+        /// <summary>Traps and digs don't count.</summary>
         static bool Armed(Kart kart)
         {
             var inv = kart.Inventory;
@@ -236,8 +205,6 @@ namespace MHK.AI
             };
         }
 
-        // An armed driver hunts an opponent in sight within huntRange; in the endgame every opponent, however far, on
-        // whichever level and out of sight.
         bool TryHunt(Kart kart, bool armed, GameConfig cfg)
         {
             if (!armed) return false;
@@ -278,8 +245,6 @@ namespace MHK.AI
             return true;
         }
 
-        // Each step: the hunt goes on while armed and the target is still there, not too far and in sight for longer than
-        // huntLoseSeconds. In the endgame distance and sight don't count.
         bool KeepHunting(Kart kart, bool armed, float dt)
         {
             var o = opponent;
@@ -291,7 +256,6 @@ namespace MHK.AI
             return loseTimer < skill.huntLoseSeconds;
         }
 
-        // Back to racing the way the kart faces now (no turning around for a direction it had before the hunt).
         void EndHunt(Kart kart, TrackRuntime track)
         {
             opponent = null;
@@ -302,9 +266,8 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// Gives up a target or box the kart does not get closer to (walls, other karts, a faster target) for a while.
-        /// <paramref name="way"/> is the distance left along the way the navigator takes (<paramref name="alongLine"/>: along
-        /// the lines), so following a winding road towards the goal counts as progress.
+        /// Gives up the target or box for a while when the kart gets no closer. <paramref name="way"/> is the distance
+        /// left in metres.
         /// </summary>
         public void WatchProgress(float way, bool alongLine, float dt)
         {
@@ -340,8 +303,6 @@ namespace MHK.AI
         bool RoamGoalGone(Kart kart) => Mode == BattleMode.Roam &&
             (box != null ? !box.Available || !box.isActiveAndEnabled : roamTimer <= 0f || Flat(roamPoint - kart.transform.position).magnitude < ArriveDistance);
 
-        // An item box with empty hands (one with the character's special preferred), else an open spot ahead. Right after
-        // the reversal only ones behind the kart.
         void Roam(Kart kart, TrackRuntime track, float leash, GameConfig cfg)
         {
             var inv = kart.Inventory;
@@ -381,7 +342,6 @@ namespace MHK.AI
             return best != null;
         }
 
-        // Another computer driver roams to b: boxes are shared out.
         static bool Claimed(Kart kart, ItemBox b)
         {
             var karts = Kart.All;
@@ -406,8 +366,6 @@ namespace MHK.AI
             return 0f;
         }
 
-        // A safe spot aiBattleWanderRadius to twice that ahead (behind after the reversal), within RoamCone of the heading,
-        // the cone widening to all around when none is safe. Kept until reached or out of time.
         void PickSpot(Kart kart, TrackRuntime track, float leash, GameConfig cfg)
         {
             var pos = kart.transform.position;
@@ -431,7 +389,6 @@ namespace MHK.AI
             roamTimer = MinRoamSeconds;
         }
 
-        // Other computer drivers hunting o: hunters spread over the opponents.
         static int Hunters(Kart kart, Kart o)
         {
             var n = 0;
@@ -450,10 +407,8 @@ namespace MHK.AI
             return p + Flat(target.Physics.Body.linearVelocity) * (seconds * skill.aimLead);
         }
 
-        // Direction along the track the kart's nose points to.
         static int FacingSign(Kart kart, TrackRuntime track) => Vector3.Dot(kart.transform.forward, LineTangent(kart, track)) >= 0f ? 1 : -1;
 
-        // Track direction where the kart is: along the alternative route it is on, else the main line.
         static Vector3 LineTangent(Kart kart, TrackRuntime track)
         {
             var prog = kart.Progress;

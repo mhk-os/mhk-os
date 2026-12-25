@@ -97,7 +97,6 @@ namespace MHK.Tests
         {
             var h = Machine("Lift", HazardKind.Solid);
             h.GetComponent<BoxCollider>().size = new Vector3(10, 1, 10);
-            // Put both faces just inside the tyre so the test doesn't depend on speculative contact impulses.
             h.transform.position = Origin - Vector3.up * (kart.Physics.RestHeight + 0.48f);
             Step();
             Assert.Greater(kart.Physics.ContactCount, 0);

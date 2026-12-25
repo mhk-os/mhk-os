@@ -4,21 +4,19 @@ using UnityEngine;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// Marks a non-kart object (e.g. a homing missile or glibber ball) to be drawn on the race minimap as a
-    /// coloured dot at its world position while enabled. Karts are drawn by the minimap itself and must not carry one.
-    /// </summary>
+    /// <summary>Shows an object as a dot on the minimap while it is enabled. Don't add it to karts, which have their own dots.</summary>
+    [AddComponentMenu("MHK/Track/Minimap Blip")]
     public partial class MinimapBlip : MonoBehaviour
     {
-        [Tooltip("Dot colour.")]
+        [Tooltip("Colour of the dot.")]
         public Color color = Color.white;
-        [Tooltip("Dot size relative to a kart dot.")]
+        [Tooltip("Size of the dot, where 1 is the size of a kart's dot.")]
         public float size = 1f;
-        [Tooltip("Drawn as a ring (a border in the colour around a faint fill) instead of a filled dot: time-trial ghosts.")]
+        [Tooltip("Draws a ring with a faint fill.")]
         public bool ring;
 
         [AutoStaticsCleanup] static readonly List<MinimapBlip> all = new();
-        /// <summary>All blips currently enabled in the scene.</summary>
+        /// <summary>All enabled blips.</summary>
         public static IReadOnlyList<MinimapBlip> All => all;
 
         void OnEnable() => all.Add(this);

@@ -11,53 +11,45 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Track list editor (TrackList.uxml), e.g. a custom championship. The library lists the allowed tracks of every loaded
-    /// pack by game: a row or its + adds the track at the end (a track may race more than once). The list numbers the races:
-    /// handles reorder (<see cref="DragReorder"/>), the red button removes a race, Clear empties the list after asking. At
-    /// most <see cref="MaxTracks"/> races. The confirm button hands the list over, Back leaves without it.
-    /// Opened with <see cref="OpenWithSetups"/> every race has its own settings (<see cref="CustomRaceSetup"/>): focusing or
-    /// clicking a race selects it and the side panel edits its track options (each one or Random, <see cref="TrackVariantRows"/>)
-    /// and laps; the race rows sum them up. Cancel in the panel goes back to the selected race.
-    /// Open it with <see cref="Open"/> or <see cref="OpenWithSetups"/>.
+    /// Page to put together a list of tracks, for example for a custom championship. A track may be in it more than once.
     /// </summary>
     public class TrackListScreen : MenuScreen
     {
-        /// <summary>Races a list holds at most.</summary>
         public const int MaxTracks = GameSession.MaxCustomTracks;
 
-        [SerializeField, Tooltip("One track of the library and the list (Templates/TrackListRow.uxml).")]
+        [SerializeField, Tooltip("Row of a track (Templates/TrackListRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("Setting row template (Templates/SettingRow.uxml) of the track option rows of a race's settings.")]
+        [SerializeField, Tooltip("Row of a track option (Templates/SettingRow.uxml).")]
         VisualTreeAsset settingRowTemplate;
-        [SerializeField, Tooltip("Page title when the caller gives none.")]
+        [SerializeField, Tooltip("Page title when no other is given.")]
         string defaultTitle = "Custom championship";
-        [SerializeField, Tooltip("Confirm button text when the caller gives none.")]
+        [SerializeField, Tooltip("Confirm button text when no other is given.")]
         string defaultConfirmText = "Next";
-        [SerializeField, Tooltip("Count line of the list ({0} = races, {1} = most).")]
+        [SerializeField, Tooltip("Number of races. {0} is the current count and {1} the most.")]
         string countFormat = "{0} / {1} races";
-        [SerializeField, Tooltip("Tooltip of the add buttons while the list is full ({0} = most).")]
+        [SerializeField, Tooltip("Tooltip of the add buttons while the list is full. {0} is the most races.")]
         string fullTipFormat = "At most {0} races";
         [SerializeField, Tooltip("Tooltip of the confirm button while the list is empty.")]
         string emptyTip = "Add at least one track";
-        [SerializeField, Tooltip("Question of Clear.")]
+        [SerializeField, Tooltip("Question before the list is cleared.")]
         string clearQuestion = "Remove every race from the list?";
-        [SerializeField, Tooltip("Confirm button of the Clear question.")]
+        [SerializeField, Tooltip("Confirm button of that question.")]
         string clearConfirm = "Clear";
 
         [Header("Race settings")]
-        [SerializeField, Tooltip("Line above the selected race's settings ({0} = race number, {1} = track).")]
+        [SerializeField, Tooltip("Heading of the selected race's settings. {0} is the race number and {1} the track.")]
         string raceFormat = "Race {0} · {1}";
-        [SerializeField, Tooltip("Track option value rolled when the championship starts, and the race row summary of such options.")]
+        [SerializeField, Tooltip("Value of a track option that is picked at random when the championship starts.")]
         string randomText = "Random";
-        [SerializeField, Tooltip("Range hint of the Laps input ({1} = most, 0 is the track's own count).")]
+        [SerializeField, Tooltip("Range of the laps. {1} is the most.")]
         string lapsRangeFormat = "1 to {1}";
-        [SerializeField, Tooltip("Tooltip of the Laps row ({0} = the track's own laps).")]
+        [SerializeField, Tooltip("Tooltip of the Laps row. {0} is the track's own number of laps.")]
         string lapsTipFormat = "Enter 0 to use the track default ({0}).";
-        [SerializeField, Tooltip("Laps value and race row summary of several laps ({0} = laps).")]
+        [SerializeField, Tooltip("Text for several laps. {0} is the number of laps.")]
         string lapsFormat = "{0} laps";
-        [SerializeField, Tooltip("Laps value and race row summary of a single lap.")]
+        [SerializeField, Tooltip("Text for a single lap.")]
         string oneLapText = "1 lap";
-        [SerializeField, Tooltip("One line of a race row summary's tooltip ({0} = track option, e.g. Weather, {1} = value).")]
+        [SerializeField, Tooltip("Line in the tooltip of a race. {0} is the track option and {1} its value.")]
         string tipLineFormat = "{0}: {1}";
 
         const string WarnClass = "warn";
@@ -81,11 +73,8 @@ namespace MHK.UI
         IVisualElementScheduledItem warnTimer;
 
         /// <summary>
-        /// Opens the editor on <paramref name="trackIds"/> (ids that are not loaded or not <paramref name="allowed"/> are
-        /// dropped, the rest is cut to <see cref="MaxTracks"/>). The library lists every loaded track <paramref name="allowed"/>
-        /// accepts (null = every race track). <paramref name="onConfirm"/> gets the list when the confirm button is pressed (the
-        /// editor stays in the back history), <paramref name="onChanged"/> (optional) after every edit. <paramref name="title"/>
-        /// and <paramref name="confirmText"/> replace the page title and the confirm button text.
+        /// <paramref name="allowed"/> filters the tracks, and null accepts every race track. <paramref name="onConfirm"/>
+        /// gets the finished list, <paramref name="onChanged"/> runs after every edit.
         /// </summary>
         public void Open(IEnumerable<string> trackIds, Func<TrackDefinition, bool> allowed, Action<List<string>> onConfirm,
             Action<List<string>> onChanged = null, string title = null, string confirmText = null) =>
@@ -93,9 +82,8 @@ namespace MHK.UI
                 onChanged != null ? (ids, _) => onChanged(ids) : null, title, confirmText);
 
         /// <summary>
-        /// Opens the editor like <see cref="Open"/> with settings per race: <paramref name="raceSetups"/> are the settings of
-        /// <paramref name="trackIds"/> in the same order (copied; a race without one has every option random and the track's
-        /// laps, the setups of dropped ids are dropped too). The callbacks get the list and copies of its settings.
+        /// Like <see cref="Open"/> but with settings for each race, in the order of the tracks. A race without settings gets
+        /// random options and the track's laps.
         /// </summary>
         public void OpenWithSetups(IEnumerable<string> trackIds, IReadOnlyList<CustomRaceSetup> raceSetups, Func<TrackDefinition, bool> allowed,
             Action<List<string>, List<CustomRaceSetup>> onConfirm, Action<List<string>, List<CustomRaceSetup>> onChanged = null,
@@ -131,10 +119,9 @@ namespace MHK.UI
             Flow.Show(this);
         }
 
-        /// <summary>The list as track ids in race order.</summary>
         public List<string> TrackIds => races.Select(t => t.Id).ToList();
 
-        /// <summary>Copies of the races' settings in race order (every option random and the track's laps unless edited).</summary>
+        /// <summary>Copies in race order.</summary>
         public List<CustomRaceSetup> Setups => setups.Select(s => s.Clone()).ToList();
 
         protected override void Bind()
@@ -171,7 +158,6 @@ namespace MHK.UI
 
         static bool IsRaceTrack(TrackDefinition t) => t.HostsRaces;
 
-        // Rows by game (a heading each); games keep the order in which their first track was registered.
         Button FillLibrary()
         {
             libraryList.Clear();
@@ -198,7 +184,6 @@ namespace MHK.UI
             return first;
         }
 
-        // Refills the numbered list; focus goes to button focusName of row focusIndex (clamped), none for -1.
         void FillRaces(int focusIndex, string focusName)
         {
             raceList.Clear();
@@ -258,7 +243,6 @@ namespace MHK.UI
             confirm.tooltip = races.Count > 0 ? "" : emptyTip;
         }
 
-        // A new race is selected (its settings show) while the focus stays in the library.
         void Add(TrackDefinition t)
         {
             if (races.Count >= MaxTracks)
@@ -283,7 +267,6 @@ namespace MHK.UI
             races.RemoveAt(index);
             setups.RemoveAt(index);
             if (wasSelected) selected = setups.Count > 0 ? setups[Mathf.Min(index, setups.Count - 1)] : null;
-            // Focus stays in the list (the next race's remove button), or goes to the library when it is empty.
             FillRaces(index, "tl-remove");
             if (races.Count == 0) FocusLater(libraryList.Q<Button>("tl-main"));
             Changed();
@@ -317,7 +300,6 @@ namespace MHK.UI
 
         void Changed() => onChanged?.Invoke(TrackIds, Setups);
 
-        // The count line turns red for a moment: the list is full.
         void WarnCount()
         {
             count.AddToClassList(WarnClass);
@@ -326,7 +308,6 @@ namespace MHK.UI
             warnTimer.ExecuteLater(WarnMs);
         }
 
-        // The row holding the focused element scrolls into view (focus sits on the row's buttons and handle).
         static void ScrollFocusedRowIntoView(ScrollView scroll, VisualElement list) =>
             list.RegisterCallback<FocusInEvent>(e =>
             {
@@ -334,15 +315,12 @@ namespace MHK.UI
                 if (row != null) scroll.ScrollTo(row);
             });
 
-        // The direct child of list holding v, null outside it.
         static VisualElement RowOf(VisualElement list, VisualElement v)
         {
             while (v != null && v.parent != list) v = v.parent;
             return v;
         }
 
-        // The settings panel: the selected race's option rows (filled by ShowSetup) and its laps row. The focus entering a
-        // race row selects it; Cancel in the panel goes back to the selected race instead of leaving the page.
         void BindSetupPanel()
         {
             setupRows = Q<VisualElement>("setup-rows");
@@ -370,7 +348,6 @@ namespace MHK.UI
             });
         }
 
-        // A race row was clicked (or submitted): its settings take the focus.
         void EditSetup(int index)
         {
             Select(index);
@@ -385,7 +362,6 @@ namespace MHK.UI
             ShowSetup();
         }
 
-        // Fills the panel with the selected race's settings, or its empty line without races.
         void ShowSetup()
         {
             var index = setups.IndexOf(selected);
@@ -413,8 +389,6 @@ namespace MHK.UI
 
         string LapsText(int laps) => laps == 1 ? oneLapText : string.Format(CultureInfo.InvariantCulture, lapsFormat, laps);
 
-        // The race row's summary: the fixed options, Random when some option is rolled, and the laps; the tooltip lists
-        // every option row with its value.
         void ShowSummary(VisualElement row, int index)
         {
             var setup = setups[index];

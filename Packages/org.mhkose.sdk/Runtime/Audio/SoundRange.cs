@@ -3,28 +3,24 @@ using UnityEngine;
 
 namespace MHK.Audio
 {
-    /// <summary>
-    /// How far a one-shot sound carries (<see cref="AudioManager.PlaySfx"/>): full volume near the listener, a shaped fade
-    /// to <see cref="minVolume"/>, and that floor at any greater distance, so a floor above 0 makes the sound global.
-    /// </summary>
+    /// <summary>How far a sound can be heard and how it fades with distance.</summary>
     [Serializable]
     public class SoundRange
     {
         const int RolloffSamples = 16;
 
-        [Tooltip("Full volume within this distance of the listener (m).")]
+        [Tooltip("Distance in metres up to which the sound plays at full volume.")]
         [Min(0f)] public float fullVolumeDistance = 4f;
-        [Tooltip("The fade reaches the floor volume at this distance (m) and stays there beyond it.")]
+        [Tooltip("Distance in metres at which the sound has faded to Min Volume.")]
         [Min(0f)] public float fadeDistance = 120f;
-        [Tooltip("Volume floor beyond the fade distance, as a share of the sound's volume (0 = silent there, above 0 = heard anywhere).")]
+        [Tooltip("Volume beyond Fade Distance, as a share of the sound's volume. Above 0 the sound is heard everywhere.")]
         [Range(0f, 1f)] public float minVolume;
-        [Tooltip("Shape of the fade over the distance from full volume (x 0) to the fade distance (x 1): 1 = full volume, " +
-                 "0 = floor. Empty = linear.")]
+        [Tooltip("Shape of the fade from Full Volume Distance at 0 to Fade Distance at 1. A value of 1 is full volume and 0 is Min Volume. Leave empty for a straight fade.")]
         public AnimationCurve fade = new();
 
         [NonSerialized] AnimationCurve rolloff;
 
-        /// <summary>Share of the sound's volume heard at <paramref name="distance"/> metres from the listener.</summary>
+        /// <summary>Share of the sound's volume heard at this distance in metres.</summary>
         public float Gain(float distance)
         {
             if (distance <= fullVolumeDistance) return 1f;
@@ -34,10 +30,6 @@ namespace MHK.Audio
             return Mathf.Lerp(minVolume, 1f, shape);
         }
 
-        /// <summary>
-        /// Sets <paramref name="source"/> up to attenuate like <see cref="Gain"/>: a custom rolloff over
-        /// <see cref="fadeDistance"/>, beyond which Unity holds the last value.
-        /// </summary>
         public void ApplyTo(AudioSource source)
         {
             var max = Mathf.Max(fadeDistance, fullVolumeDistance, 0.01f);
@@ -47,7 +39,7 @@ namespace MHK.Audio
             source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Rolloff(max));
         }
 
-        // Piecewise linear through Gain samples. Cached once: the settings are content data and do not change in play.
+        /// <summary>Built once and kept, so later changes to the fields have no effect.</summary>
         AnimationCurve Rolloff(float max)
         {
             if (rolloff != null) return rolloff;

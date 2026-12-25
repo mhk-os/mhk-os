@@ -5,14 +5,13 @@ using UnityEngine;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>Shared track LightingSettings assets and the project's Shadowmask quality mode.</summary>
+    /// <summary>Sets up the lighting settings that all track scenes share.</summary>
     internal static class TrackLightingSettingsSetup
     {
         const string QualitySettingsPath = "ProjectSettings/QualitySettings.asset";
 
         /// <summary>
-        /// Baked shadowmask with Android-friendly lightmaps in the shared <c>TrackLighting</c> settings, or with the
-        /// baked-indirect samples, bounces and denoising in <c>TrackLightingIndirect</c> when <paramref name="indirect"/>.
+        /// Returns one of two shared settings assets, depending on whether the scene bakes indirect light.
         /// </summary>
         public static LightingSettings Configure(TrackBakeSettings settings, bool indirect)
         {
@@ -23,7 +22,7 @@ namespace MHK.Editor.Lighting
             return ls;
         }
 
-        /// <summary>Shadowmask (not Distance Shadowmask) on every quality level, so baked objects cast no realtime shadows.</summary>
+        /// <summary>Turns on Shadowmask mode in every quality level, so baked objects cast no realtime shadows.</summary>
         public static void ConfigureQualityShadowmask()
         {
             var asset = AssetDatabase.LoadAllAssetsAtPath(QualitySettingsPath).FirstOrDefault();
@@ -44,6 +43,10 @@ namespace MHK.Editor.Lighting
             return ls;
         }
 
+        /// <summary>
+        /// The resolution must stay at 1 texel per metre, because the renderers carry the density of each track in
+        /// their lightmap scale.
+        /// </summary>
         static void ApplyShadowmaskBase(LightingSettings ls, TrackBakeSettings settings)
         {
             ls.bakedGI = true;
@@ -52,7 +55,7 @@ namespace MHK.Editor.Lighting
             ls.lightmapper = settings.Lightmapper;
             ls.directionalityMode = LightmapsMode.NonDirectional;
             ls.lightmapMaxSize = settings.LightmapSize;
-            ls.lightmapResolution = 1f; // texels per metre, renderers carry the per-track density in scaleInLightmap
+            ls.lightmapResolution = 1f;
             ls.lightmapPadding = settings.Padding;
             ls.lightmapCompression = settings.Compression;
             ls.ao = false;

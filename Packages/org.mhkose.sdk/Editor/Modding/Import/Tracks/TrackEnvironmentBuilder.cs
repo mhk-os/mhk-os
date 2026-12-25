@@ -9,17 +9,12 @@ using UnityEngine.Rendering;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// Scene lighting from track.json "environment": sun, fill lights, ambient, fog, camera far clip and SkyDome (in the
-    /// world for <see cref="WorldSkyDome.IsWorldSkyGame"/> packs, else centred on the camera), the objects in the scene's
-    /// 'Environment' group (<see cref="TrackSceneLayout"/>).
-    /// Ambient and light intensities are scaled by the settings because the originals lit in gamma space.
-    /// </summary>
+    /// <summary>Sets up the lighting, fog and sky of an imported track.</summary>
     public static class TrackEnvironmentBuilder
     {
         const float VerticalLimit = 0.99f;
 
-        /// <summary>Applies the environment to the active scene and <paramref name="runtime"/>, its objects under <paramref name="environment"/>.</summary>
+        /// <summary>Works on the active scene.</summary>
         public static void Apply(TrackImportContext c, TrackRuntime runtime, Transform environment)
         {
             var env = c.Json["environment"] as JObject ?? new JObject();
@@ -50,7 +45,6 @@ namespace MHK.Editor.Modding.Import
             sun.color = sunJson != null ? ExportJson.Col(sunJson["color"]) : Color.white;
             sun.intensity = (sunJson != null ? ExportJson.F(sunJson["intensity"], 1f) : 1f) * s.lightScale;
             var dir = sunJson?["dir"] != null ? ExportJson.Dir(sunJson["dir"]).normalized : s.defaultSunDirection.normalized;
-            // An upward vector points towards the light, Unity lights shine along their forward.
             if (dir.y > 0f) dir = -dir;
             sun.transform.rotation = LookAlong(dir);
             var pose = s.sunOverrides.FirstOrDefault(o => o != null && o.trackId == c.Id);

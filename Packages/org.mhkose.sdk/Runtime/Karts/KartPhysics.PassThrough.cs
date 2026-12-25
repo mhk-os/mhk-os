@@ -10,28 +10,24 @@ namespace MHK.Karts
     public partial class KartPhysics
     {
         const float GhostRescanInterval = 0.5f;
-        // A kart that knocks props reaches this far (m) past its chassis box for them.
         const float KnockReach = 0.5f;
 
         /// <summary>
-        /// The chassis passes through other karts, dropped items, movable (non-kinematic) props, track hazards and the
-        /// bodies animated props move (stomper walls), and no wheel rests on them. Static track geometry still collides.
-        /// Set while a ghost effect is active or the kart is a ghost kart (<see cref="Kart.IsGhost"/>), and until the kart
-        /// is clear of what it passed through.
+        /// The kart passes through other karts, items, loose props and hazards. It stays that way until it is clear
+        /// of them.
         /// </summary>
         public bool Intangible { get; private set; }
 
-        // An eliminated kart driving on as a ghost stays intangible for as long as it is one.
         bool GhostKart => kart != null && kart.IsGhost;
 
-        /// <summary>
-        /// Other karts drive through this one and their wheels do not rest on it (run over), set while a run-over effect
-        /// (flattened) or a plough effect (TINcan ram) is active and until no other kart overlaps it.
-        /// </summary>
+        /// <summary>Other karts pass through this one. It stays that way until none of them overlaps it.</summary>
         public bool RunOver { get; private set; }
 
         [AutoStaticsCleanup] static readonly HashSet<Rigidbody> passThroughBodies = new();
-        /// <summary>Chassis colliders that slide along steep static faces, with their <see cref="wallMaxNormalY"/>.</summary>
+        /// <summary>
+        /// Steepness limit for each chassis that slides along walls. The physics thread reads it, so only change it
+        /// between steps.
+        /// </summary>
         [AutoStaticsCleanup] static readonly Dictionary<EntityId, float> wallSlideChassis = new();
         static readonly Collider[] overlapBuffer = new Collider[32];
         static readonly Collider[] knockBuffer = new Collider[32];
@@ -44,7 +40,6 @@ namespace MHK.Karts
         GameObject passageBurst;
         Rigidbody crushingMachine;
         float escapeTime;
-        // Props the chassis passes through while it knocks them away (StatusEffectDefinition.knocksProps).
         readonly HashSet<Collider> propIgnored = new();
         LayerMask chassisExcludeLayers;
         bool passThroughLayersSet;
@@ -104,8 +99,7 @@ namespace MHK.Karts
             if (wallSlideId != EntityId.None) wallSlideChassis.Remove(wallSlideId);
         }
 
-        // PhysX contact modification on the simulation thread. It only reads wallSlideChassis, which changes on the main
-        // thread between steps: chassis contacts with static faces steeper than the kart's wallMaxNormalY lose friction.
+        /// <summary>Runs on the physics thread and may only read the wall slide table.</summary>
         static void SlideAlongWalls(PhysicsScene scene, NativeArray<ModifiableContactPair> pairs)
         {
             for (var i = 0; i < pairs.Length; i++)
@@ -141,8 +135,6 @@ namespace MHK.Karts
 
         internal bool PassingHazard(Rigidbody machine) => machine == crushingMachine || passing.Contains(machine);
 
-        // A roller can cross the respawn point again before the kart has even landed. Give it time to
-        // drive clear of this machine only, not the next one in the lane.
         internal void BeginHazardRecovery(Rigidbody machine)
         {
             crushingMachine = machine;
@@ -164,8 +156,6 @@ namespace MHK.Karts
             machineRevision = TrackHazard.Revision;
         }
 
-        // Ignored pairs have no collision callbacks. Test the actual chassis footprint at the end of each travelled
-        // step, keeping a machine passable until the kart has cleared it even if the effect just ended.
         void UpdateHazardPassage(GameObject burst, float step)
         {
             if (crushingMachine != null && !effects.HasRespawnPending)
@@ -226,7 +216,6 @@ namespace MHK.Karts
             }
             foreach (var c in colliderScratch) machineIgnored.Remove(c);
             colliderScratch.Clear();
-            // A new effect must rescan even if there is still an overlap from the last one.
             machineRevision = -1;
             passageBurst = null;
         }
@@ -278,7 +267,6 @@ namespace MHK.Karts
             ApplyPassThrough();
         }
 
-        // Chassis layer exclusions and wheel pass-through for the current Intangible / RunOver state.
         void ApplyPassThrough()
         {
             var any = Intangible || RunOver;
@@ -295,8 +283,6 @@ namespace MHK.Karts
             if (!any) passThroughLayersSet = false;
         }
 
-        // Movable things the chassis passes through: non-kinematic bodies, track hazards and the bodies animated props move
-        // (other karts by layer).
         void IgnoreMovables()
         {
             foreach (var rb in FindObjectsByType<Rigidbody>())
@@ -314,8 +300,6 @@ namespace MHK.Karts
             colliderScratch.Clear();
         }
 
-        // A kart that knocks props (StatusEffectDefinition.knocksProps or ploughsThrough) passes through the loose props
-        // near it and sends those close to its chassis flying, so it keeps its speed. knockSpeed 0 stops it.
         void UpdatePropKnock(float knockSpeed, float h)
         {
             if (chassis == null) return;
@@ -348,7 +332,6 @@ namespace MHK.Karts
             colliderScratch.Clear();
         }
 
-        // The props passed through collide again, except those a ghost state still passes through.
         void ReleaseProps()
         {
             propRescan = 0f;
@@ -359,8 +342,6 @@ namespace MHK.Karts
             propIgnored.Clear();
         }
 
-        // Loose props near the chassis fly off at knockSpeed, away from the kart and a little upwards, on top of the kart's
-        // velocity. Karts, items, track hazards and animated props are left alone (PropKnock.IsKnockable).
         void KnockProps(float knockSpeed)
         {
             var t = chassis.transform;
@@ -375,7 +356,6 @@ namespace MHK.Karts
                 var away = rb.worldCenterOfMass - centre;
                 away.y = 0f;
                 away = away.sqrMagnitude > 1e-4f ? away.normalized : t.forward;
-                // Already on its way out (an earlier step, or several colliders of one body).
                 if (Vector3.Dot(rb.linearVelocity - v, away) >= knockSpeed * 0.5f) continue;
                 PropKnock.Fling(rb, v, away, knockSpeed);
             }
@@ -406,7 +386,6 @@ namespace MHK.Karts
             ghostIgnored.Clear();
         }
 
-        // Wheel rays pass through intangible and run-over karts, and such a kart's wheels pass through what its chassis does.
         bool PassesThrough(in RaycastHit hit)
         {
             var rb = hit.rigidbody;

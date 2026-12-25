@@ -9,11 +9,8 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// Whether a newer game exists: a numbered build (<see cref="BuildInfo.Number"/> above 0) reads the newest releases of
-    /// the game's repository, named "Build &lt;n&gt; | &lt;sha7&gt;", and takes the highest number (release runs of quick
-    /// pushes publish in any order, so GitHub's "latest" release need not be the newest build). It checks at start, then
-    /// every <see cref="RecheckSeconds"/> while the game runs, and <see cref="RetrySeconds"/> after a failed check
-    /// (offline, API rate limit). Dev builds (number 0) never check.
+    /// Checks GitHub for a newer build of the game, at start and then regularly while the game runs. Dev builds have
+    /// build number 0 and never check.
     /// </summary>
     public static partial class GameUpdate
     {
@@ -28,16 +25,12 @@ namespace MHK.Modding
         [AutoStaticsCleanup] static int latestNumber;
         [AutoStaticsCleanup] static string releaseUrl;
 
-        /// <summary>The newest release has a higher build number than this game.</summary>
         public static bool Available => latestNumber > BuildInfo.Number && BuildInfo.Number > 0 && !string.IsNullOrEmpty(releaseUrl);
 
-        /// <summary>Web page of the newest release (its html_url), null before a check found one.</summary>
+        /// <summary>Web page of the newest release, null until a check finds one.</summary>
         public static string ReleaseUrl => releaseUrl;
 
-        /// <summary>Build number of the newest release, 0 while unknown.</summary>
-        public static int LatestNumber => latestNumber;
-
-        /// <summary>A check found another newest release (main thread).</summary>
+        /// <summary>Raised on the main thread when a check finds a different newest release.</summary>
         public static event Action Changed;
 
         [Serializable]
@@ -53,13 +46,13 @@ namespace MHK.Modding
             public Release[] items;
         }
 
-        /// <summary>Starts the checks of this game run (called by <see cref="ModSources"/> at game start).</summary>
         internal static void Check(CancellationToken ct)
         {
             if (BuildInfo.Number <= 0) return;
             CheckRepeatedlyAsync(ct).LogExceptionsAndForget();
         }
 
+        /// <summary>Waits in real time, because game time stops while a race is paused.</summary>
         static async Awaitable CheckRepeatedlyAsync(CancellationToken ct)
         {
             try
@@ -67,7 +60,6 @@ namespace MHK.Modding
                 while (true)
                 {
                     var done = await CheckOnceAsync(ct);
-                    // Real time: a paused race (time scale 0) must not stop the checks.
                     await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(done ? RecheckSeconds : RetrySeconds), ct);
                     await Awaitable.MainThreadAsync();
                 }
@@ -77,7 +69,7 @@ namespace MHK.Modding
             }
         }
 
-        // False when the check failed and is retried sooner.
+        /// <summary>Returns false if the check failed and should be repeated sooner.</summary>
         static async Awaitable<bool> CheckOnceAsync(CancellationToken ct)
         {
             var cache = ModSources.RepoCache.Load(CacheKey);
@@ -110,7 +102,7 @@ namespace MHK.Modding
             }
         }
 
-        // The published release with the highest build number, (0, null) when none is named "Build <n>".
+        /// <summary>Picks the highest build number, because releases can be published out of order.</summary>
         static (int number, string url) Newest(ReleaseList list)
         {
             var newest = (number: 0, url: (string)null);

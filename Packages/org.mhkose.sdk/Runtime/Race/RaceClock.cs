@@ -4,10 +4,8 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// Deterministic clock and seeds for track objects that affect karts (crushers, moving walls, collapsing bridges).
-    /// After GO the clock counts physics steps (<see cref="RaceManager.RaceTicks"/>), so a hazard driven by it is in the
-    /// same state at the same race time in every run, in ghost replays (whose race clock is the replay's) and after
-    /// replay seeking. Before GO it runs up to 0 at GO on frame time, which is visual only: karts cannot move yet.
+    /// Clock and random values for track objects. Objects that follow it do the same thing at the same race time in every
+    /// run and replay.
     /// </summary>
     public static class RaceClock
     {
@@ -16,10 +14,7 @@ namespace MHK.Race
         const uint IndexPrime = 0x9E3779B9u;
         const float UnitScale = 1f / 16777216f;
 
-        /// <summary>
-        /// Physics steps since GO, already counting the step being simulated (RaceManager steps first, execution order
-        /// -100). 0 before GO and without a race. Read it in FixedUpdate.
-        /// </summary>
+        /// <summary>Physics steps since GO, including the current one. Read it in FixedUpdate. It is 0 before GO and without a race.</summary>
         public static int Ticks
         {
             get
@@ -29,7 +24,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>The race clock runs (GO was given).</summary>
+        /// <summary>True from GO on.</summary>
         public static bool Running
         {
             get
@@ -39,12 +34,11 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>Length of one tick (s).</summary>
+        /// <summary>Length of one tick in seconds.</summary>
         public static float Step => Time.fixedDeltaTime;
 
         /// <summary>
-        /// Race time (s) at the end of the current physics step: <see cref="Ticks"/> × <see cref="Step"/> from GO. Before
-        /// GO minus the time left until GO (intro and countdown, frame time), held while the track loads. Without a race
+        /// Race time in seconds at the end of the current physics step. It is negative before GO, and without a race it is
         /// the scene time.
         /// </summary>
         public static double Seconds
@@ -57,10 +51,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>
-        /// <see cref="Seconds"/> of the picture drawn now (<see cref="RaceManager.RenderSeconds"/>, the time ghosts are
-        /// shown at), for visuals that follow a physics-driven object.
-        /// </summary>
+        /// <summary>Race time in seconds of the current frame. Use it for visuals.</summary>
         public static double RenderSeconds
         {
             get
@@ -71,13 +62,11 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>Race time (s) of tick <paramref name="ticks"/>.</summary>
         public static double SecondsAt(int ticks) => ticks * (double)Time.fixedDeltaTime;
 
         /// <summary>
-        /// Stable seed of <paramref name="c"/>: hash of the track id, the object's hierarchy path (names and sibling
-        /// indices) and <paramref name="salt"/>. The same in every run of the track. Reads names (allocates): call it in
-        /// Awake / OnEnable, not per step.
+        /// Seed made from the track and the object's place in the hierarchy, so it is the same in every run. It allocates,
+        /// so call it once when the object starts.
         /// </summary>
         public static uint Seed(Component c, uint salt = 0)
         {
@@ -92,7 +81,7 @@ namespace MHK.Race
             return Finalise((h ^ salt) * FnvPrime);
         }
 
-        /// <summary>Uniform value in [0, 1) number <paramref name="index"/> of <paramref name="seed"/>. Stateless, no allocation.</summary>
+        /// <summary>Random value from 0 up to 1. The same seed and index always give the same value.</summary>
         public static float Value01(uint seed, int index) => (Finalise(seed ^ unchecked((uint)index * IndexPrime)) >> 8) * UnitScale;
 
         static uint Mix(uint h, string s)
@@ -102,7 +91,6 @@ namespace MHK.Race
             return (h ^ 0xFFu) * FnvPrime;
         }
 
-        // murmur3 finaliser: every input bit affects every output bit.
         static uint Finalise(uint h)
         {
             h ^= h >> 16;
@@ -113,10 +101,7 @@ namespace MHK.Race
             return h;
         }
 
-        /// <summary>
-        /// Clip time (s) of a clip <paramref name="length"/> s long at time <paramref name="t"/>: looped, or played forwards
-        /// and backwards with <paramref name="pingPong"/>. Double precision so long races don't drift.
-        /// </summary>
+        /// <summary>Time within a clip that loops, or that plays forwards and then backwards with ping-pong.</summary>
         public static float Cycle(double t, float length, bool pingPong)
         {
             if (length <= 0f) return 0f;

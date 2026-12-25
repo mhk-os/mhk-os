@@ -9,7 +9,7 @@ namespace MHK.Online
         Respawn = 32, Ghost = 64, BlockUse = 128, LockControls = 256, Plough = 512,
     }
 
-    /// <summary>One powerup's active effect and the reaction it inflicts. Distances and speeds are in world units.</summary>
+    /// <summary>One powerup's active effect and the reaction it causes on contact. The distance is in millimetres and the speed in cm/s.</summary>
     public struct ContactRule
     {
         public const byte Ram = 1, Shrink = 2, Guard = 3;

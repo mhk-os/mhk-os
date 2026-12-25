@@ -4,46 +4,26 @@ using UnityEngine.Rendering;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Electric sparks of a supercharged engine (<see cref="DifficultySettings.engineSparks"/>). Every 0.2 to 0.6 s,
-    /// more often as the engine revs, a crackle of blue-white zaps jumps off the top and sides of the engine part,
-    /// followed by a smaller echo, and one or two jagged arcs flicker across the engine or out into the air. They cast no
-    /// light. <see cref="KartEngine"/> adds it to every supercharged engine, in races and on the menu turntable. The
-    /// sparks live in one small particle system per kart and the arcs in a few line renderers, children of the engine
-    /// part on its layer, so they follow and scale with it and go when it goes. Racing karts far from the camera skip
-    /// them, and so do hidden or faded karts, so 50 idle karts cost next to nothing. The low graphics tier throws fewer
-    /// sparks, only near the camera, and no arcs.
-    /// </summary>
+    /// <summary>Electric sparks on the engine of the fastest engine classes.</summary>
     public class KartEngineSparks : MonoBehaviour
     {
-        // Seconds between crackles, from the slow range at idle to the fast range flat out.
         const float SlowMinInterval = 0.35f, SlowMaxInterval = 0.6f, FastMinInterval = 0.2f, FastMaxInterval = 0.35f;
-        // Sparks per crackle on the high graphics tier. The medium and low tiers throw a share, never fewer than MinTierBurst.
         const int MinBurst = 5, MaxBurst = 10, MinTierBurst = 3;
         const float MediumTierShare = 0.7f, LowTierShare = 0.45f;
-        // The echo follows this many seconds later with half the sparks.
         const float MinEcho = 0.04f, MaxEcho = 0.09f;
         const int MaxParticles = 40;
-        // Life (s) of a spark. Its size and speed (per s) are shares of the engine's size, in the engine's own units.
         const float MinLife = 0.08f, MaxLife = 0.18f;
         const float MinSize = 0.1f, MaxSize = 0.17f, EndSize = 0.5f;
         const float MinSpeed = 1.5f, MaxSpeed = 4f;
         const float HalfAlpha = 0.8f;
-        // Sparks start on a shell just outside the engine (its bounds times ShellScale) and fly outwards with some scatter.
         const float ShellScale = 1.1f, Scatter = 0.7f;
-        // Drawn stretched along their flight, so each spark reads as a short zap.
         const float StretchLength = 2.2f, StretchVelocity = 0.06f;
-        // Arcs per crackle (none on the low tier) and how long one flickers (s). An arc ends on the shell again
-        // or OutReach engine sizes out into the air, its ArcPoints jitter sideways by up to Jitter engine sizes every frame.
-        // Widths are shares of the engine's size, the glowing core drawn over the blue body.
         const int MaxArcs = 2, ArcPoints = 7;
         const float MinArcLife = 0.1f, MaxArcLife = 0.18f, OutChance = 0.4f, MinOutReach = 0.3f, MaxOutReach = 0.6f;
         const float Jitter = 0.08f, BodyWidth = 0.07f, CoreWidth = 0.025f;
-        // No sparks farther than SparkDistance (m) from the camera, on the low tier LowSparkDistance.
         const float SparkDistance = 45f, LowSparkDistance = 20f;
         const float MinOpacity = 0.05f;
         static readonly Color BlueSpark = new(0.55f, 0.75f, 1f, 1f), WhiteSpark = new(0.92f, 0.96f, 1f, 1f);
-        // The arc body is drawn alpha-blended in a deep electric blue, so it reads on snow and sky as well as at night.
         static readonly Color ArcBody = new(0.25f, 0.5f, 1f, 1f), ArcCore = new(0.85f, 0.95f, 1f, 1f);
 
         KartEngine engine;
@@ -58,10 +38,7 @@ namespace MHK.Karts
         readonly Vector3[] arcPoints = new Vector3[ArcPoints];
         Material arcMaterial;
 
-        /// <summary>
-        /// Starts the sparks of <paramref name="engine"/> on the kart <paramref name="view"/> shows, null for a kart
-        /// without a race view (the menu turntable), which always sparks at full strength.
-        /// </summary>
+        /// <summary>The view is null on the menu turntable, where the sparks always show.</summary>
         public void Setup(KartEngine engine, IKartView view)
         {
             this.engine = engine;
@@ -107,7 +84,6 @@ namespace MHK.Karts
             echoAt = now + Random.Range(MinEcho, MaxEcho);
         }
 
-        // A point on the upper half of the shell around the engine.
         Vector3 ShellPoint(out Vector3 dir)
         {
             dir = Random.onUnitSphere;
@@ -139,7 +115,6 @@ namespace MHK.Karts
             arcBodies[slot].enabled = arcCores[slot].enabled = true;
         }
 
-        // Active arcs crackle (new jitter every frame) and fade over their life. Ended ones are hidden.
         void UpdateArcs(float now)
         {
             var opacity = view != null ? Mathf.Clamp01(view.Opacity) : 1f;
@@ -162,10 +137,8 @@ namespace MHK.Karts
                 {
                     var t = p / (float)(ArcPoints - 1);
                     var bend = p == 0 || p == ArcPoints - 1 ? Vector2.zero : Random.insideUnitCircle * (Jitter * size);
-                    // Arcs bow upwards a little, the way a spark jumps over the engine.
                     arcPoints[p] = from + along * t + side * bend.x + up * (bend.y + Mathf.Sin(t * Mathf.PI) * Jitter * size);
                 }
-                // Full strength with a random flicker, fading only over the last third of the arc's life.
                 var alpha = opacity * Mathf.Clamp01((arcUntil[i] - now) / arcLife[i] * 3f) * Random.Range(0.75f, 1f);
                 SetArc(arcBodies[i], ArcBody, alpha);
                 SetArc(arcCores[i], ArcCore, alpha);
@@ -206,7 +179,6 @@ namespace MHK.Karts
             _ => LowTierShare,
         };
 
-        // Drawn and close enough to the camera to be worth sparking. A kart without a view (the menu turntable) always is.
         bool Seen()
         {
             if (view == null) return true;
@@ -217,7 +189,6 @@ namespace MHK.Karts
             return (cam.transform.position - transform.position).sqrMagnitude <= reach * reach;
         }
 
-        // count sparks off the upper half of the shell around the engine (none down into the chassis), as see-through as the kart.
         void Burst(int count)
         {
             var opacity = view != null ? Mathf.Clamp01(view.Opacity) : 1f;
@@ -238,8 +209,6 @@ namespace MHK.Karts
             }
         }
 
-        // A system in the engine's own space (it moves and scales with the engine), emitted by hand. Sparks shrink and
-        // fade over their short life.
         ParticleSystem CreateSystem(Material material)
         {
             var go = new GameObject("EngineSparks") { layer = gameObject.layer };
@@ -278,7 +247,6 @@ namespace MHK.Karts
             return ps;
         }
 
-        // When this component is removed and the engine part stays, the sparks and arcs go too.
         void OnDestroy()
         {
             if (system != null) Destroy(system.gameObject);

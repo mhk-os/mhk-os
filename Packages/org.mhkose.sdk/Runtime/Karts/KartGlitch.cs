@@ -7,24 +7,16 @@ using UnityEngine.Rendering;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Jammed TV look of a kart (<see cref="Modding.StatusEffectDefinition.glitchVisual"/>, the TINcan jamming signal).
-    /// While it lasts, bursts of a few frames tear the kart model into sideways shifted bands with static and colour
-    /// fringes (MHK/Lit _Glitch), and stripes of TV static flash around it (MHK/GlitchStatic). Between the bursts the
-    /// kart looks normal and the static only flickers faintly. The driver keeps its look, unless it is the kart body
-    /// itself (a driver racing without a kart).
-    /// </summary>
+    /// <summary>Makes a jammed kart look like a broken TV picture.</summary>
     public sealed partial class KartGlitch
     {
         const float BandsPerMetre = 11f;
         const float WidestTear = 0.22f;
         const float MinGap = 0.1f, MaxGap = 0.5f;
         const float MinBurst = 0.06f, MaxBurst = 0.18f;
-        // A new tear pattern this often during a burst, about every second or third frame at 60 fps.
         const float PatternSeconds = 1f / 24f;
         const float QuietStatic = 0.3f;
         const float StaticRows = 26f, StaticColumns = 90f;
-        // The static quad's size relative to the kart model's bounds.
         const float StaticWidth = 1.3f, StaticHeight = 1.7f;
 
         [AutoStaticsCleanup] static Mesh quad;
@@ -41,9 +33,8 @@ namespace MHK.Karts
         float phaseLeft, patternLeft, seed;
 
         /// <summary>
-        /// The glitch of the kart model below <paramref name="body"/>: its renderers apart from the driver's
-        /// (<paramref name="driver"/>, may be null), or the driver's alone when <paramref name="model"/> is null and the
-        /// driver is the kart body. Built right after the rig, before effect attachments join the body.
+        /// Has to be created before effects are attached to the body, or they would glitch too. Without a kart model
+        /// the driver glitches.
         /// </summary>
         public KartGlitch(Transform body, KartModel model, Transform driver)
         {
@@ -66,7 +57,6 @@ namespace MHK.Karts
             bounds = b;
         }
 
-        /// <summary>Advances the glitch by <paramref name="dt"/> real seconds, running while <paramref name="jammed"/>.</summary>
         public void Update(bool jammed, float dt)
         {
             if (!jammed)
@@ -95,7 +85,7 @@ namespace MHK.Karts
             SetStatic(bursting ? 1f : QuietStatic * Random.value);
         }
 
-        /// <summary>Faces the static towards <paramref name="camera"/>, upright.</summary>
+        /// <summary>Turns the static towards the camera.</summary>
         public void FaceCamera(Camera camera)
         {
             if (staticRenderer == null || !staticRenderer.enabled || camera == null) return;

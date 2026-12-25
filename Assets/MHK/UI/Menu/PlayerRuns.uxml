@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- One player's time trial runs. Head: the player's name (hover, tap or focus opens the player card) with the score rank (pr-rank, hidden when unranked) and pr-note when more runs exist than listed. pr-list: per track a group line (.pr-group: track, game, run count) and its runs (LeaderRow with lb-sub = class and upload date; lb-list-mod for moderators adds Hide / Unhide). A row opens the track's records searched for the player; Watch replays the run. pr-state: loading, none, offline with pr-retry. status: download and moderation results. Footer: Back, Refresh. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="LeaderRow" src="/Assets/MHK/UI/Menu/Templates/LeaderRow.uxml" />
     <ui:VisualElement name="page" class="menu-page">

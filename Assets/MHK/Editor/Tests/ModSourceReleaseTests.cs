@@ -60,7 +60,7 @@ namespace MHK.Tests
         }
 
         [TestCase(ModSdk.ApiLevel, ModSources.State.UpToDate)]
-        [TestCase(ModSdk.ApiLevel - 1, ModSources.State.UpdateAvailable)]
+        [TestCase(ModSdk.OldestApiLevel - 1, ModSources.State.UpdateAvailable)]
         public void RebuildOfSameCommitOnlyReplacesIncompatibleInstall(int installedApi, ModSources.State expected)
         {
             var source = new ModSources.Source { repo = "tests/" + Guid.NewGuid().ToString("N"), kind = ModSources.Kind.Mod };
@@ -81,7 +81,7 @@ namespace MHK.Tests
         }
 
         [TestCase(ModSdk.ApiLevel + 1, false)]
-        [TestCase(ModSdk.ApiLevel - 1, false)]
+        [TestCase(ModSdk.OldestApiLevel - 1, false)]
         [TestCase(ModSdk.ApiLevel, true)]
         public void PendingUpdateOnlyReplacesInstalledModInMatchingGame(int api, bool applied)
         {

@@ -10,19 +10,14 @@ namespace MHK.Online
 {
     public sealed partial class OnlineRace
     {
-        /// <summary>The local kart's state, and the hosted AI karts', go out every this many physics steps (30 Hz at 60 ticks/s).</summary>
+        /// <summary>Kart states are sent once per this many physics steps.</summary>
         const int StateEveryTicks = 2;
-        /// <summary>A teleport is flagged on this many consecutive states, so one lost datagram cannot hide it.</summary>
+        /// <summary>Number of states in a row that carry the flag for a teleport, in case a datagram is lost.</summary>
         const int CutRepeat = 3;
-        // Moved further than this between two states (m, plus twice the distance its speed explains): a teleport.
         const float TeleportSlack = 3f;
-        // Sample once per physics step. All stand-ins render against the same instant.
         internal double? ServerStepTick { get; private set; }
 
-        /// <summary>
-        /// A kart whose states this client sends (its own; the AI karts while it hosts them) and what the teleport check
-        /// compares the next state against.
-        /// </summary>
+        /// <summary>A kart whose states this client sends.</summary>
         sealed class SentKart
         {
             public readonly Kart kart;
@@ -48,7 +43,6 @@ namespace MHK.Online
         }
 
         readonly List<ProjectileReport> reports = new();
-        // The AI karts this client hosts by slot, and their states of one send.
         readonly Dictionary<int, SentKart> hostedAi = new();
         readonly List<KartState> aiStates = new();
         readonly List<int> aiStateSlots = new();
@@ -60,10 +54,7 @@ namespace MHK.Online
         int fixedSteps;
         float raceStartedAt = -1f;
         bool statsLogged;
-        // Figures of stand-ins already removed (racers that left), kept for the race's log.
         readonly List<string> leftStats = new();
-        // The same drawn-motion figure as the stand-ins' (RemoteKart.StatsReport) for the local kart: the baseline the
-        // remote karts' smoothness compares against (frame pacing and rigidbody interpolation affect both).
         Vector3 localDrawn, localDrawnVelocity;
         bool localDrawnValid;
         int localFrames, localJerkyFrames;
@@ -91,10 +82,10 @@ namespace MHK.Online
             localDrawnVelocity = v;
         }
 
-        /// <summary>The receive clock of the realtime channel (Unix ms, monotonic).</summary>
+        /// <summary>Local time in Unix milliseconds that never jumps. Received states are stamped with it.</summary>
         public double LocalNowMs => udp != null ? udp.LocalNowMs : Time.realtimeSinceStartupAsDouble * 1000.0;
 
-        /// <summary>The connection icon covers individual stalled streams even if the rest of the grid is moving.</summary>
+        /// <summary>Whether to show the connection icon. One kart without new states is enough.</summary>
         public bool ConnectionTrouble => Recovering || (udp != null && Loaded != null && HasGo &&
             HasStaleMotion(udp.LocalNowMs, ClockSynced ? -SecondsToGo * RaceProtocol.TickRate : Tick));
 
@@ -106,7 +97,7 @@ namespace MHK.Online
             return false;
         }
 
-        /// <summary>Queues the newest state of each shot or drop for the next datagram with room.</summary>
+        /// <summary>Sends the state of a shot or dropped item with one of the next kart states. A newer report replaces a waiting one.</summary>
         public void QueueProjectileReport(ProjectileReport r)
         {
             if (!Finite(r.pos) || !Finite(r.vel)) return;
@@ -128,14 +119,9 @@ namespace MHK.Online
             raceStartedAt = Time.realtimeSinceStartup;
         }
 
-        /// <summary>Called by the race for every spawned kart that is another racer's stand-in.</summary>
         void RegisterRemote(int slot, RemoteKart remote) => remotes[slot] = remote;
 
-        /// <summary>
-        /// AI kart <paramref name="kart"/> of <paramref name="slot"/> runs here while this client is the AI host (its
-        /// states go out like the own kart's), else it follows the host's states. Called as it spawns and when the host
-        /// changes.
-        /// </summary>
+        /// <summary>Simulates an AI kart here if this client is the AI host, otherwise lets it follow the host's states.</summary>
         void HostOrFollow(int slot, Kart kart)
         {
             var followed = remotes.TryGetValue(slot, out var remote) && remote != null;
@@ -159,8 +145,6 @@ namespace MHK.Online
             if (!followed) remotes[slot] = RemoteKart.Follow(kart, slot, this);
         }
 
-        // Restore the server's accepted pose, never an interpolation or a prediction. A takeover
-        // can arrive before this client has seen any of the previous host's UDP traffic.
         internal void RestoreMotion(int slot, KartState state)
         {
             var kart = KartOf(slot);
@@ -195,7 +179,6 @@ namespace MHK.Online
                 kart.RestoreHealth(state.health);
                 kart.Progress.RestoreMotion(state.lap, state.raceDistance);
             }
-            // The old owner may have disconnected on the grid, before enabling the driver at GO.
             if (state.tick == 0 && Tick > 0 && !kart.Progress.Finished && !kart.Eliminated) kart.ControlsEnabled = true;
             if (IsAi(slot) && state.Has(KartStateFlags.Finished) && !kart.Progress.Finished)
                 kart.Progress.ForceFinish(state.tick / (float)RaceProtocol.TickRate);
@@ -209,8 +192,6 @@ namespace MHK.Online
             hostedAi.Clear();
         }
 
-        // Game time (Time.timeAsDouble) minus the receive clock, sampled every frame: received states are stamped in
-        // game time, the clock the stand-ins render by, whether they are taken in a physics step or a frame.
         double gameMinusUdpSeconds;
         bool gameClockKnown;
 
@@ -261,8 +242,6 @@ namespace MHK.Online
             }
         }
 
-        // The AI host's AI karts go out like its own kart: every other racer draws them from these states (so all see
-        // the same race), and the server ranks them by their progress (item rolls, DNF and battle ranking).
         void SendAiStates()
         {
             if (udp == null || !IsAiHost || hostedAi.Count == 0) return;
@@ -285,7 +264,7 @@ namespace MHK.Online
 
         static bool Finite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
 
-        // The pose after the previous physics step is that of tick Tick - 1 (this runs before the karts step).
+        /// <summary>This has to run before the karts' physics step, because it stamps the pose with the previous tick.</summary>
         void Fill(SentKart sent)
         {
             var s = sent.state;
@@ -353,7 +332,7 @@ namespace MHK.Online
             for (var i = 0; i < effectIds.Count; i++) effectIndex[effectIds[i]] = i;
         }
 
-        /// <summary>The status effects of a remote racer's state, as definitions (unknown indexes skipped).</summary>
+        /// <summary>Returns the status effects in a kart state and skips unknown ones. The next call reuses the list.</summary>
         public IReadOnlyList<StatusEffectDefinition> EffectsOf(KartState s)
         {
             remoteEffects.Clear();
@@ -369,10 +348,9 @@ namespace MHK.Online
             return remoteEffects;
         }
 
-        /// <summary>Shows a remote racer's effects as its state lists them (called at render time by its stand-in).</summary>
         internal void ApplyRemoteEffects(Kart kart, KartState s) => kart.Effects.SyncRemote(EffectsOf(s));
 
-        /// <summary>Bandwidth, clock and per-racer interpolation figures (logged once per race).</summary>
+        /// <summary>Returns network and smoothness statistics for the log.</summary>
         public string StatsReport()
         {
             var b = new StringBuilder();
@@ -393,7 +371,7 @@ namespace MHK.Online
             return b.ToString();
         }
 
-        /// <summary>Writes <see cref="StatsReport"/> to the log once (race end, or leaving).</summary>
+        /// <summary>Logs the statistics. Only the first call has an effect.</summary>
         public void LogStats()
         {
             if (statsLogged) return;

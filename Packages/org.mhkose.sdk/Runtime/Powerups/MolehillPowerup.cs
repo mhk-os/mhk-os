@@ -8,10 +8,11 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Hank's molehill: the kart digs in, tunnels a stretch under the track steered by its driver, and pops up again.
-    /// A <see cref="MolehillMound"/> ploughs above it and launches karts it passes under.
+    /// Lets the kart dig in, tunnel under the track and pop up again, throwing karts above it aside. Add a
+    /// <see cref="MolehillMound"/> to show the earth it pushes up.
     /// </summary>
-    [DefaultExecutionOrder(100)] // after Kart / KartEffects: the last word on the body's velocity before the physics step
+    [DefaultExecutionOrder(100)]
+    [AddComponentMenu("MHK/Powerups/Molehill Powerup")]
     public partial class MolehillPowerup : PowerupBehaviour
     {
         enum Phase { Waiting, Digging, Surfacing, Done }
@@ -29,95 +30,98 @@ namespace MHK.Powerups
         const float UpLossBeside = 0.45f;
         const float TumbleRoll = 3f;
         const float SideBurstShare = 0.5f;
-        // A remote digger's states list the tunnel effect within this time (s); without it afterwards it has surfaced.
         const float RemoteSurfaceGrace = 0.5f;
 
-        // Digs underground whose owner this client moves (computer drivers steer them, see DigOf).
         [AutoStaticsCleanup] static readonly List<MolehillPowerup> digging = new();
 
         [Header("Dig")]
-        [Tooltip("Distance travelled underground (m).")]
+        [Tooltip("Distance in metres the kart travels underground.")]
         public float digDistance = 56f;
-        [Tooltip("Underground speed in original m/s (× the kart's speed scale).")]
+        [Tooltip("Speed underground in m/s at normal kart speed.")]
         [SerializeField] float digSpeed = 30f;
-        [Tooltip("...but at least this × the kart's speed when it started digging.")]
+        [Tooltip("Lowest speed underground as a multiple of the kart's speed when it dug in.")]
         [SerializeField] float entrySpeedFactor = 1.2f;
-        [Tooltip("Seconds to reach the underground speed.")]
+        [Tooltip("Seconds the kart takes to reach its speed underground.")]
         [SerializeField] float accelerationTime = 0.3f;
-        [Tooltip("Turn rate underground at full steering (degrees per second).")]
+        [Tooltip("How fast the kart turns underground at full steering, in degrees per second.")]
         [SerializeField] float turnRate = 80f;
-        [Tooltip("Seconds for the turn rate to follow the steering input from straight to full.")]
+        [Tooltip("Seconds the steering takes to go from straight to full.")]
         [SerializeField] float turnResponse = 0.15f;
-        [Tooltip("Used in the air: digging starts once the kart is on the ground, or the item fizzles after this many seconds.")]
+        [Tooltip("Seconds a kart in the air has to touch the ground. After that the item is lost.")]
         [SerializeField] float waitForGround = 1f;
-        [Tooltip("Effect on the digger while underground (ghost: untouchable, no item use), removed when it surfaces. The rumble is tunnelLoop.")]
+        [Tooltip("Status effect the kart has while it is underground.")]
         [SerializeField] StatusEffectDefinition tunnelEffect;
 
         [Header("Ground checks")]
+        [Tooltip("Layers the kart can dig through. Walls on these layers stop the dig.")]
         [SerializeField] LayerMask groundMask = ~0;
-        [Tooltip("Probe step along the heading (m).")]
+        [Tooltip("Distance in metres between two checks of the ground ahead.")]
         [SerializeField] float probeStep = 0.5f;
-        [Tooltip("Allowed height change per metre travelled (slopes).")]
+        [Tooltip("Height in metres the ground may rise or fall per metre travelled.")]
         [SerializeField] float maxClimb = 0.9f;
-        [Tooltip("Allowed height change per step on top of the slope (bumps, small steps) (m).")]
+        [Tooltip("Extra height in metres allowed between two checks, for bumps and small steps.")]
         [SerializeField] float stepTolerance = 0.3f;
-        [Tooltip("Steeper ground ends the dig (degrees).")]
+        [Tooltip("Steepest ground in degrees that the kart can dig through.")]
         [SerializeField] float maxSlope = 40f;
-        [Tooltip("A wall at this height above the ground between two steps ends the dig (m).")]
+        [Tooltip("Height in metres above the ground at which a wall ends the dig.")]
         [SerializeField] float wallCheckHeight = 0.6f;
-        [Tooltip("The checks run this far ahead of the kart along its heading: where the dig cannot go on, it surfaces this far before the spot (m).")]
+        [Tooltip("Distance in metres before an obstacle at which the kart comes up.")]
         [SerializeField] float surfaceClearance = 2f;
 
         [Header("Sinking and surfacing")]
-        [Tooltip("How deep the kart's visual sinks into the ground (m).")]
+        [Tooltip("Depth in metres to which the kart's model sinks.")]
         [SerializeField] float sinkDepth = 1.8f;
-        [Tooltip("Seconds to sink in.")]
+        [Tooltip("Seconds the kart takes to sink in.")]
         [SerializeField] float sinkTime = 0.35f;
-        [Tooltip("Seconds to rise out of the ground.")]
+        [Tooltip("Seconds the kart takes to rise out of the ground.")]
         [SerializeField] float popTime = 0.3f;
-        [Tooltip("Upward speed when popping out (m/s).")]
+        [Tooltip("Upward speed in m/s when the kart pops out.")]
         [SerializeField] float popHop = 4f;
-        [Tooltip("Forward speed when popping out, as a share of the kart's normal top speed (full throttle on flat road, no effects, current engine class). 1 = exactly that top speed, never a boost.")]
+        [Tooltip("Forward speed when the kart pops out, as a share of its normal top speed.")]
         [SerializeField, Min(0f)] float exitSpeedShare = 1f;
 
         [Header("Karts it passes under")]
+        [Tooltip("Status effect given to karts that are thrown aside. A kart that refuses it is not thrown.")]
         [SerializeField] StatusEffectDefinition hitEffect;
-        [Tooltip("Karts whose centre comes this close to the mound's head are launched (m, horizontal).")]
+        [Tooltip("Horizontal distance in metres from the digging kart at which other karts are thrown.")]
         [SerializeField] float hitRadius = 1.9f;
-        [Tooltip("...within this height of it (m).")]
+        [Tooltip("Largest height in metres above the ground at which karts are thrown.")]
         [SerializeField] float hitHeight = 2f;
-        [Tooltip("Upward launch speed for a kart right above the head (m/s).")]
+        [Tooltip("Upward speed in m/s of a kart right above the digging kart.")]
         [SerializeField] float launchUp = 7.5f;
-        [Tooltip("Sideways launch speed for a kart beside the head (m/s). Karts in between get a mix.")]
+        [Tooltip("Sideways speed in m/s of a kart beside the digging kart.")]
         [SerializeField] float launchSide = 7f;
-        [Tooltip("Extra push in the dig direction (m/s).")]
+        [Tooltip("Extra speed in m/s in the direction of the dig.")]
         [SerializeField] float launchForward = 2f;
-        [Tooltip("One-shot at each kart launched by the mound.")]
+        [Tooltip("Played at each kart that is thrown.")]
         [SerializeField] AudioClip hitSound;
 
         [Header("Presentation")]
+        [Tooltip("Child with the Molehill Mound that shows the earth above the kart.")]
         [SerializeField] MolehillMound mound;
-        [Tooltip("Paths (from full left to full right steering) sampled to find the ground the mound may need next. Their area is captured as its texture.")]
+        [Tooltip("Number of possible paths checked to find the ground that the mound's texture must show.")]
         [SerializeField, Min(1)] int captureRays = 7;
-        [Tooltip("Dust thrown up continuously at the head while digging (world-space particles, tinted with the surface's dust colour).")]
+        [Tooltip("Particles for the dust thrown up while digging. They take the dust colour of the ground.")]
         [SerializeField] ParticleSystem dirtSpray;
-        [Tooltip("Dust burst when digging in and popping out.")]
+        [Tooltip("Particles for the dust thrown up when the kart digs in or pops out.")]
         [SerializeField] ParticleSystem dirtBurst;
-        [Tooltip("Clods of earth (mesh particles), drawn with the mound's ground material.")]
+        [Tooltip("Mesh particles for clods of earth. They use the material of the mound.")]
         [SerializeField] ParticleSystem clods;
+        [Tooltip("Number of dust particles in a burst.")]
         [SerializeField] int burstCount = 45;
+        [Tooltip("Number of clods in a burst.")]
         [SerializeField] int clodBurstCount = 16;
-        [Tooltip("Clods thrown per metre dug.")]
+        [Tooltip("Number of clods thrown up per metre dug.")]
         [SerializeField] float clodsPerMetre = 0.8f;
-        [Tooltip("Dust colour where the ground has no surface settings.")]
+        [Tooltip("Dust colour on ground that has no Track Surface.")]
         [SerializeField] Color defaultDust = new(0.55f, 0.42f, 0.28f, 0.85f);
 
         [Header("Sounds")]
-        [Tooltip("One-shot where the kart digs into the ground.")]
+        [Tooltip("Played where the kart digs in.")]
         [SerializeField] AudioClip digSound;
-        [Tooltip("Loop that follows the digging kart while it tunnels (stops when it surfaces).")]
+        [Tooltip("Loop that follows the kart while it is underground.")]
         [SerializeField] LoopSound tunnelLoop = new();
-        [Tooltip("One-shot where the kart pops out of the ground.")]
+        [Tooltip("Played where the kart pops out.")]
         [SerializeField] AudioClip popSound;
 
         Phase phase = Phase.Waiting;
@@ -134,7 +138,7 @@ namespace MHK.Powerups
 
         bool Underground => phase == Phase.Digging || phase == Phase.Surfacing;
 
-        /// <summary>The dig <paramref name="kart"/> steers right now: underground and moved by this client. Null for none.</summary>
+        /// <summary>The dig the kart is steering right now, or null. Only finds karts that this client moves.</summary>
         internal static MolehillPowerup DigOf(Kart kart)
         {
             for (var i = 0; i < digging.Count; i++)
@@ -142,22 +146,18 @@ namespace MHK.Powerups
             return null;
         }
 
-        /// <summary>Flat direction the dig heads in.</summary>
         internal Vector3 Heading => tunnel.Heading;
-        /// <summary>Ground point of the dig's head (under the kart).</summary>
+        /// <summary>Point on the ground above the digging kart.</summary>
         internal Vector3 Head => tunnel.Ground;
-        /// <summary>Underground speed (m/s).</summary>
         internal float Speed => speed;
-        /// <summary>Distance (m) left to dig.</summary>
         internal float Remaining => Mathf.Max(0f, digDistance - travelled);
-        /// <summary>Turn rate at full steering (degrees per second).</summary>
+        /// <summary>Degrees per second at full steering.</summary>
         internal float TurnRate => turnRate;
-        /// <summary>Current turn rate as a share of <see cref="TurnRate"/> (+ = right): the "wheel" the steering keys move underground.</summary>
+        /// <summary>Current turn rate as a share of <see cref="TurnRate"/>. Positive is right.</summary>
         internal float SteerShare => turnRate > 0f ? yawRate / turnRate : 0f;
-        /// <summary>Share of <see cref="TurnRate"/> the turn rate moves in <paramref name="seconds"/>, pressing or releasing alike.</summary>
+        /// <summary>How far <see cref="SteerShare"/> can move in the given time.</summary>
         internal float SteerShareStep(float seconds) => seconds / Mathf.Max(MinTime, turnResponse);
 
-        /// <summary>Underground speed (m/s) of a kart that digs in at <paramref name="entrySpeed"/> with speed scale <paramref name="speedScale"/>.</summary>
         internal float UndergroundSpeed(float entrySpeed, float speedScale) => Mathf.Max(entrySpeed * entrySpeedFactor, digSpeed * speedScale);
 
         protected override void OnLaunch()
@@ -179,7 +179,6 @@ namespace MHK.Powerups
             if (Underground) RestoreOwner();
         }
 
-        // Respawned while underground (out of the world, manual respawn): drop out of the dig on the spot.
         void OnOwnerRespawned(Kart k)
         {
             if (!Underground) return;
@@ -187,7 +186,6 @@ namespace MHK.Powerups
             EndDig();
         }
 
-        // Moves its owner through the physics step: a remote use cannot be caught up step by step.
         protected internal override bool FastForwards => false;
 
         protected override void Step(float dt)
@@ -213,7 +211,6 @@ namespace MHK.Powerups
             }
         }
 
-        // Visual sink as a delta on the visual's local position (composes with KartQuake and others).
         void LateUpdate()
         {
             if (visualRoot == null) return;
@@ -304,7 +301,6 @@ namespace MHK.Powerups
             yawRate = Mathf.MoveTowards(yawRate, SteerInput() * turnRate, turnRate / Mathf.Max(MinTime, turnResponse) * dt);
             tunnel.Turn(yawRate * dt);
 
-            // The checks run surfaceClearance ahead of the kart, so it stops that far before any edge or wall.
             var advance = Mathf.Min(speed * dt, Mathf.Max(0f, digDistance - travelled));
             var reach = advance + surfaceClearance;
             var clear = tunnel.Probe(reach);
@@ -346,8 +342,6 @@ namespace MHK.Powerups
             ClearTrails();
         }
 
-        // A remote racer digs on its own client: here the mound follows its stand-in, which its states move underground.
-        // It surfaces after the dig distance or once those states no longer list the tunnel effect.
         void FollowRemoteOwner(float dt)
         {
             var kt = Owner.transform;
@@ -475,7 +469,6 @@ namespace MHK.Powerups
             }
         }
 
-        // Right above the head: straight up. Beside it: thrown to that side with a little roll away from the head.
         void Launch(Kart k, Vector3 flat, float dist, Vector3 right)
         {
             var normal = tunnel.Normal;

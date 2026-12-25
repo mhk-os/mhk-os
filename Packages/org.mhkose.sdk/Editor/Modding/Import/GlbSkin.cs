@@ -7,13 +7,9 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// Skins of one import: skinned renderers bound to the joint nodes (joints outside the scene bind to the root),
-    /// per-vertex weights merged per joint, sorted and normalised, and the inverse bind matrices.
-    /// </summary>
+    /// <summary>Creates skinned renderers with their bones and weights.</summary>
     static class GlbSkin
     {
-        /// <summary>A skinned renderer on <paramref name="go"/> drawing <paramref name="mesh"/> with the joints of skin <paramref name="skinIndex"/>.</summary>
         public static SkinnedMeshRenderer CreateRenderer(GlbImport g, GameObject go, Mesh mesh, int skinIndex)
         {
             var smr = go.AddComponent<SkinnedMeshRenderer>();
@@ -57,8 +53,7 @@ namespace MHK.Editor.Modding.Import
         }
 
         /// <summary>
-        /// Sets up to four weights per vertex: slots sharing a joint are merged, joints outside the skin dropped, the
-        /// rest sorted by weight and normalised. Vertices without weight bind fully to bone 0.
+        /// Keeps the strongest four weights of each vertex. Vertices without a weight follow the first bone.
         /// </summary>
         public static void SetBoneWeights(GlbImport g, Mesh mesh, List<int> joints, List<float> weights, int boneCount, int meshIndex)
         {
@@ -109,7 +104,7 @@ namespace MHK.Editor.Modding.Import
             return 1f;
         }
 
-        /// <summary>Inverse bind matrices of skin <paramref name="skinIndex"/> in Unity space (identity when missing).</summary>
+        /// <summary>Identity for bones without a matrix.</summary>
         public static Matrix4x4[] Bindposes(GlbImport g, int skinIndex)
         {
             var skin = (JObject)g.json["skins"][skinIndex];

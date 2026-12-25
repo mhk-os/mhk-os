@@ -7,26 +7,20 @@ using UnityEngine;
 namespace MHK.Online
 {
     /// <summary>
-    /// Player profiles and the score ranking (docs/protocol.md, profiles and score): the players list, the ranking,
-    /// mini-profiles, an account's time-trial runs and the own listing. Names shown in lists get their rank from a cache
-    /// of summaries: <see cref="Want"/> the account ids on screen, they are fetched in batches of up to 100 on the next
-    /// frame (again after <see cref="SummaryMaxAge"/>), <see cref="Changed"/> fires when new ones arrived and
-    /// <see cref="TryGetSummary"/> reads them. The cache starts over when the logged-in account or its role changes (moderators
-    /// also see disabled accounts). Main thread only; failures are results, never exceptions.
+    /// Fetches player profiles and the score ranking. Screens ask for the players they show with <see cref="Want"/> and read
+    /// them with <see cref="TryGetSummary"/> after <see cref="Changed"/>. Use it only on the main thread.
     /// </summary>
     public static partial class OnlineProfiles
     {
-        /// <summary>Seconds a cached summary counts as fresh; <see cref="Want"/> asks again after that.</summary>
+        /// <summary>Seconds until <see cref="Want"/> fetches a cached summary again.</summary>
         public const float SummaryMaxAge = 60f;
-        /// <summary>Seconds <see cref="Get"/> answers from its cache.</summary>
+        /// <summary>Seconds until <see cref="Get"/> fetches a cached profile again.</summary>
         public const float ProfileMaxAge = 20f;
-        // Seconds before ids are asked again after a failed batch (offline, server error).
         const float RetryAfterFailure = 15f;
 
-        /// <summary>Summaries arrived (<see cref="TryGetSummary"/> may say something new).</summary>
+        /// <summary>Raised when new summaries arrived.</summary>
         public static event Action Changed;
 
-        // Summary by account id with the time it arrived; a null summary is an id the server did not know (or failed).
         [AutoStaticsCleanup] static Dictionary<long, (PlayerSummary summary, float at)> summaries;
         [AutoStaticsCleanup] static Dictionary<long, (PlayerProfile profile, float at)> profiles;
         [AutoStaticsCleanup] static Dictionary<long, Task<OnlineResult<PlayerProfile>>> profileRequests;
@@ -34,7 +28,7 @@ namespace MHK.Online
         [AutoStaticsCleanup] static bool flushScheduled;
         [AutoStaticsCleanup] static (ulong account, bool moderator) cacheFor;
 
-        /// <summary>Listed accounts (<paramref name="limit"/> 1-100) matching <paramref name="search"/>, in <paramref name="sort"/> order.</summary>
+        /// <summary>Lists the accounts that allow it. An empty search matches all of them.</summary>
         public static async Task<OnlineResult<PlayerPage>> ListPlayers(int offset, int limit, string search, PlayerSort sort)
         {
             var request = new PlayerListRequest { offset = Mathf.Max(0, offset), limit = Limit(limit), search = Search(search), sort = sort };
@@ -43,7 +37,7 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>Ranked accounts (<paramref name="limit"/> 1-100) matching <paramref name="search"/>, with the logged-in account's row.</summary>
+        /// <summary>Lists accounts by score, together with the logged-in account's own row.</summary>
         public static async Task<OnlineResult<PlayerPage>> ScoreLeaderboard(int offset, int limit, string search)
         {
             var request = new PlayerListRequest { offset = Mathf.Max(0, offset), limit = Limit(limit), search = Search(search) };
@@ -52,7 +46,7 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>The summaries of up to 100 <paramref name="accountIds"/> (unknown ones are left out), also into the cache.</summary>
+        /// <summary>Fetches the summaries of the first <see cref="PlayerSummary.MaxList"/> accounts and leaves out unknown ones.</summary>
         public static async Task<OnlineResult<List<PlayerSummary>>> GetMany(IReadOnlyList<long> accountIds)
         {
             var request = new GetProfilesRequest();
@@ -64,10 +58,7 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>
-        /// The mini-profile of <paramref name="accountId"/>: from the cache while it is younger than
-        /// <see cref="ProfileMaxAge"/> (unless <paramref name="fresh"/>), one request however often it is asked for.
-        /// </summary>
+        /// <summary>Gets a profile from the cache or the server. With <paramref name="fresh"/> it skips the cache.</summary>
         public static Task<OnlineResult<PlayerProfile>> Get(long accountId, bool fresh = false)
         {
             Validate();
@@ -99,14 +90,14 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>Runs of <paramref name="accountId"/> on every board (<paramref name="limit"/> 1-100), newest upload first.</summary>
+        /// <summary>Lists an account's runs on every board, with the latest upload first.</summary>
         public static Task<OnlineResult<(int total, List<RunEntry> runs)>> PlayerRuns(long accountId, int offset, int limit)
         {
             var request = new IdPageRequest { id = accountId, offset = Mathf.Max(0, offset), limit = (ushort)Mathf.Clamp(limit, 1, LeaderboardPage.MaxLimit) };
             return OnlineService.Call(MessageType.PlayerRuns, request.Write, ModListFlaggedRequest.ReadAnswer, false);
         }
 
-        /// <summary>Shows the logged-in account in the players list (or takes it off). Its cached profile follows.</summary>
+        /// <summary>Sets whether the logged-in account appears in the players list.</summary>
         public static async Task<OnlineResult> SetListed(bool listed)
         {
             var r = await OnlineService.Call(MessageType.SetProfileListed, w => w.Bool(listed), true);
@@ -115,7 +106,7 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>The cached summary of <paramref name="accountId"/> (of any age), false when none arrived.</summary>
+        /// <summary>Reads a summary from the cache, no matter how old it is.</summary>
         public static bool TryGetSummary(long accountId, out PlayerSummary summary)
         {
             Validate();
@@ -123,7 +114,7 @@ namespace MHK.Online
             return summaries != null && summaries.TryGetValue(accountId, out var e) && (summary = e.summary) != null;
         }
 
-        /// <summary>Fetches the summary of <paramref name="accountId"/> when it is missing or stale (0 = AI or nobody: ignored).</summary>
+        /// <summary>Fetches a summary on the next frame if it is missing or old. Ignores the id 0, which AI karts have.</summary>
         public static void Want(long accountId)
         {
             if (accountId <= 0) return;
@@ -136,14 +127,13 @@ namespace MHK.Online
             FlushAsync().ContinueWith(t => Debug.LogException(t.Exception), TaskContinuationOptions.OnlyOnFaulted);
         }
 
-        /// <summary>Drops what is cached of <paramref name="accountId"/> (after a moderator changed the account).</summary>
+        /// <summary>Removes an account from the cache, for example after a moderator changed it.</summary>
         public static void Invalidate(long accountId)
         {
             summaries?.Remove(accountId);
             profiles?.Remove(accountId);
         }
 
-        // Everything asked for during this frame goes out together, 100 ids per request.
         static async Task FlushAsync()
         {
             await Awaitable.NextFrameAsync();
@@ -171,14 +161,11 @@ namespace MHK.Online
             foreach (var id in ids)
             {
                 if (answered.Contains(id)) continue;
-                // Unknown ids wait a full age before they are asked again; after a failure the old summary stays and
-                // is asked again soon.
                 summaries.TryGetValue(id, out var old);
                 summaries[id] = r.Ok ? ((PlayerSummary)null, now) : (old.summary, now - SummaryMaxAge + RetryAfterFailure);
             }
         }
 
-        // Stores answered summaries (and the own ranking row) and tells the screens.
         static void Remember(List<PlayerSummary> players, PlayerSummary mine)
         {
             Validate();
@@ -190,7 +177,6 @@ namespace MHK.Online
             Changed?.Invoke();
         }
 
-        // Another account or role sees other things (disabled accounts, moderation fields): start over.
         static void Validate()
         {
             var me = OnlineService.Account;

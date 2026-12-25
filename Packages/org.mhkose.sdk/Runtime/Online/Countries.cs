@@ -4,13 +4,10 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// ISO 3166-1 alpha-2 countries with short English names, sorted by name (accents ignored), for the account's
-    /// country picker. The server accepts exactly these codes (or empty: the country detected from the IP).
-    /// </summary>
+    /// <summary>Countries by their ISO 3166-1 alpha-2 code. The server accepts exactly these codes.</summary>
     public static class Countries
     {
-        /// <summary>Every assigned code and its name, by name.</summary>
+        /// <summary>All countries sorted by their English name.</summary>
         public static readonly IReadOnlyList<(string code, string name)> All = new (string, string)[]
         {
             ("AF", "Afghanistan"),
@@ -264,20 +261,18 @@ namespace MHK.Online
             ("ZW", "Zimbabwe"),
         };
 
-        // Built once from the constant table: nothing to reset between play sessions.
         [NoAutoStaticsCleanup] static Dictionary<string, string> byCode;
 
-        /// <summary>Name of <paramref name="code"/> (any case), or the code itself when unknown, empty for empty.</summary>
+        /// <summary>Returns the country's name, or the code itself if it is unknown.</summary>
         public static string Name(string code)
         {
             if (string.IsNullOrEmpty(code)) return "";
             return Lookup().TryGetValue(code, out var name) ? name : code.ToUpperInvariant();
         }
 
-        /// <summary>Whether <paramref name="code"/> (any case) is an assigned ISO 3166-1 alpha-2 code.</summary>
         public static bool IsKnown(string code) => !string.IsNullOrEmpty(code) && Lookup().ContainsKey(code);
 
-        /// <summary>Position of <paramref name="code"/> (any case) in <see cref="All"/>, -1 when unknown.</summary>
+        /// <summary>Returns the position in <see cref="All"/>, -1 if the code is unknown.</summary>
         public static int IndexOf(string code)
         {
             if (string.IsNullOrEmpty(code)) return -1;
@@ -286,10 +281,7 @@ namespace MHK.Online
             return -1;
         }
 
-        /// <summary>
-        /// Leaderboard continent of <paramref name="code"/> (any case): <c>AF AN AS EU NA OC SA</c> as the server's geo
-        /// table places it (RU, TR and CY in Europe), empty when unknown.
-        /// </summary>
+        /// <summary>Returns the two-letter continent code that the leaderboards use, empty if the country is unknown.</summary>
         public static string Continent(string code)
         {
             if (string.IsNullOrEmpty(code)) return "";
@@ -304,7 +296,7 @@ namespace MHK.Online
             return continentByCode.TryGetValue(code, out var found) ? found : "";
         }
 
-        // Same table as the server's internal/geo/countries.go; keep both in step.
+        /// <summary>Has to match the table in internal/geo/countries.go on the server.</summary>
         static readonly (string continent, string codes)[] ContinentCodes =
         {
             ("AF", "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW"),
@@ -316,7 +308,6 @@ namespace MHK.Online
             ("SA", "AR BO BR CL CO EC FK GF GY PE PY SR UY VE"),
         };
 
-        // Built once from the constant table: nothing to reset between play sessions.
         [NoAutoStaticsCleanup] static Dictionary<string, string> continentByCode;
 
         static Dictionary<string, string> Lookup()

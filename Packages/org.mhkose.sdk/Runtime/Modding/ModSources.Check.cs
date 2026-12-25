@@ -10,15 +10,15 @@ namespace MHK.Modding
 {
     public static partial class ModSources
     {
-        /// <summary>The release description every mod release carries, kept in the installed mod folder too.</summary>
+        /// <summary>Describes a mod. Every mod release has this file and the game saves it in the installed folder.</summary>
         public const string ManifestFile = "mod.json";
-        /// <summary>Repository and release tag of a mod or asset pack this game installed. Folders without it are manual installs.</summary>
+        /// <summary>Records the release a folder was installed from. A folder without it was installed by hand.</summary>
         public const string SourceFile = "source.json";
 
         const float ProgressSeconds = 0.1f;
         const int MaxErrorLength = 120;
 
-        /// <summary>A compatible release: its zip for this platform, mod.json of a mod, pack.json (when published) of an asset pack.</summary>
+        /// <summary>A release this game can install. <c>pack</c> is null if an asset pack's release has no separate pack.json.</summary>
         internal sealed class Release
         {
             public Kind kind;
@@ -28,7 +28,7 @@ namespace MHK.Modding
             public long zipId, zipSize;
         }
 
-        /// <summary>A check or install failed: the state to show and a one-line reason.</summary>
+        /// <summary>A failed check or install. The message is shown to the player.</summary>
         internal sealed class SourceException : Exception
         {
             public readonly State state;
@@ -83,8 +83,6 @@ namespace MHK.Modding
             s.downloadBytes = s.latest?.zipSize ?? 0;
         }
 
-        // Releases are ordered by publication time. The first usable mod.json tells whether the newest is made for a
-        // newer or older game; the first with this game's mod API level and this platform's zip is the one to install.
         static async Awaitable ChooseModAsync(Source s, GitHubRelease[] releases, RepoCache cache, CancellationToken ct)
         {
             var target = ModSdk.CurrentBuildTarget;
@@ -112,7 +110,7 @@ namespace MHK.Modding
             }
             cache.manifests.RemoveAll(m => !keep.Contains(m.assetId));
             s.newestNeedsNewerGame = newest != null && ModSdk.Level(newest.sdkApi) > ModSdk.ApiLevel;
-            s.newestNeedsModUpdate = newest != null && ModSdk.Level(newest.sdkApi) < ModSdk.ApiLevel;
+            s.newestNeedsModUpdate = newest != null && ModSdk.Level(newest.sdkApi) < ModSdk.OldestApiLevel;
             var described = s.latest != null ? s.latest.manifest : newest;
             if (described != null) Describe(s, described.packId, described.title, described.description);
         }
@@ -124,12 +122,11 @@ namespace MHK.Modding
             if (description != null) s.description = description;
         }
 
-        // A kept partial download of the release to install makes the source Paused.
+        /// <summary>An installed mod that works stays up to date when none of the listed releases fits this game anymore.</summary>
         static State Evaluate(Source s)
         {
             if (s.latest == null)
             {
-                // Older games can outlive every compatible release on GitHub's first page.
                 if (s.kind == Kind.Mod && s.installed && !s.installedModProblem) return State.UpToDate;
                 return s.newestNeedsNewerGame ? State.NeedsNewerGame : s.newestNeedsModUpdate ? State.NeedsModUpdate : State.NoRelease;
             }
@@ -152,7 +149,7 @@ namespace MHK.Modding
             });
         }
 
-        // A rebuild of the same mod commit only matters if this game cannot use the installed copy.
+        /// <summary>A mod this game can't load counts as outdated, so a rebuild of the same commit can replace it.</summary>
         static bool IsInstalled(Source s, Release latest)
         {
             if (latest.kind == Kind.AssetPack)
@@ -168,7 +165,10 @@ namespace MHK.Modding
             return string.Compare(a, 0, b, 0, ShortSha, StringComparison.OrdinalIgnoreCase) == 0;
         }
 
-        // Only a download from this session can be waiting for Apply. Other builds share the Mods folder.
+        /// <summary>
+        /// A mod's pending folder counts only if this session installed it, because other builds of the game share the Mods
+        /// folder.
+        /// </summary>
         static void RefreshInstalled(Source s)
         {
             s.installed = s.managed = false;
@@ -205,7 +205,6 @@ namespace MHK.Modding
             return true;
         }
 
-        // An added source's kind, pack id, title and description: from its last check, else from the folder it installed.
         static void RememberPackId(Source s)
         {
             var cache = RepoCache.Load(s.repo);

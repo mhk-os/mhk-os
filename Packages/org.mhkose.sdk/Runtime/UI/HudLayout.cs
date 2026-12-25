@@ -6,10 +6,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Applies the HUD part of a <see cref="UiLayoutSettings"/> to a RaceHud.uxml tree: moves (translate), scales and fades
-    /// the elements named by <see cref="ElementName"/>. An element that was never placed keeps its stylesheet place and,
-    /// at scale 1, gets no styles. The minimap keeps its own size (<see cref="ScalesBox"/>). Shared by the race HUD and
-    /// the UI Layout screen. Positions are in the HUD element's coordinates (UI reference pixels).
+    /// Applies the player's UI layout to the HUD elements. Elements the player never moved keep the place from the
+    /// stylesheet.
     /// </summary>
     public sealed class HudLayout
     {
@@ -19,8 +17,7 @@ namespace MHK.UI
         readonly float ghostOpacity;
 
         /// <summary>
-        /// Binds the elements below <paramref name="hud"/>. <paramref name="ghostOpacity"/> above 0 draws hidden elements
-        /// with that opacity instead of hiding them (UI Layout screen).
+        /// A <paramref name="ghostOpacity"/> above 0 draws hidden elements with that opacity. The UI Layout screen uses it.
         /// </summary>
         public HudLayout(VisualElement hud, float ghostOpacity = 0f)
         {
@@ -36,10 +33,8 @@ namespace MHK.UI
             hud.RegisterCallback<GeometryChangedEvent>(_ => PlaceAll());
         }
 
-        /// <summary>Size of the HUD (the race screen inside the safe area).</summary>
         public Vector2 ScreenSize => hud.layout.size;
 
-        /// <summary>Name of the RaceHud.uxml element of <paramref name="type"/>.</summary>
         public static string ElementName(HudElementType type) => type switch
         {
             HudElementType.Position => "position",
@@ -60,25 +55,14 @@ namespace MHK.UI
             _ => "flash-slot",
         };
 
-        /// <summary>The element's scale sizes its own box (the minimap) instead of scaling it as a picture.</summary>
+        /// <summary>True when scaling changes the size of the element's box. Other elements are scaled as a picture.</summary>
         public static bool ScalesBox(HudElementType type) => type == HudElementType.Minimap;
 
-        /// <summary>The element of <paramref name="type"/>, null when the tree has none.</summary>
-        public VisualElement Element(HudElementType type) => elements[(int)type];
-
-        /// <summary>Applies every HUD element of <paramref name="layout"/> (its defaults for touch controls on or off, <paramref name="touch"/>).</summary>
         public void ApplyAll(UiLayoutSettings layout, bool touch)
         {
             for (var i = 0; i < elements.Length; i++) Apply(layout.Hud(UiLayoutSettings.HudTypes[i], touch));
         }
 
-        /// <summary>Applies the HUD elements in <paramref name="layout"/>.</summary>
-        public void ApplyAll(IReadOnlyList<HudElementSetup> layout)
-        {
-            for (var i = 0; i < layout.Count; i++) Apply(layout[i]);
-        }
-
-        /// <summary>Shows, fades and places the element of <paramref name="setup"/> (again after a change).</summary>
         public void Apply(HudElementSetup setup)
         {
             var i = (int)setup.type;
@@ -94,7 +78,7 @@ namespace MHK.UI
             Place(i);
         }
 
-        /// <summary>The element's rectangle as drawn (place and scale), in HUD coordinates. Zero when it has none.</summary>
+        /// <summary>The element's rectangle as drawn, in HUD coordinates. Zero when it has none.</summary>
         public Rect Bounds(HudElementType type)
         {
             var i = (int)type;
@@ -106,8 +90,8 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// Places <paramref name="setup"/> so its drawn rectangle is <paramref name="rect"/> (HUD coordinates, at its current
-        /// scale): the anchor is the screen third its centre is in, per axis.
+        /// Moves the element to <paramref name="rect"/> in HUD coordinates and anchors it to the screen third that holds its
+        /// centre.
         /// </summary>
         public static void Anchor(HudElementSetup setup, Rect rect, Vector2 screen)
         {
@@ -145,8 +129,6 @@ namespace MHK.UI
         static Vector2 Scale(HudElementSetup s) =>
             ScalesBox(s.type) ? Vector2.one : new Vector2(Mathf.Max(0.01f, s.scale.x), Mathf.Max(0.01f, s.scale.y));
 
-        // Top left corner of the drawn element: its anchor point sits at the screen anchor point plus the offset. An element
-        // scaled without a place keeps the point of its default rectangle that is nearest to its screen third.
         static Vector2 Target(HudElementSetup s, Vector2 natural, Vector2 size, Vector2 k, Vector2 screen)
         {
             var drawn = Vector2.Scale(size, k);
@@ -159,7 +141,6 @@ namespace MHK.UI
 
         static float Third(float v, float length) => v < length / 3f ? 0f : v > length * 2f / 3f ? 1f : 0.5f;
 
-        // Layout position below the HUD element without transforms (fly-in, pops and the layout's own translate).
         bool TryNatural(VisualElement e, out Vector2 position, out Vector2 size)
         {
             position = Vector2.zero;

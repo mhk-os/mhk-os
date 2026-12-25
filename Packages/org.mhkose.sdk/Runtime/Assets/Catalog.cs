@@ -8,18 +8,17 @@ using UnityEngine;
 
 namespace MHK.Assets
 {
-    /// <summary>The registered asset indexes of the loaded content (the player's and one per loaded mod bundle) and where their files are.</summary>
+    /// <summary>Looks up replaceable assets of the game and all loaded mods by virtual path.</summary>
     static partial class Catalog
     {
-        /// <summary>One registered index: its loose folder (holding &lt;entry.path&gt;) and its content bundle for scene-only entries.</summary>
         internal sealed class Source
         {
             public PackAssetIndex index;
+            /// <summary>Folder with the real files if the index is loose.</summary>
             public string looseRoot;
             public AssetBundle bundle;
         }
 
-        /// <summary>An entry of a registered index.</summary>
         internal readonly struct Located
         {
             public readonly Source source;
@@ -44,7 +43,6 @@ namespace MHK.Assets
 
         internal static IReadOnlyList<Source> Sources => sources;
 
-        /// <summary>Registers the player's index and the index of the base content and every enabled bundle-loaded mod.</summary>
         internal static void Register()
         {
             Clear();
@@ -103,15 +101,13 @@ namespace MHK.Assets
 
         internal static IEnumerable<string> AllPaths() => byPath.Keys;
 
-        /// <summary>Entries only the scene at <paramref name="scenePath"/> (and maybe others) uses, empty when none.</summary>
+        /// <summary>Entries that this scene uses and nothing outside of scenes does.</summary>
         internal static IReadOnlyList<Located> SceneEntries(string scenePath) =>
             scenePath != null && byScene.TryGetValue(scenePath, out var list) ? list : Array.Empty<Located>();
 
-        internal static bool IsSceneOnly(in PackAssetIndex.Entry e) => e.scenes != null && e.scenes.Length > 0;
-
         /// <summary>
-        /// The file that replaces <paramref name="path"/>: the highest enabled asset pack's, else the loose file next to
-        /// <paramref name="source"/>'s bundle when its index is loose. Null when the bundled asset stays.
+        /// The file to load for a virtual path, from an asset pack or else from the mod's Assets folder. Null if the bundled
+        /// asset is used.
         /// </summary>
         internal static string WinningFile(string path, Source source)
         {
@@ -122,7 +118,7 @@ namespace MHK.Assets
             return File.Exists(loose) ? loose : null;
         }
 
-        /// <summary>The asset of an entry: its reference, else (scene-only) loaded from the content bundle by name.</summary>
+        /// <summary>The asset of an entry, loaded from the bundle if only scenes use it.</summary>
         internal static UnityEngine.Object Load(in Located at)
         {
             var e = at.Entry;

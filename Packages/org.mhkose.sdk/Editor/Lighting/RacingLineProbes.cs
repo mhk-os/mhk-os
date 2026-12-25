@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>Light-probe rings along every racing line of a track.</summary>
+    /// <summary>Places light probes along every racing line of a track.</summary>
     internal static class RacingLineProbes
     {
         const string ProbeGroupName = "Light Probes";
@@ -16,9 +16,8 @@ namespace MHK.Editor.Lighting
         const float MergeCellMargin = 1.01f;
 
         /// <summary>
-        /// Samples every TrackPath under <paramref name="root"/> every probe spacing and writes probe rings (centre and
-        /// both sides, at each probe height above the ground) to the track's light-probe group. Returns the centre points.
-        /// The ground is the higher of collision and visual geometry: a probe under a visual road would bake fully shadowed.
+        /// Replaces the probes of the track's light probe group and returns the sampled points on the racing lines.
+        /// Visible geometry counts as ground too, because a probe under a visible road would be baked in full shadow.
         /// </summary>
         public static List<Vector3> Place(Transform root, TrackBakeSettings settings, out int probeCount)
         {
@@ -87,7 +86,6 @@ namespace MHK.Editor.Lighting
                 var p = ground + side * offset;
                 if (offset != 0f)
                 {
-                    // Walls between the centre and the side, checked at kart height (lower, camber and kerbs would drop side probes).
                     var up = Vector3.up * settings.ProbeWallCheckHeight;
                     if (Physics.Linecast(ground + up, p + up, Physics.AllLayers, QueryTriggerInteraction.Ignore)) continue;
                     p = Ground(p, settings);
@@ -123,7 +121,6 @@ namespace MHK.Editor.Lighting
             return child;
         }
 
-        // Probes closer than the merge distance to an earlier one are dropped, found through a grid of merge-sized cells.
         sealed class ProbeSet
         {
             public readonly List<Vector3> Positions = new();

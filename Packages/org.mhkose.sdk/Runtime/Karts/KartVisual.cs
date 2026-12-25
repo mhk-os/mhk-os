@@ -6,10 +6,7 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Visual side of a kart, live or ghost (read through IKartView): poses wheels and body, drives the driver animation
-    /// and shows effect visuals. Actions are reported through events so ghost recording can replay them.
-    /// </summary>
+    /// <summary>Shows a kart and its driver, live or as a ghost.</summary>
     public class KartVisual : MonoBehaviour
     {
         const float SteerSmoothingSeconds = 0.15f;
@@ -35,41 +32,34 @@ namespace MHK.Karts
         KartEngine engine;
         KartGlitch glitch;
         Effects.DizzyStars stars;
-        // Running effects that play the Dizzy animation. The stars circle the driver's head while there is one.
         int dazedEffects;
         float wheelRoll;
         float shownWheelAngleDeg, shownSteer;
         float dropTime;
-        int animationPauses, posePauses;
+        int animationPauses;
 
-        /// <summary>Wheels and seat of the kart model. Null without a kart prefab or KartModel.</summary>
+        /// <summary>Null without a kart model.</summary>
         public KartModel Model => model;
-        /// <summary>Animator of the driver, null without one.</summary>
+        /// <summary>Null without a driver.</summary>
         public CharacterAnimator DriverAnimator => animator;
-        /// <summary>Animator of the kart model, null when it has no animations.</summary>
+        /// <summary>Null when the kart model has no animations.</summary>
         public CharacterAnimator KartAnimator => kartAnimator;
 
         /// <summary>
-        /// Child of this visual holding the kart model, the driver, held items and effect attachments, moved by the
-        /// visual-only body bob. This visual itself has the pose without it, which is where gameplay reads mount points.
+        /// Holds the kart model, driver and attached effects, and moves with the body bob. Gameplay reads mount
+        /// points from this visual itself.
         /// </summary>
         public Transform Body => body;
 
-        /// <summary>An action animation was started (role, hold): by the kart's own logic or <see cref="PlayRecordedAction"/>.</summary>
+        /// <summary>Raised with the role and whether the action is held.</summary>
         public event Action<CharacterAnimRole, bool> ActionPlayed;
-        /// <summary>A held action animation was released.</summary>
         public event Action<CharacterAnimRole> ActionReleased;
-        /// <summary>Driver and kart model cut to their rest pose (respawn).</summary>
+        /// <summary>Raised when driver and kart cut to their rest pose after a respawn.</summary>
         public event Action PoseSnapped;
 
-        /// <summary>Opacity drawn now.</summary>
         public float ShownOpacity => seeThrough != null ? seeThrough.ShownOpacity : 1f;
 
-        /// <summary>
-        /// Top centre of the seated driver as it is drawn now (highest point of its mesh renderers' bounds, horizontally
-        /// at their centre), in <see cref="Body"/> space, so items floating above the head fit small and big characters
-        /// alike. False when the kart has no visible driver.
-        /// </summary>
+        /// <summary>Top of the driver's head in the space of the body. Returns false without a visible driver.</summary>
         public bool TryGetDriverTop(out Vector3 localTop)
         {
             localTop = default;
@@ -88,10 +78,6 @@ namespace MHK.Karts
             return found;
         }
 
-        /// <summary>
-        /// Shows or hides every renderer below this visual on an active GameObject (gathered at each call into a reused
-        /// list, so attachments added since the last call are included).
-        /// </summary>
         public void SetRenderersVisible(bool visible)
         {
             GetComponentsInChildren(false, visibleScratch);
@@ -99,18 +85,12 @@ namespace MHK.Karts
             visibleScratch.Clear();
         }
 
-        /// <summary>Switches the headlights on or off (a kart's <see cref="Kart.SetHeadlights"/>, a ghost's recording).</summary>
         public void SetHeadlights(bool on) => headlights.SetOn(on);
 
-        /// <summary>Builds the visual of a live kart (child "Visual" of the kart), wearing its racer's cosmetics.</summary>
         public static KartVisual Build(Kart kart, CharacterDefinition character, KartDefinition kartDef) =>
             Create(kart, kart, character, kartDef, kart.Setup?.cosmetics);
 
-        /// <summary>
-        /// Builds the visual of a replayed kart (a time-trial ghost) as child "Visual" of <paramref name="view"/>, wearing
-        /// the recorded <paramref name="cosmetics"/>: it shows the recorded state and triggers no action by itself (they
-        /// are replayed with <see cref="PlayRecordedAction"/>).
-        /// </summary>
+        /// <summary>Builds a ghost. It plays no actions by itself, they come from its recording.</summary>
         public static KartVisual BuildReplay(IKartView view, CharacterDefinition character, KartDefinition kartDef,
             IReadOnlyList<Cosmetics.CosmeticChoice> cosmetics) =>
             Create(view, null, character, kartDef, cosmetics);
@@ -129,12 +109,14 @@ namespace MHK.Karts
             return visual;
         }
 
+        /// <summary>
+        /// Glitch and headlights measure the model, so they have to be created before anything else joins the body.
+        /// </summary>
         void Assemble(CharacterDefinition character, KartDefinition kartDef, IReadOnlyList<Cosmetics.CosmeticChoice> cosmetics)
         {
             body = new GameObject("Body").transform;
             body.SetParent(transform, false);
             var session = GameRoot.Instance.Session;
-            // Drivers without cosmetics, of their racer or their own, are not measured.
             var rig = KartRigBuilder.Spawn(body, character, kartDef, session != null ? session.difficulty : Difficulty.Medium,
                 cosmetics is { Count: > 0 } ? cosmetics : null);
             model = rig.model;
@@ -142,7 +124,6 @@ namespace MHK.Karts
             kartAnimator = rig.kart;
             engine = rig.engine;
             glitch = new KartGlitch(body, model, animator != null ? animator.transform : null);
-            // Measured before anything else joins the body; switched off, so the effect tints below leave it out.
             var profile = kartDef != null && kartDef.physics != null ? kartDef.physics : GameRoot.Instance.Config.defaultPhysics;
             headlights = KartHeadlights.Build(this, view, body, model, animator != null ? animator.transform : null, profile);
             if (kart != null && Validation.UnknownContentGuard.IsPlaceholder(kart.Setup)) AddUnknownMarker();
@@ -164,7 +145,6 @@ namespace MHK.Karts
             kart.Collided += OnCollided;
         }
 
-        // Online: a stand-in for a character or kart this game does not have wears the '?' sign (fading with the kart).
         void AddUnknownMarker()
         {
             var prefab = GameRoot.Instance.Config.unknownContentMarker;
@@ -195,45 +175,37 @@ namespace MHK.Karts
             PoseSnapped?.Invoke();
         }
 
-        /// <summary>Replays a recorded action (ghosts): as <see cref="ActionPlayed"/> reported it.</summary>
         public void PlayRecordedAction(CharacterAnimRole role, bool hold) => PlayAction(role, hold);
 
-        /// <summary>Replays a recorded release (ghosts): as <see cref="ActionReleased"/> reported it.</summary>
         public void ReleaseRecordedAction(CharacterAnimRole role) => Release(role);
 
-        /// <summary>Replays a recorded snap to the rest pose (ghosts): as <see cref="PoseSnapped"/> reported it.</summary>
         public void SnapRecordedPose() => SnapPose();
 
-        /// <summary>Real-time length of an action on the driver and the kart model (the longer one), 0 if neither has a clip.</summary>
+        /// <summary>Length in seconds of the longer clip of driver and kart model, 0 when neither has one.</summary>
         public float ActionDuration(CharacterAnimRole role) =>
             Mathf.Max(animator != null ? animator.ActionDuration(role) : 0f, kartAnimator != null ? kartAnimator.ActionDuration(role) : 0f);
 
-        /// <summary>Holds the win or lose pose after the finish.</summary>
+        /// <summary>Holds the pose until it is released.</summary>
         public void PlayWin(bool won) => PlayAction(won ? CharacterAnimRole.Win : CharacterAnimRole.Lose, true);
 
-        /// <summary>Lets a held win or lose pose finish, so the driver drives on (a knocked-out kart becoming a ghost).</summary>
         public void ReleaseWin()
         {
             Release(CharacterAnimRole.Win);
             Release(CharacterAnimRole.Lose);
         }
 
-        // Effect-owned holds compose: ending an x-field must not resume a melt that is still running.
-        internal void SetAnimationPaused(bool paused, bool freezePose)
+        /// <summary>Pauses are counted, so each effect has to end its own.</summary>
+        internal void SetAnimationPaused(bool paused)
         {
             var wasPaused = animationPauses > 0;
             animationPauses += paused ? 1 : -1;
-            if (freezePose) posePauses += paused ? 1 : -1;
             var isPaused = animationPauses > 0;
             if (wasPaused == isPaused) return;
             if (animator != null) animator.SetPaused(isPaused);
             if (kartAnimator != null) kartAnimator.SetPaused(isPaused);
         }
 
-        /// <summary>
-        /// Driver and kart model animate (default) or freeze in their pose, for a ghost too far away to watch
-        /// (<see cref="CharacterAnimator.SetDormant"/>). Wheels, pose, opacity and tints stay live.
-        /// </summary>
+        /// <summary>Freezes the animations of a ghost too far away to watch. Wheels and opacity keep updating.</summary>
         public void SetAnimated(bool animated)
         {
             if (animator != null) animator.SetDormant(!animated);
@@ -250,9 +222,6 @@ namespace MHK.Karts
             kart.Collided -= OnCollided;
         }
 
-        // Stage flattening is the visual squash itself, not a character death animation. In particular Crushed may
-        // fall back to ShotDown on a driver without a crush clip. Item reactions keep their authored animation.
-        // Effect animations hold their last frame while the effect freezes or locks the kart and end with it.
         void OnEffectApplied(StatusEffectDefinition def, Kart source)
         {
             var stageFlatten = source == null && def.runOver && def.verticalScale < 1f;
@@ -268,7 +237,6 @@ namespace MHK.Karts
 
         static bool Dazes(StatusEffectDefinition def) => def.useCharacterAnimation && def.characterAnimation == CharacterAnimRole.Dizzy;
 
-        // Every driver gets the same stars (GameConfig.dizzyStars), also those without a Dizzy clip of their own.
         void ShowStars(bool show)
         {
             if (stars == null)
@@ -285,7 +253,6 @@ namespace MHK.Karts
 
         void OnRespawned(Kart k)
         {
-            // Cut to the rest pose instead of blending out of the fall or shot-down pose.
             SnapPose();
             PlayAction(CharacterAnimRole.Respawn);
         }
@@ -302,9 +269,8 @@ namespace MHK.Karts
         {
             if (view == null) return;
             var dt = Time.deltaTime;
-            // A pose hold (melting) freezes the model, not its spin about the kart or its return to forward.
-            UpdateBodyRotation(posePauses == 0 ? dt : 0f);
-            if (posePauses == 0)
+            UpdateBodyRotation(animationPauses == 0 ? dt : 0f);
+            if (animationPauses == 0)
             {
                 UpdateShownSteering(dt);
                 UpdateBodyPose(dt);
@@ -326,7 +292,6 @@ namespace MHK.Karts
         void UpdateBodyRotation(float dt)
         {
             var visualRotation = Quaternion.Euler(0f, view.SpinAngle, 0f);
-            // MHK2 drop: the frozen kart's pitch/roll is levelled out over the anim (× (1 − 4·animTime), drop plays ×1.25).
             var lead = driverAnimation.Lead;
             if (lead != null && lead.ActionRole == CharacterAnimRole.Drop)
             {
@@ -347,7 +312,6 @@ namespace MHK.Karts
             body.SetLocalPositionAndRotation(bodyBob.Offset, bodyBob.Rotation);
         }
 
-        // The body bob rides over bumps and its own hit's shake, other hits (spins, flattening, shot down) fade it out.
         bool HitAnimating() =>
             view.SpinAngle != 0f || Mathf.Abs(view.VerticalScale - 1f) > FlattenTolerance || PlaysHit(animator) || PlaysHit(kartAnimator);
 
@@ -356,7 +320,6 @@ namespace MHK.Karts
                       && a.ActionRole is (CharacterAnimRole.ShotDown or CharacterAnimRole.Drop or CharacterAnimRole.Respawn or CharacterAnimRole.Burning
                           or CharacterAnimRole.Crushed or CharacterAnimRole.PowerFail or CharacterAnimRole.Win or CharacterAnimRole.Lose);
 
-        // Computer drivers show their wheel smoothed so their steering taps do not flick the wheels and pose. Physics unchanged.
         void UpdateShownSteering(float dt)
         {
             var follow = view.IsHuman ? 1f : 1f - Mathf.Exp(-dt / SteerSmoothingSeconds);

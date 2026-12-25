@@ -2,16 +2,16 @@ using UnityEngine;
 
 namespace MHK.Lighting
 {
-    /// <summary>Flickers a light's intensity around its set value with smooth noise (torches, fires, candles).</summary>
+    /// <summary>Makes a light flicker like a torch or a candle.</summary>
     [RequireComponent(typeof(Light))]
+    [AddComponentMenu("MHK/Track/Light Flicker")]
     public class LightFlicker : MonoBehaviour
     {
-        [Tooltip("Share of the intensity that flickers (0.2 = 80 to 120 %).")]
+        [Tooltip("How much the brightness changes. At 0.2 it varies by 20 percent up and down.")]
         [Range(0f, 1f)] [SerializeField] float amount = 0.2f;
-        [Tooltip("Flicker speed (noise steps per second).")]
+        [Tooltip("How fast the light flickers, in changes per second.")]
         [SerializeField] float speed = 6f;
 
-        /// <summary>Range of the random noise row, so lights do not flicker in sync.</summary>
         const float SeedRange = 100f;
 
         Light lamp;

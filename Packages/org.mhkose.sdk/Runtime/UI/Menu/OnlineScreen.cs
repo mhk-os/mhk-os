@@ -11,24 +11,19 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Online play (Online.uxml). While logged out: Log in (the Account page). Logged in: one table of every public lobby
-    /// (mode, number, mod set, AI, engine class, players, phase; races first, then mod set,
-    /// without AI first, then number), a row joins its lobby. The side panel joins a private room by code and creates one. Content warnings (packs that differ from other
-    /// players'), refusals and why the player last left a lobby show in the status line. A room link
-    /// (<see cref="JoinLinks"/>) opens this page, which joins the room once logged in. The footer opens the Account and
-    /// Players pages.
+    /// Page with the public lobbies and private rooms. Room links open it and join once the player is logged in.
     /// </summary>
     public class OnlineScreen : MenuScreen
     {
-        [SerializeField, Tooltip("A row of the lobby table (Templates/OnlineInstanceRow.uxml).")]
+        [SerializeField, Tooltip("Row of the lobby table (Templates/OnlineInstanceRow.uxml).")]
         VisualTreeAsset instanceTemplate;
-        [SerializeField, Tooltip("Seconds between list refreshes while the page is open.")]
+        [SerializeField, Tooltip("Seconds between refreshes of the list while the page is open.")]
         float refreshSeconds = 5f;
 
         [Header("Texts")]
         [SerializeField] string loggedOutText = "Log in to race online.";
-        [SerializeField, Tooltip("{0} = room code.")] string linkLoginFormat = "Log in to join room {0}.";
-        [SerializeField, Tooltip("{0} = room code.")] string linkJoiningFormat = "Joining room {0}...";
+        [SerializeField, Tooltip("Status while a room link waits for the login. {0} is the room code.")] string linkLoginFormat = "Log in to join room {0}.";
+        [SerializeField, Tooltip("Status while joining from a room link. {0} is the room code.")] string linkJoiningFormat = "Joining room {0}...";
         [SerializeField] string loginText = "Log in";
         [SerializeField] string announcingText = "Sending your content to the server...";
         [SerializeField] string codePlaceholder = "Room code";
@@ -36,24 +31,20 @@ namespace MHK.UI
         [SerializeField] string kickedByOwnerText = "The room owner removed you.", kickedByModText = "A moderator removed you.";
         [SerializeField] string closedText = "The lobby closed.";
 
-        // Table width (px) below which the rows leave out the mod logos: the fixed columns, the set name and five logos.
         const float LogosMinWidth = 1180f;
 
-        // The lobby focused last while the game runs: the table opens on it.
         static long focusedLobby;
 
         readonly List<Button> rows = new();
-        // The table showed lobbies since the page opened.
         bool listed;
         List<LobbySummary> lobbies = new();
         bool busy, refreshing;
         IVisualElementScheduledItem refresh;
         Label statusLabel;
 
-        /// <summary>A room link arrived: this page now in the main menu, or when the menu starts next.</summary>
+        /// <summary>Opens this page now, or at the next start of the menu when it is not running.</summary>
         public static void OpenForLink()
         {
-            // The menu's backdrop track is the active scene in the main menu: look for the menu's own flow instead.
             var flow = MainFlow();
             if (flow == null || flow.Current == null)
             {
@@ -69,7 +60,7 @@ namespace MHK.UI
             flow.Show<OnlineScreen>();
         }
 
-        // The main menu's flow (the race pause overlay has no title screen).
+        /// <summary>The pause menu in a race also has a Menu Flow, but without a title screen.</summary>
         static MenuFlow MainFlow()
         {
             foreach (var f in FindObjectsByType<MenuFlow>(FindObjectsInactive.Exclude))
@@ -122,8 +113,6 @@ namespace MHK.UI
             statusLabel = null;
         }
 
-        // Up / Down walk the table row by row (the nearest-element navigation would also do, but the rows are one column);
-        // the room code field goes left to the focused lobby row.
         VisualElement Navigate(VisualElement from, NavigationMoveEvent.Direction d)
         {
             var code = Q<TextField>("code");
@@ -136,7 +125,6 @@ namespace MHK.UI
             return null;
         }
 
-        // The row focused last, else the first that can be joined.
         VisualElement LastRow()
         {
             foreach (var r in rows)
@@ -213,12 +201,10 @@ namespace MHK.UI
 
         static bool Joinable(LobbySummary l) => l != null && l.players < l.maxPlayers;
 
-        // One row per public lobby: races first, then mod set (category order), without AI first, then number.
         void FillRows(bool keepFocus)
         {
             var list = Q<VisualElement>("lobby-list");
             var focused = list.panel?.focusController?.focusedElement as Button;
-            // Keep the focus on the table across refreshes; the first list moves it from Create room to the table.
             var refocus = keepFocus && focused != null && (rows.Contains(focused) || (!listed && focused == Q<Button>("create")));
             list.Clear();
             rows.Clear();
@@ -252,7 +238,6 @@ namespace MHK.UI
             listed |= rows.Count > 0;
         }
 
-        // Position of a lobby's mod set in the category list (equal sets of races and battles share it).
         static int SetOrder(LobbySummary l)
         {
             var name = OnlineUi.SetName(l.packs);
@@ -314,7 +299,6 @@ namespace MHK.UI
             FillRows(true);
         }
 
-        /// <summary>Icon and short name of a lobby phase.</summary>
         public static (string icon, string text) PhaseOf(LobbyPhase phase) => phase switch
         {
             LobbyPhase.Waiting => ("hourglass_top", "Waiting"),
@@ -344,7 +328,7 @@ namespace MHK.UI
             Join(() => OnlineLobby.JoinByCode(text));
         }
 
-        /// <summary>A room link's code once logged in (the link may have arrived before the login).</summary>
+        /// <summary>Joins the room of a link once the player is logged in.</summary>
         internal void TryPendingJoin()
         {
             var code = OnlineLobby.PendingJoinCode;
@@ -364,8 +348,6 @@ namespace MHK.UI
             busy = false;
             if (statusLabel == null)
             {
-                // The player left the page while the join ran: they did not stay to play, so they leave the lobby again
-                // (else the next race would pull them out of whatever they do now).
                 if (r.Ok) _ = OnlineLobby.Leave();
                 return;
             }

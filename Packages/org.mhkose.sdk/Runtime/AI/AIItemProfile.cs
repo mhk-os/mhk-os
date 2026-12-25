@@ -6,43 +6,39 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>What an item does, as far as the AI's item use is concerned.</summary>
+    /// <summary>How computer drivers treat an item.</summary>
     internal enum AIItemKind
     {
-        /// <summary>No known behaviour component: used by its <see cref="PowerupDefinition.aiUsage"/> hint.</summary>
+        /// <summary>No known behaviour, so the powerup's AI usage setting decides.</summary>
         Unknown,
-        /// <summary>MHK2 homing missile: always hunts the race leader.</summary>
+        /// <summary>Always hunts the race leader.</summary>
         HomingMissile,
-        /// <summary>Track-routed shot that dynamically hunts the actual leader, even its owner.</summary>
+        /// <summary>Follows the track to the leader, even when that is its owner.</summary>
         LeaderChaser,
-        /// <summary>Straight 3D shot (beams, fireworks and TINcan rockets, soap bubbles).</summary>
+        /// <summary>Flies straight through the air.</summary>
         StraightShot,
-        /// <summary>Ground-following shot fired along the kart's facing (snowball).</summary>
+        /// <summary>Follows the ground in the direction the kart faces.</summary>
         GroundShot,
-        /// <summary>Ground shot that steers itself onto a selected kart.</summary>
+        /// <summary>Follows the ground and steers onto a chosen kart.</summary>
         HomingShot,
-        /// <summary>Rolling physics ball (glibber ball).</summary>
         Ball,
-        /// <summary>Lobbed onto the road a speed-dependent distance ahead (water bomb).</summary>
+        /// <summary>Lands on the road ahead, further away at higher speed.</summary>
         Lob,
-        /// <summary>Hits the nearest kart within a short radius (wooden hammer).</summary>
+        /// <summary>Hits the nearest kart close by.</summary>
         Melee,
-        /// <summary>Strikes selected karts directly, no flight (16-ton weight, bang-flash).</summary>
+        /// <summary>Strikes chosen karts without a flight.</summary>
         Targeted,
-        /// <summary>Field around the user that affects karts within a radius.</summary>
+        /// <summary>Affects karts around the user.</summary>
         Area,
-        /// <summary>Trap left on the track (x-field, mine, gum, spike strip, black hole, banana rain).</summary>
+        /// <summary>Stays on the track.</summary>
         Trap,
-        /// <summary>Effect on the user (turbo, blue light, shield, panzer, health pack).</summary>
+        /// <summary>Affects its user.</summary>
         Self,
-        /// <summary>The user digs ahead under the track (Hank's molehill), <see cref="AIItemProfile.Reach"/> is the dig distance.</summary>
+        /// <summary>Digs the user ahead under the track. <see cref="AIItemProfile.Reach"/> is the distance.</summary>
         Dig,
     }
 
-    /// <summary>
-    /// Description of an item for the AI, derived once per <see cref="PowerupDefinition"/> from the behaviour components
-    /// on its use prefab (a burst is described by its shot), so new items made from the same components need no code.
-    /// </summary>
+    /// <summary>Describes an item to computer drivers, read from the components on its use prefab.</summary>
     internal sealed partial class AIItemProfile
     {
         const float KartHalfWidth = 0.6f;
@@ -55,59 +51,50 @@ namespace MHK.AI
         [AutoStaticsCleanup] static readonly Dictionary<PowerupDefinition, AIItemProfile> cache = new();
 
         public AIItemKind Kind { get; private set; } = AIItemKind.Unknown;
-        /// <summary>Effective forward reach (m) of shots and forward throws.</summary>
+        /// <summary>Metres a shot or forward throw reaches.</summary>
         public float Range { get; private set; }
-        /// <summary>Half width of the corridor a shot hits (m, kart centre to the shot's line).</summary>
+        /// <summary>Metres a target may be beside the line of a shot.</summary>
         public float LateralTolerance { get; private set; }
-        /// <summary>Launch speed (m/s), 0 = instant.</summary>
+        /// <summary>Launch speed in m/s. 0 means the item acts at once.</summary>
         public float Speed { get; private set; }
-        /// <summary>Shots fly at least this much faster than the user (m/s, negative = fixed speed).</summary>
+        /// <summary>Shots fly at least this much faster than the user, in m/s. Negative for a fixed speed.</summary>
         public float MinSpeedOverOwner { get; private set; } = -1f;
-        /// <summary>Speed loss of decelerating shots (m/s²).</summary>
+        /// <summary>Speed in m/s that a shot loses every second.</summary>
         public float Deceleration { get; private set; }
-        /// <summary>Shots are stopped by level geometry: only fired with a clear line of sight.</summary>
+        /// <summary>Level geometry stops the shot.</summary>
         public bool NeedsLineOfSight { get; private set; }
-        /// <summary>Straight shots fly along the racing line (the way the kart faces) instead of the kart's facing.</summary>
+        /// <summary>Shots follow the racing line.</summary>
         public bool AlongTrack { get; private set; }
-        /// <summary>Can be used to the rear (shots fired backwards, traps dropped or thrown behind).</summary>
         public bool CanGoBehind { get; private set; }
-        /// <summary>Traps that can also be thrown forward: landing distance ahead (m), 0 = none.</summary>
+        /// <summary>Metres ahead a thrown trap lands. 0 when it can't be thrown forward.</summary>
         public float ForwardThrowRange { get; private set; }
-        /// <summary>Placed items thrown backwards with look back instead of dropped: landing distance behind (m), 0 = dropped.</summary>
+        /// <summary>Metres behind a thrown item lands. 0 when it is dropped.</summary>
         public float BackwardThrowRange { get; private set; }
-        /// <summary>Thrown placed items: flight time (s) of the arc onto flat ground.</summary>
+        /// <summary>Seconds a throw takes on flat ground.</summary>
         public float ThrowFlightTime { get; private set; }
-        /// <summary>Goes to the rear in a throw rather than left at the bumper (<see cref="BackwardThrowRange"/>).</summary>
         public bool ThrownBehind => BackwardThrowRange > 0f;
-        /// <summary>
-        /// Thrown charges that explode on contact or landing (<see cref="ExplosiveCharge"/>): reach (m) of the blast or of
-        /// the fire it leaves (<see cref="ExplosiveCharge.HitReach"/>), 0 = none.
-        /// </summary>
+        /// <summary>Metres the blast or its fire reaches. 0 when the item doesn't explode.</summary>
         public float BlastRadius { get; private set; }
-        /// <summary>Homing and targeted items: whom they go for.</summary>
         public TargetSelection Selection { get; private set; } = TargetSelection.NextAhead;
-        /// <summary>Targeted, melee and area items: reach around the user (m, 0 = unlimited).</summary>
+        /// <summary>Metres around the user, 0 for no limit.</summary>
         public float Reach { get; private set; }
-        /// <summary>Full width (degrees) of the cone ahead an area item acts in, 360 = all around.</summary>
+        /// <summary>Full angle in degrees, 360 for all around.</summary>
         public float ConeAngle { get; private set; } = 360f;
-        /// <summary>Lob: landing distance standing still (m).</summary>
+        /// <summary>Metres ahead a lob lands when the kart stands still.</summary>
         public float LobDistance { get; private set; }
-        /// <summary>Lob: extra landing distance per m/s of the user's speed.</summary>
+        /// <summary>Extra metres per m/s of the user's speed.</summary>
         public float LobPerSpeed { get; private set; }
-        /// <summary>Self effects: blocks hostile effects (shield, blue light, panzer).</summary>
+        /// <summary>Blocks hostile effects on the user.</summary>
         public bool Protects { get; private set; }
-        /// <summary>Self effects: speeds the kart up (turbo, blue light).</summary>
         public bool Boosts { get; private set; }
-        /// <summary>Self effects: rams karts it touches (panzer aura).</summary>
+        /// <summary>Hurts karts the user touches.</summary>
         public bool Rams { get; private set; }
-        /// <summary>Self effects: health they restore (health pack), 0 = none.</summary>
         public int Heals { get; private set; }
-        /// <summary>Dig: turn rate underground at full steering (degrees per second).</summary>
+        /// <summary>Degrees per second at full steering.</summary>
         public float DigTurnRate => dig != null ? dig.TurnRate : 0f;
 
         MolehillPowerup dig;
 
-        /// <summary>The cached profile of <paramref name="def"/>.</summary>
         public static AIItemProfile Of(PowerupDefinition def)
         {
             if (cache.TryGetValue(def, out var p)) return p;
@@ -117,19 +104,19 @@ namespace MHK.AI
             return p;
         }
 
-        /// <summary>Forgets every profile (content reload: the definitions they were made from are gone).</summary>
+        /// <summary>Call it when content reloads.</summary>
         public static void ClearCache() => cache.Clear();
 
-        /// <summary>Lob: landing distance ahead (m) at the user's forward <paramref name="speed"/>.</summary>
+        /// <summary>Metres ahead a lob lands at a speed in m/s.</summary>
         public float LobLanding(float speed) => LobDistance + LobPerSpeed * speed;
 
-        /// <summary>Lob: approximate flight time (s) to a landing <paramref name="distance"/> metres ahead.</summary>
+        /// <summary>Rough flight time in seconds.</summary>
         public static float LobFlightTime(float distance) => LobBaseFlightTime + LobFlightTimePerMetre * distance;
 
-        /// <summary>Dig: underground speed (m/s) of a kart that digs in at <paramref name="entrySpeed"/> with speed scale <paramref name="speedScale"/>.</summary>
+        /// <summary>Underground speed in m/s of a kart that digs in at <paramref name="entrySpeed"/>.</summary>
         public float DigSpeed(float entrySpeed, float speedScale) => dig != null ? dig.UndergroundSpeed(entrySpeed, speedScale) : entrySpeed;
 
-        // First match wins: the order is the priority of the behaviour components.
+        /// <summary>The first match wins, so the order of the checks matters.</summary>
         void Describe(GameObject prefab, int depth)
         {
             _ = TryDig(prefab) || TryHomingMissile(prefab) || TryLeaderChaser(prefab) || TryLob(prefab) || TryStraightShot(prefab) || TryProjectile(prefab)
@@ -211,7 +198,6 @@ namespace MHK.AI
         bool TryBall(GameObject prefab)
         {
             if (!prefab.TryGetComponent<PhysicsBallPowerup>(out var ball)) return false;
-            // Balls thrown all around the user (beach balls) catch the karts near it, like a field.
             if (ball.ThrowsAround)
             {
                 Kind = AIItemKind.Area;
@@ -221,7 +207,6 @@ namespace MHK.AI
             Kind = AIItemKind.Ball;
             Speed = ball.throwSpeed;
             Range = Mathf.Min(MaxBallAimRange, ball.throwSpeed * ball.moveTime);
-            // The ball's hit radius is measured from the kart's centre already.
             LateralTolerance = ball.hitRadius + BallMargin;
             NeedsLineOfSight = true;
             CanGoBehind = true;
@@ -306,7 +291,6 @@ namespace MHK.AI
             return true;
         }
 
-        // Ballistic flight of a thrown placed item from its throw origin down to the kart's ground level.
         static float FlightTime(PlacementPowerup p)
         {
             var g = Mathf.Max(0.1f, p.gravity);

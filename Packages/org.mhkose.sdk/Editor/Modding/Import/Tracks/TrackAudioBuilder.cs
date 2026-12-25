@@ -8,13 +8,10 @@ using UnityEngine;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// Ambient sounds of track.json ("sounds": sound, pos, and prop "sound"): looping 3D sounds with optional "volume",
-    /// "minDistance" and "maxDistance" (else the settings' defaults), clips copied into the pack's Audio folder. Sounds
-    /// with an "event" (period, window [s], maxDistance) are timed one-shots instead (<see cref="TrackEventSound"/>).
+    /// Adds the ambient sounds of an imported track. Sounds loop unless the export gives them a time in the race.
     /// </summary>
     public static class TrackAudioBuilder
     {
-        /// <summary>Builds the Sounds group under <paramref name="root"/> when the track has sounds.</summary>
         public static void BuildSounds(TrackImportContext c, Transform root)
         {
             if (c.Json["sounds"] is not JArray sounds || sounds.Count == 0) return;
@@ -54,7 +51,7 @@ namespace MHK.Editor.Modding.Import
             };
         }
 
-        /// <summary>Adds a looping sound of <paramref name="file"/> (relative to the track folder) to <paramref name="host"/>.</summary>
+        /// <summary>The file path is relative to the track's export folder.</summary>
         public static void AddLoopSound(TrackImportContext c, GameObject host, string file, JToken entry)
         {
             var s = c.Settings;

@@ -58,18 +58,15 @@ Shader "MHK/Horizon"
                 float2 polar = float2(atan2(ray.z, ray.x) * (0.5 / PI), asin(clamp(ray.y, -1.0, 1.0)) * (2.0 / PI));
                 float2 uv = polar * _Horizon.xy + _Horizon.zw;
                 uv.y = clamp(uv.y, 0.002, 0.998);
-                // The longitude seam wraps a full turn. It must not select the coarsest mip.
                 float2 dx = ddx(uv), dy = ddy(uv);
                 dx.x -= round(dx.x);
                 dy.x -= round(dy.x);
                 #ifdef _PANORAMA_FOG
-                    // Eye depth is axial. Use ray length so the fade stays put on turns and in off-axis gates.
                     float raw = LoadSceneDepth(uint2(i.positionCS.xy));
                     float forward = max(1e-5, -TransformWorldToViewDir(ray).z);
                     float distance = LinearEyeDepth(raw, _ZBufferParams) / forward;
                     clip(distance - _PanoramaFog.x);
                     half fade = smoothstep(_PanoramaFog.x, _PanoramaFog.y, distance);
-                    // Keep nearer surfaces' depth. At full fog also occlude later additive and transparent draws.
                     float endZ = max(_ProjectionParams.y, _PanoramaFog.y * forward);
                     depth = distance < _PanoramaFog.y ? raw : saturate((rcp(endZ) - _ZBufferParams.w) / _ZBufferParams.z);
                     half3 sky = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, uv, dx, dy).rgb * _BaseColor.rgb;

@@ -4,7 +4,7 @@ namespace MHK.UI
 {
     public partial class RaceHud
     {
-        /// <summary>Race position (top left): number, ordinal suffix, kart count, the podium colour and the danger colour.</summary>
+        /// <summary>Shows the player's race position and the number of karts.</summary>
         sealed class PositionView
         {
             const float PopScale = 1.45f;
@@ -51,7 +51,7 @@ namespace MHK.UI
                 total.SetPrefixedNumber('/', kartCount);
             }
 
-            /// <summary>Shows the position in the danger colour (Last Man Standing: the player is the one going out).</summary>
+            /// <summary>Used in Last Man Standing while the player is the one going out.</summary>
             public void SetDanger(bool danger)
             {
                 if (danger == shownDanger) return;

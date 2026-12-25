@@ -1,5 +1,3 @@
-/* The race HUD uses the root palette. Menus use cut vinyl tickets and paper score sheets.
- * Icons are Material Symbols Rounded (Apache 2.0), type is Lilita One and Fredoka (SIL OFL 1.1). */
 @import url("MHKMenu.uss");
 @import url("MHKLoading.uss");
 @import url("MHKHud.uss");
@@ -133,10 +131,6 @@
 }
 .row { flex-direction: row; align-items: center; }
 
-/* Entry animation. Elements with .anim are laid out in their final state (UI Builder and the edit-mode Game view
- * show them). When a screen opens, Ui.PlayEntry adds .enter (the start state below) and removes it a frame later,
- * so they slide or pop in. Direction: .from-left, .from-right, .pop (default: from below).
- * Delay: transition-delay on the element (inline, or the page part rules in MHKMenu.uss). */
 .anim {
     transition-property: opacity, translate, scale;
     transition-duration: 0.28s, 0.36s, 0.36s;
@@ -267,7 +261,6 @@
 .mhk-button.danger:hover, .mhk-button.danger:focus { background-image: var(--button-hot); color: var(--pit-ink); }
 .mhk-button.danger:hover .icon, .mhk-button.danger:focus .icon { -unity-background-image-tint-color: var(--mhk-bad-ink); }
 
-/* ConfirmPrompt: dimmed screen, glass panel with the message and the buttons (Cancel, then the danger button). */
 .confirm-overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; background-color: var(--mhk-scrim); opacity: 0; transition-property: opacity; transition-duration: 0.12s; }
 .confirm-overlay.shown { opacity: 1; }
 .panel.confirm-panel { min-width: 480px; max-width: 760px; align-items: center; padding: 26px 30px 18px 30px; scale: 0.94 0.94; transition-property: scale; transition-duration: 0.16s; transition-timing-function: ease-out-back; }
@@ -276,8 +269,6 @@
 .confirm-buttons { flex-direction: row; justify-content: center; }
 .confirm-buttons .mhk-button { min-width: 170px; }
 
-/* DragReorder: the handle (a plain :: icon on the left of a row, focusable for gamepad and keyboard: Submit picks the row
- * up), the lifted row (pointer drag or carried) and the gap it leaves while dragged. */
 .drag-handle { width: 52px; height: 52px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 12px; margin: 0 8px 0 -6px; transition-property: background-color; transition-duration: 0.1s; }
 .drag-handle .icon { width: 36px; height: 36px; margin: 0; -unity-background-image-tint-color: var(--mhk-gray-500); }
 .drag-handle:hover { background-color: var(--mhk-row-hover); }
@@ -292,7 +283,6 @@
 .drag-placeholder { flex-shrink: 0; border-radius: 10px; border-width: 2px; border-color: var(--mhk-divider); background-color: var(--mhk-row); }
 .drag-active > * { transition-duration: 0s; }
 
-/* Switch pill (a Button with .mhk-switch and a .switch-knob child): green with the knob right when .on, red otherwise. */
 .mhk-switch, .mhk-switch:hover, .mhk-switch:active { width: 72px; height: 40px; flex-shrink: 0; padding: 0; margin: 0 14px 0 0; border-radius: 20px; border-width: 3px; border-color: transparent; background-image: none; background-color: var(--mhk-bad-ink); transition-property: background-color, border-color; transition-duration: 0.15s; }
 .mhk-switch.on, .mhk-switch.on:hover, .mhk-switch.on:active, TemplateContainer.sample-on .mhk-switch { background-color: var(--mhk-good-ink); }
 .mhk-switch:hover { border-color: var(--mhk-white-70); }
@@ -302,7 +292,6 @@
 .switch-knob { position: absolute; left: 3px; top: 3px; width: 28px; height: 28px; border-radius: 14px; background-color: var(--mhk-white); transition-property: translate; transition-duration: 0.15s; transition-timing-function: ease-out; }
 .mhk-switch.on .switch-knob, TemplateContainer.sample-on .switch-knob { translate: 32px 0; }
 
-/* Icon link: a small plain icon Button (no plate) that opens a page, for example the GitHub mark after a title. */
 .icon-link, .icon-link:hover, .icon-link:active { width: 32px; height: 32px; flex-shrink: 0; padding: 0; margin: 0 0 0 8px; border-width: 0; border-radius: 8px; background-image: none; background-color: transparent; align-items: center; justify-content: center; }
 .icon-link .icon { width: 22px; height: 22px; -unity-background-image-tint-color: var(--mhk-gray-500); }
 .icon-link:hover { background-color: var(--mhk-row-hover); }
@@ -459,14 +448,11 @@
 .card-check .icon { width: 22px; height: 22px; -unity-background-image-tint-color: var(--mhk-gray-900); }
 .card.selected > .card-check, TemplateContainer.sample-selected > .card > .card-check { display: flex; }
 
-
 .setting-row { flex-direction: row; align-items: center; justify-content: space-between; margin: 2px 0; min-width: 560px; min-height: 52px; padding: 0 4px 0 12px; border-radius: 10px; }
 .setting-row:hover { background-color: var(--mhk-row-hover); }
 .setting-label { font-size: 22px; color: var(--mhk-gray-800); }
 .setting-row .mhk-button { min-width: 190px; }
 
-/* Number input of a setting row (NumberRow.uxml, NumberInput): range hint, minus, text field, plus. A button at the end
- * of the range dims (it stays focusable), the hint turns red after a refused or clamped entry. */
 .number-input { flex-direction: row; align-items: center; }
 .number-hint { font-size: 16px; color: var(--mhk-gray-500); margin-right: 10px; transition-property: color, scale; transition-duration: 0.15s; }
 .number-hint.warn { color: var(--mhk-bad-ink); scale: 1.12 1.12; }
@@ -475,8 +461,6 @@
 .acc-input.number-field { width: 88px; margin: 0 6px; }
 .acc-input.number-field .unity-base-text-field__input { -unity-font-definition: var(--font-display); font-size: 26px; -unity-text-align: middle-center; padding: 2px 6px; }
 
-/* Dropdown list of a setting row (ChoiceList), placed above or below the button.
- * The focused item has the accent ring, the current value the check. */
 .choice-overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .panel.choice-list {
     position: absolute;
@@ -527,8 +511,6 @@
 .unity-scroller__low-button, .unity-scroller__high-button { display: none; }
 
 .badge { width: 56px; height: 56px; background-image: url("Textures/badge_dark.png"); align-items: center; justify-content: center; }
-/* TemplateContainer.sample-* = the same look on a UXML sample (<ui:Instance class="sample-gold">) for UI Builder. Code
- * clones templates without a TemplateContainer and sets .gold etc., so these selectors never match in game. */
 .badge.gold, TemplateContainer.sample-gold .badge { background-image: url("Textures/badge_gold.png"); }
 .badge.silver, TemplateContainer.sample-silver .badge { background-image: url("Textures/badge_silver.png"); }
 .badge.bronze, TemplateContainer.sample-bronze .badge { background-image: url("Textures/badge_bronze.png"); }

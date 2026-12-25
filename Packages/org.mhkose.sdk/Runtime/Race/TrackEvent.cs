@@ -5,26 +5,35 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// A single timeline for the whole field. Starts when the requested share of racers has entered a lap,
-    /// not when the camera or local player passes the line. Leave the event outside the objects it switches.
-    /// Author objects in their pre-event state, so the static course also works without the timeline.
+    /// Switches objects on or off once enough racers have started a certain lap. Put it on an object that it does not
+    /// switch itself.
     /// </summary>
-    [DefaultExecutionOrder(-50)] // RaceManager advances the clock at -100, PropAnimator samples at 0.
+    /// <remarks>Must run after the race clock and before the prop animators.</remarks>
+    [DefaultExecutionOrder(-50)]
+    [AddComponentMenu("MHK/Track/Track Event")]
     public sealed class TrackEvent : MonoBehaviour
     {
+        /// <summary>One object that the event switches.</summary>
         [Serializable]
         public struct Change
         {
+            [Tooltip("Object to switch.")]
             public GameObject target;
+            [Tooltip("Seconds from the start of the event until the object is switched.")]
             [Min(0)] public float delay;
+            [Tooltip("On to show the object from then on, off to hide it. Before that it is the other way round.")]
             public bool active;
         }
 
+        [Tooltip("Lap that racers must have started.")]
         [Min(2)] public int lap = 2;
+        [Tooltip("Share of the racers who must have started the lap, from 0 to 1. At least one is always needed.")]
         [Range(0, 1)] public float fraction = 0.5f;
+        [Tooltip("Objects that the event switches on or off.")]
         public Change[] changes = Array.Empty<Change>();
-        [Tooltip("One shot at the race camera when the event begins.")]
+        [Tooltip("Sound played once when the event starts. Can be empty.")]
         public AudioClip cue;
+        [Tooltip("Volume of the sound.")]
         [Range(0, 1)] public float volume = 0.85f;
 
         public bool Started { get; private set; }
@@ -39,7 +48,6 @@ namespace MHK.Race
             SetTime(double.NegativeInfinity, true);
         }
 
-        /// <summary>First whole number of drivers meeting the threshold. An empty field cannot trigger.</summary>
         public bool Reached(int entered, int fieldSize) => entered >= Mathf.Max(1, Mathf.CeilToInt(fieldSize * fraction));
 
         void FixedUpdate()
@@ -58,7 +66,6 @@ namespace MHK.Race
                 for (var i = 0; i < racers.Count; i++)
                 {
                     var progress = racers[i].Progress;
-                    // A completed lap survives a reverse crossing. Remote lap times are only sent at the finish.
                     if (progress.Lap >= lap || (!progress.Remote && !progress.Mirror && progress.LapTimes.Count >= lap - 1))
                         entered++;
                 }
@@ -71,7 +78,6 @@ namespace MHK.Race
             SetTime(RaceClock.Seconds - StartSeconds);
         }
 
-        // Seeking a paused replay doesn't run FixedUpdate. The first lap includes the run-up from the grid.
         void Update()
         {
             var race = RaceManager.Current;

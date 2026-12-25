@@ -87,7 +87,6 @@ namespace MHK.Tests
                 pool = { new PoolEntry { powerupId = ramItem.Id }, new PoolEntry { powerupId = shrinkItem.Id } },
             });
             Invoke(race, "BuildContactRules", race.Loaded);
-            // No connection or scene-wide item box indexing in edit mode.
             typeof(OnlineRace).GetField("ending", Private).SetValue(race, true);
             typeof(OnlineRace).GetProperty(nameof(OnlineRace.Current)).SetValue(null, race);
             typeof(OnlineItems).GetField("race", Static).SetValue(null, race);

@@ -3,12 +3,11 @@ using System.Linq;
 
 namespace MHK.Editor.Optimization
 {
-    /// <summary>Adaptive quadtree over a source mesh's world XZ bounds that groups its triangles into chunks.</summary>
+    /// <summary>Groups the triangles of a mesh into chunks with a quadtree over its ground plan.</summary>
     internal static class ChunkQuadtree
     {
         const int MaxQuadtreePathLength = 24;
 
-        // Path: "r" for the root, one quadrant digit per level, "_p<n>" for packed parts. Size: leaf side (m).
         internal sealed class Piece
         {
             public string path;
@@ -16,7 +15,6 @@ namespace MHK.Editor.Optimization
             public List<int> triangles;
         }
 
-        /// <summary>Leaves of the quadtree over every triangle of <paramref name="source"/>, root side <paramref name="extent"/>.</summary>
         public static List<Piece> Split(ChunkSourceMesh source, float extent)
         {
             var pieces = new List<Piece>();
@@ -40,7 +38,6 @@ namespace MHK.Editor.Optimization
                     pieces.Add(new Piece { path = path + "_p" + part++, size = size, triangles = packed });
                 return;
             }
-            // Quadrant digit: bit 0 = +x half, bit 1 = +z half.
             var half = size * 0.5f;
             float mx = x0 + half, mz = z0 + half;
             var quadrants = new List<int>[4];

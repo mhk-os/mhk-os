@@ -33,7 +33,6 @@ namespace MHK.Tests
         [Test]
         public void BakePreservesIdsAcrossMovesAndReordering()
         {
-            // The test runner owns an untitled scene. Only a saved copy has persistent object IDs.
             path = AssetDatabase.GenerateUniqueAssetPath("Assets/OnlineRacePlanTest.unity");
             var fixture = new GameObject("Online ID fixture");
             try

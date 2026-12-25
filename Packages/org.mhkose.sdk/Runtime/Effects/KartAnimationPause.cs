@@ -5,14 +5,12 @@ using UnityEngine;
 namespace MHK.Effects
 {
     /// <summary>
-    /// Put on a status effect's <see cref="StatusEffectDefinition.attachedVfxPrefab"/>: while the effect lasts the
-    /// driver's and the kart's animations freeze in their current pose (MHK2 x-field). They resume the moment the
-    /// effect ends, before an end-of-effect respawn starts the respawn animation.
+    /// Freezes the driver's and kart's animations while a status effect lasts. Put it on the effect's attached effect
+    /// prefab.
     /// </summary>
+    [AddComponentMenu("MHK/Effects/Kart Animation Pause")]
     public class KartAnimationPause : MonoBehaviour
     {
-        [Tooltip("Also hold body bob, steering and wheel poses (melting), not just the animation clips.")]
-        [SerializeField] bool freezePose;
         Kart kart;
         KartVisual visual;
         StatusEffectDefinition effect;
@@ -24,14 +22,14 @@ namespace MHK.Effects
             if (kart == null) return;
             visual = kart.Visual;
             if (visual == null) return;
-            visual.SetAnimationPaused(true, freezePose);
+            visual.SetAnimationPaused(true);
             paused = true;
             kart.Effects.Ended += OnEnded;
         }
 
+        /// <summary>The effect gets its visual only after it is instantiated, so this cannot be done in Awake.</summary>
         void Start()
         {
-            // KartEffects assigns the instance to its ActiveEffect right after instantiating it.
             if (kart == null) return;
             foreach (var e in kart.Effects.Active)
                 if (e.Vfx == gameObject) effect = e.Definition;
@@ -50,7 +48,7 @@ namespace MHK.Effects
             if (!paused) return;
             paused = false;
             if (kart != null) kart.Effects.Ended -= OnEnded;
-            if (visual != null) visual.SetAnimationPaused(false, freezePose);
+            if (visual != null) visual.SetAnimationPaused(false);
         }
     }
 }

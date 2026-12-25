@@ -2,10 +2,9 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>Scene hierarchy helpers of the export import.</summary>
     public static class ImportHierarchy
     {
-        /// <summary>First transform named <paramref name="name"/> in <paramref name="root"/>'s hierarchy, root included.</summary>
+        /// <summary>Searches the root and everything below it.</summary>
         public static Transform FindDeep(Transform root, string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
@@ -14,7 +13,7 @@ namespace MHK.Editor.Modding.Import
             return null;
         }
 
-        /// <summary>First descendant named <paramref name="name"/>, depth first, root excluded.</summary>
+        /// <summary>Searches everything below the root but not the root itself.</summary>
         public static Transform FindBelow(Transform root, string name)
         {
             if (string.IsNullOrEmpty(name)) return null;

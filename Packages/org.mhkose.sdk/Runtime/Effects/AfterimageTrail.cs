@@ -6,26 +6,23 @@ using UnityEngine.Rendering;
 namespace MHK.Effects
 {
     /// <summary>
-    /// Ghost copies of a kart and its driver trailing behind it (TINcan Viper's phase). Put it on an effect's attached
-    /// visual. Each copy shows where the kart was a moment ago, the farther back the fainter, drawn in one see-through
-    /// colour. The copies keep the pose kart and driver had when the effect started. When the effect ends they fade out
-    /// with its visual (<see cref="FadeOut"/>). Visual only.
+    /// Draws fading ghost copies of a kart and its driver behind them. Put it on the attached effect prefab of a
+    /// status effect.
     /// </summary>
-    [AddComponentMenu("MHK/Afterimage Trail")]
+    [AddComponentMenu("MHK/Effects/Afterimage Trail")]
     public class AfterimageTrail : MonoBehaviour, IFadeOutListener
     {
-        // Longest stretch of poses kept (s), beyond the farthest copy.
         const float HistoryMargin = 0.1f;
         const int MaxSamples = 256;
         const float MinPartScaleSq = 1e-6f;
 
         [SerializeField, Min(1), Tooltip("Number of ghost copies.")]
         int copies = 3;
-        [SerializeField, Min(0.01f), Tooltip("Seconds between the poses the copies show. The nearest copy is this far behind the kart.")]
+        [SerializeField, Min(0.01f), Tooltip("Seconds between one copy and the next. The nearest copy lags this far behind the kart.")]
         float spacing = 0.07f;
-        [SerializeField, Tooltip("Material the copies are drawn with, additive or transparent. Its base colour is set per copy.")]
+        [SerializeField, Tooltip("Material of the copies. It should be additive or transparent, and its base colour is set for each copy.")]
         Material material;
-        [SerializeField, Tooltip("Colour of the nearest copy. Farther copies fade towards transparent.")]
+        [SerializeField, Tooltip("Colour of the nearest copy. Copies farther back are more transparent.")]
         Color colour = new(0.35f, 0.85f, 1f, 0.7f);
         [SerializeField, Tooltip("Seconds the copies take to fade in.")]
         float fadeIn = 0.15f;
@@ -51,7 +48,6 @@ namespace MHK.Effects
         Transform body;
         int head, count;
         float age;
-        // Share still shown while the effect's visual fades out (FadeOut), 1 before that.
         float visibility = 1f;
 
         void Start()
@@ -69,8 +65,6 @@ namespace MHK.Effects
             for (var i = 0; i < copies; i++) blocks[i] = new MaterialPropertyBlock();
         }
 
-        // Meshes of kart and driver in the body's space, skinned ones baked in their pose now. Effect attachments, the
-        // headlight glows, this trail and parts scaled to nothing are left out.
         void Snapshot(IKartView view)
         {
             var toBody = body.worldToLocalMatrix;
@@ -115,12 +109,10 @@ namespace MHK.Effects
             head = (head + 1) % MaxSamples;
             history[head] = new Sample { time = age, pose = body.localToWorldMatrix };
             count = Mathf.Min(count + 1, MaxSamples);
-            // Samples older than the farthest copy are dropped.
             var keep = spacing * copies + HistoryMargin;
             while (count > 1 && age - history[(head - count + 1 + MaxSamples) % MaxSamples].time > keep) count--;
         }
 
-        // The recorded pose nearest after time t, none before the first sample.
         bool TryPoseAt(float t, out Matrix4x4 pose)
         {
             pose = default;

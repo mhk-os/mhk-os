@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Packs one desktop build (CiBuild layout: the player and Mods/<id>/ per shipped mod) into its installer.
+# Packs a desktop build into its installer.
 # Usage: package.sh <target> <build folder> <output file> <build number> <sha7>
-#   windows-x64, windows-arm64: NSIS setup .exe (makensis), linux-x64: self-extracting .run (makeself),
-#   macos-arm64, macos-x64: the ad hoc signed .app and Mods/ in a .dmg (macOS only: codesign, hdiutil).
 set -euo pipefail
 shopt -s nullglob
 
@@ -18,7 +16,6 @@ name="Moorhuhn Kart OSE"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# What an uninstall or update removes: the build's top-level entries and each Mods/<id>, so other files stay.
 entries() {
   local entry
   for entry in "$build"/*; do
@@ -63,7 +60,6 @@ macos() {
   ditto "$build/MoorhuhnKart.app" "$folder/MoorhuhnKart.app"
   if [ -d "$build/Mods" ]; then ditto "$build/Mods" "$folder/Mods"; fi
   find "$folder/MoorhuhnKart.app/Contents/MacOS" -type f -exec chmod +x {} +
-  # Bundles built on Linux carry no valid bundle signature, Apple Silicon Macs call such apps damaged.
   codesign --force --deep --sign - "$folder/MoorhuhnKart.app"
   codesign --verify --deep --strict "$folder/MoorhuhnKart.app"
   ln -s /Applications "$work/dmg/Applications"

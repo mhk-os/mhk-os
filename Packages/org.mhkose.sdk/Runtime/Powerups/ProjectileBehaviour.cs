@@ -4,63 +4,63 @@ using UnityEngine.Serialization;
 
 namespace MHK.Powerups
 {
-    /// <summary>Shared flight, hit and sound settings of self-propelled shots (<see cref="ProjectilePowerup"/>, <see cref="StraightProjectile"/>).</summary>
+    /// <summary>Settings shared by all shots that fly under their own power.</summary>
     public abstract class ProjectileBehaviour : PowerupBehaviour
     {
         [Header("Flight")]
+        [Tooltip("Flight speed in m/s.")]
         public float speed = 40f;
+        [Tooltip("Seconds until the shot ends on its own.")]
         public float lifetime = 10f;
-        [Tooltip("Speed lost per second (soap bubbles, snowballs slow down). Stops at 0.")]
+        [Tooltip("Speed in m/s that the shot loses every second. 0 keeps the speed constant.")]
         public float deceleration;
-        [Tooltip("Spawn distance in front of the kart along the flight direction (m).")]
+        [Tooltip("Distance in metres from the kart at which the shot starts, in the direction it flies.")]
         [SerializeField] protected float spawnDistance = 1.8f;
+        [Tooltip("Layers that count as track and scenery for the shot.")]
         [SerializeField] protected LayerMask worldMask = ~0;
 
         [Header("Hits")]
+        [Tooltip("Status effect given to a kart that is hit.")]
         [SerializeField] protected StatusEffectDefinition hitEffect;
         internal StatusEffectDefinition HitEffect => hitEffect;
-        [Tooltip("Karts whose origin comes this close to the flight path are hit (m).")]
+        [Tooltip("Distance in metres from the flight path at which a kart is hit.")]
         public float hitRadius = 1.1f;
 
         [Header("Props")]
-        [Tooltip("Loose props within this distance (m) of where the shot explodes (on a kart, a wall or a prop) fly off, " +
-                 "away from that point. 0 leaves props alone.")]
+        [Tooltip("Loose props within this distance in metres of the explosion are thrown away from it. 0 leaves props alone.")]
         [SerializeField] protected float propBlastRadius;
-        [Tooltip("Speed (m/s) blasted props fly off with close to the explosion, half of it at the edge of propBlastRadius.")]
+        [Tooltip("Speed in m/s of props thrown from close to the explosion. It drops to half at the edge of Prop Blast Radius.")]
         [SerializeField] protected float propBlastSpeed = 12f;
 
         [Header("Sounds")]
-        [Tooltip("One-shot at the spawn point, for every shot (e.g. each bubble of a BurstPowerup).")]
+        [Tooltip("Played where the shot starts. In a burst, every shot plays it.")]
         [SerializeField] protected AudioClip launchSound;
-        [Tooltip("Loop that follows the projectile while it flies.")]
+        [Tooltip("Loop that follows the shot while it flies.")]
         [SerializeField] protected Audio.LoopSound flightLoop = new();
-        [Tooltip("One-shot at each kart it hits.")]
+        [Tooltip("Played at each kart the shot hits.")]
         [FormerlySerializedAs("impactSound"), SerializeField] protected AudioClip hitSound;
-        [Tooltip("One-shot where it meets a wall or steep terrain.")]
+        [Tooltip("Played where the shot ends on a wall or steep ground.")]
         [SerializeField] protected AudioClip terrainSound;
-        [Tooltip("One-shot where it ends because its lifetime ran out.")]
+        [Tooltip("Played where the shot ends because its lifetime ran out.")]
         [SerializeField] protected AudioClip expireSound;
 
-        /// <summary>Seconds flown so far.</summary>
+        /// <summary>Seconds flown so far. Only advances in <see cref="TickLifetime"/>.</summary>
         protected float Age { get; private set; }
 
-        /// <summary>Plays the launch one-shot and starts the flight loop, which ends with the object.</summary>
         protected void PlayLaunch()
         {
             PlaySfx(launchSound, transform.position);
             Effects.EffectLoopSound.Play(gameObject, flightLoop);
         }
 
-        /// <summary>Takes <see cref="deceleration"/> off <see cref="speed"/> for <paramref name="dt"/> seconds, down to 0.</summary>
         protected void Decelerate(float dt)
         {
             if (deceleration > 0f) speed = Mathf.Max(0f, speed - deceleration * dt);
         }
 
-        /// <summary>Blasts the loose props around <paramref name="at"/> away (<see cref="propBlastRadius"/>), where the shot explodes.</summary>
         protected void BlastProps(Vector3 at) => Race.PropKnock.Blast(gameObject.scene.GetPhysicsScene(), at, propBlastRadius, propBlastSpeed);
 
-        /// <summary>Advances <see cref="Age"/>. Once the lifetime is over the shot despawns with <paramref name="expireVfx"/> and this returns true.</summary>
+        /// <summary>Advances <see cref="Age"/>. Removes the shot and returns true once its lifetime is over.</summary>
         protected bool TickLifetime(float dt, GameObject expireVfx)
         {
             Age += dt;

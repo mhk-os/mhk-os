@@ -7,9 +7,8 @@ using UnityEngine;
 namespace MHK.Editor.Content
 {
     /// <summary>
-    /// Keeps status effects in step with their shared reaction (<see cref="StatusEffectDefinition.reaction"/>): every
-    /// field not listed in <see cref="StatusEffectDefinition.overrides"/> is copied from the reaction whenever an effect
-    /// asset changes. The game reads the copied values, so nothing is resolved at run time.
+    /// Keeps status effects in step with their shared reaction. Whenever an effect asset changes, it gets the
+    /// reaction's values for all fields it does not override.
     /// </summary>
     public class EffectReactions : AssetPostprocessor
     {
@@ -18,10 +17,9 @@ namespace MHK.Editor.Content
         static FieldInfo[] inheritable;
         static HashSet<string> inheritableNames;
 
-        /// <summary>Fields an effect takes from its reaction: every public field of the definition except the reaction link itself.</summary>
+        /// <summary>Every public field of an effect except the link to the reaction.</summary>
         public static FieldInfo[] Inheritable => inheritable ??= Collect();
 
-        /// <summary>Whether <paramref name="field"/> (a top-level serialized field name) can come from a reaction.</summary>
         public static bool IsInheritable(string field)
         {
             if (inheritableNames == null)
@@ -32,7 +30,6 @@ namespace MHK.Editor.Content
             return inheritableNames.Contains(field);
         }
 
-        /// <summary>Whether <paramref name="effect"/> sets <paramref name="field"/> itself instead of taking it from its reaction.</summary>
         public static bool IsOverridden(StatusEffectDefinition effect, string field) =>
             effect.overrides != null && effect.overrides.Contains(field);
 
@@ -46,8 +43,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Copies the fields <paramref name="effect"/> does not override from its reaction as the reaction is now. True
-        /// when a value changed. The asset is then marked dirty, saving is up to the caller.
+        /// Copies the fields that the effect does not override from its reaction. Returns true when a value changed.
+        /// The caller saves the asset.
         /// </summary>
         public static bool Bake(StatusEffectDefinition effect)
         {
@@ -66,7 +63,7 @@ namespace MHK.Editor.Content
             return changed;
         }
 
-        // Nested settings (bodyBob) are compared and copied by value: sharing the reaction's instance would tie both assets.
+        /// <summary>Nested settings are copied by value, because a shared instance would tie both assets together.</summary>
         static bool IsNested(FieldInfo f) => f.FieldType.IsClass && f.FieldType != typeof(string) && !typeof(Object).IsAssignableFrom(f.FieldType);
 
         static bool SameValue(FieldInfo f, object a, object b) =>
@@ -75,7 +72,9 @@ namespace MHK.Editor.Content
         static object CopyOf(FieldInfo f, object value) =>
             IsNested(f) && value != null ? JsonUtility.FromJson(JsonUtility.ToJson(value), f.FieldType) : value;
 
-        /// <summary>True when following the reaction links from <paramref name="start"/> reaches <paramref name="effect"/> (a cycle).</summary>
+        /// <summary>
+        /// True when the reaction links from the start effect lead to the other effect. Used to prevent cycles.
+        /// </summary>
         public static bool LeadsBackTo(StatusEffectDefinition start, StatusEffectDefinition effect)
         {
             var r = start;
@@ -84,7 +83,7 @@ namespace MHK.Editor.Content
             return false;
         }
 
-        /// <summary>Every effect asset of the project whose reaction chain contains <paramref name="reaction"/>.</summary>
+        /// <summary>Every effect that uses the reaction directly or through another reaction.</summary>
         public static List<StatusEffectDefinition> BasedOn(StatusEffectDefinition reaction)
         {
             var result = new List<StatusEffectDefinition>();
@@ -94,8 +93,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Bakes every effect of the project that is based on a reaction, reactions before the effects based on them, and
-        /// saves the ones that changed.
+        /// Copies the values of shared reactions into all status effects based on them and saves the effects that
+        /// changed. This also runs whenever an effect asset changes.
         /// </summary>
         [MenuItem("MHK/Content/Sync Effect Reactions")]
         public static void SyncAll()
@@ -133,7 +132,6 @@ namespace MHK.Editor.Content
             foreach (var path in imported)
             {
                 if (!path.EndsWith(".asset") || AssetDatabase.GetMainAssetTypeAtPath(path) != typeof(StatusEffectDefinition)) continue;
-                // Saving inside the import callback would re-enter it: sync once the import has finished.
                 EditorApplication.delayCall -= SyncAll;
                 EditorApplication.delayCall += SyncAll;
                 return;

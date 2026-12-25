@@ -7,51 +7,51 @@ using UnityEngine.Pool;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Field that acts on karts inside a radius: pulls them towards the centre and/or applies an effect inside it or its
-    /// core (swallowed, frozen, x-field, electroshock...). Waits for an <see cref="ILandingPowerup"/> to land, or stays
-    /// centred on its user (<see cref="followOwner"/>). A cone narrower than 360 degrees acts only ahead of the field
-    /// (flame jet). Ghost karts are not affected.
+    /// Creates a field that pulls in karts or gives them a status effect. Add a <see cref="PlacementPowerup"/> to drop or
+    /// throw it, or let it follow its user.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Area Effect Powerup")]
     public class AreaEffectPowerup : PowerupBehaviour, IPlantedHazard
     {
         const float FieldRefreshSeconds = 0.25f;
         const float CentreGravityFactor = 2f;
         const float FlatThickness = 0.001f;
 
+        [Tooltip("Radius of the field in metres.")]
         public float radius = 8f;
-        [Tooltip("Acceleration (m/s²) towards the centre at the edge. It scales up towards the centre.")]
+        [Tooltip("Pull towards the centre in m/s² at the edge of the field. It doubles towards the centre. 0 means no pull.")]
         [SerializeField] float gravity;
+        [Tooltip("Radius in metres of the core, where karts get the Core Effect.")]
         [SerializeField] float coreRadius = 1.5f;
+        [Tooltip("Status effect given once to each kart that reaches the core. Leave it empty for a field without a core.")]
         [SerializeField] StatusEffectDefinition coreEffect;
-        [Tooltip("Applied continuously (refreshing) while inside the radius.")]
+        [Tooltip("Status effect given to karts anywhere inside the field.")]
         [SerializeField] StatusEffectDefinition fieldEffect;
-        [Tooltip("Off: the field effect is kept alive while the kart is inside and ends shortly after it leaves. On: a kart " +
-                 "inside gets the effect with its full duration, renewed only once it has run out while the kart is still " +
-                 "inside (TINcan jamming signal, shocker, fire ring, flamethrower).")]
+        [Tooltip("Gives the Field Effect for its full duration, even if the kart leaves the field. When off, the effect ends " +
+                 "shortly after the kart leaves.")]
         [SerializeField] bool fieldEffectFullDuration;
+        [Tooltip("Seconds the field lasts, counted from when it lands.")]
         [SerializeField] float lifetime = 8f;
-        [Tooltip("Seconds after landing before the field acts on anyone: a visible arming. 0 = at once, so a kart right " +
-                 "behind is caught.")]
+        [Tooltip("Seconds after landing before the field starts to act on karts.")]
         [SerializeField] float armDelay;
-        [Tooltip("Acts on its user too once GameConfig.ownerHazardImmunity has passed since it was placed (placed fields). " +
-                 "Off for fields released around the user (electroshock).")]
+        [Tooltip("Lets the field act on the kart that used it as well, after a short immunity.")]
         [SerializeField] bool affectsOwner;
+        [Tooltip("Ends the field when a kart reaches the core. Needs a Core Effect.")]
         [SerializeField] bool destroyOnCoreHit;
-        [Tooltip("Visual scale grows from 0 to 1 over this time.")]
+        [Tooltip("Seconds the model takes to grow to full size.")]
         [SerializeField] float growTime = 0.5f;
-        [Tooltip("Stays centred on the user's kart (blasts released around the kart) instead of where it was spawned.")]
+        [Tooltip("Keeps the field centred on the kart that used it.")]
         [SerializeField] bool followOwner;
-        [Tooltip("Only karts within this angle (degrees, full width) of the field's forward direction are affected, 360 = " +
-                 "all around. A field that follows its user below 360 also turns with it, so it acts ahead of the kart " +
-                 "(TINcan Rudy's flame thrower).")]
+        [Tooltip("Width in degrees of the cone ahead of the field in which karts are affected. 360 affects karts all around. " +
+                 "With less, a field that follows its user also turns with it.")]
         [SerializeField, Range(1f, 360f)] float coneAngle = 360f;
 
         [Header("Sounds")]
-        [Tooltip("Loop while the field is active (from landing / activation until it ends).")]
+        [Tooltip("Loop played while the field is active.")]
         [SerializeField] Audio.LoopSound idleLoop = new();
-        [Tooltip("One-shot at a kart that gets the core effect.")]
+        [Tooltip("Played at a kart that gets the Core Effect.")]
         [SerializeField] AudioClip hitSound;
-        [Tooltip("One-shot when the field ends because its lifetime ran out.")]
+        [Tooltip("Played when the field ends because its lifetime ran out.")]
         [SerializeField] AudioClip expireSound;
 
         float active;
@@ -61,17 +61,11 @@ namespace MHK.Powerups
 
         public Vector3 Position => transform.position;
         internal bool FollowsOwner => followOwner;
-        /// <summary>Full width (degrees) of the cone ahead the field acts in, 360 = all around.</summary>
         public float ConeAngle => coneAngle;
-        /// <summary>
-        /// The whole field with a field effect. With only a pull, half-way in, where it gets too strong to escape. None
-        /// for a field carried by its user (nothing to steer around).
-        /// </summary>
+        /// <summary>A field that only pulls is dangerous from half-way in. One that follows its user has no danger radius.</summary>
         public float DangerRadius => InFlight || followOwner ? 0f
             : fieldEffect != null ? radius : gravity > 0f ? Mathf.Lerp(coreRadius, radius, 0.5f) : coreRadius;
         public bool LooksLikeItemBox => false;
-
-        bool Acting => !InFlight && active >= armDelay;
 
         protected override void OnLaunch()
         {
@@ -79,9 +73,6 @@ namespace MHK.Powerups
             StampGroundVisuals();
         }
 
-        // Flat visuals at or below the field's origin (its user's kart origin) lie on the track, like the signal jammer
-        // wave: stamped onto the ground under them (GroundStamp), not left in the plane of the kart's tilt at activation.
-        // Flat rings floating around the kart (flame thrower, electroshock) stay as modelled.
         void StampGroundVisuals()
         {
             using (ListPool<MeshFilter>.Get(out var filters))
@@ -105,7 +96,6 @@ namespace MHK.Powerups
             Effects.EffectLoopSound.Stop(ref loop);
         }
 
-        // Growth and following the user are drawn every frame; the field acts in physics steps.
         void LateUpdate()
         {
             if (InFlight) return;
@@ -122,7 +112,6 @@ namespace MHK.Powerups
             else transform.position = Owner.transform.position;
         }
 
-        // Inside the cone ahead of the field, measured flat, a kart at the very centre included.
         bool InCone(Vector3 toKart)
         {
             if (coneAngle >= 360f) return true;
@@ -138,9 +127,7 @@ namespace MHK.Powerups
             active += dt;
             if (active > lifetime)
             {
-                // Flames and smoke of the field stop and die away on their own instead of vanishing with it.
                 PowerupFx.LetParticlesFinish(gameObject);
-                // A field carried by its user ends at the kart and its expire sound goes with it.
                 if (followOwner && Owner != null)
                 {
                     PlaySfx(expireSound, Owner.transform);
@@ -166,7 +153,6 @@ namespace MHK.Powerups
             }
         }
 
-        // The pull is an acceleration on karts simulated here.
         void Pull(Kart k, Vector3 to, float dist)
         {
             if (gravity <= 0f || k.Effects.Shielded || !MovesHere(k)) return;
@@ -177,7 +163,6 @@ namespace MHK.Powerups
 
         protected internal override float NetHitReach => destroyOnCoreHit && coreEffect != null ? coreRadius : 0f;
 
-        // Another client saw a kart reach the core of a field that ends there: it ends here too.
         protected internal override void OnNetHit(Kart victim)
         {
             if (destroyOnCoreHit && coreEffect != null && !InFlight) Vanish();

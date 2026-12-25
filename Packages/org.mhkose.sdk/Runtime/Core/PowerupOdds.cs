@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace MHK.Core
 {
-    /// <summary>Saved and networked item switch. Older saves used positive percentages for enabled items.</summary>
+    /// <summary>Switches one item on or off. A percentage above 0 means on, because older saves stored percentages.</summary>
     [Serializable]
     public struct PowerupOdds
     {

@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- One standings row (sample: 4th, not the player, up one place). Code sets the rank badge and the row's medal tier (.gold / .silver / .bronze: the colour edge on the left), .leader on the first row (gold tint, the crown after the name, a bigger total), removes the burst, sets the driver's portrait and kart icon, the name, .me, the movement chip (.up / .down / .same, its arrow and the places) and the points of the last race and in total. Samples in Standings.uxml add sample-gold / sample-silver / sample-bronze / sample-me / sample-leader on their Instance. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="row hud-results-row hud-std-row" usage-hints="DynamicTransform">
         <ui:VisualElement name="pos" class="hud-res-pos">

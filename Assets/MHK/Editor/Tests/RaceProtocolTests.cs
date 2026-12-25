@@ -6,11 +6,7 @@ using UnityEngine;
 
 namespace MHK.Tests
 {
-    /// <summary>
-    /// The race messages against the server: the byte vectors the Go codec pins in internal/proto
-    /// (udp_test.go TestRaceMessageBytes, lobby_test.go TestRaceSlotBytes): AI slots, the AI host, the slot field of
-    /// the notifies the AI host sends for AI karts and its AiStates datagrams.
-    /// </summary>
+    /// <summary>Checks the race messages against bytes written by the server's code in internal/proto.</summary>
     public class RaceProtocolTests
     {
         const string AiSlotHex = "00" + "0000000000000000" + "00" + "00" + "0163" + "016b" + "00" + "01";
@@ -61,7 +57,6 @@ namespace MHK.Tests
             Assert.IsTrue(back.ghostItems);
             Assert.IsFalse(back.LastManStanding);
             Assert.AreEqual(hex, Hex(back.Write));
-            // A server without cosmetics ends the setup before them.
             var old = RaceSetup.Read(Reader(beforeCosmetics));
             Assert.AreEqual(0, old.grid[1].cosmetics.Count);
             Assert.AreEqual(hex, Hex(old.Write));
@@ -74,7 +69,6 @@ namespace MHK.Tests
             Assert.AreEqual(setup.racerCollisions, RaceSetup.Read(Reader(hex + "2a0000000a02")).racerCollisions);
         }
 
-        // The trailing lists of TestRaceSetupCosmetics and the cosmetics of TestSetLoadoutCosmetics in cosmetics_test.go.
         [Test]
         public void CosmeticsMatchGo()
         {
@@ -92,7 +86,6 @@ namespace MHK.Tests
             Assert.AreEqual(new Color32(1, 2, 3, 4), back.grid[1].cosmetics[0].color);
         }
 
-        // Ids the server would drop are not sent, nor more than the list holds.
         [Test]
         public void CosmeticsSendOnlyContentIds()
         {
@@ -138,7 +131,6 @@ namespace MHK.Tests
         [Test]
         public void RaceLoadedMatchesGo()
         {
-            // Race 1 on track version 2, variant "core.night", 3 laps, no boxes, pool, specials, effects or random specials.
             var hex = "0100000000000000" + "02000000" + "0a636f72652e6e69676874" + "03" + "00" + "00" + "00" + "00" + "0000" + "00" + "00" + "00";
             var loaded = new RaceLoaded { raceId = 1, trackVersion = 2, variant = "core.night", laps = 3 };
             Assert.AreEqual(hex, Hex(loaded.Write));
@@ -264,7 +256,6 @@ namespace MHK.Tests
             const string Pose = "03000000" + "000000000000000000000000" + "000000000000ff7f" + "000000000000" + "000000";
             Assert.AreEqual("02" + "00" + Pose + "02" + "00509a44" + "64" + "00" + "03" + Pose + "01" + "0000003f" + "00" + "01" + "0100",
                 ToHex(w.ToArray()));
-            // The datagram packing counts on the encoded size: everything but the count and the two slots.
             Assert.AreEqual(first.EncodedSize + second.EncodedSize, w.Length - 3);
         }
 

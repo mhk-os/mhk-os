@@ -10,9 +10,7 @@ namespace MHK.UI
     public partial class RaceHud
     {
         /// <summary>
-        /// Item slot (top left): the held powerup's icon over the empty slot, its name and charges, the roulette while an
-        /// item box rolls. The roulette runs on scaled time, so it freezes with the pause. A battle item that still loads
-        /// shows grayed under a pie timer: it pops in small when revealed and with the full pop and sunburst once usable.
+        /// The item slot with the held powerup, its charges and the roulette. Follows game time, so it stops during a pause.
         /// </summary>
         sealed class ItemSlot
         {
@@ -64,7 +62,6 @@ namespace MHK.UI
             public void Refresh(PowerupInventory inventory)
             {
                 var held = inventory.Held;
-                // Online the roulette spins before the server granted an item (nothing held yet).
                 var state = inventory.Rolling ? Rolling : held == null ? Empty : Held;
                 var loading = state == Held && inventory.Loading ? 1 : 0;
                 if (state != shownState) OnStateChanged(shownState, state, loading == 1);
@@ -92,7 +89,6 @@ namespace MHK.UI
                 icon.EnableInClassList("cooling", cooling == 1);
             }
 
-            // A loading battle item only pops in small: the full pop and sunburst come when it can be used (Appear).
             void OnStateChanged(int previous, int state, bool loading)
             {
                 shownState = state;

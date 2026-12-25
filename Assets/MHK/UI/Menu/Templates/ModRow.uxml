@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- One installed mod or asset pack row. mod-drag is the reorder handle (a plain focusable icon, DragReorder, disabled while the section has one row), mod-toggle the Enabled / Disabled switch (class on or off, the state as tooltip). Code sets mod-logo (or the fallback icon class) and the texts. A mod that is not loaded (another game version, or it failed to load) shows mod-problem with a one-line reason, its switch disabled and, when its source repository is known and its author can fix it, Report (class mod-reportable, opens the repository's issues page; hidden while an update is available, downloads or waits for the next content load). An item with a known source (GitHub repository, class src-linked) shows mod-github after the title (opens the repository), once its source was checked (class src-managed) its update state (mod-source), the download bar (pause or resume, percent, bar) while it downloads, Update while an update is available (class src-update) and Remove, which asks first (ConfirmPrompt, Delete deletes the files). Samples add sample-on to preview the switch on. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="mod-row">
         <ui:VisualElement name="mod-drag" focusable="true" class="drag-handle mod-drag">
@@ -15,6 +14,7 @@
                     <ui:VisualElement class="info-chip"><ui:Label name="mod-title-name" text="Moorhuhn Kart" class="info-chip-label" /></ui:VisualElement>
                     <ui:VisualElement class="info-chip"><ui:Label name="mod-title-version" text="4b69b07" class="info-chip-label" /></ui:VisualElement>
                 </ui:Label>
+                <ui:Label name="mod-label" text="Featured" class="mod-label mod-label-featured" style="display: none;" />
                 <ui:Button name="mod-github" class="icon-link mod-github">
                     <ui:VisualElement class="icon i-github" picking-mode="Ignore" />
                 </ui:Button>

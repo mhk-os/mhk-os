@@ -5,9 +5,8 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// mod.json of a mod release (and of a mod folder the game installed): pack id, texts, mod and SDK commit, the SDK
-    /// build number and mod API level (<see cref="ModSdk.ApiLevel"/>, 0 when missing) the mod was built with and the
-    /// zip asset of each platform.
+    /// Contents of a mod's mod.json, found in its release and in its installed folder. An <c>sdkApi</c> of 0 means the
+    /// mod was built before API levels existed.
     /// </summary>
     [Serializable]
     sealed class ModManifest
@@ -18,7 +17,7 @@ namespace MHK.Modding
 
         static readonly Regex PackIdPattern = new("^[a-z0-9][a-z0-9_.-]*$", RegexOptions.CultureInvariant);
 
-        /// <summary>The manifest in <paramref name="json"/>, null when it is unreadable or has no usable pack id or commit.</summary>
+        /// <summary>Returns null if the JSON is unreadable or has no valid pack id or commit.</summary>
         public static ModManifest Parse(string json)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -36,7 +35,7 @@ namespace MHK.Modding
         }
     }
 
-    /// <summary>Zip asset name per BuildTarget, null where the release has none.</summary>
+    /// <summary>File name of the zip for each Unity build target. A target the release doesn't support is left out.</summary>
     [Serializable]
     sealed class ModTargets
     {
@@ -53,10 +52,7 @@ namespace MHK.Modding
         };
     }
 
-    /// <summary>
-    /// pack.json of an asset pack (in its folder, and optionally as a release asset so the game knows the pack before the
-    /// download): id, texts and an optional commit that, with the release tag, identifies the release.
-    /// </summary>
+    /// <summary>Contents of an asset pack's pack.json. The commit is optional.</summary>
     [Serializable]
     sealed class PackManifest
     {
@@ -64,7 +60,7 @@ namespace MHK.Modding
 
         static readonly Regex IdPattern = new("^[A-Za-z0-9][A-Za-z0-9_.-]*$", RegexOptions.CultureInvariant);
 
-        /// <summary>The pack.json in <paramref name="json"/>, null when it is unreadable or its id cannot be a folder name.</summary>
+        /// <summary>Returns null if the JSON is unreadable or the id can't be used as a folder name.</summary>
         public static PackManifest Parse(string json)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -84,7 +80,7 @@ namespace MHK.Modding
         }
     }
 
-    /// <summary>source.json of a mod or asset pack folder the game installed.</summary>
+    /// <summary>Contents of the source.json that the game writes into every mod and asset pack folder it installs.</summary>
     [Serializable]
     sealed class ModSourceRecord
     {

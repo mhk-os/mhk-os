@@ -4,42 +4,41 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
-    /// <summary>
-    /// A track: its scene, layout, laps, music and physics overrides. Its variants (reverse, night, rain) come from
-    /// <see cref="TrackOverlayDefinition"/>s (<see cref="TrackVariants"/>).
-    /// </summary>
+    /// <summary>A track with its scene, laps and music. Add a Track Overlay for each option it offers, such as reverse or night.</summary>
     [CreateAssetMenu(menuName = "MHK/Content/Track", fileName = "Track")]
     public class TrackDefinition : ContentDefinition
     {
-        [Tooltip("Track scene: one TrackRuntime (racing line, grid) plus the track's geometry, props, lights and lighting settings.")]
+        [Tooltip("Scene of the track. It needs one Track Runtime with the racing line and the start grid.")]
         public SceneReference scene = new();
+        [Tooltip("Whether the track is a race circuit or a battle arena.")]
         public TrackLayout layout = TrackLayout.Circuit;
+        [Tooltip("Number of laps when the player doesn't choose one.")]
         [Min(1)] public int defaultLaps = 3;
+        [Tooltip("Music played during the race.")]
         public AudioClip music;
+        [Tooltip("Volume of the Music.")]
         [Range(0, 1)] public float musicVolume = 0.7f;
+        [Tooltip("Picture of the track in menus and on the loading screen. Leave it empty to use the icon.")]
         public Texture2D previewImage;
-        [Tooltip("Version of what decides lap times on this track (geometry, racing lines, zones, physics overrides). Bump it " +
-                 "when a change alters lap times for identical inputs: older records of the track no longer count.")]
+        [Tooltip("Raise this when you change something that affects lap times, such as the road or the racing line. Older " +
+                 "records on the track then stop counting.")]
         [Min(1)] public int contentVersion = 1;
-        [Tooltip("Physics gravity override (0 = game default, MHK2 19.62).")]
+        [Tooltip("Gravity on this track in m/s². 0 uses the game's default.")]
         public float gravity;
-        [Tooltip("Kart physics overrides on this track (slope gravity).")]
+        [Tooltip("How gravity acts on karts on slopes.")]
         public TrackPhysicsSettings physics = new();
 
-        /// <summary>The picture menus show for this track: the preview, else the icon.</summary>
+        /// <summary>The preview image, or the icon if there is none.</summary>
         public Texture2D Picture => previewImage != null ? previewImage : Icon;
 
-        /// <summary>
-        /// Races and time trials can be held here. True for circuits and for arenas that offer a circuit course in the
-        /// loaded content (<see cref="TrackVariantSet.OffersCircuit"/>), whose races always run that course.
-        /// </summary>
+        /// <summary>True for circuits and for arenas with an option that turns them into a circuit.</summary>
         public bool HostsRaces => layout == TrackLayout.Circuit || (TrackVariants.Of(this)?.OffersCircuit ?? false);
 
-        /// <summary>Battles here roam the floor like an arena. True for the arena layout.</summary>
         public bool HostsBattles => layout == TrackLayout.Arena;
 #if UNITY_EDITOR
-        // Project assets only: a definition loaded from a mod bundle in the editor has no scene asset (the field is
-        // editor-only), so syncing would clear the scene path it was built with.
+        /// <summary>
+        /// Only syncs project assets. A definition loaded from a mod bundle has no scene asset, so syncing would clear its path.
+        /// </summary>
         void OnValidate()
         {
             if (!string.IsNullOrEmpty(UnityEditor.AssetDatabase.GetAssetPath(this))) scene.Sync();

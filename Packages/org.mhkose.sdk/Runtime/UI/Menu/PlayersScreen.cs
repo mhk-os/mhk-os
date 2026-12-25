@@ -7,42 +7,36 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// The players page (Players.uxml), opened from the Online page, the Time Trials hub and the Account page. Ranking:
-    /// the score ranking (<see cref="OnlineProfiles.ScoreLeaderboard"/>) with the player's own row pinned; All players:
-    /// the listed accounts (<see cref="OnlineProfiles.ListPlayers"/>) newest or A-Z with their rank next to the name.
-    /// Both search by name and page <see cref="pageSize"/> rows at a time. Rows show the player's time played
-    /// (<see cref="PlayerSummary.playtime"/>, in the card texts' format). A row (or its name) opens the player card, its
-    /// runs button the player's time trial runs (<see cref="PlayerRunsScreen"/>). Also holds the texts of every player
-    /// card (<see cref="CardTexts"/>).
+    /// Page with the online ranking and the list of players. Also holds the texts of the player cards on every screen.
     /// </summary>
     public class PlayersScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Tab and sort chip (Templates/Chip.uxml).")]
+        [SerializeField, Tooltip("Chip of the tabs and sorting (Templates/Chip.uxml).")]
         VisualTreeAsset chipTemplate;
-        [SerializeField, Tooltip("Player row (Templates/PlayerRow.uxml).")]
+        [SerializeField, Tooltip("Row of a player (Templates/PlayerRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("Rows per page (1-100).")]
+        [SerializeField, Tooltip("Rows per page, from 1 to 100.")]
         int pageSize = 25;
 
         [Header("Texts")]
-        [SerializeField, Tooltip("Tabs: the score ranking, every listed player.")]
+        [SerializeField, Tooltip("Tabs for the ranking and for all players.")]
         string rankingTab = "Ranking", allTab = "All players";
-        [SerializeField, Tooltip("Sort chips of All players: newest registration first, by name.")]
+        [SerializeField, Tooltip("Sorting of all players by newest registration and by name.")]
         string newestSort = "Newest", nameSort = "A-Z";
-        [SerializeField, Tooltip("Placeholder of the player search.")]
+        [SerializeField, Tooltip("Hint in the search field.")]
         string searchHint = "Player";
-        [SerializeField, Tooltip("States: loading, nobody ranked yet, no players, no matches, offline (the reason is the tooltip).")]
+        [SerializeField, Tooltip("Texts while loading, without ranked players, without players, without matches and while offline.")]
         string stateLoading = "Loading", stateNoRanked = "Nobody ranked yet", stateNoPlayers = "No players yet", stateNoMatch = "No matches",
             stateOffline = "Offline";
-        [SerializeField, Tooltip("Pager text ({0} = first row, {1} = last row, {2} = all rows).")]
+        [SerializeField, Tooltip("Page range. {0} is the first row, {1} the last row and {2} the number of rows.")]
         string pageRangeFormat = "{0}-{1} / {2}";
-        [SerializeField, Tooltip("Rank of a row without one.")]
+        [SerializeField, Tooltip("Shown for players without a rank.")]
         string noRankText = "-";
-        [SerializeField, Tooltip("Row line: registration ({0} = date), and while the player is online.")]
+        [SerializeField, Tooltip("Registration with {0} as the date, and the text while the player is online.")]
         string registeredFormat = "Registered {0}", onlineNowText = "Online now";
-        [SerializeField, Tooltip("Score column ({0} = points) and its tooltip.")]
+        [SerializeField, Tooltip("Score with {0} as the points, and its tooltip.")]
         string scoreFormat = "{0}", scoreTip = "Points from online races";
-        [SerializeField, Tooltip("Date format of the rows (.NET custom format).")]
+        [SerializeField, Tooltip(".NET date format of the rows.")]
         string dateFormat = "d MMM yyyy";
         [SerializeField, Tooltip("Texts of the player cards on every screen.")]
         PlayerCardTexts cardTexts = new();
@@ -50,7 +44,6 @@ namespace MHK.UI
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         static readonly string[] MedalClasses = { "medal-1", "medal-2", "medal-3" };
 
-        // Kept while the menu lives: the page reopens as it was left.
         bool ranking = true;
         PlayerSort sort = PlayerSort.Newest;
         string search = "";
@@ -65,14 +58,13 @@ namespace MHK.UI
         IVisualElementScheduledItem searchApply;
         PlayerCardOptions cardOptions;
 
-        /// <summary>The texts of every player card (<see cref="PlayerCard.Texts"/>).</summary>
         public PlayerCardTexts CardTexts => cardTexts;
 
         int Size => Mathf.Clamp(pageSize, 1, PlayerSummary.MaxList);
 
         void Reset() => showcaseVisible = false;
 
-        /// <summary>Opens the page on the ranking (<paramref name="showRanking"/>) or on every player.</summary>
+        /// <summary>Pass true for the ranking and false for all players.</summary>
         public void Open(bool showRanking)
         {
             if (ranking != showRanking) offset = 0;
@@ -80,7 +72,7 @@ namespace MHK.UI
             Flow.Show(this);
         }
 
-        /// <summary>The Account page's Your profile: the ranking without a search, the focus (and so the card) on the own row.</summary>
+        /// <summary>Opens the ranking with the focus on the player's own row.</summary>
         public void OpenMine()
         {
             ranking = true;
@@ -190,7 +182,6 @@ namespace MHK.UI
             page.EnableInClassList("pl-all", !ranking);
         }
 
-        // Login and logout change the pinned own row.
         void OnOnlineChanged()
         {
             if (list == null || OnlineService.IsLoggedIn == shownLoggedIn) return;
@@ -228,7 +219,6 @@ namespace MHK.UI
                 return;
             }
             var p = r.value;
-            // A page that emptied meanwhile steps back to the last one.
             if (p.players.Count == 0 && offset > 0 && p.total > 0)
             {
                 offset = Mathf.Max(0, (p.total - 1) / Size * Size);
@@ -312,7 +302,6 @@ namespace MHK.UI
             row.Q("pl-online").SetVisible(s.online);
             row.Q("pl-online").tooltip = onlineNowText;
             row.SetText("pl-sub", s.online ? onlineNowText : string.Format(registeredFormat, s.created == default ? "-" : s.created.ToLocalTime().ToString(dateFormat, Invariant)));
-            // A server without playtimes sends none (-1): the column stays hidden.
             var playtime = row.Q("pl-playtime");
             playtime.SetVisible(s.playtime >= 0);
             playtime.tooltip = cardTexts.playtimeTip;

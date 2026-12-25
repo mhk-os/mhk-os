@@ -3,10 +3,7 @@ using MHK.Karts;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// Race order. It is the mode's own order (<see cref="BattleRules"/>, <see cref="LastManStandingRules"/>) when it has
-    /// one, else finishers by laps completed (online end at the line) and time, then by race distance.
-    /// </summary>
+    /// <summary>Sorts the karts by race position. Battles and Last Man Standing bring their own order.</summary>
     sealed class RaceRanking : IComparer<Kart>
     {
         readonly List<Kart> order = new();
@@ -14,7 +11,7 @@ namespace MHK.Race
 
         public IReadOnlyList<Kart> Order => order;
 
-        /// <summary>Sorts <paramref name="karts"/> and writes each racer's position (allocation-free).</summary>
+        /// <summary>Also writes the new position to every racer. Runs each frame, so it must not allocate.</summary>
         public void Update(IReadOnlyList<Kart> karts, IComparer<Kart> rules)
         {
             order.Clear();

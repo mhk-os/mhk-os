@@ -6,7 +6,9 @@ namespace MHK.UI
 {
     public partial class RaceHud
     {
-        /// <summary>Top-right panel: lap (or alive count and health in battles), race clock and best lap.</summary>
+        /// <summary>
+        /// Shows the lap, race clock and best lap. In battles it shows the karts still in the game and the health.
+        /// </summary>
         sealed class LapPanel
         {
             const float LapPopScale = 1.6f, BestPopScale = 1.25f, HealthPopScale = 1.12f;
@@ -46,7 +48,6 @@ namespace MHK.UI
                 poppedBest = -1f;
             }
 
-            /// <summary>Race clock as "mm:ss" plus a smaller ".cc". The main part only changes once a second.</summary>
             public void RefreshClock(float clock)
             {
                 var centis = UiText.Centis(clock);

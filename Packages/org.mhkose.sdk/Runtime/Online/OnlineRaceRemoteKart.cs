@@ -7,38 +7,27 @@ using UnityEngine;
 namespace MHK.Online
 {
     /// <summary>
-    /// Another online racer's kart, or an AI kart another client hosts: a real <see cref="Kart"/> (targeting, minimap,
-    /// ranking and hits see it) whose kinematic body follows the received states about <see cref="DelayTicks"/> behind
-    /// the race clock. Positions are Hermite-interpolated with the sent velocities, rotations slerped. A gap is bridged
-    /// by extrapolation that slows down the longer it runs, a cut (respawn, teleport) snaps, and a moderate jump of the
-    /// followed pose (resync, late states) is blended out over a few steps. The render clock runs at the physics rate and
-    /// follows the shared clock while keeping a short buffer for late packets. Rigidbody interpolation
-    /// smooths the frames between physics steps.
+    /// Moves a kart that another client simulates. It shows the received states with a short delay and predicts the movement
+    /// when they arrive late.
     /// </summary>
     [DefaultExecutionOrder(-80)]
     public sealed class RemoteKart : MonoBehaviour
     {
-        /// <summary>Target delay on the shared race clock (100 ms at 60 ticks/s).</summary>
+        /// <summary>How many ticks the shown kart is behind the race clock.</summary>
         public const double DelayTicks = 6;
         const int BufferSize = 32;
-        // Extrapolation runs at full speed for ExtrapolateFullSeconds, then the velocity decays with ExtrapolateDamping
-        // (time constant, s) up to MaxExtrapolateTicks (750 ms), where the kart holds.
         const double MaxExtrapolateTicks = 45;
         const float ExtrapolateFullSeconds = 0.1f, ExtrapolateDamping = 0.25f;
-        // A jump of the followed pose between two steps is blended out with this time constant (s) when it is above the
-        // minimum and below the maximum (m, degrees). A larger one snaps.
         const float BlendSeconds = 0.1f;
         const float BlendMinError = 0.05f, BlendMaxError = 6f, BlendMinAngle = 15f, BlendMaxAngle = 120f;
         const double ResyncTicks = 30;
         const double ClockGain = 0.1, MaxClockSlew = 0.3;
-        // A missing cut flag can still be detected from displacement unexplained by either endpoint's speed.
         const float CutSlack = 3f;
         const float LeaveFadeSeconds = 0.8f;
         const double HermiteMaxTicks = 20;
 
         Kart kart;
         OnlineRace race;
-        // An AI kart: its progress is tracked here from the drawn pose, and its driver waits for a takeover (Release).
         bool ai;
         IKartDriver aiDriver;
         readonly KartState[] buffer = new KartState[BufferSize];
@@ -50,26 +39,21 @@ namespace MHK.Online
         bool snapPending;
         float leaveTimer;
 
-        /// <summary>Grid slot of the racer.</summary>
         public int Slot { get; private set; }
 
-        // Measurements (logged at the end of the race).
         int arrivals;
         double gapSum, gapMax, lastArrivalReal = -1;
         int lateGaps;
         double delaySum;
         int delaySamples, extrapolatedSteps, snaps, resyncs, blends;
-        // Correction blending. The drawn pose is the followed pose plus these offsets, which decay every step.
         Vector3 blendOffset, lastTargetPos, lastTargetVel;
         Quaternion blendRotation = Quaternion.identity, lastTargetRot = Quaternion.identity;
         bool hasTarget;
-        // Drawn motion: change of the per-frame velocity of the rendered pose (jitter shows as spikes).
         Vector3 lastDrawn, lastDrawnVelocity;
         bool drawnValid;
         int frames, jerkyFrames;
         double frameAccelSum, frameAccelMax;
         const float JerkyFrameAccel = 60f;
-        // Contacts with the local player's kart (bumping).
         int bumps;
 
         void OnCollisionEnter(Collision c)
@@ -100,7 +84,7 @@ namespace MHK.Online
             lastDrawnVelocity = v;
         }
 
-        /// <summary>Makes <paramref name="k"/> the stand-in of grid slot <paramref name="slot"/>.</summary>
+        /// <summary>Makes a kart follow another player's states.</summary>
         public static RemoteKart Attach(Kart k, int slot, OnlineRace race)
         {
             var r = Create(k, slot, race);
@@ -108,11 +92,7 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>
-        /// Makes AI kart <paramref name="k"/> (grid slot <paramref name="slot"/>) follow the states of the client that hosts
-        /// it. Its laps are still counted here from the drawn pose, and its driver is kept for a takeover
-        /// (<see cref="Release"/>), so the race goes on without a seam should this client become the AI host.
-        /// </summary>
+        /// <summary>Makes an AI kart follow its host's states. It keeps its driver, so <see cref="Release"/> can hand it back.</summary>
         public static RemoteKart Follow(Kart k, int slot, OnlineRace race)
         {
             var driver = k.Driver;
@@ -134,9 +114,7 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>
-        /// The new host starts from the last received state rather than the delayed picture or a prediction.
-        /// </summary>
+        /// <summary>Lets this client simulate the AI kart again, starting from the last received state.</summary>
         public void Release()
         {
             var latest = count > 0 ? At(count - 1) : null;
@@ -186,8 +164,8 @@ namespace MHK.Online
         KartState At(int i) => buffer[(start + i) % BufferSize];
 
         /// <summary>
-        /// A received state (copied). <paramref name="arrival"/> is the game time (Time.timeAsDouble domain) it arrived
-        /// at, <paramref name="realMs"/> the receive thread's clock (gap statistics).
+        /// Adds a copy of a received state. <paramref name="arrival"/> is in seconds of <see cref="Time.timeAsDouble"/> and
+        /// <paramref name="realMs"/> is from <see cref="OnlineRace.LocalNowMs"/>.
         /// </summary>
         public void Push(KartState s, double arrival, double realMs)
         {
@@ -211,8 +189,6 @@ namespace MHK.Online
                 var prev = At(count - 1);
                 var dt = (s.tick - prev.tick) / (float)RaceProtocol.TickRate;
                 var reach = CutSlack + 2f * dt * Mathf.Sqrt(Mathf.Max(s.vel.sqrMagnitude, prev.vel.sqrMagnitude));
-                // The sender repeats a cut over several packets. Flush history once, even if several new
-                // states are drained in the same step, and never smooth through a second jump.
                 if ((s.Has(KartStateFlags.Cut) && !prev.Has(KartStateFlags.Cut)) ||
                     (s.pos - prev.pos).sqrMagnitude > reach * reach || s.tick - prev.tick > MaxExtrapolateTicks)
                     ResetInterpolation();
@@ -234,7 +210,7 @@ namespace MHK.Online
             newestArrival = arrival;
         }
 
-        /// <summary>The racer left: fades out, stops colliding and is removed.</summary>
+        /// <summary>Fades the kart out and then removes it.</summary>
         public void Leave()
         {
             if (leaving) return;
@@ -262,7 +238,6 @@ namespace MHK.Online
             var newest = At(count - 1);
             if (newest.tick == 0)
             {
-                // Before GO every state is tick 0: show the newest (the racer stands on the grid).
                 Apply(newest, newest.pos, newest.rot, newest.vel, newest.steer, newest.raceDistance, !applied, h);
                 return;
             }
@@ -273,7 +248,6 @@ namespace MHK.Online
 
         void AdvanceClock(double now, double newestNow)
         {
-            // Network transit consumes the interpolation budget instead of adding another full delay on top.
             var target = Math.Min(now - DelayTicks, newestNow - 1.0);
             var expected = renderTick + 1.0;
             if (!clockStarted || Math.Abs(target - expected) > ResyncTicks)
@@ -297,7 +271,6 @@ namespace MHK.Online
             var newest = At(count - 1);
             if (renderTick < oldest.tick)
             {
-                // A cut can leave the entire new buffer ahead of the render clock. A held pose has no travel.
                 Apply(oldest, oldest.pos, oldest.rot, Vector3.zero, oldest.steer, oldest.raceDistance, !applied, h);
                 return;
             }
@@ -353,8 +326,6 @@ namespace MHK.Online
             applied = true;
             var input = InputOf(s, steer);
             race.ApplyRemoteEffects(kart, s);
-            // Limit contact catch-up to the interpolation buffer. Don't sweep a stall, a teleport or
-            // a speculative extrapolation back towards an old packet.
             var latest = At(count - 1);
             var ahead = latest.tick - renderTick;
             var contactEnd = ahead > 0 && ahead <= DelayTicks ? latest.pos : pos;
@@ -369,9 +340,6 @@ namespace MHK.Online
             kart.SetHeadlights(s.Has(KartStateFlags.Headlights));
         }
 
-        // Turns the followed pose into the drawn one. A step whose followed pose jumps away from where the previous one
-        // was heading (a clock resync, states arriving after a gap) keeps the drawn pose where it was and blends the
-        // difference out. A jump too large to blend snaps.
         void Blend(ref Vector3 pos, ref Quaternion rot, Vector3 vel, ref bool snap, float h)
         {
             var target = pos;
@@ -420,7 +388,7 @@ namespace MHK.Online
             };
         }
 
-        /// <summary>Snapshot gaps and interpolation figures of this racer, for the race's log.</summary>
+        /// <summary>Returns network and smoothness statistics for the log.</summary>
         public string StatsReport() =>
             $"slot {Slot}: {arrivals} states, gap mean {(arrivals > 0 ? gapSum / arrivals : 0):0.0} ms max {gapMax:0} ms, " +
             $"{lateGaps} gaps > 50 ms, render delay {(delaySamples > 0 ? delaySum / delaySamples / RaceProtocol.TickRate * 1000 : 0):0} ms, " +

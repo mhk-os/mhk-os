@@ -7,8 +7,7 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Shows the followed racer's <see cref="TrackMinimap"/> segment with driver portraits, bot dots and
-    /// <see cref="MinimapBlip"/> markers. Call <see cref="Tick"/> once per frame.
+    /// Map of the track in the race HUD with the karts and item markers. Call <see cref="Tick"/> once per frame.
     /// </summary>
     [UxmlElement]
     public partial class Minimap : VisualElement
@@ -18,9 +17,8 @@ namespace MHK.UI
         const float SampleWidth = 10f;
         static readonly float[] SampleKarts = { 1.5f, 2.6f, 4.2f, 0.4f };
 
-        // Largest map box at scale 1 and the space kept free above it, in reference-resolution (1920x1080) panel pixels.
+        /// <summary>Sizes in panel pixels at 1920x1080. <c>TopReserve</c> stays free above the map.</summary>
         const float BaseWidth = 300f, BaseHeight = 220f, TopReserve = 260f, MinBoxHeight = 80f;
-        // Clamp the median road width in map pixels. Per-node widths would draw blobs at forks.
         const float MinStrokePx = 5f, MaxStrokePx = 12f, AbsoluteMinStrokePx = 3f;
         const float OutlinePx = 2.5f, ShadowPx = 2f, ShadowOffsetPx = 3f;
         const float DefaultWidth = 8f, UnsetWidth = 1.01f, MinPxPerMetre = 0.01f;
@@ -111,7 +109,7 @@ namespace MHK.UI
             for (var i = 0; i < dots.Count; i++) dots[i].color = Color.clear;
         }
 
-        /// <summary>Touch mode (<c>.touch</c>) enlarges kart dots and places the map above the touch buttons by default.</summary>
+        /// <summary>Uses larger kart dots and sits above the touch buttons.</summary>
         [UxmlAttribute]
         public bool TouchMode
         {
@@ -125,10 +123,12 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>Per-frame update. <paramref name="scale"/> is the map box size per axis (UI layout, 1 = default size).</summary>
+        /// <summary>
+        /// Waits for the race to finish loading, because the reverse variant reorders the nodes. A <paramref name="scale"/>
+        /// of 1 is the default size.
+        /// </summary>
         public void Tick(Vector2 scale)
         {
-            // The scene is current before overlays load and the reverse variant reorders the same nodes.
             var race = RaceManager.Current;
             var track = race != null && race.Phase == RacePhase.Loading ? null : TrackRuntime.Current;
             if (track != source || CountNodes(track) != sourceNodes) Generate(track);
@@ -143,7 +143,7 @@ namespace MHK.UI
             UpdateDots(race != null ? race.Online : null);
         }
 
-        /// <summary>Draws the sample track and karts in the UI Layout screen each frame at box size <paramref name="scale"/>.</summary>
+        /// <summary>Draws a sample track and karts for the UI Layout screen.</summary>
         public void TickSample(Vector2 scale)
         {
             if (source != null || sourceNodes != SampleNodes) GenerateSample();
@@ -224,7 +224,6 @@ namespace MHK.UI
 
         void FitLines()
         {
-            // Orient each page once. A common box and pixels per metre keep the HUD still through a crossing.
             segment = 0;
             extent = Vector2.zero;
             foreach (var line in lines)
@@ -258,7 +257,6 @@ namespace MHK.UI
             var bestFit = 0f;
             for (var step = 0; step < RotationSteps; step++)
             {
-                // -87..90 degrees (+180 would only flip the map). Near-equal fits prefer north-up below.
                 var a = StepDegrees(step) * Mathf.Deg2Rad;
                 Bounds(line.points, Mathf.Cos(a), Mathf.Sin(a), out var x0, out var y0, out var x1, out var y1);
                 var fit = Mathf.Min(BaseWidth / Mathf.Max(x1 - x0, 1f), BaseHeight / Mathf.Max(y1 - y0, 1f));
@@ -361,7 +359,6 @@ namespace MHK.UI
             painter.Stroke();
         }
 
-        // The camera itself can still be on the previous side. The target also covers spectators and ghost replays.
         void FollowRacer(RaceManager race)
         {
             var target = race.ChaseCamera != null ? race.ChaseCamera.Target : null;
@@ -378,7 +375,10 @@ namespace MHK.UI
             trackLayer.MarkDirtyRepaint();
         }
 
-        // Interpolated transforms can still show the approach on the physics tick that moves the kart.
+        /// <summary>
+        /// Maps that are not closed use the physics position, because the interpolated transform lags behind when a kart is
+        /// moved.
+        /// </summary>
         Vector3 KartPosition(Kart kart) => layoutMap.Closed ? kart.transform.position : kart.Physics.Body.position;
 
         internal static Color RemoteColor(int slot) =>
@@ -396,7 +396,6 @@ namespace MHK.UI
                 if (layoutMap.SegmentAt(position) != segment) continue;
                 SetDot(used++, position, b.color, dotSize * Mathf.Max(MinBlipScale, b.size), b.ring);
             }
-            // Draw the local player over remote drivers, and both over bots.
             var karts = Kart.All;
             for (var pass = 0; pass < 3; pass++)
             {

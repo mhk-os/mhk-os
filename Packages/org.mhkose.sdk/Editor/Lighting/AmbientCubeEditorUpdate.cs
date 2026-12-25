@@ -4,8 +4,7 @@ using UnityEditor;
 namespace MHK.Editor.Lighting
 {
     /// <summary>
-    /// Keeps <see cref="AmbientCube"/> current outside play mode, so baked (lightmapped) MHK/Lit surfaces get their
-    /// ambient light in the Scene and Game views too. In play mode GraphicsQuality.Tick does it.
+    /// Updates the ambient light of baked surfaces while the editor is not in play mode. The game does it during play.
     /// </summary>
     [InitializeOnLoad]
     static class AmbientCubeEditorUpdate

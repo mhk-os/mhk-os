@@ -6,10 +6,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Loading screen (Loading.uxml) shown by <see cref="SceneFlow"/> between scenes: track card and chips before a race,
-    /// the logo otherwise, with a progress bar and a random tip.
-    /// </summary>
+    /// <summary>Loading screen between scenes. Shows the track before a race and the logo otherwise.</summary>
     public class LoadingScreen : UiScreen
     {
         [Header("Race")]
@@ -19,21 +16,21 @@ namespace MHK.UI
         string lastManStandingText = "Last Man Standing";
         [SerializeField, Tooltip("Chip text for a one-lap race.")]
         string oneLapText = "1 lap";
-        [SerializeField, Tooltip("Chip text for several laps ({0} = lap count).")]
+        [SerializeField, Tooltip("Chip text for several laps. {0} is the number of laps.")]
         string lapsFormat = "{0} laps";
-        [SerializeField, Tooltip("Championship chip ({0} = race number, {1} = races in the cup). The cup name is appended.")]
+        [SerializeField, Tooltip("Chip text in championships. {0} is the race number and {1} the number of races in the cup. The cup name is added after it.")]
         string raceOfCupFormat = "Race {0} of {1}";
         [SerializeField, Tooltip("Chip text in time trials.")]
         string timeTrialText = "Time trial";
-        [SerializeField, Tooltip("Chip text in single races, battles and Last Man Standing ({0} = racer count).")]
+        [SerializeField, Tooltip("Chip text outside championships and time trials. {0} is the number of racers.")]
         string racersFormat = "{0} racers";
 
         [Header("Progress")]
-        [SerializeField, Tooltip("Text next to the progress bar ({0} = percent, 0-100).")]
+        [SerializeField, Tooltip("Text next to the progress bar. {0} is the percentage from 0 to 100.")]
         string percentFormat = "{0}%";
 
         [Header("Tips")]
-        [SerializeField, Tooltip("One of these is shown at random.")]
+        [SerializeField, Tooltip("Tips of the loading screen. One is picked at random.")]
         string[] tips =
         {
             "Hold the throttle when the countdown says 1 for a power start. Too early and the engine stalls!",
@@ -47,22 +44,20 @@ namespace MHK.UI
         };
 
         [Header("Animation")]
-        [Tooltip("Seconds the fade-in takes (.loading-page transition in MHKLoading.uss). Scene loading starts after it.")]
+        [Tooltip("Length of the fade-in in seconds. The scene starts loading after it. Keep it equal to the transition in MHKLoading.uss.")]
         public float fadeInSeconds = 0.3f;
-        [SerializeField, Tooltip("Seconds the fade-out takes (.loading-page.out in MHKLoading.uss). The screen closes after it.")]
+        [SerializeField, Tooltip("Length of the fade-out in seconds. The screen closes after it. Keep it equal to the transition in MHKLoading.uss.")]
         float fadeOutSeconds = 0.5f;
-        [SerializeField, Tooltip("Scroll speed of the stripes in the progress bar (pixels per second).")]
+        [SerializeField, Tooltip("Scroll speed of the stripes in the progress bar in pixels per second.")]
         float stripSpeed = 48f;
-        [SerializeField, Tooltip("How fast the progress bar catches up with the loading progress (1/s, higher = snappier).")]
+        [SerializeField, Tooltip("How fast the progress bar catches up with the loading progress. Higher values are faster.")]
         float barSmoothing = 6f;
-        [SerializeField, Tooltip("Catch-up speed factor while fading out (the bar runs full within the fade).")]
+        [SerializeField, Tooltip("Multiplies Bar Smoothing during the fade-out so the bar fills up before the screen is gone.")]
         float hideSmoothingFactor = 3f;
 
-        // Horizontal period of loading_stripes.png as shown (.loading-bar-stripes).
+        /// <summary>Must match the width in pixels of the stripes in <c>.loading-bar-stripes</c>.</summary>
         const float StripePeriod = 32f;
-        // Pictures narrower than this width / height (MHK2-style previews with a black border) get .square-art.
         const float SquareAspect = 1.3f;
-        // The bar width moves in 0.1 % steps.
         const float BarSteps = 1000f, PercentPerStep = 0.1f;
 
         readonly string[] percentTexts = new string[101];
@@ -75,13 +70,10 @@ namespace MHK.UI
         int shownPercent;
         bool hiding;
 
-        /// <summary>True once the screen has faded in and covers everything, until <see cref="Hide"/>.</summary>
+        /// <summary>True once the screen has faded in, until <see cref="Hide"/>.</summary>
         public bool Covering => IsBound && !hiding && Time.realtimeSinceStartup - boundAt >= fadeInSeconds;
 
-        /// <summary>
-        /// Opens (fades in) the screen for a race on <paramref name="track"/> of <paramref name="session"/>, or the generic
-        /// variant when <paramref name="track"/> is null. An open screen starts over with the new content.
-        /// </summary>
+        /// <summary>Shows the logo when <paramref name="track"/> is null. A screen that is already open starts over.</summary>
         public void Show(GameSession session, TrackDefinition track)
         {
             this.session = session;
@@ -91,7 +83,7 @@ namespace MHK.UI
             else gameObject.SetActive(true);
         }
 
-        /// <summary>Fades the screen out, then closes it (deactivates the GameObject).</summary>
+        /// <summary>Fades out and then deactivates the GameObject.</summary>
         public void Hide()
         {
             if (!gameObject.activeSelf || hiding) return;
@@ -101,7 +93,6 @@ namespace MHK.UI
                 return;
             }
             hiding = true;
-            // Fading out: clicks reach the new scene's UI already.
             Root.NoPick();
             page.AddToClassList("out");
             closeAt = Time.realtimeSinceStartup + fadeOutSeconds;
@@ -204,7 +195,6 @@ namespace MHK.UI
                 gameObject.SetActive(false);
                 return;
             }
-            // Real time: a race left from the pause menu still runs at time scale 0.
             var dt = Time.unscaledDeltaTime;
             var target = hiding ? 1f : SceneFlow.Progress;
             var rate = hiding ? barSmoothing * hideSmoothingFactor : barSmoothing;

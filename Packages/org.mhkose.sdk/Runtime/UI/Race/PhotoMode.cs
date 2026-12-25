@@ -15,27 +15,19 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Photo mode (Photo.uxml), opened by the pause menu's Screenshot button while the race stays paused. The HUD and every
-    /// other race UI screen (siblings of this GameObject) are hidden, and the race camera flies freely through the frozen
-    /// race (<see cref="PhotoCamera"/>, unscaled time). Keyboard: WASD or arrows move, Q/E or Ctrl/Space go down/up, Shift
-    /// is faster. Mouse: dragging with any button looks, the wheel changes the speed. Gamepad: left stick moves, right
-    /// stick looks, triggers go down/up, the left stick button is faster, the shoulder buttons change the speed. Touch: one
-    /// finger looks, two fingers slide, a pinch moves forward or back. A click or tap that does not drag, Enter or the
-    /// gamepad's A takes a photo of the camera view without UI at screen resolution, saved as PNG in
-    /// <see cref="DataPaths.Screenshots"/> (encoded and written off the main thread). The preview then offers Back (more
-    /// photos), Open and Open folder (desktop only) and Delete. Escape, the gamepad's B, the Pause key or the close button go
-    /// back one step: from the preview to flying, from flying to the pause menu, with the race camera as it was.
+    /// Photo mode of the paused race. Hides the other race screens and lets the player fly the camera and save pictures to
+    /// <see cref="DataPaths.Screenshots"/>.
     /// </summary>
     public class PhotoMode : RaceLayer
     {
         [Header("Flying")]
-        [SerializeField, Tooltip("Flying speed (m/s) at speed 1x.")]
+        [SerializeField, Tooltip("Flying speed in metres per second at speed 1x.")]
         [Min(0.1f)] float moveSpeed = 8f;
-        [SerializeField, Tooltip("Speed factor while Shift (or the gamepad's left stick button) is held.")]
+        [SerializeField, Tooltip("Speed factor while Shift or the gamepad's left stick button is held.")]
         [Min(1f)] float fastFactor = 4f;
-        [SerializeField, Tooltip("Factor one mouse wheel notch or gamepad shoulder button press changes the speed by.")]
+        [SerializeField, Tooltip("Factor by which one mouse wheel step or shoulder button press changes the speed.")]
         [Min(1.01f)] float speedStep = 1.25f;
-        [SerializeField, Tooltip("Slowest (x) and fastest (y) speed the wheel and the shoulder buttons reach (1 = moveSpeed).")]
+        [SerializeField, Tooltip("Slowest and fastest speed the player can pick, as a factor of Move Speed.")]
         Vector2 speedRange = new(0.125f, 8f);
         [SerializeField, Tooltip("Degrees the view turns per UI pixel of a mouse drag.")]
         [Min(0f)] float mouseLook = 0.15f;
@@ -47,19 +39,19 @@ namespace MHK.UI
         [Min(0f)] float touchSlide = 0.02f;
         [SerializeField, Tooltip("Metres the camera moves forward per UI pixel the fingers of a pinch spread at speed 1x.")]
         [Min(0f)] float pinchDolly = 0.04f;
-        [SerializeField, Tooltip("UI pixels a click or tap may move and still take a photo; further, it is a drag.")]
+        [SerializeField, Tooltip("Pixels a click or tap may move and still take a photo. A longer move counts as a drag.")]
         [Min(0f)] float tapSlop = 12f;
 
         [Header("Preview")]
-        [SerializeField, Tooltip("Largest size (UI pixels) of the photo in the preview, its aspect is kept.")]
+        [SerializeField, Tooltip("Largest size of the photo in the preview in UI pixels. It keeps its aspect ratio.")]
         Vector2 previewSize = new(1024f, 576f);
-        [SerializeField, Tooltip("Speed shown in the hint bar ({0} = factor, e.g. 1.5).")]
+        [SerializeField, Tooltip("Speed in the hint bar. {0} is the factor, for example 1.5.")]
         string speedFormat = "Speed {0}x";
-        [SerializeField, Tooltip("Preview file line while the photo is written.")]
+        [SerializeField, Tooltip("File line in the preview while the photo is written.")]
         string savingText = "Saving...";
-        [SerializeField, Tooltip("Preview file line once the photo is written ({0} = file name).")]
+        [SerializeField, Tooltip("File line in the preview once the photo is written. {0} is the file name.")]
         string savedFormat = "Saved as {0}";
-        [SerializeField, Tooltip("Preview file line when the photo could not be written.")]
+        [SerializeField, Tooltip("File line in the preview when the photo could not be written.")]
         string saveFailedText = "The photo could not be saved.";
         [SerializeField, Tooltip("Question before deleting the photo.")]
         string deleteQuestion = "Delete this photo?";
@@ -69,9 +61,7 @@ namespace MHK.UI
         enum Hints { Keys, Pad, Touch }
 
         const int NoPointer = int.MinValue;
-        // Longest frame step a move takes, so a hitch does not throw the camera far.
         const float MaxStep = 0.1f;
-        // Squared stick / summed trigger input that counts as using the gamepad (hint bar).
         const float PadActive = 0.04f;
 
         readonly Dictionary<int, Vector2> pointers = new();
@@ -88,16 +78,14 @@ namespace MHK.UI
         Vector2 tapStart;
         Hints hints;
         bool previewOpen, promptOpen;
-        // The frame of the last step (open, shot, back, close): the other inputs of that frame (Escape is also the Pause
-        // key and the UI cancel, A also the UI submit) take no further step.
+        /// <summary>Frame of the last step. One press can arrive as several inputs, and only the first may act.</summary>
         int stepFrame = -1;
 
-        /// <summary>The photo mode closed (back to the pause menu, the race camera restored).</summary>
+        /// <summary>Raised after the race camera is back in place.</summary>
         public event Action Closed;
 
         protected override bool InsetBySafeArea => true;
 
-        /// <summary>Opens the photo mode over the paused <paramref name="race"/>.</summary>
         public void Open(RaceManager race, RaceHud hud)
         {
             Race = race;
@@ -105,7 +93,6 @@ namespace MHK.UI
             gameObject.SetActive(true);
         }
 
-        /// <summary>Closes the photo mode: the race camera and the hidden screens come back as they were.</summary>
         public void Close()
         {
             if (!IsBound) return;
@@ -115,8 +102,7 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// The Pause key, while the photo mode is open or closed this frame: one step back (a delete question, the preview,
-        /// the photo mode) and true. False while it is closed: the key is the pause menu's.
+        /// Goes back one step and returns true while the photo mode is open. False leaves the key to the pause menu.
         /// </summary>
         public bool TakePauseKey()
         {
@@ -146,17 +132,14 @@ namespace MHK.UI
             speedScale = 1f;
             RefreshSpeed();
             var pad = Gamepad.current;
-            // No group shown yet, so the first one is applied whichever it is.
             hints = (Hints)(-1);
             ShowHints(Settings.TouchControlsActive ? Hints.Touch : pad != null && pad.buttonSouth.isPressed ? Hints.Pad : Hints.Keys);
             pointers.Clear();
             tapPointer = NoPointer;
             previewOpen = promptOpen = false;
-            // The press that opened the photo mode (A, Enter) takes no photo.
             stepFrame = Time.frameCount;
         }
 
-        // No element keeps the focus while flying: the move keys and sticks are also UI navigation, A and Enter the submit.
         protected override void AfterBind() => ClearFocus();
 
         void BindSurface()
@@ -178,7 +161,6 @@ namespace MHK.UI
             previewImage = Q<VisualElement>("preview-image");
             fileLabel = Q<Label>("preview-file");
             backButton = Q<Button>("back");
-            // A, Enter: the press that took the photo (and focused Back) is no click on Back.
             backButton.clicked += () =>
             {
                 if (stepFrame != Time.frameCount) ClosePreview();
@@ -187,7 +169,6 @@ namespace MHK.UI
             openButton.clicked += () => OpenFile(shotPath);
             folderButton = Q<Button>("open-folder");
             folderButton.clicked += () => OpenFile(DataPaths.Screenshots);
-            // Desktop only: a phone has no file browser to hand a file:// address to.
             var desktop = !Application.isMobilePlatform;
             openButton.SetVisible(desktop);
             folderButton.SetVisible(desktop);
@@ -207,7 +188,6 @@ namespace MHK.UI
             previewOpen = promptOpen = false;
         }
 
-        // The HUD, the pause menu and the other race layers: every bound screen next to this one.
         void HideOtherScreens()
         {
             hiddenScreens.Clear();
@@ -289,7 +269,6 @@ namespace MHK.UI
 
         void RefreshSpeed() => speedLabel.text = string.Format(speedFormat, speedScale.ToString("0.##", CultureInfo.InvariantCulture));
 
-        // The hint bar follows the device used last (pointers in the pointer handlers).
         void TrackHints(Keyboard kb, Gamepad pad)
         {
             if (pad != null && (pad.leftStick.ReadValue().sqrMagnitude > PadActive || pad.rightStick.ReadValue().sqrMagnitude > PadActive ||
@@ -314,7 +293,6 @@ namespace MHK.UI
             ShowHints(touch ? Hints.Touch : Hints.Keys);
             pointers[e.pointerId] = e.position;
             surface.CapturePointer(e.pointerId);
-            // A tap is one finger or the left mouse button alone; a second finger makes it a gesture.
             if (pointers.Count == 1 && (touch || e.button == 0))
             {
                 tapPointer = e.pointerId;
@@ -344,7 +322,6 @@ namespace MHK.UI
             e.StopPropagation();
         }
 
-        // Two fingers: their midpoint slides the camera (the picture follows the fingers), their spread moves it forward.
         void Gesture(int moved, Vector2 from, Vector2 to)
         {
             var other = Vector2.zero;
@@ -404,7 +381,6 @@ namespace MHK.UI
             else Close();
         }
 
-        // The delete question takes the cancel itself (on the focused element, so its own cancel handling applies).
         void CancelPrompt()
         {
             var target = Root.focusController?.focusedElement as VisualElement ?? Root;
@@ -412,7 +388,6 @@ namespace MHK.UI
             target.SendEvent(e);
         }
 
-        // Renders the view, shows it at once and writes the PNG on a worker thread (the preview's file buttons wait for it).
         void TakePhoto()
         {
             stepFrame = Time.frameCount;
@@ -430,7 +405,6 @@ namespace MHK.UI
             ShowPreview(tex, path);
         }
 
-        // <track id>_<date>_<time>.png, numbered when that name is taken (or still being written).
         string NewPhotoPath(string folder)
         {
             var id = Race.Track != null ? Race.Track.Id : "race";
@@ -500,7 +474,6 @@ namespace MHK.UI
             deleteButton.SetEnabled(saved);
         }
 
-        // Back to flying: the preview texture is freed.
         void ClosePreview()
         {
             stepFrame = Time.frameCount;

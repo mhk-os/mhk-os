@@ -8,75 +8,65 @@ using UnityEngine.Audio;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// One-time bridge (MHK Extra Trigger.ini): the first kart on it sets it off. After <see cref="triggerWait"/> the
-    /// rumble plays and the pieces fall one by one on a fixed schedule; <see cref="dropWait"/> later every kart on the
-    /// bridge falls (<see cref="Core.GameConfig.dropEffect"/>), as on drop geometry, for the rest of the race. The road
-    /// collision under the pieces stays: the bridge area is the corridor between its <see cref="gates"/>.
-    /// Driven by the race clock in physics steps, so the collapse comes at the same race time in every run with the same
-    /// driving; a replay sets it off at the tick the watched ghost reached the bridge. Online only the local kart sets
-    /// it off here and tells the server; the server's first trigger (BridgeTriggered) sets the tick on every client.
-    /// </summary>
-    [DefaultExecutionOrder(900)] // after karts moved and respawned this step, before GhostRecorder (1000): it sees the pose a ghost records
+    /// <summary>Bridge that collapses after the first kart drives onto it and stays down for the rest of the race.</summary>
+    /// <remarks>Must run after the karts have moved and before the ghost recorder.</remarks>
+    [DefaultExecutionOrder(900)]
+    [AddComponentMenu("MHK/Track/Collapsing Bridge")]
     public partial class CollapsingBridge : MonoBehaviour
     {
-        /// <summary>A line across the road; the bridge area is the corridor between consecutive gates.</summary>
+        /// <summary>A line across the road. The bridge covers the area between its gates.</summary>
         [Serializable]
         public struct Gate
         {
-            [Tooltip("Left end of the gate line (local space of the bridge object).")]
+            [Tooltip("Left end of the line, relative to the bridge object.")]
             public Vector3 left;
-            [Tooltip("Right end of the gate line (local space of the bridge object).")]
+            [Tooltip("Right end of the line, relative to the bridge object.")]
             public Vector3 right;
         }
 
-        /// <summary>A falling piece and its delay.</summary>
+        /// <summary>A piece of the bridge that falls.</summary>
         [Serializable]
         public struct Segment
         {
-            [Tooltip("Render object that falls. Must not be static-batched; its colliders (if any) do not move.")]
+            [Tooltip("Object that falls. It must not be marked as Batching Static.")]
             public Transform piece;
-            [Tooltip("Delay (s) from the start of the collapse until this piece falls.")]
+            [Tooltip("Seconds from the start of the collapse until this piece falls.")]
             [Min(0f)] public float delay;
         }
 
-        [Tooltip("Alternative route the bridge lies on. Once the bridge is set off, computer drivers no longer take the " +
-                 "route and respawns that would have to cross the bridge go to the main line. Empty for a bridge on no route.")]
+        [Tooltip("Alternative route that the bridge is on. Computer drivers avoid it after the collapse starts. Leave empty if the bridge is not on a route.")]
         public TrackPath route;
-        [Tooltip("Gate lines across the road in driving order (at least two). A kart in the corridor between them sets the " +
-                 "bridge off, and falls once it is down.")]
+        [Tooltip("Lines across the road in driving order. At least two are needed. Karts between them set off the bridge and later fall.")]
         public List<Gate> gates = new();
-        [Tooltip("The corridor reaches this far (m) beyond each end of a gate line (the road collision is wider than the gates).")]
+        [Tooltip("Metres by which the bridge area reaches past both ends of the gates.")]
         [Min(0f)] public float sideMargin = 1f;
-        [Tooltip("A kart counts as on the bridge within this height (m) above or below its gate lines.")]
+        [Tooltip("Metres above and below the gates within which a kart counts as on the bridge.")]
         [Min(0f)] public float heightRange = 3f;
-        [Tooltip("Time (s) from the first kart on the bridge to the rumble and the start of the collapse.")]
+        [Tooltip("Seconds from the first kart on the bridge to the start of the collapse.")]
         [Min(0f)] public float triggerWait = 1f;
-        [Tooltip("Time (s) from the start of the collapse until karts on the bridge fall.")]
+        [Tooltip("Seconds from the start of the collapse until karts on the bridge fall.")]
         [Min(0f)] public float dropWait = 0.5f;
-        [Tooltip("Downward acceleration (m/s²) of a falling piece.")]
+        [Tooltip("How fast the pieces speed up as they fall, in metres per second squared.")]
         [Min(0.01f)] public float fallAcceleration = 150f;
-        [Tooltip("Depth (m) a piece falls before it is hidden.")]
+        [Tooltip("Metres a piece falls before it disappears.")]
         [Min(0f)] public float fallDepth = 40f;
-        [Tooltip("Pieces that fall, each after its own delay.")]
+        [Tooltip("Pieces of the bridge that fall.")]
         public List<Segment> segments = new();
 
         [Header("Sound")]
-        [Tooltip("Played at the bridge when the collapse starts. Empty = silent.")]
+        [Tooltip("Sound played at the bridge when the collapse starts. Can be empty.")]
         public AudioResource sound;
         [Tooltip("Volume of the collapse sound.")]
         [Range(0f, 1f)] public float soundVolume = 1f;
         [Tooltip("How far the collapse sound carries.")]
         public SoundRange soundRange = new();
 
-        // A collapse sound more than this late (replay seeking past it) is not played.
         const float SoundLateness = 0.5f;
 
         enum Phase { Rest, Falling, Gone }
 
         [AutoStaticsCleanup] static readonly List<CollapsingBridge> Active = new();
 
-        // Corridor corners in world XZ: left, right per gate (widened by sideMargin), and their bounds.
         Vector2[] corners = Array.Empty<Vector2>();
         Vector2 boundsMin, boundsMax;
         float minY, maxY;
@@ -91,10 +81,10 @@ namespace MHK.Race
         GhostData replayData;
         int replayTrigger = -1;
 
-        [Tooltip("Unique online ID in this track, including its overlays. Leave blank for the scene baker to assign once.")]
+        [Tooltip("ID of the bridge in online races. It must be unique in the track and its overlays. Leave it empty and it is filled in for you.")]
         public string gameplayId;
 
-        /// <summary>Index in the agreed race plan, -1 until mapped.</summary>
+        /// <summary>Index of the bridge in the online race, -1 until it is assigned.</summary>
         public int NetId { get; internal set; } = -1;
 
         void Awake()
@@ -139,10 +129,9 @@ namespace MHK.Race
             centre = n > 0 ? sum / (2 * n) : transform.position;
         }
 
-        /// <summary>Measures the stretch of <see cref="route"/> the bridge covers again (a reverse variant turned the route round).</summary>
+        /// <summary>Call this after the nodes of <see cref="route"/> changed.</summary>
         public void RebakeRoute() => BakeRoute();
 
-        // Route distances of the gate midpoints: the stretch of the route the bridge covers.
         void BakeRoute()
         {
             routeStart = float.MaxValue;
@@ -173,7 +162,7 @@ namespace MHK.Race
             goneAfter = lastDelay + Mathf.Sqrt(2f * fallDepth / fallAcceleration);
         }
 
-        /// <summary>Race tick at which the bridge was set off as of tick <paramref name="ticks"/>, -1 while it stands.</summary>
+        /// <summary>Race tick at which the bridge was set off, or -1 if that has not happened by the given tick.</summary>
         public int TriggerTickAt(int ticks)
         {
             if (TryGetReplay(out var data))
@@ -184,10 +173,10 @@ namespace MHK.Race
             return liveTrigger >= 0 && ticks >= liveTrigger ? liveTrigger : -1;
         }
 
-        /// <summary>The bridge has been set off (it is coming down or down).</summary>
+        /// <summary>True from the moment the first kart sets it off, before anything falls.</summary>
         public bool Triggered => TriggerTickAt(RaceClock.Ticks) >= 0;
 
-        /// <summary>Karts on the bridge fall: <see cref="triggerWait"/> + <see cref="dropWait"/> after it was set off.</summary>
+        /// <summary>True once karts on the bridge fall.</summary>
         public bool IsDown
         {
             get
@@ -198,7 +187,6 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>True when <paramref name="position"/> lies in the bridge corridor.</summary>
         public bool Contains(Vector3 position)
         {
             if (corners.Length < 4 || position.y < minY || position.y > maxY) return false;
@@ -209,7 +197,7 @@ namespace MHK.Race
             return false;
         }
 
-        /// <summary>True when <paramref name="position"/> is on a bridge that is down: a kart there falls.</summary>
+        /// <summary>Whether a point lies on any bridge that is down.</summary>
         public static bool IsDownAt(Vector3 position)
         {
             for (var i = 0; i < Active.Count; i++)
@@ -217,10 +205,7 @@ namespace MHK.Race
             return false;
         }
 
-        /// <summary>
-        /// A bridge on <paramref name="line"/> has been set off and ends at or beyond <paramref name="fromDistance"/>
-        /// (route metres): a kart there would have to cross it.
-        /// </summary>
+        /// <summary>Whether a bridge that was set off lies on the route at or after the given distance in metres.</summary>
         public static bool CutsRoute(TrackPath line, float fromDistance)
         {
             if (line == null) return false;
@@ -236,7 +221,6 @@ namespace MHK.Race
         {
             var ticks = RaceClock.Ticks;
             var online = Powerups.OnlineItems.Active;
-            // An online trigger may lie ahead of the local clock (it counts from GO here, too); offline a later trigger means the clock was reset.
             if ((liveTrigger > ticks && !online) || !RaceClock.Running) liveTrigger = -1;
             if (liveTrigger >= 0 || !RaceClock.Running || TryGetReplay(out _)) return;
             var race = RaceManager.Current;
@@ -252,10 +236,9 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>Online: the server's first trigger of this bridge (BridgeTriggered) is the one for everybody.</summary>
+        /// <summary>Takes the tick the server chose, which counts for all players.</summary>
         internal void SetSharedTrigger(int tick) => liveTrigger = Mathf.Max(0, tick);
 
-        // Replays have no physics karts: the watched ghost's recorded ticks set the bridge off.
         static bool TryGetReplay(out GhostData data)
         {
             var race = RaceManager.Current;
@@ -265,7 +248,6 @@ namespace MHK.Race
             return data != null;
         }
 
-        // The first tick the ghost was on the bridge, as the live check sees it (tick 0 is GO, before any step).
         void FindReplayTrigger(GhostData data)
         {
             replayData = data;
@@ -303,7 +285,6 @@ namespace MHK.Race
             if (t < SoundLateness) AudioManager.PlaySfx(sound, centre, soundVolume, 1f, soundRange);
         }
 
-        // Pure function of the collapse time t, so replay seeking shows the pieces as they were then.
         void PlacePieces(double t)
         {
             for (var i = 0; i < segments.Count; i++)
@@ -317,7 +298,6 @@ namespace MHK.Race
             }
         }
 
-        // Even-odd test against the quad a-b-c-d.
         static bool InQuad(Vector2 p, Vector2 a, Vector2 b, Vector2 c, Vector2 d) =>
             Crosses(p, a, b) ^ Crosses(p, b, c) ^ Crosses(p, c, d) ^ Crosses(p, d, a);
 

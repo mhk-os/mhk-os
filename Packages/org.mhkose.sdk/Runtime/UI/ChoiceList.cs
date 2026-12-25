@@ -5,11 +5,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Open dropdown list of a <see cref="SettingChoice"/>: a glass panel below its button (above when there is more room),
-    /// scrolling when long, the current value checked. Up and Down walk it, a click, tap or submit chooses, cancel or a
-    /// click outside closes it unchanged.
-    /// </summary>
+    /// <summary>The open dropdown list of a <see cref="SettingChoice"/>.</summary>
     public sealed class ChoiceList
     {
         const string OverlayClass = "choice-overlay";
@@ -30,9 +26,8 @@ namespace MHK.UI
         bool placed, closed;
 
         /// <summary>
-        /// Opens the list of <paramref name="count"/> values (<paramref name="text"/>, optional tooltips <paramref name="tip"/>)
-        /// over <paramref name="host"/> at <paramref name="anchor"/>, <paramref name="current"/> checked and focused.
-        /// <paramref name="chosen"/> receives the picked value (not called when the list closes unchanged).
+        /// Opens the list at <paramref name="anchor"/>. <paramref name="chosen"/> is not called when the list closes without
+        /// a pick.
         /// </summary>
         public static void Open(VisualElement host, VisualElement anchor, int count, int current, Func<int, string> text,
             Func<int, string> tip, Action<int> chosen, Func<int, string[]> metadata = null) =>
@@ -85,7 +80,6 @@ namespace MHK.UI
             list.RegisterCallback<GeometryChangedEvent>(OnLayout);
             scroll.contentContainer.RegisterCallback<GeometryChangedEvent>(OnLayout);
             scroll.contentContainer.RegisterCallback<FocusInEvent>(OnItemFocus);
-            // On the screen root, so cancel and navigation reach the list wherever the focus is while it is open.
             host.RegisterCallback<NavigationMoveEvent>(OnNavigate, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationCancelEvent>(OnCancel, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationSubmitEvent>(OnSubmit, TrickleDown.TrickleDown);
@@ -121,7 +115,7 @@ namespace MHK.UI
             e.StopPropagation();
         }
 
-        // Submit outside the list (the button, before the list took the focus) must not open a second list.
+        /// <summary>Also stops a submit outside the list, which would open a second list.</summary>
         void OnSubmit(NavigationSubmitEvent e)
         {
             if (ItemIndex(e.target) >= 0) return;
@@ -150,7 +144,6 @@ namespace MHK.UI
             if (e.target is VisualElement item && item.parent == scroll.contentContainer) scroll.ScrollTo(item);
         }
 
-        // Below the button unless it fits only above or above has more room. The height is capped by that room, so long lists scroll.
         void OnLayout(GeometryChangedEvent e)
         {
             var area = overlay.layout.size;

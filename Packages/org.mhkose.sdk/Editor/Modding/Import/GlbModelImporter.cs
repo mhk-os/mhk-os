@@ -9,46 +9,43 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>Settings of <see cref="GlbModelImporter.Import"/>.</summary>
     public sealed class GlbImportOptions
     {
-        /// <summary>Uniform scale of the returned root (its localScale).</summary>
+        /// <summary>Scale of the root object.</summary>
         public float scale = 1f;
-        /// <summary>"Assets/…" folder for the extracted PNG and JPEG textures. Null: in-memory textures.</summary>
+        /// <summary>Project folder for the textures. Null keeps them in memory.</summary>
         public string textureFolder;
-        /// <summary>"Assets/…" folder for the MHK/Lit materials, reused and updated on re-import. Null: in-memory materials.</summary>
+        /// <summary>
+        /// Project folder for the materials, which are updated on another import. Null keeps them in memory.
+        /// </summary>
         public string materialFolder;
-        /// <summary>Library that stores the meshes and clips as sub-assets. Null: they stay in memory.</summary>
+        /// <summary>Library that stores the meshes and clips. Null keeps them in memory.</summary>
         public ModelLibraryWriter library;
-        /// <summary>Prefix of the mesh and clip sub-asset names (default: the file name without extension).</summary>
+        /// <summary>Start of the mesh and clip names. The file name is used when this is null.</summary>
         public string namePrefix;
-        /// <summary>Export root that material extras.animatedTexture.exportFrames are relative to. Null: first frame only.</summary>
+        /// <summary>Folder that the frames of animated textures are relative to. Null uses only the first frame.</summary>
         public string exportRoot;
-        /// <summary>Lighting of the created materials (world geometry, dynamic object, sky dome).</summary>
         public GlbLightingStyle lighting = GlbLightingStyle.World;
     }
 
-    /// <summary>Result of <see cref="GlbModelImporter.Import"/>.</summary>
     public sealed class GlbModel
     {
-        /// <summary>New scene object named after the file, children = the glTF scene nodes with their original names.</summary>
+        /// <summary>New scene object with the glTF nodes as children.</summary>
         public GameObject root;
-        /// <summary>The glTF JSON.</summary>
         public JObject json;
-        /// <summary>Animation clips by glTF animation name.</summary>
+        /// <summary>Clips by their name in the glTF file.</summary>
         public Dictionary<string, AnimationClip> clips = new();
-        /// <summary>glTF material index to material (-1: primitives without one). Vertex-tinted uses map to the plain variant when both exist.</summary>
+        /// <summary>Materials by glTF index. -1 is for meshes without one.</summary>
         public Dictionary<int, Material> materials = new();
     }
 
     /// <summary>
-    /// Editor-only glTF 2.0 importer (.glb, .gltf). Builds the node hierarchy, meshes (one per glTF mesh, one submesh
-    /// per triangle primitive), skins, generic animation clips and MHK/Lit materials, converting coordinates exactly
-    /// like glTFast (<see cref="GlbSpace"/>), so positions in converter JSON files match.
+    /// Imports glTF 2.0 files (.glb and .gltf) in the editor. Coordinates are converted like in glTFast, so positions
+    /// in the converter's JSON files match.
     /// </summary>
     public static class GlbModelImporter
     {
-        /// <summary>Imports <paramref name="glbPath"/>. Throws with a clear message when the file is invalid (the partial hierarchy is destroyed).</summary>
+        /// <summary>Throws with the reason when the file is invalid, and removes what was already created.</summary>
         public static GlbModel Import(string glbPath, GlbImportOptions o)
         {
             var import = new GlbImport(GlbReader.Load(glbPath), o ?? new GlbImportOptions());
@@ -64,7 +61,6 @@ namespace MHK.Editor.Modding.Import
         }
     }
 
-    /// <summary>State of one <see cref="GlbModelImporter.Import"/> run: the document, the created nodes and the model.</summary>
     sealed class GlbImport
     {
         public readonly GlbReader doc;

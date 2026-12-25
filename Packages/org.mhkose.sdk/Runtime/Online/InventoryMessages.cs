@@ -1,6 +1,6 @@
 namespace MHK.Online
 {
-    /// <summary>Fences a timed-out pickup or use and requests the kart's current inventory.</summary>
+    /// <summary>Gives up on a pickup or use that got no answer and asks for the kart's current inventory.</summary>
     public sealed class InventoryRequest : IRaceNotify
     {
         public long raceId;
@@ -17,14 +17,9 @@ namespace MHK.Online
             w.U16((ushort)boxId);
             w.U32(requestId);
         }
-
-        public static InventoryRequest Read(WireReader r) => new()
-        {
-            raceId = r.I64(), slot = RaceWire.Slot(r), boxId = r.U16(), requestId = r.U32(),
-        };
     }
 
-    /// <summary>The absolute inventory after a timeout, use or item drop. Not another award.</summary>
+    /// <summary>The kart's complete inventory, which replaces what the client has.</summary>
     public sealed class Inventory : IRacePush
     {
         public const ushort Push = 543;

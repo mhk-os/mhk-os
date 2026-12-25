@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace MHK.Editor.Content
 {
-    /// <summary>Pixel composition of rendered driver busts into MHK2-style character portraits.</summary>
+    /// <summary>Turns a rendered driver bust into a finished character portrait.</summary>
     internal static class PortraitCompositor
     {
         const float White = 220f / 255f;
@@ -15,8 +15,7 @@ namespace MHK.Editor.Content
         const float MinAlpha = 0.0001f;
 
         /// <summary>
-        /// Tone-levels <paramref name="src"/> by a uniform gain, crops it to its visible pixels, scales it to fill the
-        /// width bottom-anchored with faded cut edges and box-filters it down to <paramref name="size"/>.
+        /// Brightens the picture, crops it to the driver and scales it to the portrait size with faded edges.
         /// </summary>
         public static Texture2D Compose(Texture2D src, int size)
         {
@@ -63,7 +62,6 @@ namespace MHK.Editor.Content
 
         static Color[] PremultiplyAndFade(Color[] px, int w, int h, float gain)
         {
-            // Texture rows run bottom-up: y = 0 is the bottom edge.
             float fadeSide = w * FadeSide, fadeBottom = h * FadeBottom;
             var pm = new Color[px.Length];
             for (var y = 0; y < h; y++)

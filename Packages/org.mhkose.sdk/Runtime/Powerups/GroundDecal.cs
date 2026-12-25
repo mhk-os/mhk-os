@@ -4,23 +4,20 @@ using UnityEngine.Rendering;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// A round texture stamped onto the level geometry below this transform (MHK2 black hole: hole.bmp), a polar disc
-    /// whose vertices are projected along -up onto solid ground (<see cref="ItemPhysics"/>). Setting <see cref="Radius"/>
-    /// re-projects it, 0 hides it.
+    /// Draws a round texture on the ground below it, following slopes and bumps. Its size is set by the
+    /// <see cref="BlackHoleTrap"/> or <see cref="TrackLobPowerup"/> that uses it.
     /// </summary>
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+    [AddComponentMenu("MHK/Powerups/Ground Decal")]
     public class GroundDecal : MonoBehaviour
     {
         const float MinVisibleRadius = 0.001f;
+        const int Rings = 6;
+        const float Lift = 0.04f, ProbeHeight = 1f, ProbeDepth = 3f;
 
-        [SerializeField, Range(1, 16)] int rings = 6;
+        [Tooltip("Number of corners of the outline. More corners make it rounder.")]
         [SerializeField, Range(6, 64)] int segments = 24;
-        [Tooltip("Height above the ground the decal floats at, to avoid z-fighting (m).")]
-        [SerializeField] float lift = 0.04f;
-        [Tooltip("Projection rays start this far above the decal plane (m).")]
-        [SerializeField] float probeHeight = 1f;
-        [Tooltip("...and reach this far below it (m).")]
-        [SerializeField] float probeDepth = 3f;
+        [Tooltip("Layers the texture is drawn on.")]
         [SerializeField] LayerMask groundMask = ~0;
 
         Mesh mesh;
@@ -28,7 +25,7 @@ namespace MHK.Powerups
         Vector3[] vertices;
         float radius = -1f;
 
-        /// <summary>Disc radius (m). Changing it re-projects the mesh onto the ground.</summary>
+        /// <summary>Radius in metres. Changing it projects the decal onto the ground again. 0 hides it.</summary>
         public float Radius
         {
             get => Mathf.Max(0f, radius);
@@ -41,10 +38,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>
-        /// Moves the decal to <paramref name="position"/> and <paramref name="rotation"/> (its up is the projection axis)
-        /// and re-projects it at <paramref name="radius"/>, also when the radius is unchanged (a decal that moves).
-        /// </summary>
+        /// <summary>Moves the decal and projects it onto the ground again, even if the radius stays the same.</summary>
         public void Stamp(Vector3 position, Quaternion rotation, float radius)
         {
             transform.SetPositionAndRotation(position, rotation);
@@ -70,7 +64,7 @@ namespace MHK.Powerups
         {
             mesh = new Mesh { name = "GroundDecal" };
             mesh.MarkDynamic();
-            var count = 1 + rings * segments;
+            var count = 1 + Rings * segments;
             vertices = new Vector3[count];
             var colors = new Color32[count];
             for (var i = 0; i < count; i++) colors[i] = new Color32(255, 255, 255, 255);
@@ -85,11 +79,11 @@ namespace MHK.Powerups
         {
             var uvs = new Vector2[count];
             uvs[0] = new Vector2(0.5f, 0.5f);
-            for (var r = 1; r <= rings; r++)
+            for (var r = 1; r <= Rings; r++)
             for (var s = 0; s < segments; s++)
             {
                 var a = s * Mathf.PI * 2f / segments;
-                var f = 0.5f * r / rings;
+                var f = 0.5f * r / Rings;
                 uvs[Index(r, s)] = new Vector2(0.5f + Mathf.Cos(a) * f, 0.5f + Mathf.Sin(a) * f);
             }
             return uvs;
@@ -97,14 +91,14 @@ namespace MHK.Powerups
 
         int[] BuildTriangles()
         {
-            var tris = new int[(segments + (rings - 1) * segments * 2) * 3];
+            var tris = new int[(segments + (Rings - 1) * segments * 2) * 3];
             var t = 0;
             for (var s = 0; s < segments; s++)
             {
                 var n = (s + 1) % segments;
                 tris[t++] = 0; tris[t++] = Index(1, n); tris[t++] = Index(1, s);
             }
-            for (var r = 1; r < rings; r++)
+            for (var r = 1; r < Rings; r++)
             for (var s = 0; s < segments; s++)
             {
                 var n = (s + 1) % segments;
@@ -127,11 +121,11 @@ namespace MHK.Powerups
             var forward = transform.forward;
             var centre = transform.position;
             vertices[0] = Ground(centre, up);
-            for (var r = 1; r <= rings; r++)
+            for (var r = 1; r <= Rings; r++)
             for (var s = 0; s < segments; s++)
             {
                 var a = s * Mathf.PI * 2f / segments;
-                var planar = centre + (right * Mathf.Cos(a) + forward * Mathf.Sin(a)) * (radius * r / rings);
+                var planar = centre + (right * Mathf.Cos(a) + forward * Mathf.Sin(a)) * (radius * r / Rings);
                 vertices[Index(r, s)] = Ground(planar, up);
             }
             mesh.SetVertices(vertices);
@@ -140,9 +134,9 @@ namespace MHK.Powerups
 
         Vector3 Ground(Vector3 planar, Vector3 up)
         {
-            var world = ItemPhysics.TryGroundAlong(planar, up, probeHeight, probeDepth, out var hit, groundMask)
-                ? hit.point + hit.normal * lift
-                : planar + up * lift;
+            var world = ItemPhysics.TryGroundAlong(planar, up, ProbeHeight, ProbeDepth, out var hit, groundMask)
+                ? hit.point + hit.normal * Lift
+                : planar + up * Lift;
             return transform.InverseTransformPoint(world);
         }
     }

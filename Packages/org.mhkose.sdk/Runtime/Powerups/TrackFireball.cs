@@ -7,9 +7,10 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Floating leader hunter. Drives the measured racing lines, including their fork/merge run-ons, rather than
-    /// steering directly through scenery at a kart. Race order is reconsidered every physics step, including the owner.
+    /// Fires a ball that follows the road and hits the race leader. It passes through all other karts, and can hit the kart
+    /// that fired it if that kart leads.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Track Fireball")]
     public class TrackFireball : ProjectileBehaviour, INetProjectile
     {
         const float MaxSubstepDistance = 0.5f;
@@ -17,11 +18,9 @@ namespace MHK.Powerups
         const float JunctionMargin = 0.5f;
         const float ForkReach = AIRacingLine.RouteRunOn + 5f;
         const float TargetLaneReach = 12f;
-        const float InterceptConeDot = -0.70710678f; // Original seeking-first cone: +/-135 degrees.
+        const float InterceptConeDot = -0.70710678f;
         const float GroundProbeAbove = 2f;
-        // Deep enough for the drops between Castle's levels; gaps are kept level by MaxGapRun anyway.
         const float GroundProbeBelow = 30f;
-        // Ground this far below the shot's hover level is a gap the karts jump, a hole in the road or a drop.
         const float GapDepth = 1f;
         const float MaxGapRun = 12f;
         const float AvoidStep = 0.6f;
@@ -29,44 +28,60 @@ namespace MHK.Powerups
         const float WalkableNormalY = 0.5f;
 
         [Header("Track flight")]
+        [Tooltip("Height in metres above the ground at which the ball flies.")]
         [SerializeField] float hoverHeight = 1.2f;
+        [Tooltip("Radius in metres of the ball when it hits walls.")]
         [SerializeField] float collisionRadius = 0.2f;
+        [Tooltip("Distance in metres ahead of the ball at which it aims for the racing line.")]
         [SerializeField] float lookAhead = 3f;
+        [Tooltip("How fast the ball can turn, in degrees per second.")]
         [SerializeField] float turnRateDegrees = 900f;
-        [Tooltip("Release keeps the kart's forward-facing angle briefly before normal road steering takes over.")]
+        [Tooltip("Seconds after a launch at an angle to the road during which the ball turns more slowly.")]
         [SerializeField, Min(0f)] float launchSteeringTime = 0.3f;
+        [Tooltip("How fast the ball can turn during the Launch Steering Time, in degrees per second.")]
         [SerializeField, Min(0f)] float launchTurnRateDegrees = 180f;
-        [Tooltip("A real wall impact hesitates, then makes a short swept escape before resuming pursuit.")]
+        [Tooltip("Seconds the ball stops when it hits a wall.")]
         [SerializeField, Min(0f)] float wallPauseTime = 0.14f;
+        [Tooltip("Seconds the ball then moves away from the wall before it goes on.")]
         [SerializeField, Min(0f)] float wallRecoveryTime = 0.35f;
-        [Tooltip("A centered visual pivot. Only this child spins; navigation rotates the root around world up.")]
+        [Tooltip("Child with the model that spins. Its pivot must be in the middle of the ball.")]
         [SerializeField] Transform visual;
+        [Tooltip("How fast the Visual spins, in degrees per second.")]
         [SerializeField] float spinDegreesPerSecond = 720f;
 
         [Header("Leader pursuit")]
-        [Tooltip("Slow from full flight speed to the leader's normal cruising pace inside this distance from its rear chassis.")]
+        [Tooltip("Distance in metres behind the leader at which the ball starts to slow down.")]
         [SerializeField, Min(0.1f)] float leaderSlowDistance = 4f;
-        [Tooltip("Close pursuit uses this share of the leader's unboosted top speed, not its instantaneous speed: braking lets the fireball catch up.")]
+        [Tooltip("Speed of the ball right behind the leader, as a share of the leader's normal top speed. Below 1 the leader " +
+                 "can stay ahead of it.")]
         [SerializeField, Range(0.1f, 1f)] float leaderSpeedShare = 0.95f;
-        [Tooltip("Drive forwards without targeting the launcher during these first seconds. Other leaders can be targeted immediately.")]
+        [Tooltip("Seconds after the launch before the ball can go for the kart that fired it.")]
         [SerializeField, Min(0f)] float selfTargetDelay = 1f;
-        [Tooltip("Side-to-side aim drift in metres during close pursuit. Fades out at contact and stays inside the drivable road.")]
+        [Tooltip("Distance in metres by which the ball sways to each side close behind the leader. 0 means it does not sway.")]
         [SerializeField, Min(0f)] float pursuitDriftWidth = 0.65f;
+        [Tooltip("Seconds for one sway to both sides.")]
         [SerializeField, Min(0.1f)] float pursuitDriftPeriod = 2.4f;
-        [Tooltip("Directly steer into a nearby leader inside the original side/front interception cone, on the same route with clear sight.")]
+        [Tooltip("Distance in metres within which the ball steers straight at a leader it can see.")]
         [SerializeField, Min(0.1f)] float leaderInterceptDistance = 10.625f;
+        [Tooltip("How fast the ball can turn while it steers straight at the leader, in degrees per second.")]
         [SerializeField, Min(0f)] float leaderInterceptTurnRate = 2700f;
 
         [Header("Ahead waiting")]
+        [Tooltip("Speed in m/s at which the ball creeps along when it is far ahead of the leader.")]
         [SerializeField, Min(0f)] float waitingCreepSpeed = 3f;
+        [Tooltip("Speed of the ball just ahead of the leader, as a share of the leader's normal top speed.")]
         [SerializeField, Range(0.1f, 1f)] float waitingNearSpeedShare = 0.85f;
-        [Tooltip("Inside this ahead-of-leader gap, maintain pressure speed without the far-ahead coast pauses.")]
+        [Tooltip("Distance in metres ahead of the leader beyond which the ball creeps and waits.")]
         [SerializeField, Min(0.1f)] float waitingPressDistance = 12.75f;
+        [Tooltip("Seconds from one creeping move to the next.")]
         [SerializeField, Min(0.01f)] float waitingPulsePeriod = 0.5f;
+        [Tooltip("Seconds each creeping move lasts. The ball stands still for the rest of the Waiting Pulse Period.")]
         [SerializeField, Min(0.01f)] float waitingPulseDuration = 0.2f;
 
         [Header("End effect")]
+        [Tooltip("Effect prefab spawned wherever the ball ends.")]
         [SerializeField] GameObject endVfx;
+        [Tooltip("Extra effect prefab spawned where the ball hits the leader.")]
         [SerializeField] GameObject impactVfx;
 
         readonly RaycastHit[] sweepHits = new RaycastHit[16];
@@ -84,14 +99,13 @@ namespace MHK.Powerups
         public bool Flying => isActiveAndEnabled;
         public Vector3 NetPosition => SimulatedPosition;
         public Vector3 NetVelocity => holding ? Vector3.zero : velocity;
-        /// <summary>Committed alternative route (including its approach), otherwise the main path.</summary>
+        /// <summary>The alternative route the ball has chosen, even before it reaches the fork. Otherwise the main path.</summary>
         public TrackPath FollowedPath => routeIndex >= 0 ? track.Routes[routeIndex] : main;
-        /// <summary>Distance along FollowedPath; negative while approaching an alternative route's fork.</summary>
+        /// <summary>Metres along <see cref="FollowedPath"/>. Negative before the fork of an alternative route.</summary>
         public float FollowedDistance => routeIndex >= 0 ? routeDistance : mainDistance;
 
         public void Correct(Vector3 position, Vector3 newVelocity)
         {
-            // Base ApplyCorrection moves without a collision query. Keep this correction swept too, even while waiting.
             flightCorrection = CorrectionDelta(SimulatedPosition, position, ref newVelocity);
             newVelocity.y = 0f;
             if (newVelocity.sqrMagnitude > 0.01f) direction = newVelocity.normalized;
@@ -102,7 +116,6 @@ namespace MHK.Powerups
             get
             {
                 if (hitRadius <= 0f) return 0f;
-                // A confirmed victim may no longer be the leader. Cover any active chassis, not just the current target.
                 var reach = 0f;
                 var karts = Kart.All;
                 for (var i = 0; i < karts.Count; i++)
@@ -116,7 +129,6 @@ namespace MHK.Powerups
                 return hitRadius + reach;
             }
         }
-        // Race order may change while a confirmed hit is in flight; it still spends this shot.
         protected internal override void OnNetHit(Kart victim) => FinishImpact(SimulatedPosition);
 
         protected override void OnLaunch()
@@ -131,8 +143,6 @@ namespace MHK.Powerups
                 AdoptLaunchRoute();
                 raceDistance = Owner.Progress.RaceDistance + main.Delta(Owner.Progress.PathDistance, mainDistance);
                 var course = FollowedPath.GetFlatTangent(Mathf.Max(0f, FollowedDistance));
-                // Look-back is a camera/input choice, not a reversed shot. A backwards/wrong-way chassis must
-                // still release forward-course; ordinary angled forward releases retain their real heading.
                 if (Vector3.Dot(direction, course) <= 0.1f) direction = course;
                 angledRelease = Vector3.Angle(direction, course) > 5f;
             }
@@ -144,7 +154,6 @@ namespace MHK.Powerups
             if (visual != null) visualRotation = visual.localRotation;
             PlayLaunch();
             InterpolatePose();
-            // Spare the launcher only while leaving its body, never for a timed grace period after locking on.
             ownerCleared = !LeaderContact(Owner, transform.position, transform.position, out _);
         }
 
@@ -167,7 +176,6 @@ namespace MHK.Powerups
                 if (spent) return;
             }
             if (!ownerCleared && !LeaderContact(Owner, transform.position, transform.position, out _)) ownerCleared = true;
-            // Contact is decisive even while stationary, waiting, or already exactly on the steering aim point.
             if (targetReady && TryHitLeader(target, transform.position, transform.position)) return;
             if (main == null)
             {
@@ -217,7 +225,6 @@ namespace MHK.Powerups
                     var turn = Vector3.Angle(direction, desired);
                     var releasing = angledRelease && Age < launchSteeringTime;
                     var steering = releasing ? launchTurnRateDegrees : turnRateDegrees;
-                    // Keep close-pursuit interception responsive outside an angled release, without changing corners.
                     if (intercepting && !releasing) steering = Mathf.Max(steering, leaderInterceptTurnRate);
                     var turnStep = steering * subDt;
                     direction = Vector3.RotateTowards(direction, desired.normalized, turnStep * Mathf.Deg2Rad, 0f);
@@ -228,8 +235,6 @@ namespace MHK.Powerups
                     targetReady ? target : null, out var wallNormal, subDt);
                 if (spent) return;
                 if (clear) continue;
-                // Native opponent driving records repeated collision flags before entering timed stuck recovery.
-                // Keep that visible hesitation, but bound it and sweep the escape instead of reproducing a pin.
                 BeginWallRecovery(wallNormal);
                 holding = true;
                 velocity = Vector3.zero;
@@ -248,7 +253,6 @@ namespace MHK.Powerups
                 if (!correcting && sweep.Gate == null)
                 {
                     to = Hover(to, out overGap);
-                    // Follow a drop no steeper than the distance advanced.
                     if (dt > 0f) to.y = Mathf.Max(to.y, sweep.From.y - (sweep.To - sweep.From).magnitude);
                 }
                 Vector3 reached;
@@ -278,8 +282,6 @@ namespace MHK.Powerups
             flightCorrection = turn * flightCorrection;
             base.CrossPortal(gate, exit);
             if (main == null) return;
-            // A normal projection walks a few neighbouring nodes and penalises discontinuities. Start a fresh
-            // projection at the exit while keeping the unwrapped lap and the leader's race-distance convention.
             var before = mainDistance;
             DropRoute();
             mainHint = -1;
@@ -299,7 +301,6 @@ namespace MHK.Powerups
                 if (Vector3.Dot(tangent, direction) < 0f) tangent = -tangent;
             }
             recoveryDirection = (tangent + normal * 0.35f).normalized;
-            // A second face encountered during the escape changes direction without repeatedly restarting the pause.
             if (wallRecoveryRemaining <= 0f) wallPauseRemaining = wallPauseTime;
             wallRecoveryRemaining = wallRecoveryTime;
         }
@@ -328,7 +329,6 @@ namespace MHK.Powerups
         {
             if (target == null || gap >= leaderSlowDistance) return speed;
             var closeSpeed = Mathf.Min(speed, target.NormalTopSpeed * leaderSpeedShare);
-            // A close-speed plateau keeps a cruising leader outside contact range instead of guaranteeing a hit.
             var approach = Mathf.InverseLerp(leaderSlowDistance * 0.45f, leaderSlowDistance, gap);
             return Mathf.Lerp(closeSpeed, speed, approach);
         }
@@ -337,9 +337,7 @@ namespace MHK.Powerups
         {
             var creep = Mathf.Min(speed, waitingCreepSpeed);
             var near = Mathf.Clamp(target.NormalTopSpeed * waitingNearSpeedShare, creep, speed);
-            // Original seeking-first switches to the player's pressure speed throughout its nearby band.
             if (distance <= waitingPressDistance) return near;
-            // Fixed-step approximation of its far-ahead throttle/coast creep, also fast-forwarded online.
             return Mathf.Repeat(Age, waitingPulsePeriod) < waitingPulseDuration ? creep : 0f;
         }
 
@@ -347,7 +345,6 @@ namespace MHK.Powerups
         {
             if (visual == null) return;
             spin = Mathf.Repeat(spin + spinDegreesPerSecond * dt, 360f);
-            // Explicit pivot-local X: never world-space rotation and never the navigation root's yaw.
             visual.localRotation = visualRotation * Quaternion.AngleAxis(spin, Vector3.right);
         }
 
@@ -362,8 +359,6 @@ namespace MHK.Powerups
                 var hint = -1;
                 var d = route.Project(point, ref hint, out _);
                 var score = ProjectionScore(route, d, point);
-                // Prefer the launcher's actual branch at an ambiguous fork, but project the launch pose itself:
-                // remote owners' progress may refer to their older, interpolated pose.
                 if (Owner.Progress.CurrentBranch == route && score <= best + JunctionMargin) score -= JunctionMargin;
                 if (score >= best) continue;
                 best = score;
@@ -390,7 +385,6 @@ namespace MHK.Powerups
         {
             var previous = mainDistance;
             FollowRoute();
-            // Unwrapped progress distinguishes being ahead from a leader more than half a lap in front.
             raceDistance += main.Delta(previous, mainDistance);
         }
 
@@ -407,8 +401,6 @@ namespace MHK.Powerups
                     if (track.IsRouteCut(routeIndex)) { DropRoute(); return; }
                     var toFork = main.Delta(mainDistance, track.BranchJoinStart(routeIndex));
                     var entry = route.Project(point, ref routeHint, out _);
-                    // The solved racing line can cut into the branch before the raw main-line fork plane. Keeping
-                    // its progress negative there aims back at the same corner forever (Luna's shortcut entrance).
                     if (toFork > 0f && (entry <= JunctionMargin ||
                         ProjectionScore(route, entry, point) > ProjectionScore(main, mainDistance, point) + JunctionMargin))
                     {
@@ -420,8 +412,6 @@ namespace MHK.Powerups
                 }
                 else routeDistance = route.Track(point, ref routeHint, routeDistance,
                     MaxSubstepDistance * 2f, out _, out _);
-                // The solved exit has the same early handover: the shot may already be on the main road while its
-                // raw branch projection is still short of the endpoint. Preserve that real main-line projection.
                 var onMain = routeDistance >= route.Length - JunctionMargin;
                 if (!onMain && routeDistance >= route.Length - AIRacingLine.RouteRunOn)
                 {
@@ -463,12 +453,9 @@ namespace MHK.Powerups
                 var huntsRoute = targetRoute == route;
                 var span = track.BranchSpan(i);
                 var saving = span - route.Length;
-                // Do not bypass the target itself. A leader on a branch is followed through its entrance, never
-                // approached across the intervening terrain. Other routes must shorten the remaining chase.
                 if (!huntsRoute && (saving <= JunctionMargin || fork + span > targetAhead)) continue;
                 if (huntsRoute)
                 {
-                    // Enter the leader's branch even if it is longer, provided its fork is still in front of us.
                     routeIndex = i;
                     routeDistance = -fork;
                     return;
@@ -506,13 +493,10 @@ namespace MHK.Powerups
             var drift = 0f;
             if (gap >= 0f && gap < TargetLaneReach && pursuitDriftWidth > 0f)
             {
-                // Launch age also advances during online catch-up. Fade the weave before contact so a brief
-                // hesitation still gets caught instead of sending the fireball around the leader.
                 var weight = Mathf.InverseLerp(hitRadius, hitRadius + 0.5f, gap)
                     * (1f - Mathf.InverseLerp(lookAhead, TargetLaneReach, gap));
                 drift = Mathf.Sin(Age * (2f * Mathf.PI / pursuitDriftPeriod)) * pursuitDriftWidth * weight;
             }
-            // The original directly targets a leader entering the side/front cone, even before its root passes.
             if (intercepting && drift == 0f) return target.transform.position;
             var margin = GameRoot.Instance != null && GameRoot.Instance.Config != null
                 ? GameRoot.Instance.Config.aiRacingLineMargin : collisionRadius;
@@ -536,8 +520,6 @@ namespace MHK.Powerups
 
         Vector3 ClearAim(AIRacingLine road, float distance, float lane)
         {
-            // The solved line can run through scenery the karts steer around (the pillar inside Rome's arcade). Aim
-            // beside it, nearer side first, instead of ramming it again after every wall recovery.
             var aim = road.PointAt(distance, lane);
             if (Reachable(aim)) return aim;
             var width = road.Width(distance);
@@ -566,7 +548,6 @@ namespace MHK.Powerups
             for (var i = 0; i < count; i++)
             {
                 var hit = sweepHits[i];
-                // Slopes the shot hovers up and initial overlaps do not block the way.
                 if (hit.distance <= 0f || hit.normal.y >= WalkableNormalY || Kart.FromCollider(hit.collider) != null
                     || hit.collider.transform.IsChildOf(transform)) continue;
                 return false;
@@ -579,28 +560,20 @@ namespace MHK.Powerups
             var width = road.Width(distance);
             road.RoadEdges(distance, out var left, out var right);
             var inset = Mathf.Min(collisionRadius / width, (right - left) * 0.5f);
-            // If the kart is already outside the solved edges, only limit outward drift; don't snap the aim back in.
             return Mathf.Clamp(lane + drift / width, Mathf.Min(lane, left + inset), Mathf.Max(lane, right - inset));
         }
 
         Vector3 Hover(Vector3 position, out bool overGap)
         {
-            // Probe from under any roof. Started above a low ceiling (Rome's arcades), the ray lands on the roof's
-            // top and every following sweep presses the shot into its underside.
             var above = GroundProbeAbove;
             if (Physics.Raycast(position, Vector3.up, out var roof, above, ObstacleMask, QueryTriggerInteraction.Ignore))
                 above = Mathf.Max(0f, roof.distance - Skin);
-            // Fall zones only catch karts (ItemPhysics): over them the shot has no ground, like over a gap.
             var groundY = GroundProbe.Down(position, above, GroundProbeBelow, ObstacleMask, out var ground)
                 && !ItemPhysics.IsPassThrough(ground.collider) ? ground.point.y : float.NegativeInfinity;
-            // Cross gaps the karts jump and holes in road colliders level, like a jumping kart: descending into them
-            // pins the shot against their far edge (Rome's crusher pits, Island's broken bridge) or traps it in a pit
-            // beside the road. Ground still far below after MaxGapRun is a real drop, which the shot follows down.
             var level = position.y - hoverHeight;
             overGap = groundY < level - GapDepth;
             if (overGap && gapRun < MaxGapRun) groundY = level;
             if (float.IsNegativeInfinity(groundY)) return position;
-            // Under a roof lower than the hover height, fly as high as it leaves room for instead of pinning to it.
             var clearance = collisionRadius + Skin;
             var height = hoverHeight > clearance
                 ? clearance + Headroom(new Vector3(position.x, groundY + clearance, position.z), hoverHeight - clearance)
@@ -617,7 +590,6 @@ namespace MHK.Powerups
             for (var i = 0; i < count; i++)
             {
                 var hit = sweepHits[i];
-                // Initial overlaps (the sloped road under the probe) report zero distance; they are no roof.
                 if (hit.distance <= 0f || Kart.FromCollider(hit.collider) != null || hit.collider.transform.IsChildOf(transform)) continue;
                 free = Mathf.Min(free, Mathf.Max(0f, hit.distance - Skin));
             }
@@ -630,19 +602,15 @@ namespace MHK.Powerups
         {
             if (to.y < from.y)
             {
-                // Leaving a ramp or a barrier top: travel level, then descend. A straight diagonal sweep clips the edge
-                // being left and pins the shot on it.
                 if (SweepMove(from, new Vector3(to.x, from.y, to.z), out var level, out _))
                 {
                     SweepMove(level, new Vector3(level.x, to.y, level.z), out reached, out _);
                     normal = Vector3.zero;
                     return true;
                 }
-                // Ducking under a lintel: descend first, then travel level.
                 if (SweepMove(from, new Vector3(from.x, to.y, from.z), out var low, out _)
                     && SweepMove(low, to, out reached, out normal)) return true;
             }
-            // Climbing stays one sweep, so walls still stop the shot.
             return SweepMove(from, to, out reached, out normal);
         }
 
@@ -661,7 +629,6 @@ namespace MHK.Powerups
             var count = Physics.SphereCastNonAlloc(from, collisionRadius, delta / length, sweepHits,
                 length + Skin, ObstacleMask, QueryTriggerInteraction.Ignore);
             var allowed = length;
-            // A saturated query is not permission to tunnel through an unreported wall.
             if (count == sweepHits.Length) return false;
             for (var i = 0; i < count; i++)
             {
@@ -689,7 +656,6 @@ namespace MHK.Powerups
                 if (overlaps[i] != chassis) continue;
                 var nearest = GeometryUtil.ClosestOnSegment(chassis.bounds.center, from, to, 1e-8f);
                 contact = chassis.ClosestPoint(nearest);
-                // Reaching the body through a wall is still not contact.
                 return !Physics.Linecast(from, contact, ObstacleMask, QueryTriggerInteraction.Ignore);
             }
             return false;
@@ -700,7 +666,7 @@ namespace MHK.Powerups
             if (target == Owner && !ownerCleared) return false;
             if (!LeaderContact(target, from, to, out var contact)) return false;
             if (spent) return true;
-            spent = true; // Reserve the hit before applying an effect, which can synchronously echo online.
+            spent = true;
             HitKart(target, hitEffect);
             SpawnImpact(contact);
             return true;

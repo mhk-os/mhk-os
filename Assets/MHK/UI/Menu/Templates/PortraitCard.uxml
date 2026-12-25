@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- .selected marks the saved choice. .current is the card Next will pick. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Button class="card portrait-card">
         <ui:VisualElement class="card-well" picking-mode="Ignore">

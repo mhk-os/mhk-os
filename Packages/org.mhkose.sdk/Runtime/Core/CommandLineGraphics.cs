@@ -4,15 +4,14 @@ using UnityEngine;
 namespace MHK.Core
 {
     /// <summary>
-    /// <c>-graphics low|medium|high</c>, <c>-fps N</c> (0 = unlimited) and <c>-vsync 0|1</c>: graphics for this run only
-    /// (benchmarks). The settings file keeps the player's own choice.
+    /// Changes the graphics for one run with the -graphics, -fps and -vsync options. The player's saved settings stay
+    /// as they are.
     /// </summary>
     sealed class CommandLineGraphics
     {
         GraphicsOptions storedGraphics;
         bool storedGraphicsChosen;
 
-        /// <summary>Overrides <paramref name="settings"/>' graphics from the command line, keeping the player's for saving.</summary>
         public void Apply(UserSettings settings)
         {
             var preset = CommandLine.Value("-graphics");
@@ -28,7 +27,7 @@ namespace MHK.Core
             if (vSync != null) settings.graphics.vSync = vSync == "1";
         }
 
-        /// <summary>Runs <paramref name="save"/> with the player's own graphics in <paramref name="settings"/>.</summary>
+        /// <summary>Puts the player's own graphics back while the settings are saved.</summary>
         public void Save(UserSettings settings, Action<UserSettings> save)
         {
             if (storedGraphics == null)

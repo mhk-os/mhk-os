@@ -6,18 +6,22 @@ using UnityEngine;
 namespace MHK.Editor.Content
 {
     /// <summary>
-    /// Repairs driver and kart mesh normals that disagree with their triangles (MHK2 crease artefacts), in place in
-    /// their model library. Idempotent.
+    /// Repairs normals of driver and kart meshes that point away from their triangles. Running it again changes
+    /// nothing.
     /// </summary>
     public static class ModelNormals
     {
-        /// <summary>Faces meeting at a sharper angle than this keep separate normals (degrees).</summary>
+        /// <summary>Faces that meet at a sharper angle in degrees keep separate normals.</summary>
         public const float CreaseAngle = 60f;
         const float BrokenDot = 0.3f;
         const float DegenerateSqr = 1e-20f;
         const float CancelledShare = 0.5f;
         const float WeldCellsPerMetre = 1e4f;
 
+        /// <summary>
+        /// Recalculates the normals of driver and kart meshes that have broken ones, which show up as dark or wrongly
+        /// lit patches. Meshes of imported model files are left alone.
+        /// </summary>
         [MenuItem("MHK/Content/Repair Driver and Kart Normals")]
         static void RepairAll()
         {
@@ -54,7 +58,7 @@ namespace MHK.Editor.Content
             {
                 var mesh = r is SkinnedMeshRenderer s ? s.sharedMesh : r.TryGetComponent<MeshFilter>(out var mf) ? mf.sharedMesh : null;
                 if (mesh == null || !seen.Add(mesh)) continue;
-                if (AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(mesh)) is ModelImporter) continue; // imported files re-import their normals
+                if (AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(mesh)) is ModelImporter) continue;
                 yield return mesh;
             }
         }
@@ -79,8 +83,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Vertices whose normal points more than ~73° away from the triangles that use it. Vertices whose own
-        /// triangles cancel out have no clear direction and are not counted, so a repaired mesh counts 0.
+        /// Number of vertices whose normal points away from the triangles that use it. Vertices without a clear
+        /// direction do not count.
         /// </summary>
         public static int CountBroken(Mesh mesh)
         {
@@ -106,8 +110,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Smooth normals welded by position: each vertex averages (corner-angle weighted) every triangle at its position
-        /// whose normal lies within <paramref name="creaseDegrees"/> of the vertex's own triangles.
+        /// Smooth normals that average the triangles at the same position, except across edges sharper than the crease
+        /// angle in degrees.
         /// </summary>
         public static Vector3[] CreaseNormals(Mesh mesh, float creaseDegrees)
         {

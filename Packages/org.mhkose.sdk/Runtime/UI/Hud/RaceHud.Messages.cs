@@ -4,7 +4,7 @@ namespace MHK.UI
 {
     public partial class RaceHud
     {
-        /// <summary>Centre messages: the flash plate, the "Final lap!" ribbon and the pulsing "Wrong way!" plate.</summary>
+        /// <summary>Messages in the centre of the screen, such as "Final lap!" and "Wrong way!".</summary>
         sealed class Messages
         {
             const float BannerHoldSeconds = 1.9f, BannerOutSeconds = 0.6f;
@@ -48,7 +48,7 @@ namespace MHK.UI
 
             public void StopPulse() => warnPulse?.Pause();
 
-            /// <summary>Pops a message plate in below the centre. <paramref name="variant"/>: null, "good" or "bad".</summary>
+            /// <summary><paramref name="variant"/> is "good", "bad" or null for the neutral look.</summary>
             public void Flash(string text, float seconds, string variant)
             {
                 flashLabel.text = text;
@@ -89,7 +89,6 @@ namespace MHK.UI
                 banner.RemoveFromClassList(bannerStage == 1 ? "in" : "out");
                 if (bannerStage == 1)
                 {
-                    // Slide out to the other side, then jump back (invisible) to the start position.
                     banner.AddToClassList("out");
                     bannerStage = 2;
                     bannerTimer = BannerOutSeconds;

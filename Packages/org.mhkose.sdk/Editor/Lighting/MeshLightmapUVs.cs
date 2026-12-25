@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>Lightmap UV (UV2) checks, coverage and in-place unwrapping of track meshes, readable or not.</summary>
+    /// <summary>Checks and creates the lightmap UVs of track meshes.</summary>
     internal static class MeshLightmapUVs
     {
         const double MinCoverage = 1e-6;
@@ -41,9 +41,8 @@ namespace MHK.Editor.Lighting
         }
 
         /// <summary>
-        /// Generates UV2 for <paramref name="mesh"/> in place unless it already has normalised, usable ones (or
-        /// <paramref name="regenerate"/>). The island margin depends on the coverage it leads to (<paramref name="marginFor"/>),
-        /// so the mesh is unwrapped a few times until both agree. A 16-bit mesh that would exceed its vertex limit stays unchanged.
+        /// Creates lightmap UVs in place when the mesh has no usable ones. The mesh is unwrapped a few times until the
+        /// margin fits the area the UVs cover. A 16-bit mesh stays unchanged if it would get too many vertices.
         /// </summary>
         public static UnwrapOutcome Ensure(Mesh mesh, bool regenerate, Func<double, float> marginFor, TrackBakeSettings settings)
         {
@@ -56,7 +55,9 @@ namespace MHK.Editor.Lighting
             using (MeshWriteScope.Open(mesh)) return Unwrap(mesh, marginFor, settings);
         }
 
-        /// <summary>World-space surface area of <paramref name="mesh"/>, 0 for broken meshes (they stay realtime).</summary>
+        /// <summary>
+        /// Surface area in square metres in the world. Zero for broken meshes, which are then lit in realtime.
+        /// </summary>
         public static double WorldArea(Mesh mesh, Matrix4x4 m)
         {
             using var data = MeshReadback.Of(mesh);
@@ -75,12 +76,9 @@ namespace MHK.Editor.Lighting
         static string ValidateForUnwrap(MeshReadback data)
         {
             if (!ValidIndices(data)) return "mesh has indices outside its vertices";
-            // NaN or infinite vertex data (some original meshes have it in their texture coordinates) makes the
-            // lightmapper fail for the whole scene ("AddGeometry failed").
             return FiniteVertexData(data, out var attribute) ? null : $"mesh has NaN or infinite {attribute}";
         }
 
-        // UV2 without area cannot receive a lightmap, so it is unwrapped again. Tiny parts keep their low but real coverage.
         static bool TryExistingUVs(MeshReadback data, out double coverage)
         {
             coverage = 0;
@@ -128,7 +126,9 @@ namespace MHK.Editor.Lighting
             return null;
         }
 
-        // The unwrapper corrupts submeshes with a base vertex (writes index 65535), so they are flattened first.
+        /// <summary>
+        /// Removes base vertices from the submeshes first, because Unity's unwrapper corrupts submeshes that have one.
+        /// </summary>
         static void FlattenBaseVertices(Mesh mesh, Mesh copy)
         {
             for (var s = 0; s < copy.subMeshCount; s++)
@@ -146,7 +146,6 @@ namespace MHK.Editor.Lighting
             return UnwrapOutcome.Unwrapped(coverage);
         }
 
-        // UV2 must lie inside the unit square, not be a slice of a larger unwrap (copied by the chunker).
         static bool HasLightmapUVs(MeshReadback data)
         {
             if (!data.Has(VertexAttribute.TexCoord1)) return false;
@@ -163,6 +162,7 @@ namespace MHK.Editor.Lighting
                    Mathf.Max(max.x - min.x, max.y - min.y) > MinUvSpan;
         }
 
+        /// <summary>NaN or infinite values in a mesh make the lightmapper fail for the whole scene.</summary>
         static bool FiniteVertexData(MeshReadback data, out VertexAttribute attribute)
         {
             static bool Finite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
@@ -201,7 +201,6 @@ namespace MHK.Editor.Lighting
             return Coverage(data);
         }
 
-        // Share of the UV2 unit square inside triangles, 0 without complete lightmap UVs. Corrupt indices are ignored.
         static double Coverage(MeshReadback data)
         {
             var uvs = new List<Vector2>();

@@ -5,28 +5,26 @@ using UnityEngine.Pool;
 
 namespace MHK.Powerups
 {
+    /// <summary>Which opponents an item goes for.</summary>
     public enum TargetSelection
     {
-        [Tooltip("Kart directly ahead in race position.")] NextAhead,
-        [Tooltip("Race leader (or second place if the user leads).")] Leader,
-        [Tooltip("Every kart ahead of the user.")] AllAhead,
+        [Tooltip("The kart one place ahead of the user.")] NextAhead,
+        [Tooltip("The race leader. If the user leads, the kart in second place.")] Leader,
+        [Tooltip("Every kart ahead of the user in the race.")] AllAhead,
         [Tooltip("Every other kart.")] AllOthers,
-        [Tooltip("Nearest kart in front within a 60° cone.")] NearestInFront,
-        [Tooltip("Nearest kart regardless of direction.")] Nearest,
+        [Tooltip("The nearest kart in front of the user, within a cone of 60 degrees.")] NearestInFront,
+        [Tooltip("The nearest kart in any direction.")] Nearest,
     }
 
-    /// <summary>Picks the karts a targeted item goes for. Homing projectiles can include ghosts, which absorb their hits.</summary>
+    /// <summary>Picks the karts an item goes for.</summary>
     public static class PowerupTargeting
     {
-        /// <summary>Half angle (degrees) of the cone used by <see cref="TargetSelection.NearestInFront"/>.</summary>
         public const float FrontConeHalfAngle = 30f;
-        /// <summary>Default range (m) of <see cref="TargetSelection.NearestInFront"/>.</summary>
         public const float DefaultMaxDistance = 200f;
 
         /// <summary>
-        /// Fills <paramref name="results"/> with the targets of <paramref name="owner"/> in selection order.
-        /// Ghosts are excluded unless <paramref name="includeGhosts"/> is set for a homing projectile. Ghost karts
-        /// (<see cref="Kart.IsGhost"/>) are never targets.
+        /// Replaces the contents of <paramref name="results"/>. Set <paramref name="includeGhosts"/> for homing shots, which
+        /// karts with a ghost effect absorb. Karts that are out of the race (<see cref="Kart.IsGhost"/>) are never targets.
         /// </summary>
         public static void Select(Kart owner, TargetSelection selection, float maxDistance, List<Kart> results, bool includeGhosts = false)
         {
@@ -54,7 +52,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>The first target of <paramref name="owner"/>, or null. Set <paramref name="includeGhosts"/> for homing projectiles.</summary>
+        /// <summary>First target of <see cref="Select"/>, or null.</summary>
         public static Kart First(Kart owner, TargetSelection selection, float maxDistance = DefaultMaxDistance, bool includeGhosts = false)
         {
             using var pooled = ListPool<Kart>.Get(out var results);
@@ -62,7 +60,7 @@ namespace MHK.Powerups
             return results.Count > 0 ? results[0] : null;
         }
 
-        /// <summary>The actual active, non-eliminated race leader, including an item's owner and protected racers.</summary>
+        /// <summary>The race leader, who may be the item's owner or a protected kart. Null when nobody is racing.</summary>
         public static Kart RaceLeader()
         {
             Kart best = null;

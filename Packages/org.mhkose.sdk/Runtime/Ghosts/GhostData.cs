@@ -4,24 +4,23 @@ using UnityEngine;
 
 namespace MHK.Ghosts
 {
-    /// <summary>A recorded run: header, one <see cref="GhostFrame"/> per physics tick from GO, and the visual events.</summary>
+    /// <summary>A recorded run with one <see cref="GhostFrame"/> per physics tick from the start signal.</summary>
     public sealed class GhostData
     {
-        // A time within this fraction of the next tick is that tick (double rounding of the race clock).
+        /// <summary>The race clock rounds, so a time this close to the next tick counts as that tick.</summary>
         const float TickSnapFraction = 0.99999f;
 
         public GhostHeader header = new();
         public GhostFrame[] frames = Array.Empty<GhostFrame>();
-        /// <summary>Events in time order.</summary>
+        /// <summary>Visual events in time order.</summary>
         public List<GhostEvent> events = new();
 
-        /// <summary>Race time of the last recorded tick.</summary>
+        /// <summary>Race time of the last recorded tick in seconds.</summary>
         public float Duration => Mathf.Max(0, frames.Length - 1) * header.tickSeconds;
 
         /// <summary>
-        /// The recorded state at race time <paramref name="time"/> (s from GO): position by cubic Hermite interpolation
-        /// with the recorded velocities, rotation by slerp, spin at the recorded rate, other values as at the last tick.
-        /// Never interpolates into a <see cref="GhostFrameFlags.Cut"/> tick. Before GO and after the end: the first and last tick.
+        /// Gets the state at a race time in seconds, clamped to the recording. Position, rotation, velocity and spin are
+        /// interpolated, the other values come from the last tick.
         /// </summary>
         public void Sample(double time, out GhostFrame state)
         {
@@ -45,7 +44,6 @@ namespace MHK.Ghosts
             Interpolate(ref state, frames[i], b, dt, u);
             if (state.Has(GhostFrameFlags.Spinning))
             {
-                // A spin ends with a snap. Carry the last turn rate up to it instead of winding backwards.
                 float turn;
                 if (b.Has(GhostFrameFlags.Spinning)) turn = b.spinAngle - state.spinAngle;
                 else if (i > 0 && !state.Has(GhostFrameFlags.Cut) && frames[i - 1].Has(GhostFrameFlags.Spinning))

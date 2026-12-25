@@ -35,8 +35,6 @@ namespace MHK.Tests
             Physics.simulationMode = previousMode;
         }
 
-        // A kart left without input after stopping (in reverse once the brake key held it at a standstill, else in a
-        // forward gear) and shoved along the track by another kart rolls out: the engine brakes it, never drives it on.
         [TestCase(true, 8f)]
         [TestCase(false, -15f)]
         public void ShovedIdleKartSlowsDown(bool stoppedWithBrake, float shove)
@@ -66,7 +64,6 @@ namespace MHK.Tests
             created.Add(go);
             go.AddComponent<Rigidbody>();
             var kart = go.AddComponent<KartPhysics>();
-            // Edit mode runs no Awake: set the body up as a spawned kart does.
             typeof(KartPhysics).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(kart, null);
             kart.CopySettings(prefab);
             kart.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>(Profile);

@@ -8,46 +8,46 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>Player-visible texts of the player card and the rank tags (<see cref="PlayerCard"/>, <see cref="RankTags"/>).</summary>
+    /// <summary>Texts of the player cards and rank tags.</summary>
     [Serializable]
     public sealed class PlayerCardTexts
     {
-        [Tooltip("Rank tag next to a name and the card's rank ({0} = rank).")]
+        [Tooltip("Rank next to a name and on the card. {0} is the rank.")]
         public string rankFormat = "#{0}";
-        [Tooltip("Tooltip of a rank tag ({0} = rank, {1} = score).")]
+        [Tooltip("Tooltip of a rank. {0} is the rank and {1} the score.")]
         public string rankTipFormat = "Rank {0} with {1} points";
-        [Tooltip("Card rank of a player without a rank.")]
+        [Tooltip("Shown on the card of a player without a rank.")]
         public string unrankedText = "Unranked";
-        [Tooltip("Card score ({0} = points) and its tooltip.")]
+        [Tooltip("Score on the card. {0} is the points.")]
         public string scoreFormat = "{0} points";
         [Tooltip("Tooltip of the card's rank and score.")]
         public string scoreTip = "Ranking: points from online races";
-        [Tooltip("Moderator badge.")]
+        [Tooltip("Badge of a moderator.")]
         public string moderatorText = "Moderator";
-        [Tooltip("Last active: while the player is logged in, never, and the chip tooltip.")]
+        [Tooltip("Last activity while the player is online and when there was none, and the tooltip.")]
         public string onlineNowText = "Online now", neverActiveText = "Never", lastActiveTip = "Last active";
         [Tooltip("Tooltip of the registration date.")]
         public string registeredTip = "Registered";
-        [Tooltip("Time played (the player's playtime on every device) in the card and the players list: from an hour ({0} = hours, {1} = minutes), under an hour ({0} = minutes), and its tooltip.")]
+        [Tooltip("Playtime from one hour on with {0} as the hours and {1} as the minutes, below one hour with {0} as the minutes, and its tooltip.")]
         public string playtimeFormat = "{0} h {1} min", playtimeMinutesFormat = "{0} min", playtimeTip = "Time played";
-        [Tooltip("Section headings: online races, time trials, moderation.")]
+        [Tooltip("Headings of the card's sections. Only moderators see the last one.")]
         public string racesHeading = "Online races", timeTrialsHeading = "Time trials", moderationHeading = "Moderation";
-        [Tooltip("Tooltips of the online race chips: races, wins, podiums.")]
+        [Tooltip("Tooltips of the numbers for online races.")]
         public string racesTip = "Online races raced", winsTip = "Wins", podiumsTip = "Podiums (top three)";
-        [Tooltip("Tooltips of the time trial chips: runs, leaderboards, best rank.")]
+        [Tooltip("Tooltips of the numbers for time trials.")]
         public string ttRunsTip = "Runs on the leaderboards", ttBoardsTip = "Leaderboards with a run", ttBestTip = "Best leaderboard rank";
-        [Tooltip("Moderators: the disabled chip and its tooltip ({0} = reason).")]
+        [Tooltip("Chip of a disabled account and its tooltip. {0} is the reason. Only moderators see it.")]
         public string disabledText = "Disabled", disabledTipFormat = "Disabled: {0}";
-        [Tooltip("Moderators: tooltips of hidden runs and reported runs.")]
+        [Tooltip("Tooltips of the hidden and reported runs. Only moderators see them.")]
         public string hiddenRunsTip = "Hidden runs", flaggedRunsTip = "Runs other players reported";
-        [Tooltip("While the profile loads.")]
+        [Tooltip("Shown while the profile loads.")]
         public string loadingText = "Loading";
-        [Tooltip("Actions: kick from the lobby, the player's time trial runs, disable / enable the account (moderators).")]
+        [Tooltip("Buttons to kick the player, open their time trial runs and disable or enable the account.")]
         public string kickText = "Kick", runsText = "Time trial runs", disableText = "Disable", enableText = "Enable";
-        [Tooltip("Date format of the card (.NET custom format).")]
+        [Tooltip(".NET date format of the card.")]
         public string dateFormat = "d MMM yyyy";
 
-        /// <summary>A playtime in seconds as hours and minutes ("12 h 34 min", under an hour "34 min"); "-" when none was recorded.</summary>
+        /// <summary>Formats seconds as hours and minutes. Returns "-" when nothing was recorded.</summary>
         public string Playtime(long seconds)
         {
             if (seconds <= 0) return "-";
@@ -57,30 +57,21 @@ namespace MHK.UI
         }
     }
 
-    /// <summary>What a screen offers on its player cards besides the profile.</summary>
+    /// <summary>What a screen offers on its player cards.</summary>
     public sealed class PlayerCardOptions
     {
-        /// <summary>Menu whose player runs page 'Time trial runs' opens; null leaves the link out (lobbies).</summary>
+        /// <summary>Menu that opens the player's time trial runs. Null hides the button.</summary>
         public MenuFlow runsFlow;
-        /// <summary>Status line of the screen for the moderator actions (text, good).</summary>
+        /// <summary>Shows the result of a moderator action. The flag is false for errors.</summary>
         public Action<string, bool> report;
-        /// <summary>After a moderator changed the account.</summary>
+        /// <summary>Called after a moderator changed the account.</summary>
         public Action changed;
     }
 
-    /// <summary>
-    /// The mini-profile next to a player's name (one at a time): name, country, moderator badge, rank and score,
-    /// registration, last activity, time played, online races and time trials (<see cref="OnlineProfiles.Get"/>), for
-    /// moderators the account's state with Disable / Enable (<see cref="ModerationPrompts.ToggleAccount"/>); Kick where the screen
-    /// allows it and 'Time trial runs' outside lobbies (<see cref="PlayerCardOptions"/>). Hovering the name with a mouse
-    /// or focusing it shows the card (moving onto the card keeps it), clicking or tapping the name or pressing Submit on
-    /// it pins it with the focus on its actions; Back, a tap outside, scrolling or leaving the screen close it. Styles:
-    /// MHKOnline.uss (<c>.pcard</c>, <c>.player-name</c>, <c>.player-rank</c>).
-    /// </summary>
+    /// <summary>Small profile that opens next to a player's name on hover or focus. Clicking the name keeps it open.</summary>
     public static partial class PlayerCard
     {
         const long HoverDelayMs = 350, FocusDelayMs = 450, HideDelayMs = 300;
-        // Focus opens the card only this soon after a keyboard/gamepad move, so a screen focusing its first row does not.
         const float NavigatedSeconds = 1f;
         const float Gap = 6f, EdgeMargin = 12f;
         const string NameClass = "player-name", PanelClass = "pcard", ShownClass = "shown";
@@ -105,7 +96,7 @@ namespace MHK.UI
             public readonly List<Button> buttons = new();
             public PlayerProfile profile;
             public string error;
-            /// <summary>The profile came from GetProfile (not only the cached summary).</summary>
+            /// <summary><c>loaded</c> is false while only the cached summary is shown.</summary>
             public bool loaded, pinned;
         }
 
@@ -115,7 +106,7 @@ namespace MHK.UI
         [AutoStaticsCleanup] static float navigatedAt = float.NegativeInfinity;
         [AutoStaticsCleanup] static readonly HashSet<IPanel> watchedPanels = new();
 
-        /// <summary>The card texts: the Players screen's (also while it is closed), else the defaults.</summary>
+        /// <summary>Uses the texts of the Players screen, or the defaults when there is none.</summary>
         public static PlayerCardTexts Texts
         {
             get
@@ -126,18 +117,13 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// The name element <paramref name="name"/> opens the card of <paramref name="accountId"/>. A name outside a
-        /// button takes the focus itself; a name inside one (leaderboard rows) gets hover and tap only, a separate
-        /// trigger (<see cref="Attach(VisualElement, VisualElement, long, string, PlayerCardOptions, Action{VisualElement})"/>)
-        /// serves the gamepad. <paramref name="kick"/> (null = none) removes the player from the lobby.
+        /// Opens the card from a name. <paramref name="kick"/> removes the player from the lobby, and null hides that
+        /// button.
         /// </summary>
         public static void Attach(VisualElement name, long accountId, string username, PlayerCardOptions options, Action<VisualElement> kick = null) =>
             Attach(name, name, accountId, username, options, kick);
 
-        /// <summary>
-        /// <paramref name="trigger"/> (the name, or a row's button) opens the card of <paramref name="accountId"/> placed
-        /// at <paramref name="anchor"/> (the name). A button trigger pins it on click.
-        /// </summary>
+        /// <summary>Opens the card from <paramref name="trigger"/> and places it at <paramref name="anchor"/>.</summary>
         public static void Attach(VisualElement trigger, VisualElement anchor, long accountId, string username, PlayerCardOptions options,
             Action<VisualElement> kick = null)
         {
@@ -147,7 +133,6 @@ namespace MHK.UI
             if (trigger is Button button) button.clicked += () => Toggle(t);
             else
             {
-                // Names inside a row's button leave the focus to the button (spatial navigation skips nested targets).
                 trigger.focusable = !InsideButton(trigger);
                 trigger.pickingMode = PickingMode.Position;
                 trigger.RegisterCallback<PointerDownEvent>(e => OnPointerDown(t, e));
@@ -167,7 +152,6 @@ namespace MHK.UI
             if (trigger.panel != null) WatchNavigation(trigger.panel);
             trigger.RegisterCallback<FocusInEvent>(_ =>
             {
-                // Back from the card gives the focus back without opening it again.
                 if (refocused == t)
                 {
                     refocused = null;
@@ -180,7 +164,6 @@ namespace MHK.UI
             {
                 if (IsShownFor(t)) Place(shown);
             });
-            // A removed name closes its card on the next frame unless the refilled list attached the player again.
             anchor.RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 if (!IsShownFor(t)) return;
@@ -190,7 +173,6 @@ namespace MHK.UI
                     if (shown == s && s.target == t) Close(false);
                 });
             });
-            // A list refilled under an open card (lobby updates): the card moves to the new name.
             if (shown != null && shown.target.accountId == accountId && shown.target.anchor.panel == null && ScreenOf(anchor) == shown.host)
             {
                 shown.target = t;
@@ -198,14 +180,12 @@ namespace MHK.UI
             }
         }
 
-        // Remembers when the panel last saw a keyboard/gamepad move (each panel once).
         static void WatchNavigation(IPanel panel)
         {
             if (panel == null || !watchedPanels.Add(panel)) return;
             panel.visualTree.RegisterCallback<NavigationMoveEvent>(_ => navigatedAt = Time.unscaledTime, TrickleDown.TrickleDown);
         }
 
-        /// <summary>Closes the open card, if any.</summary>
         public static void Close() => Close(false);
 
         static bool InsideButton(VisualElement e)
@@ -240,7 +220,6 @@ namespace MHK.UI
         {
             if (e.button != 0) return;
             var touch = e.pointerType != UnityEngine.UIElements.PointerType.mouse;
-            // A tap opens the card instead of the row's action; a mouse click on a name inside a row keeps the row's.
             if (!touch && InsideButton(t.trigger)) return;
             e.StopPropagation();
             Toggle(t);
@@ -266,7 +245,6 @@ namespace MHK.UI
             Close(false);
         }
 
-        // Shows the card of t (or moves the open one of the same player to it); pinned cards stay until closed.
         static void Open(Target t, bool pin, bool focusCard)
         {
             CancelLater();
@@ -298,7 +276,6 @@ namespace MHK.UI
                     Close(true);
                 });
                 panel.RegisterCallback<GeometryChangedEvent>(_ => Place(s));
-                // The screen closed under the card.
                 panel.RegisterCallback<DetachFromPanelEvent>(_ =>
                 {
                     if (shown == s) Close(false);
@@ -328,7 +305,6 @@ namespace MHK.UI
             trigger.Focus();
         }
 
-        // A tap anywhere but on the card or its name closes it (the tap still acts).
         static void OnHostPointerDown(PointerDownEvent e)
         {
             if (shown == null || e.target is not VisualElement v) return;
@@ -336,13 +312,11 @@ namespace MHK.UI
             Close(false);
         }
 
-        // Scrolling the list moves the name away from the card.
         static void OnHostWheel(WheelEvent e)
         {
             if (shown != null && !(e.target is VisualElement v && shown.panel.Contains(v))) Close(false);
         }
 
-        // The card keeps the gamepad: the arrows walk its buttons.
         static void OnNavigate(Shown s, NavigationMoveEvent e)
         {
             if (s.buttons.Count == 0 || e.target is not VisualElement from) return;
@@ -366,14 +340,12 @@ namespace MHK.UI
             Render(s);
         }
 
-        // Fills the card from what is known: the name at once, the summary from the cache, the profile once it arrived.
         static void Render(Shown s)
         {
             var t = s.target;
             var x = s.texts;
             var p = s.profile;
             var summary = p?.player;
-            // A re-render keeps the focus on the card's actions.
             var focusedInside = s.panel.focusController?.focusedElement is VisualElement f && s.panel.Contains(f);
             s.panel.Clear();
             s.buttons.Clear();
@@ -396,10 +368,8 @@ namespace MHK.UI
                 InfoChips.Add(dates, "person_add", Date(summary.created, x), x.registeredTip);
                 InfoChips.Add(dates, "history", summary.online ? x.onlineNowText : summary.lastActive == default ? x.neverActiveText : Date(summary.lastActive, x),
                     x.lastActiveTip, summary.online ? InfoChipState.Good : InfoChipState.Normal);
-                // A server without playtimes sends none (-1).
                 if (summary.playtime >= 0) InfoChips.Add(dates, "hourglass_top", x.Playtime(summary.playtime), x.playtimeTip);
             }
-            // A profile built from the cached summary alone has no race or time trial numbers yet.
             var full = s.loaded;
             if (full)
             {
@@ -455,7 +425,6 @@ namespace MHK.UI
 
         static string Name(Shown s) => s.profile?.player != null && s.profile.player.username.Length > 0 ? s.profile.player.username : s.target.username;
 
-        // Card buttons close the card first: their prompts open over the screen, anchored at the name.
         static void AddButton(Shown s, VisualElement row, string icon, string text, string kind, Action action)
         {
             var b = new Button();
@@ -479,7 +448,6 @@ namespace MHK.UI
             s.buttons.Add(b);
         }
 
-        // Below the name, left-aligned, else above it; inside the screen.
         static void Place(Shown s)
         {
             var size = s.panel.layout.size;
@@ -494,7 +462,6 @@ namespace MHK.UI
             s.panel.AddToClassList(ShownClass);
         }
 
-        // The screen root the card floats over: the topmost element below the panel's root.
         static VisualElement ScreenOf(VisualElement from)
         {
             var top = from?.panel?.visualTree;

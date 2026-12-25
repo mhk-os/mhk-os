@@ -4,78 +4,68 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// What an on-screen touch control does: a button for one kart action, a virtual joystick or a virtual steering wheel.
-    /// Stored as numbers in settings.json: only append new values.
-    /// </summary>
+    /// <summary>What a touch control does. Saved as numbers, so only add new values at the end.</summary>
     public enum TouchControlType { Throttle, Brake, SteerLeft, SteerRight, Item, LookBack, Camera, Respawn, Pause, Horn, Joystick, Wheel, Headlights }
 
-    /// <summary>A race HUD element the UI Layout screen places. Stored as numbers in settings.json: only append new values.</summary>
+    /// <summary>Parts of the race HUD. Saved as numbers, so only add new values at the end.</summary>
     public enum HudElementType
     {
         Position, Item, Lap, Time, BestLap, Split, Health, Speedometer, Minimap, Replay, Countdown, FinalLap, WrongWay, Messages,
         HitsDealt, HitsTaken,
     }
 
-    /// <summary>One on-screen touch control: type, place (kept at a distance from a screen corner), size and opacity.</summary>
+    /// <summary>Position and look of one touch control.</summary>
     [Serializable]
     public class TouchControlSetup
     {
         public TouchControlType type;
-        [Tooltip("Screen corner the control keeps its distance to: x 0 = left, 1 = right, y 0 = top, 1 = bottom.")]
+        [Tooltip("Screen corner the control stays near. X is 0 for left and 1 for right, Y is 0 for top and 1 for bottom.")]
         public Vector2 anchor;
-        [Tooltip("Control centre relative to the anchor corner, in UI reference pixels (1920x1080 layout, y down).")]
+        [Tooltip("Distance from the corner to the centre of the control, in pixels of a 1920x1080 layout. Y points down.")]
         public Vector2 offset;
-        [Tooltip("Size relative to the control's default size.")]
+        [Tooltip("Size compared to the default.")]
         public float scale = 1f;
-        [Tooltip("0 = invisible but still active, 1 = fully visible.")]
+        [Tooltip("0 is invisible and 1 is fully visible. An invisible control still works.")]
         public float opacity = 1f;
-        [Tooltip("False = not drawn but still active (an invisible touch area).")]
+        [Tooltip("Draws the control. A hidden control still works.")]
         public bool visible = true;
-        [Tooltip("Joystick and wheel: share of the travel around the centre that counts as no input.")]
+        [Tooltip("Part of the joystick or wheel travel around the centre that is ignored.")]
         public float deadZone = UiLayoutSettings.DefaultDeadZone;
 
-        /// <summary>Opacity it is drawn with in races.</summary>
+        /// <summary>Opacity in races.</summary>
         public float ShownOpacity => visible ? Mathf.Clamp01(opacity) : 0f;
 
         public TouchControlSetup Clone() => (TouchControlSetup)MemberwiseClone();
     }
 
-    /// <summary>
-    /// One race HUD element: on the screen or not, drawn or hidden, its place, scale and opacity. Until it is placed it
-    /// keeps the default place of the HUD stylesheet (RaceHud.uxml).
-    /// </summary>
+    /// <summary>Position and look of one part of the race HUD.</summary>
     [Serializable]
     public class HudElementSetup
     {
         public HudElementType type;
-        [Tooltip("On the race screen. False = taken off in the UI Layout screen (it waits in the add list).")]
+        [Tooltip("Puts the element on the race screen.")]
         public bool shown = true;
-        [Tooltip("Drawn in races. A hidden element keeps its place and shows faded in the UI Layout screen.")]
+        [Tooltip("Draws the element in races. A hidden element keeps its place in the layout editor.")]
         public bool visible = true;
-        [Tooltip("False = the default place from the HUD stylesheet. True = anchor and offset.")]
+        [Tooltip("Uses Anchor and Offset. When off the element stays at its default place.")]
         public bool placed;
-        [Tooltip("Screen point the element keeps its distance to, and the same point of the element: 0, 0.5 or 1 per axis " +
-                 "(x 0 = left, y 0 = top).")]
+        [Tooltip("Point of the screen, and of the element, that the offset is measured between. X runs from 0 at the " +
+                 "left to 1 at the right, Y from 0 at the top to 1 at the bottom.")]
         public Vector2 anchor;
-        [Tooltip("Element anchor point relative to the screen anchor point, in UI reference pixels (y down).")]
+        [Tooltip("Distance between the two anchor points in pixels of a 1920x1080 layout. Y points down.")]
         public Vector2 offset;
-        [Tooltip("Size relative to the default size, per axis.")]
+        [Tooltip("Size compared to the default.")]
         public Vector2 scale = Vector2.one;
-        [Tooltip("0 = invisible, 1 = fully visible.")]
+        [Tooltip("0 is invisible and 1 is fully visible.")]
         public float opacity = 1f;
 
-        /// <summary>Drawn in races.</summary>
+        /// <summary>Whether races show it.</summary>
         public bool Drawn => shown && visible && opacity > 0f;
 
         public HudElementSetup Clone() => (HudElementSetup)MemberwiseClone();
     }
 
-    /// <summary>
-    /// The player's race screen layout (UI Layout screen): the HUD elements and the touch controls. Until the player saves
-    /// one, the default layout applies: <see cref="DefaultHud"/> or, with touch controls, <see cref="DefaultTouchHud"/>,
-    /// and <see cref="DefaultControls"/>. A saved layout applies with and without touch controls.
-    /// </summary>
+    /// <summary>The player's layout of the race screen. The default layout applies until the player saves one.</summary>
     [Serializable]
     public class UiLayoutSettings
     {
@@ -85,16 +75,16 @@ namespace MHK.Core
         const float LegacyMinimapOff = 0.05f;
         const float DesktopSpeedometerScale = 0.75f;
 
-        [Tooltip("Layout of the stored data, 0 = from before the UI Layout screen (Upgrade reads the old touch layout).")]
+        [Tooltip("Format of the saved layout. 0 is the old touch layout.")]
         public int version;
-        [Tooltip("True once the player saved a layout. False = the default layout (it follows changes of the default).")]
+        [Tooltip("On once the player has saved a layout.")]
         public bool custom;
-        [Tooltip("The saved HUD elements, used while custom is true. Element types missing here use their default.")]
+        [Tooltip("Saved HUD elements. Missing ones use the default layout.")]
         public List<HudElementSetup> hud = new();
-        [Tooltip("The saved touch controls, used while custom is true.")]
+        [Tooltip("Saved touch controls.")]
         public List<TouchControlSetup> controls = new();
 
-        /// <summary>Settings of before the UI Layout screen, read once by <see cref="Upgrade"/>.</summary>
+        /// <summary>Old settings that <see cref="Upgrade"/> reads.</summary>
         [Serializable]
         public class Legacy
         {
@@ -109,16 +99,11 @@ namespace MHK.Core
             public float minimapScale = 1f;
         }
 
-        /// <summary>The touch controls in use: the saved ones, else the default.</summary>
         public IReadOnlyList<TouchControlSetup> Controls => custom ? controls : DefaultControls;
 
-        /// <summary>Whether <see cref="Upgrade"/> still has to read the old settings.</summary>
         public bool NeedsUpgrade => version < CurrentVersion;
 
-        /// <summary>
-        /// The setup of the HUD element <paramref name="type"/> in use (never null): the saved one, else the default for
-        /// touch controls on or off (<paramref name="touch"/>).
-        /// </summary>
+        /// <summary>Never null. Falls back to the default layout.</summary>
         public HudElementSetup Hud(HudElementType type, bool touch)
         {
             if (custom)
@@ -127,7 +112,7 @@ namespace MHK.Core
             return (touch ? DefaultTouchHud : DefaultHud)[(int)type];
         }
 
-        /// <summary>Every HUD element's setup in use (<see cref="Hud"/>), in <see cref="HudElementType"/> order (copies).</summary>
+        /// <summary>Copies the layout in use, one entry per element type.</summary>
         public List<HudElementSetup> CopyHud(bool touch)
         {
             var copy = new List<HudElementSetup>(HudTypes.Length);
@@ -135,7 +120,7 @@ namespace MHK.Core
             return copy;
         }
 
-        /// <summary>Stores copies of <paramref name="hudLayout"/> and <paramref name="touchLayout"/> as the player's layout.</summary>
+        /// <summary>Stores copies of both layouts.</summary>
         public void Save(IReadOnlyList<HudElementSetup> hudLayout, IReadOnlyList<TouchControlSetup> touchLayout)
         {
             hud = new List<HudElementSetup>(hudLayout.Count);
@@ -145,7 +130,6 @@ namespace MHK.Core
             custom = true;
         }
 
-        /// <summary>Back to the default layout.</summary>
         public void Reset()
         {
             hud = new List<HudElementSetup>();
@@ -153,11 +137,7 @@ namespace MHK.Core
             custom = false;
         }
 
-        /// <summary>
-        /// Takes over the custom touch layout and the minimap size of older settings (<paramref name="old"/>, the same file
-        /// read as <see cref="Legacy"/>): a minimap size other than 100 % becomes the minimap's scale, below 5 % it is hidden.
-        /// The HUD keeps the stylesheet places it had then.
-        /// </summary>
+        /// <summary>Takes over the touch layout and minimap size from older settings.</summary>
         public void Upgrade(Legacy old)
         {
             if (!NeedsUpgrade) return;
@@ -173,7 +153,7 @@ namespace MHK.Core
             Save(hudLayout, touch ? old.touchLayout.controls : DefaultControls);
         }
 
-        /// <summary>Deep copy of <paramref name="layout"/>.</summary>
+        /// <summary>Deep copy.</summary>
         public static List<TouchControlSetup> Copy(IReadOnlyList<TouchControlSetup> layout)
         {
             var copy = new List<TouchControlSetup>(layout.Count);
@@ -182,27 +162,15 @@ namespace MHK.Core
             return copy;
         }
 
-        /// <summary>Every HUD element type in declaration order.</summary>
         public static readonly HudElementType[] HudTypes = (HudElementType[])Enum.GetValues(typeof(HudElementType));
 
-        /// <summary>
-        /// Default HUD without touch controls, indexed by <see cref="HudElementType"/>: every element at its stylesheet
-        /// place (speedometer bottom left, minimap bottom right), the speedometer at 75 %.
-        /// </summary>
+        /// <summary>Layout without touch controls, indexed by <see cref="HudElementType"/>.</summary>
         public static readonly IReadOnlyList<HudElementSetup> DefaultHud = DesktopHud();
 
-        /// <summary>
-        /// Default HUD with touch controls, indexed by <see cref="HudElementType"/>: item slot and replay plate top left,
-        /// race position beside them, speedometer below, battle health bar large at the top centre, best lap and split
-        /// below the lap and time (top right), minimap bottom left. The other elements keep their stylesheet places.
-        /// </summary>
+        /// <summary>Layout with touch controls, indexed by <see cref="HudElementType"/>.</summary>
         public static readonly IReadOnlyList<HudElementSetup> DefaultTouchHud = TouchHud();
 
-        /// <summary>
-        /// Default touch controls: big steering buttons at mid height on the left and right edges, brake, item and look back
-        /// along the bottom right, throttle above the item (hidden, an invisible touch area: touch play accelerates by
-        /// itself), respawn, camera and pause top right.
-        /// </summary>
+        /// <summary>The throttle is hidden because touch players accelerate automatically.</summary>
         public static readonly IReadOnlyList<TouchControlSetup> DefaultControls = new[]
         {
             Control(TouchControlType.SteerLeft, 0f, 1f, 159.50693f, -409.4519f, 2f),

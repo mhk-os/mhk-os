@@ -1,7 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- Results and Pause share this table. Only final cup results show the champion beside it. The portrait stands in for the live render in UI Builder or if the model is unavailable.
-         Code adds no-move to standings-panel when the places moved are unknown (first cup race, first set race, pause menu) and no-gain in the pause menu: those columns hide.
-         Preview class on standings-panel: preview-champion (the champion plate). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="StandingRow" src="/Assets/MHK/UI/Race/Templates/StandingRow.uxml" />
     <ui:VisualElement name="standings-panel" class="hud-standings">

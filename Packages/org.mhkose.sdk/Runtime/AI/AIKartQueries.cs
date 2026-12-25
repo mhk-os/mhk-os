@@ -8,13 +8,12 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>Read-only questions a computer driver asks about the other karts and the road around it, without allocating.</summary>
+    /// <summary>Answers questions about the karts and the road around a computer driver. Nothing here allocates memory.</summary>
     internal static partial class AIKartQueries
     {
         const int LineOfSightMask = Physics.DefaultRaycastLayers;
         const float EyeHeight = 0.8f;
         const float AroundHeight = 2.5f, MinAhead = 2f;
-        // Narrow: road below this share of the track's median width.
         const float NarrowShare = 0.7f;
         const float DefaultMedianWidth = 10f, WallReachMargin = 0.5f;
         const float StraightMaxSteer = 0.3f, StraightFrom = 2f, StraightTo = 40f, StraightSmoothing = 4f, StraightMaxAngle = 12f;
@@ -29,14 +28,13 @@ namespace MHK.AI
 
         public static bool IsLeading(Kart kart) => kart.Progress.Position == 1;
 
-        /// <summary>Last of the karts still racing (nobody behind to look for).</summary>
         public static bool IsLast(Kart kart)
         {
             var racing = CountRacing();
             return racing > 1 && kart.Progress.Position >= racing;
         }
 
-        /// <summary>Karts still racing: not eliminated (battles count the karts left in).</summary>
+        /// <summary>Eliminated karts don't count.</summary>
         public static int CountRacing()
         {
             var racing = 0;
@@ -51,22 +49,7 @@ namespace MHK.AI
         public static bool LineOfSight(Kart kart, Kart o) =>
             !ItemPhysics.Linecast(kart.transform.position + Vector3.up * EyeHeight, o.transform.position + Vector3.up * EyeHeight, out _, LineOfSightMask);
 
-        /// <summary>Race distance of <paramref name="kart"/> ahead of the leading human (negative behind), NaN without humans.</summary>
-        public static float DistanceToHuman(Kart kart)
-        {
-            var best = float.NaN;
-            var all = Kart.All;
-            for (var i = 0; i < all.Count; i++)
-            {
-                var k = all[i];
-                if (!k.IsHuman || k == kart) continue;
-                var gap = kart.Progress.RaceDistance - k.Progress.RaceDistance;
-                if (float.IsNaN(best) || gap < best) best = gap;
-            }
-            return best;
-        }
-
-        /// <summary>Road lane (0 = left edge, 1 = right edge of the drivable road) of <paramref name="o"/> on the main line.</summary>
+        /// <summary>Lane on the main line's road, from 0 at the left edge to 1 at the right.</summary>
         public static float RoadLaneOf(Kart o)
         {
             var path = MainPath();
@@ -76,7 +59,7 @@ namespace MHK.AI
             return Mathf.Clamp01(road.RoadLaneOf(o.transform.position, o.Progress.PathDistance));
         }
 
-        /// <summary>Nearest opponent behind in the race within <paramref name="reach"/> metres along the track.</summary>
+        /// <summary><paramref name="reach"/> is in metres along the track.</summary>
         public static Kart ClosestBehind(Kart kart, float reach)
         {
             var path = MainPath();
@@ -97,7 +80,7 @@ namespace MHK.AI
             return best;
         }
 
-        /// <summary>Unprotected opponents within <paramref name="radius"/> on the same level.</summary>
+        /// <summary>Protected opponents and those on another level don't count.</summary>
         public static int CountAround(Kart kart, float radius)
         {
             var count = 0;
@@ -115,7 +98,7 @@ namespace MHK.AI
             return count;
         }
 
-        /// <summary>Unprotected opponents ahead within <paramref name="range"/> and <paramref name="halfWidth"/> of the kart's line.</summary>
+        /// <summary>Protected opponents don't count.</summary>
         public static int CountAhead(Kart kart, float range, float halfWidth)
         {
             var count = 0;
@@ -132,8 +115,8 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// The kart a selection-based item (<see cref="PowerupTargeting.Select"/>) goes for first. Unlike the item it does
-        /// not skip ghosted karts. <paramref name="maxDistance"/> 0 = unlimited.
+        /// The kart an item goes for first. Ghosted karts are included, although the item skips them. A
+        /// <paramref name="maxDistance"/> of 0 means no limit.
         /// </summary>
         public static Kart FirstTarget(Kart kart, TargetSelection selection, float maxDistance)
         {
@@ -157,7 +140,7 @@ namespace MHK.AI
             return best;
         }
 
-        /// <summary>Unprotected karts a multi-target item would hit.</summary>
+        /// <summary>Protected karts don't count.</summary>
         public static int CountTargets(Kart kart, TargetSelection selection, float maxDistance)
         {
             var count = 0;
@@ -186,10 +169,7 @@ namespace MHK.AI
             return false;
         }
 
-        /// <summary>
-        /// Grounded with the wheel nearly straight and the main line straight for the next 40 m in <paramref name="direction"/>
-        /// (1 along the track, -1 against it).
-        /// </summary>
+        /// <summary>True when the wheel is nearly straight and so is the main line ahead. Always false in the air.</summary>
         public static bool OnStraight(Kart kart, float steer, int direction)
         {
             if (!kart.Physics.IsGrounded || Mathf.Abs(steer) > StraightMaxSteer) return false;
@@ -201,10 +181,7 @@ namespace MHK.AI
             return Vector3.Angle(new Vector3(a.x, 0f, a.z), new Vector3(b.x, 0f, b.z)) < StraightMaxAngle;
         }
 
-        /// <summary>
-        /// The main line is narrow at <paramref name="distance"/> (only checked off routes), or walls on both sides of the
-        /// kart are closer together than a narrow road.
-        /// </summary>
+        /// <summary>Also true between two close walls. <paramref name="distance"/> is only checked on the main line.</summary>
         public static bool NarrowRoad(Kart kart, TrackPath route, float distance)
         {
             var path = MainPath();
@@ -248,7 +225,6 @@ namespace MHK.AI
                 && ItemPhysics.Raycast(origin, -right, reach, out _, LineOfSightMask);
         }
 
-        // Median node width of a line, cached per line of the current track.
         static float MedianWidth(TrackPath path)
         {
             if (medianTrack != TrackRuntime.Current)

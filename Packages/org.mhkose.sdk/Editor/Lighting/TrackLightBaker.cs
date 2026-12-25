@@ -11,18 +11,20 @@ using Debug = UnityEngine.Debug;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>
-    /// Baked sun shadowmasks for track scenes. Prepare sets up lights, lightmap UVs, static flags and racing-line light
-    /// probes, Bake opens each track alone, prepares, bakes and post-processes it.
-    /// </summary>
+    /// <summary>Bakes the lighting of track scenes and prepares the scenes for it.</summary>
     public static class TrackLightBaker
     {
         const string MenuRoot = "MHK/Lighting/";
         const string LightmapFilter = "Lightmap- t:Texture2D";
 
+        /// <summary>
+        /// Sets up the open track scenes for a bake. This covers lights, static objects, lightmap UVs and light probes,
+        /// but bakes nothing and leaves the scenes unsaved.
+        /// </summary>
         [MenuItem(MenuRoot + "Prepare Open Track Scenes")]
         static void PrepareOpenMenu() => TrackScenes.ForEachLoaded(s => PrepareScene(s));
 
+        /// <summary>Prepares and bakes the lighting of the open track scenes one after the other and saves them.</summary>
         [MenuItem(MenuRoot + "Bake Open Track Scenes")]
         static void BakeOpenMenu()
         {
@@ -31,6 +33,7 @@ namespace MHK.Editor.Lighting
             BakeTracks(paths);
         }
 
+        /// <summary>Prepares every track scene of the project for a bake and saves it without baking.</summary>
         [MenuItem(MenuRoot + "Prepare All Tracks")]
         static void PrepareAllMenu()
         {
@@ -38,6 +41,7 @@ namespace MHK.Editor.Lighting
             PrepareAllTracks();
         }
 
+        /// <summary>Prepares every track scene of the project and bakes its lighting. This can take a long time.</summary>
         [MenuItem(MenuRoot + "Bake All Tracks")]
         static void BakeAllMenu()
         {
@@ -45,16 +49,24 @@ namespace MHK.Editor.Lighting
             BakeAllTracks();
         }
 
+        /// <summary>
+        /// Sets the shadow strength from the bake settings on the shadow-casting lights of every track scene. Scenes
+        /// with baked indirect light use their own value, and nothing is baked again.
+        /// </summary>
         [MenuItem(MenuRoot + "Apply Shadow Strength to All Tracks")]
         static void StrengthAllMenu() => ApplyShadowStrengthToAllTracks();
 
+        /// <summary>
+        /// Rewrites the unused colour lightmaps of already baked tracks at a tiny size to save space. Scenes with baked
+        /// indirect light are skipped.
+        /// </summary>
         [MenuItem(MenuRoot + "Shrink Unused Lightmaps of All Tracks")]
         static void ShrinkAllMenu() => ShrinkUnusedLightmapsOfAllTracks();
 
-        /// <summary>Prepares and bakes every track. Unsaved changes in open scenes are discarded (the menu item asks first).</summary>
+        /// <summary>Unsaved changes in open scenes are lost, so ask the user to save first.</summary>
         public static List<TrackBakeReport> BakeAllTracks() => BakeTracks(TrackScenes.AllPaths());
 
-        /// <summary>Prepares every track without baking (each opened additively, saved and closed).</summary>
+        /// <summary>Opens each track scene in turn, prepares it and saves it.</summary>
         public static List<TrackBakeReport> PrepareAllTracks()
         {
             var reports = new List<TrackBakeReport>();
@@ -71,8 +83,7 @@ namespace MHK.Editor.Lighting
         }
 
         /// <summary>
-        /// Sets the shadow strength (and baked shadow angle) of every shadowed light in every track scene, nothing else
-        /// (the project-wide strength, or the scene's BakedIndirectLighting value). Returns the number of scenes changed.
+        /// Changes only the shadow strength of lights that cast shadows. Returns the number of scenes changed.
         /// </summary>
         public static int ApplyShadowStrengthToAllTracks()
         {
@@ -84,9 +95,8 @@ namespace MHK.Editor.Lighting
         }
 
         /// <summary>
-        /// Opens each scene alone, prepares, bakes, post-processes and saves it, then restores the previous scene setup
-        /// (reloaded from disk). Logs one line per track (bake time, lightmap memory) and a total.
-        /// <paramref name="regenerateLightmapUVs"/> re-unwraps meshes that already have lightmap UVs.
+        /// Prepares and bakes each scene alone and saves it, then opens the previous scenes again from disk. Unsaved
+        /// changes in open scenes are lost.
         /// </summary>
         public static List<TrackBakeReport> BakeTracks(IList<string> scenePaths, bool regenerateLightmapUVs = false)
         {
@@ -105,17 +115,11 @@ namespace MHK.Editor.Lighting
             return reports;
         }
 
-        /// <summary>
-        /// Opens <paramref name="scenePath"/> alone (lighting bakes every loaded scene together), prepares and bakes it.
-        /// Prepare rewrites meshes in the track's model library, so the collision meshes are made double-sided again.
-        /// </summary>
+        /// <summary>Closes all other scenes first, because Unity bakes all loaded scenes together.</summary>
         public static TrackBakeReport BakeTrack(string scenePath, bool regenerateLightmapUVs = false) =>
             BakeScene(EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single), regenerateLightmapUVs);
 
-        /// <summary>
-        /// Rewrites the colour and directional lightmap files of every baked track tiny without re-baking, except in
-        /// scenes with BakedIndirectLighting (their colour lightmaps are used). Returns the bytes on disk before and after.
-        /// </summary>
+        /// <summary>Returns the size of the files in bytes before and after.</summary>
         public static (long before, long after) ShrinkUnusedLightmapsOfAllTracks()
         {
             var settings = TrackBakeSettings.Load();
@@ -138,9 +142,8 @@ namespace MHK.Editor.Lighting
         }
 
         /// <summary>
-        /// Applies everything a bake needs to <paramref name="scene"/>, starting with the scene's
-        /// <see cref="TrackLightingProfile"/> entry. Idempotent. Lightmap UVs are generated only where missing unless
-        /// <paramref name="regenerateLightmapUVs"/>.
+        /// Applies the scene's <see cref="TrackLightingProfile"/> and everything else a bake needs. Running it again is
+        /// safe. Existing lightmap UVs are kept unless they are to be created again.
         /// </summary>
         public static TrackBakeReport PrepareScene(Scene scene, bool regenerateLightmapUVs = false) =>
             TrackBakePreparer.Prepare(scene, regenerateLightmapUVs);
@@ -160,6 +163,9 @@ namespace MHK.Editor.Lighting
             return n > 0;
         }
 
+        /// <summary>
+        /// Checks for missing lightmaps too, because Unity reports success even when the lightmapper refused to start.
+        /// </summary>
         static TrackBakeReport BakeScene(Scene scene, bool regenerateLightmapUVs)
         {
             var report = PrepareScene(scene, regenerateLightmapUVs);
@@ -169,7 +175,6 @@ namespace MHK.Editor.Lighting
             AssetDatabase.SaveAssets();
 
             var watch = Stopwatch.StartNew();
-            // Bake() also returns true when the lightmapper refused to start (e.g. "atlassing failed", logged only).
             if (!Lightmapping.Bake() || (report.staticRenderers > 0 && LightmapSettings.lightmaps.Length == 0))
             {
                 report.warnings.Add("bake failed, was cancelled or produced no lightmaps (see the console)");

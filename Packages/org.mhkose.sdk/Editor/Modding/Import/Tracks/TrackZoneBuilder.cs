@@ -5,13 +5,10 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// Trigger zones of track.json ("zones": respawn, kill, boost, conveyor, wind and slick boxes) and the "boostPads"
-    /// speed pads facing the driving direction.
-    /// </summary>
+    /// <summary>Builds the trigger zones and speed pads of an imported track.</summary>
     public static class TrackZoneBuilder
     {
-        /// <summary>Adds the zones under <paramref name="zones"/>. Unknown kinds are skipped with a warning.</summary>
+        /// <summary>Unknown zone types are skipped with a warning.</summary>
         public static void BuildZones(TrackImportContext c, Transform zones)
         {
             var skipped = new Dictionary<string, int>();
@@ -79,7 +76,6 @@ namespace MHK.Editor.Modding.Import
             }
         }
 
-        // Turns the box about its own axes so +Z follows dir as closely as it can, permuting size to match.
         static void AlignBox(ref Quaternion rotation, ref Vector3 size, Vector3 dir)
         {
             var local = Quaternion.Inverse(rotation) * dir.normalized;
@@ -99,7 +95,7 @@ namespace MHK.Editor.Modding.Import
             else if (local.z < 0f) rotation *= Quaternion.Euler(0f, 180f, 0f);
         }
 
-        /// <summary>Speed pads ("boostPads": pos, rot, "size" full extents or "halfSize"), turned to face along <paramref name="path"/>.</summary>
+        /// <summary>Turns each pad to face along the racing line.</summary>
         public static void BuildBoostPads(TrackImportContext c, Transform zones, TrackPath path)
         {
             foreach (var pad in ExportJson.Items(c.Json["boostPads"]))

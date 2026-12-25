@@ -17,27 +17,26 @@ using UnityEngine.InputSystem;
 namespace MHK.Race
 {
     /// <summary>
-    /// Builds and runs one race from the current <see cref="GameSession"/>: loads the track, spawns karts, runs the
-    /// phases and publishes results. Execution order -100 so <see cref="RaceTime"/> already counts the current physics
-    /// step for karts and ghost recorders.
+    /// Loads and runs one race of the current session. It must run before all other race scripts, so that they see the
+    /// current physics step already counted.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public partial class RaceManager : MonoBehaviour
     {
         [Header("Scene references")]
-        [Tooltip("Input actions asset the player drivers read (Kart map).")]
+        [Tooltip("Input actions for the players' karts.")]
         [SerializeField] InputActionAsset controls;
-        [Tooltip("Race camera following the local player.")]
+        [Tooltip("Camera that follows the local player.")]
         [SerializeField] ChaseCamera chaseCamera;
-        [Tooltip("Spawned karts are parented here.")]
+        [Tooltip("Parent object of the karts.")]
         [SerializeField] Transform kartsRoot;
 
         [Header("Debug")]
-        [Tooltip("Track id used when the Race scene is played without a session.")]
+        [Tooltip("ID of the track to load when the Race scene is played directly.")]
         [SerializeField] string debugTrackId;
-        [Tooltip("Variant key used when the Race scene is played without a session (e.g. core.reverse+core.night), empty = the track's default.")]
+        [Tooltip("Option IDs of the variant to load when the Race scene is played directly, joined with a plus sign. If empty, the track's default is used.")]
         [SerializeField] string debugVariant;
-        [Tooltip("Computer opponents when the Race scene is played without a session.")]
+        [Tooltip("Number of computer drivers when the Race scene is played directly.")]
         [SerializeField] int debugOpponents = 5;
 
         [AutoStaticsCleanup] public static RaceManager Current { get; private set; }
@@ -51,41 +50,34 @@ namespace MHK.Race
         public int Laps { get; private set; }
         public List<RaceResult> Results { get; } = new();
         public bool Paused { get; private set; }
-        /// <summary>Battle rules, null in circuit races.</summary>
+        /// <summary>Null outside battles.</summary>
         public BattleRules Battle { get; private set; }
         public bool IsBattle => Session != null && Session.mode == GameMode.Battle;
-        /// <summary>Last Man Standing rules (a kart knocked out every lap), null in the other modes.</summary>
+        /// <summary>Null in other modes.</summary>
         public LastManStandingRules LastManStanding { get; private set; }
-        /// <summary>Loading progress 0..1 during <see cref="RacePhase.Loading"/>: the track scene, then the karts.</summary>
+        /// <summary>Loading progress from 0 to 1.</summary>
         public float LoadProgress { get; private set; }
-        /// <summary>The race could not be built (track missing or broken), it stays in <see cref="RacePhase.Loading"/>.</summary>
+        /// <summary>The race could not be loaded. The phase then stays at <see cref="RacePhase.Loading"/>.</summary>
         public bool LoadFailed { get; private set; }
-        /// <summary>Time trial (ghosts, recording, replay), null in the other modes.</summary>
+        /// <summary>Null outside time trials and replays.</summary>
         public TimeTrialRun TimeTrial { get; private set; }
-        /// <summary>The race clock runs (from GO).</summary>
+        /// <summary>True from GO on.</summary>
         public bool ClockRunning { get; private set; }
         /// <summary>Physics steps since GO.</summary>
         public int RaceTicks { get; private set; }
-        /// <summary>
-        /// Seconds left until GO while the intro and the countdown run (scaled frame time, so only visuals may follow
-        /// it), held at their whole length while the track loads, 0 from GO. The <see cref="RaceClock"/> before GO.
-        /// </summary>
+        /// <summary>Seconds until GO. It counts in frame time, so use it only for visuals.</summary>
         public float SecondsToGo { get; private set; }
         public ChaseCamera ChaseCamera => chaseCamera;
         public Transform KartsRoot => kartsRoot;
-        /// <summary>Menu background race (<see cref="RunAsAttract"/>): no music, no intro, nobody to pause it.</summary>
+        /// <summary>True for the race in the background of the menu.</summary>
         public bool IsAttract { get; private set; }
-        /// <summary>The loaded track scene, invalid until it loaded.</summary>
+        /// <summary>Invalid until the scene has loaded.</summary>
         public UnityEngine.SceneManagement.Scene TrackScene { get; private set; }
-        /// <summary>The overlay scenes of <see cref="Variant"/> loaded on top of <see cref="TrackScene"/> (modifier order).</summary>
         public IReadOnlyList<UnityEngine.SceneManagement.Scene> OverlayScenes => overlayScenes;
-        /// <summary>
-        /// The variant of <see cref="Track"/> this race runs (the session's key resolved when the race starts): its options,
-        /// overlays and rules (reverse, headlights, wet grip). Null before then.
-        /// </summary>
+        /// <summary>Null until the race starts to load.</summary>
         public TrackVariant Variant { get; private set; }
 
-        /// <summary>Camera the race is seen through: the chase camera's, else the main camera.</summary>
+        /// <summary>The chase camera, or the main camera when there is none.</summary>
         public Camera RaceCamera
         {
             get
@@ -95,17 +87,10 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>
-        /// Race clock: seconds from GO, <see cref="RaceTicks"/> × the physics step (the same value as each racer's
-        /// <see cref="RacerProgress.RaceClock"/>), 0 before GO.
-        /// </summary>
+        /// <summary>Seconds since GO at the last physics step.</summary>
         public float RaceTime => (float)(RaceTicks * (double)Time.fixedDeltaTime);
 
-        /// <summary>
-        /// Race time of the picture drawn now: <see cref="RaceTicks"/> plus the frame's share of the next physics step
-        /// (rigidbody interpolation), exactly <see cref="RaceTime"/> inside a physics step. Double precision, so a
-        /// ghost samples its ticks exactly however long the race.
-        /// </summary>
+        /// <summary>Seconds since GO for the current frame. It lies between two physics steps, so use it for visuals.</summary>
         public double RenderSeconds
         {
             get
@@ -116,7 +101,6 @@ namespace MHK.Race
                 return (RaceTicks + share) * dt;
             }
         }
-        /// <summary><see cref="RenderSeconds"/> as a float (event stamps, displays).</summary>
         public float RenderTime => (float)RenderSeconds;
 
         public event Action<int> CountdownTick;
@@ -124,9 +108,9 @@ namespace MHK.Race
         public event Action ResultsReady;
         public event Action<bool> PauseChanged;
 
-        /// <summary>Share of <see cref="LoadProgress"/> taken by the track scene, spawning the karts (and ghosts) takes the rest.</summary>
+        /// <summary>Share of <see cref="LoadProgress"/> taken by the track scene. Karts and ghosts take the rest.</summary>
         const float TrackLoadShare = 0.9f;
-        /// <summary>Share of the rest taken by the karts in a time trial, loading the ghosts takes what is left.</summary>
+        /// <summary>Share of that rest taken by the karts in a time trial. Ghosts take what is left.</summary>
         const float TimeTrialKartShare = 0.2f;
         const float IntroOrbitSeconds = 1.5f;
         const float MinFarClip = 10f;
@@ -174,7 +158,6 @@ namespace MHK.Race
             if (!IsAttract) EnsureSession();
             if (!BindOnline())
             {
-                // Not an error: the online race ended (left the lobby, connection lost) before this scene started.
                 Debug.LogWarning("[Race] The online race ended before it loaded; back to the online menu.");
                 LoadFailed = true;
                 PrepareOnlineMenu();
@@ -188,8 +171,6 @@ namespace MHK.Race
                 FailLoad($"[Race] Track '{Session.CurrentTrackId}' not found or has no scene.");
                 yield break;
             }
-            // An arena runs its circuit course in races and its arena course in battles, whatever the session's key says.
-            // Online setups and championships may carry the plain key.
             Variant = TrackVariants.ForMode(Track, Session.CurrentVariantKey, IsBattle);
             if (Variant == null)
             {
@@ -213,7 +194,7 @@ namespace MHK.Race
                 yield break;
             }
             var trackLoaded = Time.realtimeSinceStartup;
-            yield return null; // let colliders settle before placing karts
+            yield return null;
             yield return SpawnKarts();
             AttachModeRules();
             AttachOnline();
@@ -223,7 +204,6 @@ namespace MHK.Race
 
             if (IsOnline)
             {
-                // Ended while loading (connection lost, lobby gone): the loading screen goes, Update returns to the lobby.
                 if (Online == null) Phase = RacePhase.Intro;
                 else yield return RunOnlineStart();
                 yield break;
@@ -233,7 +213,6 @@ namespace MHK.Race
             StartRacing();
         }
 
-        // Time trials: the ghosts load over frames after the karts; the loading screen stays up until they are all there.
         IEnumerator WaitForGhosts()
         {
             if (TimeTrial == null) yield break;
@@ -246,7 +225,6 @@ namespace MHK.Race
             LoadProgress = 1f;
         }
 
-        /// <summary>Share of <see cref="LoadProgress"/> reached when every kart is spawned.</summary>
         float KartsLoadedProgress => TrackLoadShare + (1f - TrackLoadShare) * (Session.mode == GameMode.TimeTrial ? TimeTrialKartShare : 1f);
 
         void EnsureSession()
@@ -259,10 +237,7 @@ namespace MHK.Race
             root.Session = Session;
         }
 
-        /// <summary>
-        /// Runs <paramref name="session"/> as the menu's background race instead of the GameRoot's session. Call right
-        /// after instantiating, before Start.
-        /// </summary>
+        /// <summary>Makes this the background race of the menu. Call it right after instantiating, before Start.</summary>
         public void RunAsAttract(GameSession session)
         {
             Session = session;
@@ -282,15 +257,15 @@ namespace MHK.Race
             PrepareOnlineMenu();
         }
 
-        // A failed load returns to the main menu (SceneFlow): online it opens on the lobby, or the online page once out of it.
         static void PrepareOnlineMenu()
         {
             UI.MenuFlow.OpenOnStart = MHK.Online.OnlineLobby.InLobby ? typeof(UI.LobbyScreen) : typeof(UI.OnlineScreen);
         }
 
-        // The track scene, then the overlay scenes of the variant's options (modifier order). The variant changes the track
-        // before anything measures it: reverse turns its lines round, the overlays' environment applies before the sky domes
-        // copy their materials, the weather before karts touch the ground.
+        /// <summary>
+        /// Loads the track and applies its variant. The order matters. The track is reversed before anything measures it, and
+        /// overlays change the environment before the sky domes copy their materials.
+        /// </summary>
         IEnumerator LoadTrack()
         {
             Physics.gravity = Vector3.down * (Track.gravity > 0f ? Track.gravity : GameRoot.Instance.Config.gravity);
@@ -378,10 +353,8 @@ namespace MHK.Race
         }
 
         /// <summary>
-        /// Laps of the current race of <paramref name="session"/> on <paramref name="track"/>: the cup's override, else the
-        /// race's own count (<see cref="GameSession.raceLaps"/>), else the track's or the session's count; int.MaxValue in
-        /// battles (no finish line), one per knockout in Last Man Standing (<see cref="LastManStandingRules.LapsFor"/>),
-        /// online there the server's count.
+        /// Laps of the session's current race. A cup's own lap count wins over that of the race, the track and the session.
+        /// Battles have no lap limit, and Last Man Standing has its own count.
         /// </summary>
         public static int LapsFor(GameSession session, TrackDefinition track)
         {
@@ -396,13 +369,10 @@ namespace MHK.Race
             return session.lapsFromTrack ? track.defaultLaps : session.laps;
         }
 
-        /// <summary>Computer driver of this race's engine class.</summary>
         public AIKartDriver CreateAiDriver(int seed) => new(Difficulty, seed);
 
-        /// <summary>Lets the computer drive <paramref name="kart"/> (autopilot after the line, benchmarks).</summary>
         public void HandToAi(Kart kart, int seed) => kart.Driver = CreateAiDriver(seed);
 
-        // The loading screen fades out (it waits for this phase) while the camera orbits the player's kart.
         IEnumerator RunIntro()
         {
             Phase = RacePhase.Intro;
@@ -433,7 +403,6 @@ namespace MHK.Race
             {
                 countdown -= Time.deltaTime;
                 SecondsToGo = Mathf.Max(0f, countdown);
-                // MHK2: beeps when trunc(T + 1) changes to 3, 2, 1 and GO at 0.
                 var tick = Mathf.FloorToInt(countdown + 1f);
                 if (tick != lastTick && tick > 0 && tick <= MaxCountdownTick)
                 {
@@ -457,7 +426,6 @@ namespace MHK.Race
             {
                 k.ControlsEnabled = true;
                 k.Progress.StartClock();
-                // A remote racer's start is its own client's business.
                 if (!k.IsRemote) powerStart.Apply(k, cfg);
             }
             if (TimeTrial != null) TimeTrial.OnGo();
@@ -473,16 +441,11 @@ namespace MHK.Race
         void OnRacerFinished(RacerProgress p)
         {
             var kart = p.GetComponent<Kart>();
-            // Places on the line: a knockout (battle, Last Man Standing) also "finishes" a kart but takes no place.
             if (!kart.Eliminated) finishCounter++;
-            // Races only (in battles an elimination also "finishes" a kart): the local racer's and, as AI host, the AI
-            // karts' finishes go to the server.
             if (Online != null && Battle == null) Online.OnKartFinished(kart, p);
             KartFinished?.Invoke(kart);
             if (Battle != null || !kart.IsHuman) return;
-            // An online ghost (knocked out, driving on) keeps the chase camera.
             if (kart == LocalPlayer && chaseCamera != null && !kart.IsGhost) chaseCamera.CurrentMode = ChaseCamera.Mode.Finished;
-            // Knocked out of Last Man Standing: parked with its losing reaction, booed, the rules end the race.
             if (kart.Eliminated)
             {
                 PlayFinishCrowd(kart, false);
@@ -492,7 +455,6 @@ namespace MHK.Race
             var podium = finishCounter <= 3;
             kart.Celebrate(podium);
             PlayFinishCrowd(kart, podium);
-            // Online races end with the server's result, shown once the finish had its moment.
             if (IsOnline)
             {
                 if (kart == LocalPlayer) finishTimer = GameRoot.Instance.Config.finishGraceSeconds;
@@ -501,8 +463,6 @@ namespace MHK.Race
                 finishTimer = GameRoot.Instance.Config.finishGraceSeconds;
         }
 
-        // MHK2: the crowd cheers a human crossing the line in the top three and boos the others, once, as a 2D sound at
-        // full volume (RACE_finish / RACE_failure), from the track's game or the reference game.
         void PlayFinishCrowd(Kart kart, bool podium)
         {
             if (kart != LocalPlayer || Phase != RacePhase.Racing || IsAttract) return;
@@ -527,7 +487,6 @@ namespace MHK.Race
         {
             if (Online == null)
             {
-                // The online race ended while this scene loaded or ran (connection lost, lobby gone): back to the lobby.
                 if (Phase != RacePhase.Results && Phase != RacePhase.Loading && !SceneFlow.Busy && !abandoned)
                 {
                     abandoned = true;
@@ -537,7 +496,6 @@ namespace MHK.Race
                 return;
             }
             if (finishTimer > 0f) finishTimer -= Time.unscaledDeltaTime;
-            // The result may come before GO too (taken out while loading, a race with one human ended early).
             if (Online.Results != null && finishTimer <= 0f && Phase is RacePhase.Intro or RacePhase.Countdown or RacePhase.Racing)
                 EndRace();
         }
@@ -547,7 +505,6 @@ namespace MHK.Race
             if (TimeTrial != null && TimeTrial.IsReplay) return TimeTrial.ReplayOver;
             if (Battle != null) return Battle.TickRoundEnd(Time.deltaTime);
             if (LastManStanding != null) return LastManStanding.TickRaceEnd(Time.deltaTime);
-            // A time trial runs on for the finish grace after the line (the ghost records its run-out).
             if (AllFinished() && TimeTrial == null) return true;
             if (finishTimer < 0f) return false;
             finishTimer -= Time.deltaTime;
@@ -572,13 +529,10 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>
-        /// Gets the Pause key before it toggles the pause and returns true when it took the press (the pause menu's
-        /// options use it as Back, so the race stays paused while they are open).
-        /// </summary>
+        /// <summary>Called first when the pause key is pressed. Return true to stop it from pausing or resuming the race.</summary>
         public Func<bool> PauseKeyHandler { get; set; }
 
-        /// <summary>Applies settings the pause menu's options changed mid-race: key rebinds and the camera view.</summary>
+        /// <summary>Applies key bindings and the camera view that were changed during the race.</summary>
         public void ApplySettings()
         {
             foreach (var d in humanDrivers) d.ReloadBindings();
@@ -590,7 +544,6 @@ namespace MHK.Race
         {
             if (Paused == paused) return;
             Paused = paused;
-            // Online the race goes on for everybody: the menu only covers it.
             if (IsOnline) HoldLocalInput(paused);
             else
             {
@@ -600,10 +553,7 @@ namespace MHK.Race
             PauseChanged?.Invoke(paused);
         }
 
-        /// <summary>
-        /// Speed the race runs at while it is not paused (the time scale): 1 = real time, 0 holds the picture. Replays
-        /// change it, a race leaves it at 1.
-        /// </summary>
+        /// <summary>Speed of a replay, where 1 is real time and 0 stops the picture.</summary>
         public float PlaybackSpeed
         {
             get => playbackSpeed;
@@ -614,7 +564,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>Replay seeking (<see cref="TimeTrialRun.Seek"/>): the race clock jumps to <paramref name="ticks"/>.</summary>
+        /// <summary>Moves the race clock. Only works in replays.</summary>
         internal void SeekReplayTicks(int ticks)
         {
             if (Session.IsReplay && ClockRunning) RaceTicks = Mathf.Max(0, ticks);
@@ -622,7 +572,7 @@ namespace MHK.Race
 
         void UpdateRanking() => ranking.Update(karts, Battle != null ? Battle : (IComparer<Kart>)LastManStanding);
 
-        /// <summary>Takes a kart out of the race (an online racer that left): no longer ranked or shown.</summary>
+        /// <summary>Takes a kart out of the ranking when an online racer leaves. The object itself stays.</summary>
         internal void RemoveKart(Kart kart)
         {
             if (!karts.Remove(kart)) return;
@@ -631,7 +581,6 @@ namespace MHK.Race
 
         void EndRace()
         {
-            // Online the race can end while the menu covers it: the results take over (keys and focus go to them).
             if (IsOnline) SetPaused(false);
             Phase = RacePhase.Finished;
             if (Battle == null && LastManStanding == null && Online == null)
@@ -649,7 +598,7 @@ namespace MHK.Race
             ResultsReady?.Invoke();
         }
 
-        /// <summary>Called by the results UI: next race of the cup, else back to the menu (online: back to the lobby).</summary>
+        /// <summary>Goes on from the results to the next race of the cup, the menu or the online lobby.</summary>
         public void Continue()
         {
             SetPaused(false);
@@ -658,16 +607,16 @@ namespace MHK.Race
             else SceneFlow.GoToMenu();
         }
 
-        /// <summary>Runs this race again, taking back the points and time it awarded. Not online (the server starts races).</summary>
+        /// <summary>Runs this race again and takes back its points. Does nothing online.</summary>
         public void Restart()
         {
-            if (SceneFlow.Busy || IsOnline) return; // already leaving (a second click must not take the points again)
+            if (SceneFlow.Busy || IsOnline) return;
             SetPaused(false);
             foreach (var r in Results) r.Rollback();
             SceneFlow.RestartRace();
         }
 
-        /// <summary>Back to the main menu; online it leaves the race and the lobby (<see cref="LeaveOnline"/>).</summary>
+        /// <summary>Goes to the main menu. Online this also leaves the lobby.</summary>
         public void QuitToMenu()
         {
             if (IsOnline)

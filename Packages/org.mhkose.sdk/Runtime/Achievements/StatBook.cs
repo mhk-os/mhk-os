@@ -3,16 +3,13 @@ using System.Collections.Generic;
 
 namespace MHK.Achievements
 {
-    /// <summary>
-    /// Stat values and unlocks: this device's totals, the progress not sent to an account yet, or the logged-in
-    /// account's totals. Set items compare without case, like content ids.
-    /// </summary>
+    /// <summary>A set of stats and unlocked achievements.</summary>
     sealed class StatBook
     {
         public readonly Dictionary<string, long> counters = new(StringComparer.Ordinal);
         public readonly Dictionary<string, long> maxima = new(StringComparer.Ordinal);
         public readonly Dictionary<string, HashSet<string>> sets = new(StringComparer.Ordinal);
-        /// <summary>Achievement id → Unix milliseconds of the unlock.</summary>
+        /// <summary>Unlock times in Unix milliseconds.</summary>
         public readonly Dictionary<string, long> unlocked = new(StringComparer.Ordinal);
 
         public bool IsEmpty => counters.Count == 0 && maxima.Count == 0 && sets.Count == 0 && unlocked.Count == 0;
@@ -25,7 +22,7 @@ namespace MHK.Achievements
 
         public void Add(string stat, long delta) => counters[stat] = Counter(stat) + delta;
 
-        /// <summary>True when <paramref name="value"/> raised the maximum.</summary>
+        /// <summary>Returns true when the maximum went up.</summary>
         public bool Raise(string stat, long value)
         {
             if (value <= Maximum(stat)) return false;
@@ -33,14 +30,14 @@ namespace MHK.Achievements
             return true;
         }
 
-        /// <summary>True when the item is new to the set.</summary>
+        /// <summary>Returns true when the item is new.</summary>
         public bool Collect(string stat, string item)
         {
             if (!sets.TryGetValue(stat, out var set)) sets[stat] = set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             return set.Add(item);
         }
 
-        /// <summary>Unlocks <paramref name="id"/> at <paramref name="at"/> (Unix ms), keeping an earlier time. True when it changed.</summary>
+        /// <summary>Keeps the earlier time. Returns true when something changed.</summary>
         public bool Unlock(string id, long at)
         {
             if (unlocked.TryGetValue(id, out var before) && before <= at) return false;
@@ -58,7 +55,7 @@ namespace MHK.Achievements
             return data;
         }
 
-        /// <summary>The book stored in <paramref name="data"/>; entries with invalid ids or values are left out.</summary>
+        /// <summary>Leaves out invalid entries.</summary>
         public static StatBook From(StatBookData data)
         {
             var book = new StatBook();
@@ -81,7 +78,7 @@ namespace MHK.Achievements
         static bool IsStat(string stat) => AchievementStats.IsValidId(stat, AchievementStats.MaxStatLength);
     }
 
-    /// <summary>One counter or maximum in achievements.json. Field names are JSON keys: never rename them.</summary>
+    /// <summary>A stat in achievements.json. Field names are JSON keys, so never rename them.</summary>
     [Serializable]
     sealed class StatEntry
     {
@@ -113,7 +110,7 @@ namespace MHK.Achievements
         public List<UnlockEntry> unlocked = new();
     }
 
-    /// <summary>The packs whose parts an achievement has had: it stays hidden while any of them is missing.</summary>
+    /// <summary>Packs that have added to an achievement. The achievement stays hidden while one of them is missing.</summary>
     [Serializable]
     sealed class PartPacks
     {
@@ -121,7 +118,7 @@ namespace MHK.Achievements
         public List<string> packs = new();
     }
 
-    /// <summary>achievements.json: this device's totals, the progress no account has received yet, and the part packs seen.</summary>
+    /// <summary>Content of achievements.json. Field names are JSON keys, so never rename them.</summary>
     [Serializable]
     sealed class AchievementFile
     {

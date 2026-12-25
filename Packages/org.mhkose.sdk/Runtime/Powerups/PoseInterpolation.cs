@@ -3,10 +3,8 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Draws a powerup object that moves in physics steps between its last two simulated poses, like rigidbody
-    /// interpolation, so it glides at any frame rate while its flight stays tick-exact. Before every physics step the
-    /// simulated pose is put back (execution order -1000), so all simulation code reads and writes the real pose.
-    /// Added by <see cref="PowerupBehaviour.InterpolatePose"/>.
+    /// Draws an object that moves in physics steps smoothly between its last two poses. It must run before all other
+    /// scripts, because it puts the simulated pose back at the start of a step.
     /// </summary>
     [DefaultExecutionOrder(-1000)]
     public sealed class PoseInterpolation : MonoBehaviour
@@ -15,13 +13,10 @@ namespace MHK.Powerups
         Quaternion previousRotation = Quaternion.identity, simulatedRotation = Quaternion.identity;
         bool valid;
 
-        /// <summary>Position of the last simulated step (the transform may show an interpolated one during a frame).</summary>
+        /// <summary>Position of the last simulated step. The transform may show an interpolated one.</summary>
         public Vector3 SimulatedPosition => valid ? simulatedPosition : transform.position;
 
-        /// <summary>
-        /// Share (0..1) of the next physics step the frame drawn now lies in, as rigidbody interpolation uses it: visuals
-        /// of step-driven state show their time as the last step's plus this share of a step.
-        /// </summary>
+        /// <summary>How far the current frame lies between the last physics step and the next, from 0 to 1.</summary>
         public static float StepShare
         {
             get
@@ -31,7 +26,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Takes the current transform as the simulated pose without blending from the previous one (spawn, teleport).</summary>
+        /// <summary>Takes over the current transform without blending, after a spawn or a teleport.</summary>
         public void Snap()
         {
             transform.GetPositionAndRotation(out simulatedPosition, out simulatedRotation);
@@ -40,7 +35,7 @@ namespace MHK.Powerups
             valid = true;
         }
 
-        /// <summary>Records the pose the step just simulated; the frames until the next step blend towards it.</summary>
+        /// <summary>Records the pose at the end of a physics step.</summary>
         public void Capture()
         {
             if (!valid)

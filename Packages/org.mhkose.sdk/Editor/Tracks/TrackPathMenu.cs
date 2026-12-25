@@ -8,7 +8,10 @@ namespace MHK.Editor.Tracks
 {
     public static class TrackPathMenu
     {
-        /// <summary>Validates the racing lines of every track scene (all TrackDefinitions) and logs the problems.</summary>
+        /// <summary>
+        /// Checks the racing lines of every track scene in the project and writes the errors and warnings to the
+        /// Console.
+        /// </summary>
         [MenuItem("MHK/Tracks/Validate All Track Paths")]
         public static void ValidateAll()
         {

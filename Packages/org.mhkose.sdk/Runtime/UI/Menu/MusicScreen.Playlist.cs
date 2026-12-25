@@ -61,7 +61,6 @@ namespace MHK.UI
             playlistScroll.schedule.Execute(() => playlistScroll.scrollOffset = new UnityEngine.Vector2(0f, float.MaxValue));
         }
 
-        // DragReorder already shows the new order and focuses the moved row's handle after a gamepad move.
         void MoveSong(int from, int to) => Edit(songs =>
         {
             var song = songs[from];
@@ -89,8 +88,10 @@ namespace MHK.UI
             FollowEdit();
         }
 
-        // Nothing is stored when the playlist equals the default (so the default follows new packs). No song left is
-        // stored as emptied, which plays nothing instead of the default.
+        /// <summary>
+        /// Stores nothing when the playlist equals the default, so it keeps following new packs. An emptied playlist is
+        /// remembered and plays nothing.
+        /// </summary>
         void Store(List<string> songs)
         {
             var keep = songs.Count > 0 && !MusicLibrary.SameSongs(songs, DefaultSongs());
@@ -135,7 +136,6 @@ namespace MHK.UI
             FocusLater(shuffle);
         }
 
-        // The edited playlist goes on from its current song when it is the one that plays.
         void FollowEdit()
         {
             if (MusicPlayer.Key != PlaylistKey) return;

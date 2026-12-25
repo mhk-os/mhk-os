@@ -8,53 +8,43 @@ using AchievementList = MHK.Achievements.Achievements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Online account (Account.uxml): log in or register (username, password, confirmation, checked against the server's
-    /// rules first), or, logged in, the account with its score rank, its time played (<see cref="PlaytimeTracker"/>, once
-    /// the account's achievement totals are loaded), its country, the players list switch
-    /// (<see cref="OnlineProfiles.SetListed"/>), Your profile (the Players page), Change username (a text prompt checked
-    /// against the rules first, <see cref="OnlineAccount.ChangeUsername"/>), Log out and Delete account (a box in place
-    /// of the account rows asks for the password and whether the time-trial runs go too, <see cref="OnlineAccount.Delete"/>).
-    /// Below, the connection to the server and, behind the server button, the server address
-    /// (<see cref="UserSettings.onlineServer"/>). The footer opens the <see cref="AchievementsScreen"/>. Opening it connects
-    /// (<see cref="OnlineService.Connect"/>).
-    /// </summary>
+    /// <summary>Page to log in, register and manage the online account. Opening it connects to the server.</summary>
     public class AccountScreen : MenuScreen
     {
         const int CountryApplyDelayMs = 600;
 
-        [SerializeField, Tooltip("Log in / Register chip (Templates/Chip.uxml).")]
+        [SerializeField, Tooltip("Chip for Log in and Register (Templates/Chip.uxml).")]
         VisualTreeAsset chipTemplate;
-        [SerializeField, Tooltip("Chip texts of the two modes.")]
+        [SerializeField, Tooltip("Texts of the Log in and Register chips.")]
         string loginTab = "Log in", registerTab = "Register";
-        [SerializeField, Tooltip("Submit button texts: logging in, registering, and while the server is asked.")]
+        [SerializeField, Tooltip("Submit button text for logging in, for registering and while waiting for the server.")]
         string loginText = "Log in", registerText = "Create Account", busyText = "Please wait";
         [SerializeField, Tooltip("Error when the confirmation differs from the password.")]
         string mismatchText = "The passwords do not match.";
-        [SerializeField, Tooltip("Status after registering. {0} = username.")]
+        [SerializeField, Tooltip("Status after registering. {0} is the username.")]
         string welcomeFormat = "Welcome, {0}! Your account is ready.";
-        [SerializeField, Tooltip("Country value that follows the registration IP: with the detected country ({0} = code), and while it is unknown.")]
+        [SerializeField, Tooltip("Country value that follows the player's IP address, with the detected country as {0} and without one.")]
         string autoCountryFormat = "Auto (from IP: {0})", autoCountryText = "Auto (from IP)";
-        [SerializeField, Tooltip("Line under the username. {0} = registration date.")]
+        [SerializeField, Tooltip("Line under the username. {0} is the registration date.")]
         string sinceFormat = "Racing online since {0}";
-        [SerializeField, Tooltip("Connection line: connecting, connected ({0} = server), unencrypted suffix, offline, offline with a reason ({1}).")]
+        [SerializeField, Tooltip("Connection line while connecting, when connected, the addition for an unencrypted connection, when offline and when offline with a reason. {0} is the server and {1} the reason.")]
         string connectingFormat = "Connecting to {0}...", connectedFormat = "Connected to {0}", plaintextSuffix = " (unencrypted)",
             offlineFormat = "Offline: {0}", offlineReasonFormat = "Offline: {1}";
-        [SerializeField, Tooltip("Appended to the offline line while a reconnect is scheduled. {0} = seconds.")]
+        [SerializeField, Tooltip("Added to the offline line while a reconnect is planned. {0} is the seconds left.")]
         string retryFormat = " Retrying in {0} s.";
-        [SerializeField, Tooltip("Server note while the -server command-line option sets the server. {0} = that server.")]
+        [SerializeField, Tooltip("Note while the -server command line option sets the server. {0} is that server.")]
         string commandLineNote = "The -server option on the command line sets the server ({0}). This field applies when the game starts without it.";
-        [SerializeField, Tooltip("Players list switch values.")]
+        [SerializeField, Tooltip("Values of the switch that lists the account among the players.")]
         string listedOnText = "On", listedOffText = "Off";
-        [SerializeField, Tooltip("Rank line: ranked ({0} = rank, {1} = points), unranked ({0} = points).")]
+        [SerializeField, Tooltip("Rank line of a ranked player with {0} as the rank and {1} as the points, and of an unranked player with {0} as the points.")]
         string rankFormat = "Rank #{0} with {1} points", unrankedFormat = "Unranked: {0} points. Race online to climb the ranking.";
-        [SerializeField, Tooltip("Time played line (the account's playtime on every device): from an hour ({0} = hours, {1} = minutes), under an hour ({0} = minutes).")]
+        [SerializeField, Tooltip("Playtime line from one hour on with {0} as the hours and {1} as the minutes, and below one hour with {0} as the minutes.")]
         string playtimeFormat = "Played {0} h {1} min", playtimeMinutesFormat = "Played {0} min";
-        [SerializeField, Tooltip("Delete account: the confirm button while the server is asked, the error of an empty password, the status after deleting (runs kept as Anonymous, runs deleted too).")]
+        [SerializeField, Tooltip("Texts for deleting the account. The button while waiting, the error for an empty password and the status after deleting with the runs kept or deleted.")]
         string deletingText = "Deleting...", deletePasswordMissing = "Enter your password to confirm.",
             deletedText = "Your account was deleted. Your time trial runs stay on the leaderboards as Anonymous.",
             deletedWithRunsText = "Your account and your time trial runs were deleted.";
-        [SerializeField, Tooltip("Change username prompt: the question, the question after a refused name ({0} = why, {1} = the question), its confirm button, and the status after renaming ({0} = new name).")]
+        [SerializeField, Tooltip("Texts for changing the username. The question, the question after a refused name with {0} as the reason and {1} as the question, the button, and the status with {0} as the new name.")]
         string renameQuestion = "Your new username: 3 to 20 letters, digits, _ . - (starting and ending with a letter or digit). Others see it everywhere at once and your old name becomes free. You can change it 3 times in 30 days.",
             renameRefusedFormat = "{0}\n\n{1}", renameLabel = "Change", renamedFormat = "Your username is now {0}.";
 
@@ -69,15 +59,12 @@ namespace MHK.UI
         string deleteConfirmText;
         IVisualElementScheduledItem tick, countryApply;
         bool busy, shownLoggedIn;
-        // Country picked but not sent yet, and the one sent and not answered yet (-1: none); both show as the value.
         int pendingCountry = -1, sentCountry = -1, countryRequests;
         SettingChoice listed;
         PlayerProfile profile;
-        // The switch value sent and not answered yet (null: none); profileFor: the account the profile is of.
         bool? sentListed;
         ulong profileFor;
         int profileRequests;
-        // The minutes the playtime line shows (-1: none yet).
         long shownPlaytimeMinutes = -1;
 
         void Reset() => showcaseVisible = false;
@@ -141,7 +128,6 @@ namespace MHK.UI
             AchievementList.Changed -= ShowPlaytime;
             tick?.Pause();
             countryApply?.Pause();
-            // A country picked just before leaving is still sent.
             ApplyCountry();
             tick = countryApply = null;
             username = password = confirm = server = deletePassword = null;
@@ -158,7 +144,6 @@ namespace MHK.UI
             busy = deleteBusy = renameBusy = false;
         }
 
-        // The prompt starts with the current name, or with the refused one and why it was refused.
         void AskRename(string text, string refused)
         {
             var account = OnlineService.Account;
@@ -209,7 +194,6 @@ namespace MHK.UI
 
         bool DeleteOpen => signedIn != null && signedIn.ClassListContains("deleting");
 
-        // The box takes the place of the account rows (USS .deleting); it starts empty with the runs kept.
         void OpenDelete()
         {
             deleteRuns = false;
@@ -229,7 +213,6 @@ namespace MHK.UI
             FocusLater(Q<Button>("delete"));
         }
 
-        // Back or Escape closes the open box first.
         protected override void GoBack()
         {
             if (DeleteOpen) CloseDelete();
@@ -271,7 +254,6 @@ namespace MHK.UI
                 FocusLater(r.status == Status.InvalidCredentials ? deletePassword : deleteConfirm);
                 return;
             }
-            // The session is gone (ShowState switched to the login form): nothing of the account stays in the form either.
             signedIn.RemoveFromClassList("deleting");
             username.SetValueWithoutNotify("");
             ClearPasswords();
@@ -311,7 +293,6 @@ namespace MHK.UI
                 if (serverOpen) FocusLater(server);
             });
             OnClick("server-apply", ApplyServer);
-            // An unusable address opens the box so it can be fixed.
             if (OnlineService.EndpointError != null) serverOpen = true;
             ShowServer();
         }
@@ -434,7 +415,6 @@ namespace MHK.UI
             else FocusLater(submit);
         }
 
-        // Without the change callback, which would hide the status just shown.
         void ClearPasswords()
         {
             password.SetValueWithoutNotify("");
@@ -449,7 +429,6 @@ namespace MHK.UI
             ShowStatus(result.Ok ? null : result.message, false);
         }
 
-        // Login state, account, playtime and connection, whenever the service changes.
         void ShowState()
         {
             if (signedIn == null) return;
@@ -485,8 +464,6 @@ namespace MHK.UI
             ShowPlaytime();
         }
 
-        // Logged in with the account's totals loaded: its time played, with the seconds not recorded yet. The text only
-        // changes with the minute.
         void ShowPlaytime()
         {
             if (playtime == null) return;
@@ -514,7 +491,6 @@ namespace MHK.UI
                 case OnlineState.Connected:
                 case OnlineState.LoggedIn:
                     text = string.Format(connectedFormat, endpoint) + (OnlineService.Encrypted ? "" : plaintextSuffix);
-                    // A session the server refused while the connection stays open.
                     if (!string.IsNullOrEmpty(error)) text += ". " + error;
                     break;
                 default:
@@ -591,7 +567,6 @@ namespace MHK.UI
             return string.IsNullOrEmpty(ip) ? autoCountryText : string.Format(autoCountryFormat, ip);
         }
 
-        // Stepping through countries with Left / Right only sends the one the player stops at.
         void SelectCountry(int index)
         {
             pendingCountry = index;
@@ -610,7 +585,6 @@ namespace MHK.UI
         async Awaitable ApplyCountryAsync(string code, int request)
         {
             var result = await OnlineService.SetCountry(code);
-            // A later pick replaces this one.
             if (request != countryRequests) return;
             sentCountry = -1;
             if (country == null) return;

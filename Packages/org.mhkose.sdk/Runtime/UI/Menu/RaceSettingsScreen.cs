@@ -8,37 +8,27 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Race settings (RaceSettings.uxml) before a race of any mode, as <see cref="RuleRows"/> in the look of
-    /// the room settings. Engine class (also the computer drivers' skill), opponents, the track's variant
-    /// (<see cref="TrackVariantRows"/>, single race, battle, Last Man Standing and time trial), laps (a single race up to
-    /// <see cref="CustomRaceSetup.MaxLaps"/> or the track's own, a time trial one lap or the track's, Last Man Standing races
-    /// one lap per opponent), powerups (opens the <see cref="ItemOddsScreen"/>) and whether the opponents wear random
-    /// cosmetics. Rows that do not apply to the mode are left out. The side stands the 3D turntable above a compact card
-    /// of the track or cup and the driver, so the card never covers the podium. The hanger beside the turntable opens the
-    /// <see cref="CosmeticsScreen"/>. Start! starts.
-    /// </summary>
+    /// <summary>Page with the race settings before the start. Shows only the rows that apply to the mode.</summary>
     public class RaceSettingsScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Tooltip of the Laps row ({0} = the track's own laps).")]
+        [SerializeField, Tooltip("Tooltip of the Laps row. {0} is the track's own number of laps.")]
         string lapsTipFormat = "Enter 0 to use the track default ({0}).";
-        [SerializeField, Tooltip("Powerups value with all items enabled.")]
+        [SerializeField, Tooltip("Powerups value with every item enabled.")]
         string standardText = "Standard";
-        [SerializeField, Tooltip("Powerups value with a custom selection.")]
+        [SerializeField, Tooltip("Powerups value with the player's own selection.")]
         string customText = "Custom";
-        [SerializeField, Tooltip("Powerups value when no enabled item can appear in this mode.")]
+        [SerializeField, Tooltip("Powerups value when no enabled item can appear in the mode.")]
         string offText = "Off";
-        [SerializeField, Tooltip("Time trial laps values, a single lap or the track's laps ({0} = laps).")]
+        [SerializeField, Tooltip("Laps values of a time trial for one lap and for the track's own count. {0} is the number of laps.")]
         string oneLapText = "1 lap", lapsFormat = "{0} laps";
-        [SerializeField, Tooltip("Range hint of the Opponents input ({0} = fewest, {1} = most).")]
+        [SerializeField, Tooltip("Range of the opponents. {0} is the fewest and {1} the most.")]
         string opponentsRangeFormat = "{0} to {1}";
-        [SerializeField, Tooltip("Range hint of the Laps input ({1} = most, 0 is the track's own count).")]
+        [SerializeField, Tooltip("Range of the laps. {1} is the most.")]
         string lapsRangeFormat = "1 to {1}";
-        [SerializeField, Tooltip("Setting row template (Templates/SettingRow.uxml) of the track variant rows.")]
+        [SerializeField, Tooltip("Row of a track option (Templates/SettingRow.uxml).")]
         VisualTreeAsset settingRowTemplate;
 
         const int MaxLaps = CustomRaceSetup.MaxLaps;
-        // Rows slide in one after another like the other pages' rows.
         const long FirstRowMs = 120, RowStepMs = 50;
 
         readonly List<PowerupOdds> odds = new();
@@ -48,7 +38,7 @@ namespace MHK.UI
         Texture2D image;
         RuleRows rules;
 
-        /// <summary>Opens the screen for <paramref name="what"/> (track or cup name). Start! runs <paramref name="start"/>.</summary>
+        /// <summary><paramref name="what"/> is the name of the track or cup.</summary>
         public void Open(Action start, string what, Texture2D image)
         {
             this.start = start;
@@ -75,7 +65,6 @@ namespace MHK.UI
             if (Settings.graphics.animateUi) UiAnim.Stagger(rules.Container, RowStepMs, FirstRowMs, "from-left");
             OnlineUi.Spatial(Root, rules.Route);
             BindPreview(s);
-            // The turntable stands in the free area above the card.
             FrameShowcaseIn(Q<VisualElement>("showcase-area"));
             OnClick("cosmetics", () => Flow.Show<CosmeticsScreen>());
             FocusTarget = OnClick("start", () =>
@@ -127,7 +116,6 @@ namespace MHK.UI
                 rules.BindNumber(row, 0, MaxLaps, () => s.useTrackLaps ? 0 : Mathf.Clamp(s.laps, 1, MaxLaps),
                     v => SelectLaps(s, v), range: lapsRangeFormat).Refresh(s.track.defaultLaps);
             }
-            // Time trials race one lap or the track's laps (MenuSelection.timeTrialLaps 1 or 0).
             if (timeTrialLaps)
                 rules.Choice("flag", "Laps", null, () => 2, () => s.timeTrialLaps == 1 ? 0 : 1,
                     i => i == 0 ? oneLapText : string.Format(lapsFormat, s.track.defaultLaps), i => s.timeTrialLaps = i == 0 ? 1 : 0);
@@ -143,8 +131,6 @@ namespace MHK.UI
             BindVariantRows(s, afterVariants < rules.Container.childCount ? rules.Container[afterVariants] : null);
         }
 
-        // Single races, battles, Last Man Standing and time trials race the picked variant of their track; cups race the
-        // variants they set, a custom championship's races are set on its track list page. The rows go before the laps.
         void BindVariantRows(MenuSelection s, VisualElement before)
         {
             var variants = new TrackVariantRows(rules.Container, Root, settingRowTemplate, Click, before);
@@ -157,7 +143,6 @@ namespace MHK.UI
                 RememberRace();
             };
             if (!variants.HasRows) return;
-            // The variant rows (template rows, in modifier order) take the rule row look with their modifier's icon.
             var set = TrackVariants.Of(s.track);
             var templateRows = new List<VisualElement>();
             foreach (var row in rules.Container.Children())
@@ -181,8 +166,6 @@ namespace MHK.UI
             return "tune";
         }
 
-        // Single races may have no opponents, battles and Last Man Standing need one. Championships start with every other
-        // driver until the player sets a number.
         void BindOpponents(MenuSelection s, int min, bool champ)
         {
             var max = MenuSelection.MaxOpponents;
@@ -200,7 +183,6 @@ namespace MHK.UI
             return !ItemOdds.AnyEnabled(Content, odds, Selection.mode == GameMode.Battle) ? offText : own ? customText : standardText;
         }
 
-        // Laps value 0 is the track's own lap count, the others are that many laps.
         static void SelectLaps(MenuSelection s, int value)
         {
             s.useTrackLaps = value == 0;

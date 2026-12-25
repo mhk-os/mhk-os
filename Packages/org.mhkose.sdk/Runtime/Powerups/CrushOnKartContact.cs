@@ -7,15 +7,17 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Another kart touching this one applies <see cref="crushEffect"/> to it (MHK3 shrunk karts get squashed).
-    /// Put it on a status effect's attachedVfxPrefab so it lives with the effect.
+    /// Lets other karts run over the kart that carries it, for example while it is shrunk. Put it on the Attached Vfx
+    /// Prefab of a status effect, so that it lasts as long as the effect.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Crush On Kart Contact")]
     public partial class CrushOnKartContact : MonoBehaviour
     {
+        [Tooltip("Status effect given to the kart that is run over.")]
         [SerializeField] StatusEffectDefinition crushEffect;
-        [Tooltip("Only contacts at least this fast (relative, original m/s × the kart's SpeedScale) crush.")]
+        [Tooltip("Smallest difference in speed between the two karts that counts as a run-over, in m/s at normal kart speed.")]
         [SerializeField] float minRelativeSpeed = 0.5f;
-        [Tooltip("Maximum plausible centre distance in metres for online run-overs. The local test still uses the two chassis.")]
+        [Tooltip("Largest distance in metres between the two karts' centres that the server accepts as a run-over. Only used online.")]
         [SerializeField, Min(0.1f)] float contactRadius = 2.5f;
         internal StatusEffectDefinition Reaction => crushEffect;
         internal float MinRelativeSpeed => minRelativeSpeed;
@@ -25,10 +27,7 @@ namespace MHK.Powerups
 
         Kart kart;
 
-        /// <summary>
-        /// <paramref name="k"/> carries an enabled <see cref="CrushOnKartContact"/>: driving into it flattens it, so
-        /// computer drivers need not steer around it (and may aim for it).
-        /// </summary>
+        /// <summary>True when other karts can run over this one. Computer drivers don't steer around it then.</summary>
         public static bool IsCrushable(Kart k) => Find(k) != null;
 
         static CrushOnKartContact Find(Kart k)
@@ -38,7 +37,6 @@ namespace MHK.Powerups
             return null;
         }
 
-        // A shrinking shot and a later run-over use the same evidence, not the same damage decision.
         void Report(Kart attacker)
         {
             foreach (var effect in kart.Effects.Active)
@@ -74,7 +72,6 @@ namespace MHK.Powerups
 
         void OnEffectEnded(StatusEffectDefinition effect)
         {
-            // Attached visuals stay alive for their fade, but the kart is already full size.
             if (GetComponentInParent<Effects.FadeOut>() != null) enabled = false;
         }
 
@@ -89,7 +86,6 @@ namespace MHK.Powerups
             else KartReactions.Apply(self, crushEffect, other);
         }
 
-        // Either owner may see a stand-in cross a chassis without entering a PhysX contact.
         void FixedUpdate()
         {
             if (!OnlineItems.Active || kart == null || kart.Effects.Refuses(crushEffect) || kart.Effects.Has(crushEffect)) return;

@@ -5,83 +5,73 @@ using MHK.Modding;
 
 namespace MHK.Online
 {
-    /// <summary>Request types of content agreement and lobbies (docs/protocol.md, multiplayer). All need a login.</summary>
+    /// <summary>Request types for lobbies. They have to match the server and all need a login.</summary>
     public static class LobbyMessageType
     {
-        /// <summary><see cref="ContentHelloRequest"/> → <see cref="ContentHelloAnswer"/>.</summary>
         public const ushort ContentHello = 256;
-        /// <summary>list of <see cref="PackManifest"/> → empty: the manifests ContentHello asked for.</summary>
+        /// <summary>Sends the manifests that the answer to ContentHello asked for.</summary>
         public const ushort ContentManifests = 257;
-        /// <summary>Empty → list of <see cref="LobbySummary"/> (public instances of every category).</summary>
+        /// <summary>Lists the public lobbies of every category.</summary>
         public const ushort ListLobbies = 258;
-        /// <summary>lobbyId u64, code string → <see cref="LobbyState"/>.</summary>
+        /// <summary>Sends a lobby id, or 0 and a room code.</summary>
         public const ushort JoinLobby = 259;
-        /// <summary>category u8 → <see cref="LobbyState"/>.</summary>
-        public const ushort QuickJoin = 260;
-        /// <summary><see cref="RoomSettings"/> → <see cref="LobbyState"/>.</summary>
         public const ushort CreateRoom = 261;
-        /// <summary><see cref="RoomSettings"/> → empty (owner, Waiting only).</summary>
+        /// <summary>Only the owner can send this, while the room is waiting.</summary>
         public const ushort UpdateRoom = 262;
         public const ushort LeaveLobby = 263;
-        /// <summary>characterId, kartId → empty.</summary>
         public const ushort SetLoadout = 264;
         public const ushort SetReady = 265;
-        /// <summary>trackId ("" = Random), variant (<see cref="Modding.TrackVariant.Key"/>) → empty.</summary>
+        /// <summary>Sends a track id and a variant key. An empty track id votes for a random track.</summary>
         public const ushort Vote = 266;
-        /// <summary>trackId, variant (owner pick; the next track of a running set list or cup; else "") → empty.</summary>
+        /// <summary>Sends a track id and a variant key. Both are empty when players vote.</summary>
         public const ushort StartRace = 267;
         public const ushort EndRaceEarly = 268;
-        /// <summary>accountId u64, reason string → empty.</summary>
         public const ushort KickMember = 269;
-        /// <summary>cupId, trackIds (the cup's tracks in race order) → empty: the owner of an owner-pick race room starts a cup as the next set.</summary>
+        /// <summary>Starts a cup as the next set of a room where the owner picks the tracks.</summary>
         public const ushort StartCup = 270;
         public const ushort Spectate = 271;
     }
 
-    /// <summary>Push types of lobbies and the race results (their own numbering, see <see cref="PushType"/>).</summary>
+    /// <summary>Push types for lobbies, which have to match the server.</summary>
     public static class LobbyPushType
     {
-        /// <summary><see cref="LobbyState"/> after every change.</summary>
+        /// <summary>Arrives after every change to the lobby.</summary>
         public const ushort LobbyState = 256;
-        /// <summary><see cref="LobbyLeftPush"/>: no longer in the lobby.</summary>
         public const ushort LobbyLeft = 257;
-        /// <summary>username: someone waits while this player races alone against AI.</summary>
+        /// <summary>Carries the name of someone who waits while this player races alone against AI.</summary>
         public const ushort SoloRaceJoinWaiting = 258;
-        /// <summary><see cref="RaceResults"/>.</summary>
         public const ushort RaceResults = 523;
     }
 
-    /// <summary>Kind of a pack manifest item (u8).</summary>
+    /// <summary>Kind of an item in a pack manifest.</summary>
     public enum ContentKind : byte
     {
-        /// <summary>A track with the circuit layout.</summary>
         RaceTrack = 1,
         Kart = 2,
         Character = 3,
         Powerup = 4,
         StatusEffect = 5,
         Cup = 6,
-        /// <summary>A track with the arena layout.</summary>
         Arena = 7,
-        /// <summary>A track with the arena layout that also hosts races (race track and arena at once).</summary>
+        /// <summary>An arena that can also host races.</summary>
         RaceableArena = 8,
         Overlay = 9,
         Option = 10,
         Modifier = 11,
     }
 
-    /// <summary>RoomSettings.mode and LobbySummary.mode (u8).</summary>
+    /// <summary>What a lobby plays.</summary>
     public enum RoomMode : byte
     {
         RaceSet = 0,
         BattleSet = 1,
-        /// <summary>The races of one cup.</summary>
+        /// <summary>The races of one cup or of a custom track list.</summary>
         Championship = 2,
-        /// <summary>Last Man Standing races on race tracks, a kart knocked out every lap.</summary>
+        /// <summary>Races where one kart is knocked out every lap.</summary>
         LastManStandingSet = 3,
     }
 
-    /// <summary>LobbySummary.phase (u8).</summary>
+    /// <summary>What a lobby is doing right now.</summary>
     public enum LobbyPhase : byte
     {
         Waiting = 0,
@@ -93,18 +83,18 @@ namespace MHK.Online
         SetResults = 6,
     }
 
-    /// <summary>How a racer's race ended (RaceResultRow.outcome, PlayerLeftRace.outcome; u8).</summary>
+    /// <summary>How the race ended for a racer.</summary>
     public enum RaceOutcome : byte
     {
         Finished = 0,
         Dnf = 1,
         Left = 2,
         KickedModerator = 4,
-        /// <summary>Content or race data differed from the other racers'.</summary>
+        /// <summary>The racer's content or race data differed from the others'.</summary>
         Desync = 5,
     }
 
-    /// <summary>Why the player is no longer in a lobby (LobbyLeft.reason, u8).</summary>
+    /// <summary>Why the player is no longer in a lobby.</summary>
     public enum LobbyLeftReason : byte
     {
         Left = 0,
@@ -113,7 +103,7 @@ namespace MHK.Online
         Closed = 3,
     }
 
-    /// <summary>Limits of the lobby structures (bytes for strings, items for lists).</summary>
+    /// <summary>Limits of the lobby messages, in bytes for strings and in items for lists. They have to match the server.</summary>
     public static class LobbyLimits
     {
         public const int PackId = 64, Commit = 40, ContentId = 96, AnnouncedPacks = 64, Variant = 128;
@@ -122,11 +112,10 @@ namespace MHK.Online
         public const int Lobbies = 500, Members = 50, Code = 8, RaceRows = 50, KickReason = 256, Message = 256;
         public const int ItemOdds = 64, Username = 20, Country = 2, Laps = 100, AiDrivers = 49, TrackIds = 35;
         public const int MinPlayers = 2, MaxPlayers = 50, MaxRacesPerSet = 16;
-        /// <summary>Tracks of a cup the room owner starts (<see cref="LobbyMessageType.StartCup"/>, <see cref="LobbyState.cupTrackIds"/>): at most a set.</summary>
         public const int CupTracks = MaxRacesPerSet;
     }
 
-    /// <summary>Encoding helpers of the lobby structures.</summary>
+    /// <summary>Encodings shared by the lobby messages.</summary>
     static class LobbyWire
     {
         public static void RacerCollisions(WireWriter w, RacerCollisionMode mode)
@@ -144,7 +133,7 @@ namespace MHK.Online
             return (RacerCollisionMode)mode;
         }
 
-        /// <summary><paramref name="s"/> cut to at most <paramref name="maxBytes"/> UTF-8 bytes without splitting a character.</summary>
+        /// <summary>Cuts text to a UTF-8 byte limit without splitting a character.</summary>
         public static string Clip(string s, int maxBytes)
         {
             s ??= "";
@@ -211,11 +200,11 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>One announced pack of ContentHello.</summary>
+    /// <summary>A loaded pack in a <see cref="ContentHelloRequest"/>.</summary>
     public sealed class PackRef
     {
         public string packId = "";
-        /// <summary><c>ContentPack.version</c>.</summary>
+        /// <summary>The manifest's cache key. The server asks for the manifest when it does not know the key.</summary>
         public string commit = "";
 
         public void Write(WireWriter w)
@@ -223,8 +212,6 @@ namespace MHK.Online
             w.String(packId, LobbyLimits.PackId);
             w.String(commit, LobbyLimits.Commit);
         }
-
-        public static PackRef Read(WireReader r) => new() { packId = r.String(LobbyLimits.PackId), commit = r.String(LobbyLimits.Commit) };
     }
 
     public sealed class GameplayPack
@@ -262,7 +249,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>ContentHello announces gameplay versions separately from cache keys.</summary>
+    /// <summary>Tells the server which packs and gameplay versions this client has loaded.</summary>
     public sealed class ContentHelloRequest
     {
         public int rulesVersion;
@@ -283,21 +270,21 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Answer of ContentHello.</summary>
+    /// <summary>Answer to <see cref="ContentHelloRequest"/>.</summary>
     public sealed class ContentHelloAnswer
     {
-        /// <summary>Ids of the packs whose manifest the server wants (ContentManifests).</summary>
+        /// <summary>Ids of the packs whose manifest the server wants.</summary>
         public List<string> missing = new();
 
         public static ContentHelloAnswer Read(WireReader r) => new() { missing = LobbyWire.Strings(r, LobbyLimits.AnnouncedPacks, LobbyLimits.PackId) };
     }
 
-    /// <summary>One item of a pack manifest: a content definition the pack registers and its content version.</summary>
+    /// <summary>One content definition in a pack manifest.</summary>
     public readonly struct ManifestItem
     {
         public readonly ContentKind kind;
         public readonly string id;
-        /// <summary><c>contentVersion</c> of tracks, arenas and karts, 0 for the other kinds.</summary>
+        /// <summary>Content version, 0 for kinds that have none.</summary>
         public readonly int version;
 
         public ManifestItem(ContentKind kind, string id, int version)
@@ -308,7 +295,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>The gameplay content of one pack version (ContentManifests).</summary>
+    /// <summary>The gameplay content of one pack.</summary>
     public sealed class PackManifest
     {
         public readonly GameplayPack gameplay = new();
@@ -344,52 +331,47 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>
-    /// Settings of a private room (also the effective settings of a public lobby). Serializable: the Create room screen
-    /// keeps the last ones in the user settings. Field names are JSON keys: never rename them.
-    /// </summary>
+    /// <summary>Settings of a lobby. The user settings store them as JSON, so the fields must keep their names.</summary>
     [Serializable]
     public sealed class RoomSettings
     {
         public string name = "";
         public RoomMode mode = RoomMode.RaceSet;
         public List<string> packs = new();
-        /// <summary>0-4 (<see cref="Difficulty"/>).</summary>
+        /// <summary>A <see cref="Difficulty"/> value.</summary>
         public int engineClass = (int)Difficulty.Medium;
-        /// <summary>0 = each track's default, else 1-100.</summary>
+        /// <summary>Number of laps, or 0 for each track's default.</summary>
         public int laps;
         public bool items = true;
-        /// <summary>Empty = standard pool. Otherwise positive entries enable their usual position-dependent weights.</summary>
+        /// <summary>Items that can appear, or empty for all of them. An entry above 0 turns its item on.</summary>
         public List<PowerupOdds> itemOdds = new();
-        /// <summary>Most AI karts in a race (0 = none, at most <see cref="maxPlayers"/> - 1): humans + min(maxAi, maxPlayers - humans) race.</summary>
+        /// <summary>Most AI karts in a race. They only fill places that no player takes.</summary>
         public int maxAi = DefaultMaxPlayers - 1;
         public int maxPlayers = DefaultMaxPlayers;
-        /// <summary>0 owner picks, 1 vote.</summary>
+        /// <summary>0 lets the owner pick the tracks, 1 lets the players vote.</summary>
         public int trackPick = 1;
         public int racesPerSet = 4;
-        /// <summary>Championship with a cup; "" with a custom track list.</summary>
+        /// <summary>Cup of a championship, empty if it uses <see cref="trackIds"/>.</summary>
         public string cupId = "";
-        /// <summary>Championship without a cup: the tracks in race order (1-35, duplicates allowed); empty otherwise.</summary>
+        /// <summary>Tracks of a championship without a cup, in race order. A track can appear more than once.</summary>
         public List<string> trackIds = new();
-        /// <summary>Seconds a race goes on after the first kart finished (10-300).</summary>
+        /// <summary>Seconds a race goes on after the first kart finished.</summary>
         public int finishWait = DefaultFinishWait;
-        /// <summary>Once the first kart finished, every other kart finishes the next time it crosses the line (lapped karts with fewer laps).</summary>
+        /// <summary>After the first kart finished, every other kart finishes the next time it crosses the line.</summary>
         public bool endAtLine;
-        /// <summary>Eliminated racers (battles, Last Man Standing) pick up light powerups, else they drive through item boxes.</summary>
+        /// <summary>Whether eliminated racers can pick up light powerups.</summary>
         public bool ghostItems = true;
-        /// <summary>Driving behind another kart can earn a speed boost.</summary>
+        /// <summary>Whether driving behind another kart gives a speed boost.</summary>
         public bool slipstream;
         public RacerCollisionMode racerCollisions;
 
-        /// <summary>Room size the Create room screen starts with.</summary>
         public const int DefaultMaxPlayers = 10;
-        /// <summary><see cref="finishWait"/> of new rooms (the fixed wait of earlier versions).</summary>
         public const int DefaultFinishWait = 30;
-        public const int MinFinishWait = 10, MaxFinishWait = 300;
+        public const int MaxFinishWait = 300;
 
         public bool OwnerPicks => trackPick == 0;
 
-        /// <summary>A championship over <see cref="trackIds"/> instead of a cup.</summary>
+        /// <summary>Whether this is a championship with its own track list.</summary>
         public bool CustomTracks => mode == RoomMode.Championship && string.IsNullOrEmpty(cupId);
 
         public RoomSettings Clone()
@@ -447,35 +429,32 @@ namespace MHK.Online
         };
     }
 
-    /// <summary>A lobby as listed (public instances) and in <see cref="LobbyState"/>.</summary>
+    /// <summary>The part of a lobby that the lobby list shows.</summary>
     public sealed class LobbySummary
     {
-        // u64 u8 u8 u16, empty name, u8 bool, empty packs, u8 u8 u8 i32 u8 u8 u8 u8.
         internal const int MinBytes = 8 + 1 + 1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 1 + 1 + 1 + 1;
 
         public long lobbyId;
-        /// <summary>False: a private room.</summary>
+        /// <summary>False for a private room.</summary>
         public bool isPublic;
-        /// <summary>Public category (1-10), 0 for private rooms.</summary>
+        /// <summary>Id of the <see cref="LobbyCategory"/>, 0 for private rooms.</summary>
         public int category;
-        /// <summary>Number within the category (#1, #2, ...).</summary>
+        /// <summary>Number of the lobby within its category, starting at 1.</summary>
         public int instance;
         public string name = "";
         public RoomMode mode;
         public List<string> packs = new();
-        /// <summary>Humans in the lobby.</summary>
+        /// <summary>Number of humans in the lobby.</summary>
         public int players;
         public int maxPlayers;
         public LobbyPhase phase;
         public bool RaceInProgress => phase is LobbyPhase.Loading or LobbyPhase.Countdown or LobbyPhase.Racing;
         public int rulesVersion;
-        /// <summary>0-4 (<see cref="Difficulty"/>).</summary>
+        /// <summary>A <see cref="Difficulty"/> value.</summary>
         public int engineClass;
-        /// <summary>Race of the running set (1-based), 0 when no set runs.</summary>
+        /// <summary>Number of the current race in the set from 1, or 0 when no set runs.</summary>
         public int setRace;
-        /// <summary>Races per set.</summary>
         public int setSize;
-        /// <summary>Most AI karts in a race (<see cref="RoomSettings.maxAi"/>), 0 = no AI.</summary>
         public int maxAi;
 
         public void Write(WireWriter w)
@@ -517,29 +496,28 @@ namespace MHK.Online
     /// <summary>A player in a lobby.</summary>
     public sealed class LobbyMember
     {
-        // u64, 4 empty strings, 5 bools, u16 i32 i64 u8.
         internal const int MinBytes = 8 + 4 + 5 + 2 + 4 + 8 + 1;
 
         public long accountId;
         public string username = "";
         public string country = "";
-        /// <summary>"" = not chosen.</summary>
+        /// <summary>Empty until the member chose a driver.</summary>
         public string characterId = "";
         public string kartId = "";
-        /// <summary>Private rooms.</summary>
+        /// <summary>Only used in private rooms.</summary>
         public bool ready;
         public bool spectating, blocked;
         public bool Participating => !spectating && !blocked;
         public bool owner;
         public bool moderator;
-        /// <summary>Racing in the current race (false while a race runs: waiting for the next one).</summary>
+        /// <summary>Whether the member takes part in the current race.</summary>
         public bool inRace;
-        /// <summary>0 = unknown.</summary>
+        /// <summary>Ping in milliseconds, 0 if unknown.</summary>
         public int pingMs;
         public int setPoints;
-        /// <summary>Unix milliseconds.</summary>
+        /// <summary>When the member joined, in Unix milliseconds.</summary>
         public long joined;
-        /// <summary>The member's device: 0 unknown, 1 Windows, 2 macOS, 3 Linux, 4 Android, 5 iOS.</summary>
+        /// <summary>The member's device. 0 is unknown, 1 Windows, 2 macOS, 3 Linux, 4 Android and 5 iOS.</summary>
         public int platform;
 
         public bool HasLoadout => !string.IsNullOrEmpty(characterId) && !string.IsNullOrEmpty(kartId);
@@ -572,24 +550,23 @@ namespace MHK.Online
     /// <summary>One racer's line of a race result.</summary>
     public sealed class RaceResultRow
     {
-        // u8 u64, empty name, u8 i32 i32 i32 u8 bool, empty character, u8.
         internal const int MinBytes = 1 + 8 + 1 + 1 + 4 + 4 + 4 + 1 + 1 + 1 + 1;
 
         public int slot;
-        /// <summary>0 for AI.</summary>
+        /// <summary>0 for an AI kart.</summary>
         public long accountId;
-        /// <summary>"" for AI (shown with the character's name).</summary>
+        /// <summary>Empty for an AI kart, which shows its character's name.</summary>
         public string username = "";
-        /// <summary>1-based.</summary>
+        /// <summary>Final position, starting at 1.</summary>
         public int position;
-        /// <summary>0 = DNF.</summary>
+        /// <summary>Finish time in milliseconds, 0 if the racer did not finish.</summary>
         public int finishMs;
         public int points;
         public int setPoints;
         public RaceOutcome outcome;
         public bool ai;
         public string characterId = "";
-        /// <summary>Whole laps this finisher was behind the winner when it finished at the line (end at the line), 0 otherwise.</summary>
+        /// <summary>Laps behind the winner when the race ended at the line, otherwise 0.</summary>
         public int lapsDown;
 
         public void Write(WireWriter w)
@@ -615,7 +592,7 @@ namespace MHK.Online
         };
     }
 
-    /// <summary>A member's track vote ("" = Random) and its variant key.</summary>
+    /// <summary>A member's vote for the next track. An empty track id stands for a random track.</summary>
     public readonly struct LobbyVote
     {
         public readonly long accountId;
@@ -630,7 +607,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>One AI driver of the lobby's current set (<see cref="LobbyState.aiDrivers"/>): the same drivers race every race of a set.</summary>
+    /// <summary>An AI driver, who takes part in every race of a set.</summary>
     public sealed class AiDriver
     {
         public string characterId = "";
@@ -654,34 +631,32 @@ namespace MHK.Online
         public bool finished, eliminated;
     }
 
-    /// <summary>Everything about the lobby the player is in (push 256 and the answer of joins).</summary>
+    /// <summary>Everything about the lobby the player is in.</summary>
     public sealed class LobbyState
     {
         public LobbySummary summary = new();
-        /// <summary>Private rooms (members only), else "".</summary>
+        /// <summary>Room code of a private room, empty for a public lobby.</summary>
         public string code = "";
-        /// <summary>Effective settings (public lobbies too).</summary>
         public RoomSettings settings = new();
         public List<LobbyMember> members = new();
-        /// <summary>Server clock Unix milliseconds the phase ends at, 0 = no timer.</summary>
+        /// <summary>When the phase ends in Unix milliseconds on the server clock, 0 without a timer.</summary>
         public long phaseEnds;
-        /// <summary>1-based race number in the set, 0 between sets.</summary>
+        /// <summary>Number of the current race in the set from 1, or 0 between sets.</summary>
         public int setRace;
         public int setSize;
         public List<LobbyVote> votes = new();
-        /// <summary>Drawn or current track, "" before the draw.</summary>
+        /// <summary>The current track, empty until it is chosen.</summary>
         public string trackId = "";
-        /// <summary>Variant key of <see cref="trackId"/>.</summary>
         public string variant = "";
-        /// <summary>Current race, 0 = none.</summary>
+        /// <summary>The current race, 0 if there is none.</summary>
         public long raceId;
-        /// <summary>Of the previous race, for the results phases.</summary>
+        /// <summary>Results of the previous race.</summary>
         public List<RaceResultRow> lastResults = new();
-        /// <summary>The set's AI drivers in grid order; empty between sets.</summary>
+        /// <summary>AI drivers of the set in grid order, empty between sets.</summary>
         public List<AiDriver> aiDrivers = new();
-        /// <summary>The cup the owner started as the current set (<see cref="LobbyMessageType.StartCup"/>), "" = none.</summary>
+        /// <summary>The cup that the owner started as the current set, empty if there is none.</summary>
         public string cupId = "";
-        /// <summary>Tracks of <see cref="cupId"/> in race order; empty without it.</summary>
+        /// <summary>Tracks of that cup in race order.</summary>
         public List<string> cupTrackIds = new();
         public uint revision;
         public bool compareOnly;
@@ -693,12 +668,11 @@ namespace MHK.Online
         public bool IsPrivate => !summary.isPublic;
         public bool WatchingRace(LobbyMember member) => summary.RaceInProgress && member is { inRace: false };
 
-        /// <summary>The current set is a cup the owner started.</summary>
         public bool RunsCup => !string.IsNullOrEmpty(cupId);
 
         public LobbyMember Member(long accountId) => members.Find(m => m.accountId == accountId);
 
-        /// <summary>The vote of <paramref name="accountId"/>, null when it did not vote ("" = Random).</summary>
+        /// <summary>Returns the track id an account voted for, empty for a random track and null without a vote.</summary>
         public string VoteOf(long accountId)
         {
             foreach (var v in votes)
@@ -797,7 +771,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Push 257: the player is no longer in the lobby.</summary>
+    /// <summary>Tells the player that they are no longer in the lobby.</summary>
     public sealed class LobbyLeftPush
     {
         public LobbyLeftReason reason;
@@ -806,7 +780,7 @@ namespace MHK.Online
         public static LobbyLeftPush Read(WireReader r) => new() { reason = (LobbyLeftReason)r.U8(), message = r.String(LobbyLimits.Message) };
     }
 
-    /// <summary>Push 523: the result of a race (every kart, AI included, ranked by the server) and whether the set is over.</summary>
+    /// <summary>The server's ranking of all karts after a race, and whether the set is over.</summary>
     public sealed class RaceResults
     {
         public long raceId;

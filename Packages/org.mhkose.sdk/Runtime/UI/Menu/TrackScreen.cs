@@ -9,41 +9,39 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Track.uxml lists arenas first for battles and only raceable tracks for races. Time trials use the track from
-    /// the records page. Online, Random takes the default variant and other cards open <see cref="TrackVariantPrompt"/>
-    /// if the track has variants. Between sets the room owner can also start a cup via <see cref="LobbyScreen.CanStartCup"/>.
+    /// Page to choose the track. Battles also offer arenas, and online lobbies use it for votes and the owner's choice.
     /// </summary>
     public class TrackScreen : CardGridScreen<TrackDefinition>
     {
-        [SerializeField, Tooltip("Header title in battles (the UXML title is used for the other modes).")]
+        [SerializeField, Tooltip("Page title in battles.")]
         string battleTitle = "Choose an arena";
-        [SerializeField, Tooltip("Tooltip of the swords badge on arena cards in battles.")]
+        [SerializeField, Tooltip("Tooltip of the badge on arena cards.")]
         string arenaTip = "Arena, built for battles.";
-        [SerializeField, Tooltip("Setting row (Templates/SettingRow.uxml) of the variant question in the lobby modes.")]
+        [SerializeField, Tooltip("Row of a track option in the variant question (Templates/SettingRow.uxml).")]
         VisualTreeAsset settingRowTemplate;
-        [SerializeField, Tooltip("Confirm button of the variant question while voting.")]
+        [SerializeField, Tooltip("Confirm button of the variant question during a vote.")]
         string voteConfirm = "Vote";
-        [SerializeField, Tooltip("Confirm button of the variant question when picking the next race's track.")]
+        [SerializeField, Tooltip("Confirm button of the variant question when picking the next track.")]
         string pickConfirm = "Race";
-        [SerializeField, Tooltip("Length fact for one lap. {0} = laps.")]
+        [SerializeField, Tooltip("Length of a race with one lap. {0} is the number of laps.")]
         string lapFormat = "{0} lap";
-        [SerializeField, Tooltip("Length fact for several laps. {0} = laps.")]
+        [SerializeField, Tooltip("Length of a race with several laps. {0} is the number of laps.")]
         string lapsFormat = "{0} laps";
-        [SerializeField, Tooltip("A record. {0} = time, {1} = driver.")]
+        [SerializeField, Tooltip("Record on the track. {0} is the time and {1} the driver.")]
         string recordFormat = "{0} | {1}";
-        [SerializeField, Tooltip("Shown instead of a record time when there is none.")]
+        [SerializeField, Tooltip("Shown when there is no record.")]
         string noRecord = "-";
-        [SerializeField, Tooltip("Header title while voting in an online lobby (the countdown is a badge beside it).")]
+        [SerializeField, Tooltip("Page title during a vote in an online lobby.")]
         string voteTitle = "Vote for the next track";
-        [SerializeField, Tooltip("Header title when the room owner picks the next track.")]
+        [SerializeField, Tooltip("Page title when the room owner picks the next track.")]
         string ownerPickTitle = "Choose the next track";
-        [SerializeField, Tooltip("Header title when the player picks the track of a race against AI.")]
+        [SerializeField, Tooltip("Page title when picking a track for a race against computer drivers.")]
         string soloTitle = "Race AI: choose a track";
-        [SerializeField, Tooltip("Title of the Random card in the lobby modes.")]
+        [SerializeField, Tooltip("Title of the Random card in online lobbies.")]
         string randomTitle = "Random";
-        [SerializeField, Tooltip("Tooltip of the Random card while voting.")]
+        [SerializeField, Tooltip("Tooltip of the Random card during a vote.")]
         string randomTip = "If your vote wins, the game picks a random track from this room.";
-        [SerializeField, Tooltip("Tooltip of the Random card outside voting.")]
+        [SerializeField, Tooltip("Tooltip of the Random card outside a vote.")]
         string randomPickTip = "A random track of the lobby";
 
         List<TrackDefinition> tracks;
@@ -52,7 +50,6 @@ namespace MHK.UI
         Label lapsText, bestLap, bestRace;
         IVisualElementScheduledItem voteClock;
         Label voteTimer;
-        // An empty track ID means Random.
         readonly Dictionary<string, VisualElement> voteBadges = new();
 
         void Reset()
@@ -65,7 +62,6 @@ namespace MHK.UI
 
         LobbyPick Lobby => Selection.lobbyPick is LobbyPick.Vote or LobbyPick.OwnerPick or LobbyPick.Solo ? Selection.lobbyPick : LobbyPick.None;
 
-        // A vote, the owner's next track and a race against AI are explicit picks of a card (Random included).
         protected override bool OffersNext => Lobby == LobbyPick.None;
 
         protected override void BindPage()
@@ -76,8 +72,6 @@ namespace MHK.UI
             else if (lobby == LobbyPick.OwnerPick) Q<Label>("title").text = ownerPickTitle;
             else if (lobby == LobbyPick.Solo) Q<Label>("title").text = soloTitle;
             else if (battle) Q<Label>("title").text = battleTitle;
-            // Arenas host battles (raceable ones races too), and battles may also be fought on any circuit (arenas listed
-            // first). Online battle lobbies use arenas only, race lobbies the tracks that host races.
             tracks = lobby != LobbyPick.None
                 ? LobbyScreen.LobbyContent<TrackDefinition>().Where(t => battle ? t.HostsBattles : t.HostsRaces).ToList()
                 : battle
@@ -94,7 +88,6 @@ namespace MHK.UI
             Online.OnlineLobby.Changed += OnLobbyChanged;
             if (lobby == LobbyPick.Vote) voteClock = Root.schedule.Execute(ShowVoteTime).Every(250);
             ShowVoteTime();
-            // The cards (and their vote badges) are made after BindPage.
             Root.schedule.Execute(ShowVotes);
         }
 
@@ -108,7 +101,6 @@ namespace MHK.UI
             voteBadges.Clear();
         }
 
-        // The title and, beside it, a timer badge with the seconds left (the header becomes a row).
         void AddVoteTimer()
         {
             var title = Q<Label>("title");
@@ -147,7 +139,6 @@ namespace MHK.UI
             ShowVotes();
         }
 
-        // Variants share a vote count. The tooltip lists who voted for each variant.
         void ShowVotes()
         {
             var lobby = Online.OnlineLobby.Current;
@@ -186,7 +177,6 @@ namespace MHK.UI
             return badge;
         }
 
-        // In the lobby modes the Random card leads the grid (the room owner of a championship picks the cup's order: none).
         protected override void OnGridCleared()
         {
             voteBadges.Clear();
@@ -227,7 +217,6 @@ namespace MHK.UI
 
         protected override bool IsSelected(TrackDefinition t) => Lobby == LobbyPick.None && t == Selection.track;
 
-        // Arenas get the swords badge (the gold won-cup badge of cup cards) with a hover tooltip.
         protected override void OnCardSpawned(Button card, TrackDefinition t)
         {
             if (Lobby == LobbyPick.Vote) AddVoteBadge(card, t.Id);
@@ -243,7 +232,6 @@ namespace MHK.UI
             icon?.AddToClassList("i-swords");
         }
 
-        // An arena that hosts no races says so instead of its length.
         protected override void Describe(TrackDefinition t)
         {
             var arena = !t.HostsRaces;
@@ -298,9 +286,7 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// What follows the track choice for <paramref name="track"/>: the race settings, where Start! begins the race, or a
-        /// time trial against the ghosts picked on the track's records page (its engine class, variant and laps preset from
-        /// that page). The kart page calls it directly when the track was fixed beforehand (<see cref="MenuSelection.trackFixed"/>).
+        /// Opens the race settings for the track. The kart page calls it when the track was picked before the driver.
         /// </summary>
         public void Continue(TrackDefinition track)
         {

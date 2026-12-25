@@ -4,31 +4,20 @@ using MHK.Modding;
 
 namespace MHK.Ghosts
 {
-    /// <summary>
-    /// Whether a ghost was driven with what this game runs now: decided by the rules version and the content versions of
-    /// the track variant and kart, never by the game or pack commit, so builds that change no lap times keep every ghost
-    /// and record valid.
-    /// </summary>
+    /// <summary>Whether a ghost was driven with the same rules and content versions that this game has now.</summary>
     public enum GhostCompatibility
     {
-        /// <summary>Same rules, track variant version and kart version: a fair rival and a valid record.</summary>
+        /// <summary>All versions match, so the ghost counts as a record.</summary>
         Current,
-        /// <summary>
-        /// Recorded with another rules version (<see cref="RulesVersion"/>) or another version of its track variant or
-        /// kart: shown and raced, never a record.
-        /// </summary>
+        /// <summary>At least one version differs. The ghost can be raced but does not count as a record.</summary>
         OtherVersion,
-        /// <summary>Its track, track variant or kart is not installed (or its lap count is invalid).</summary>
+        /// <summary>The track, track variant or kart is not installed, or the lap count is invalid.</summary>
         OtherContent,
     }
 
     /// <summary>Decides <see cref="GhostCompatibility"/>.</summary>
     public static class GhostCompatibilityRules
     {
-        /// <summary>
-        /// Compatibility of <paramref name="h"/>: rules version, the installed track variant's content version and the
-        /// installed kart's content version against those it was recorded with.
-        /// </summary>
         public static GhostCompatibility Evaluate(GhostHeader h)
         {
             var content = GameRoot.Instance.Content;
@@ -41,7 +30,6 @@ namespace MHK.Ghosts
                 : GhostCompatibility.OtherVersion;
         }
 
-        /// <summary>Whether <paramref name="h"/> was driven on variant <paramref name="variantKey"/> of its track over <paramref name="laps"/> laps.</summary>
         public static bool Matches(GhostHeader h, string variantKey, int laps) =>
             string.Equals(h.variant ?? "", variantKey ?? "", StringComparison.Ordinal) && h.laps == laps;
     }

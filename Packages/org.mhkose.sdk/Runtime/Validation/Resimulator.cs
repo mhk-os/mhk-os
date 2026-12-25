@@ -4,32 +4,25 @@ using UnityEngine;
 
 namespace MHK.Validation
 {
-    /// <summary>
-    /// A stretch of observed ticks to re-simulate: per tick (the first one only gives the velocity into the second) pose,
-    /// velocity at the start of the tick, keys and steering command. Ticks without a sample are interpolated.
-    /// </summary>
+    /// <summary>A stretch of a recorded run to simulate again, with one entry per tick.</summary>
     public sealed class ResimWindow
     {
         public KartValidator owner;
         public KartSpec spec;
         public float tickSeconds;
-        /// <summary>Tick of index 0.</summary>
+        /// <summary>Tick of the first entry.</summary>
         public int firstTick;
-        /// <summary>Ticks driven from the recorded poses (input model, gearbox and wheel loads settle) before the free run.</summary>
+        /// <summary>Ticks that follow the recorded poses before the kart drives freely, so that its physics can settle.</summary>
         public int warmup;
         public Vector3[] position, velocity, angularVelocity;
         public Quaternion[] rotation;
         public KartKeys[] keys;
         public float[] steerCommand;
-        /// <summary>
-        /// Index whose observed position the re-simulation is compared with: the last one, or the one before something
-        /// pushed the observed kart (a collision the static copy may not reproduce).
-        /// </summary>
+        /// <summary>Entry whose position is compared. It lies before the end if something pushed the recorded kart.</summary>
         public int compareIndex;
 
         public int Count => position.Length;
-        public int LastTick => firstTick + Count - 1;
-        /// <summary>Path length (m) of the free run from the release up to index <paramref name="end"/>.</summary>
+        /// <summary>Metres driven freely up to an entry.</summary>
         public float TravelledTo(int end)
         {
             var d = 0f;
@@ -41,14 +34,11 @@ namespace MHK.Validation
     /// <summary>Result of one <see cref="ResimWindow"/>.</summary>
     public readonly struct ResimOutcome
     {
-        /// <summary>Distance (m) between the re-simulated and the observed position at <see cref="index"/>.</summary>
+        /// <summary>Metres between the simulated and the recorded position.</summary>
         public readonly float error;
-        /// <summary>Window index compared: the end, or where the comparison had to stop early.</summary>
+        /// <summary>Entry of the window that was compared.</summary>
         public readonly int index;
-        /// <summary>
-        /// The comparison stopped early: the re-simulated chassis hit a wall, or something pushed the observed kart.
-        /// PhysX contacts make small differences grow, so what follows says nothing about the inputs.
-        /// </summary>
+        /// <summary>The comparison stopped early because one of the karts hit something.</summary>
         public readonly bool touched;
 
         public ResimOutcome(float error, int index, bool touched)
@@ -60,10 +50,8 @@ namespace MHK.Validation
     }
 
     /// <summary>
-    /// Runs <see cref="ResimWindow"/>s in a <see cref="TrackContext"/>'s physics scene one tick per <see cref="Step"/>, so the
-    /// caller spreads them over frames: a stripped kart is driven along the recorded poses for the warm-up, then steps
-    /// freely with the recorded keys through <see cref="PhysicsScene.Simulate"/>, and its position is compared with the
-    /// recorded one at the end of the window or when the chassis first hits a wall.
+    /// Drives a kart with the recorded keys and measures how far it ends up from the recorded position. Each
+    /// <see cref="Step"/> simulates one tick, so the work can be spread over frames.
     /// </summary>
     public sealed class Resimulator
     {
@@ -75,12 +63,9 @@ namespace MHK.Validation
 
         public Resimulator(TrackContext track) => this.track = track;
 
-        /// <summary>Windows queued or running.</summary>
-        public int Pending => queue.Count + (current != null ? 1 : 0);
-
         public void Enqueue(ResimWindow window) => queue.Enqueue(window);
 
-        /// <summary>Advances the running window by one tick (or finishes it). False when there is nothing to do.</summary>
+        /// <summary>Returns false when there is nothing left to do.</summary>
         public bool Step()
         {
             if (current == null)
@@ -122,7 +107,10 @@ namespace MHK.Validation
             w.owner.ReportWindow(w, new ResimOutcome(error, at, touched));
         }
 
-        // Warm-up and release tick: the kart is put on the recorded pose with the velocity it entered the tick with.
+        /// <summary>
+        /// Puts the kart on the recorded pose. The transform must be set as well as the rigidbody, or it pulls the body back
+        /// when the simulation syncs transforms.
+        /// </summary>
         void Drive(ResimWindow w, KartPhysics phys)
         {
             if (index == 1)
@@ -131,7 +119,6 @@ namespace MHK.Validation
                 var k = w.keys[1];
                 phys.PrimeInput(w.steerCommand[1], (k & KartKeys.Throttle) != 0, (k & (KartKeys.Brake | KartKeys.Parked)) != 0);
             }
-            // The transform too: one left behind would pull the body back when the simulation syncs transforms.
             phys.transform.SetPositionAndRotation(w.position[index], w.rotation[index]);
             var body = phys.Body;
             body.position = w.position[index];

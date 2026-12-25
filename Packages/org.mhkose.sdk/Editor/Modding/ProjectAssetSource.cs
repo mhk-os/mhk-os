@@ -7,8 +7,7 @@ using UnityEditor;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// The project's replaceable textures and sounds for <see cref="GameAssets"/> in play mode, where the game and the
-    /// project packs have no built index. Paths follow <see cref="PackAssetPaths"/>, the list is built once per play session.
+    /// Gives <see cref="GameAssets"/> the project's textures and sounds in play mode, where no built index exists.
     /// </summary>
     [InitializeOnLoad]
     public sealed class ProjectAssetSource : IEditorAssetSource
@@ -59,7 +58,6 @@ namespace MHK.Editor.Modding
             return assetPathOf.TryGetValue(path, out var assetPath) ? AssetDatabase.LoadMainAssetAtPath(assetPath) : null;
         }
 
-        // The game's own packs count as packs too: the player's index lists their assets under their pack id.
         List<PackAssetPaths.PackFolder> Folders() =>
             folders ??= PackAssetPaths.Folders(ContentPackAssets.BuiltinPacks().Concat(ContentPackAssets.ShippedPacks()).Concat(ProjectModPacks.All()));
 

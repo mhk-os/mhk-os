@@ -6,15 +6,7 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Finds the way of a computer driver in a battle to its goal (an opponent hunted, an arena spot or item box, or the
-    /// line behind it when it turns around): straight across the ground when it is near (always in arenas), else along the
-    /// racing line in whichever direction is shorter and along the alternative route a goal lies on, and around walls,
-    /// solid props, unsafe ground (<see cref="AIBattleArea"/>) and the course of an opponent about to ram it
-    /// (<see cref="AIRamThreat"/>) by trying headings to both sides of the wanted one. Off arenas it turns around on the
-    /// road: first on to a wide stretch or a fork close ahead when the road is narrow, then keeping to the road (its edges
-    /// stop the kart like drops, so a narrow road gets a three-point turn). Offroad it prefers headings back towards the road.
-    /// </summary>
+    /// <summary>Steers a computer driver in a battle around obstacles to its goal.</summary>
     internal sealed class AIBattleNavigator
     {
         const float SampleStep = 3f, GroundClearance = 0.25f, GroundProbeDepth = 2f;
@@ -25,15 +17,9 @@ namespace MHK.AI
         const float BlockedSeconds = 1.5f, LineSeconds = 3f, BlockedAngle = 60f, NearGoal = 15f;
         const float DirectionMargin = 30f, GapCheckStep = 2f, GoalJump = 20f;
         const float HazardMargin = 6f, KartClearance = 2f, KartGap = 1.5f;
-        // Turning around off arenas: a wanted direction more than TurnEnterAngle off the nose starts a turn, less than
-        // TurnLeaveAngle ends it. While turning the probes keep within TurnLeash of the road edges, or no farther out than
-        // the kart already is plus TurnSlack (paved ground within the leash too). A road narrower than TurnWidth: drive on first to a wider stretch or a fork
-        // (JunctionRoom) up to TurnSearch metres ahead, for at most TurnDelaySeconds, unless the goal is nearer than
-        // TurnDelayGoal (and is no turn around). TurnArrive: close enough to the turning spot.
         const float TurnEnterAngle = 110f, TurnLeaveAngle = 50f, TurnLeash = 1f, TurnSlack = 1f;
         const float TurnWidth = 14f, TurnSearch = 30f, TurnSearchStep = 5f, JunctionRoom = 8f, TurnDelaySeconds = 4f;
         const float TurnDelayGoal = 60f, TurnArrive = 3f;
-        // Offroad, a heading scores this per metre its reach gets closer to the road.
         const float RoadPull = 1f;
 
         [NoAutoStaticsCleanup] static readonly float[] Headings = { 0f, -20f, 20f, -40f, 40f, -65f, 65f, -95f, 95f, -130f, 130f };
@@ -59,40 +45,30 @@ namespace MHK.AI
             this.rams = rams;
         }
 
-        /// <summary>World point the kart steers at this step.</summary>
         public Vector3 SteerPoint { get; private set; }
-        /// <summary>Distance (m) the kart's direction of travel has safe ground, checked up to its stopping distance.</summary>
+        /// <summary>Metres of safe ground ahead, checked up to the stopping distance.</summary>
         public float GroundAhead { get; private set; } = float.PositiveInfinity;
-        /// <summary>Distance (m) the kart's direction of travel is clear of walls and solid bodies, checked as far.</summary>
+        /// <summary>Metres clear of walls ahead, checked up to the stopping distance.</summary>
         public float WallAhead { get; private set; } = float.PositiveInfinity;
-        /// <summary>
-        /// The kart follows the racing line or an alternative route towards its goal (the goal is far, lies on a route the
-        /// kart is not on, or the direct way is blocked).
-        /// </summary>
+        /// <summary>True while the kart follows a line towards its goal, false while it drives straight at it.</summary>
         public bool AlongLine => alongLine;
-        /// <summary>Distance (m) left to the goal: along the lines while following them, else straight across.</summary>
+        /// <summary>Metres left to the goal, measured along the lines while <see cref="AlongLine"/> is true.</summary>
         public float Way { get; private set; }
-        /// <summary>A jump over a gap lies ahead on the racing line being followed forwards: full throttle along the line.</summary>
+        /// <summary>The kart needs full throttle for a gap ahead.</summary>
         public bool Jumping { get; private set; }
-        /// <summary>The kart turns around (or drives on to a spot to turn at): the way to the goal may grow meanwhile.</summary>
+        /// <summary>The way to the goal may grow while this is true.</summary>
         public bool Turning => turning;
-        /// <summary>Flat unit direction the kart wants to drive this step (towards the goal, the line or the turning spot).</summary>
+        /// <summary>Flat unit vector.</summary>
         public Vector3 WantedDirection { get; private set; } = Vector3.forward;
 
-        /// <summary>
-        /// How far (m) beyond the road edges a turn around may run: in arenas <paramref name="leash"/>, on circuits the
-        /// road (no farther out than the kart already is). <paramref name="pavedLeash"/> as for <see cref="AIBattleArea.Safe(TrackRuntime, Vector3, float, float, float, float, AIBattleArea.Hints, out float, out float)"/>.
-        /// </summary>
+        /// <summary>Metres beyond the road edges a turn around may use.</summary>
         public float TurnRoom(float leash, bool arena, out float pavedLeash)
         {
             pavedLeash = Mathf.Max(leash, roadBeyond);
             return arena ? pavedLeash : Mathf.Min(pavedLeash, Mathf.Max(TurnLeash, roadBeyond + TurnSlack));
         }
 
-        /// <summary>
-        /// Forgets the state of an earlier stretch off the racing line (turns, blocked goals, line direction): the kart
-        /// at <paramref name="position"/> starts a new one.
-        /// </summary>
+        /// <summary>Call it when the kart leaves the racing line, so that nothing is left over from the last time.</summary>
         public void Reset(Vector3 position)
         {
             turning = turnDelayed = false;
@@ -105,9 +81,8 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// Plans this physics step's steering point towards <paramref name="goal"/>, around every kart but <paramref name="target"/>.
-        /// <paramref name="turnAround"/>: the goal is the way back along the road, so a narrow road is driven on to a wide
-        /// spot first however near the goal is.
+        /// <paramref name="turnAround"/> means the goal is the way back along the road. On a narrow road the kart then
+        /// drives on to a wider spot first.
         /// </summary>
         public void Tick(Kart kart, Kart target, TrackRuntime track, Vector3 goal, bool arena, float leash, float radius, bool turnAround,
             GameConfig cfg, float dt)
@@ -160,7 +135,6 @@ namespace MHK.AI
             SteerPoint = bestAngle == 0f && toWanted.magnitude <= Mathf.Max(bestReach, look) ? wanted : pos + dir * Mathf.Clamp(bestReach, MinLook, look);
         }
 
-        // A goal the kart keeps turning away from or cannot get closer to: follow the racing line for a while.
         void WatchBlocked(float toWanted, float dt)
         {
             var blocked = !alongLine && toWanted > NearGoal && (Mathf.Abs(bestAngle) >= BlockedAngle || bestReach < MinReach);
@@ -170,8 +144,6 @@ namespace MHK.AI
             lineTimer = LineSeconds;
         }
 
-        // A turn of the wanted direction behind the kart starts (off arenas): on a narrow road maybe after driving on to a
-        // better spot. It ends once the wanted direction is roughly ahead.
         void WatchTurn(Kart kart, TrackRuntime track, bool arena, Vector3 wantedDir, bool turnAround)
         {
             if (arena)
@@ -193,9 +165,6 @@ namespace MHK.AI
             turnDelayTimer = TurnDelaySeconds;
         }
 
-        // A stretch of drivable road at least TurnWidth wide or a fork up to TurnSearch metres ahead on the main line,
-        // short of a jump or the end of an open line. None when the road here is wide enough or the kart is on an
-        // alternative route.
         bool FindTurnSpot(Kart kart, TrackRuntime track, Vector3 forward)
         {
             if (AIBattleArea.RouteAt(track, kart.transform.position, hints, out _) >= 0) return false;
@@ -230,15 +199,12 @@ namespace MHK.AI
         bool TurnSpotReached(Kart kart, TrackRuntime track) =>
             turnDelayTimer <= 0f || track.MainPath.Delta(kart.Progress.PathDistance, turnSpot) * turnSign < TurnArrive;
 
-        // A kart pushed beyond the leash may still drive back, but no further out. While turning around (not while driving
-        // on to the turning spot) the probes keep to the road and paved ground (pavedLeash) within the leash.
         float ProbeLeash(float leash, out float pavedLeash)
         {
             pavedLeash = Mathf.Max(leash, roadBeyond);
             return turning && !turnDelayed ? Mathf.Min(pavedLeash, turnLeash) : pavedLeash;
         }
 
-        // Headings are cut short at walls, unsafe ground, karts in the way and where a rammer would meet the kart.
         void Scan(Kart kart, Kart target, TrackRuntime track, Vector3 wantedDir, float toWanted, float speed, bool arena, float leash, float radius,
             GameConfig cfg)
         {
@@ -266,7 +232,6 @@ namespace MHK.AI
             }
         }
 
-        // Other karts in the way are obstacles too (piles of karts pushing each other), except the one being hunted.
         static float KartsAlong(Kart kart, Kart target, Vector3 origin, Vector3 dir, float reach)
         {
             var karts = Kart.All;
@@ -306,8 +271,6 @@ namespace MHK.AI
             origin = ground.point + lift;
         }
 
-        // Safe reach along dir; wall: distance to the first wall or solid body; endBeyond: how far the last safe sample lies
-        // beyond the road edges (where the kart is when there is none).
         float Probe(TrackRuntime track, Vector3 origin, float groundY, Vector3 dir, float range, float leash, float pavedLeash, float radius,
             out float wall, out float endBeyond)
         {
@@ -324,7 +287,7 @@ namespace MHK.AI
             return wall;
         }
 
-        /// <summary>Distance (m) along <paramref name="dir"/> to the first wall or solid body a sphere meets, <paramref name="length"/> when none.</summary>
+        /// <summary>Metres to the first wall or solid body, or <paramref name="length"/> when there is none.</summary>
         internal static float Sweep(Vector3 from, Vector3 dir, float length, float radius, int mask)
         {
             var n = Physics.SphereCastNonAlloc(from, radius, dir, Hits, length, mask, QueryTriggerInteraction.Ignore);
@@ -339,10 +302,6 @@ namespace MHK.AI
             return best;
         }
 
-        // Along the lines to the goal: on the alternative route the goal lies on, along it. Else along the kart's own route
-        // to its end nearer the target, then the main line in the shorter direction (forwards, or backwards when no gap is
-        // in the way) to the goal or to the nearer end of the goal's route. Gaps are known on the main line only, so no
-        // jumps are planned along a route.
         Vector3 Carrot(Kart kart, TrackRuntime track, Vector3 goal, float speed)
         {
             var carrot = Mathf.Clamp(CarrotBase + speed * CarrotPerSpeed, CarrotBase, MaxCarrot);
@@ -403,7 +362,6 @@ namespace MHK.AI
                 <= Mathf.Abs(path.Delta(mainPoint, track.BranchJoinEnd(route))) + length - at;
         }
 
-        // Jumps are made in the driving direction: driving the line backwards across one is a fall.
         static bool GapAlong(TrackRuntime track, float from, float length, float direction)
         {
             for (var x = 0f; x <= length; x += GapCheckStep)

@@ -5,12 +5,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// The menu's text question, built like <see cref="ConfirmPrompt"/>: a message, one text field (focused first) and
-    /// Cancel / the confirm button on a glass panel over a dimmed screen. Enter in the field confirms, Down leaves the
-    /// field for the buttons, Up returns to it; Back, Escape or a tap outside cancel. Closing gives the focus back to the
-    /// element that opened it (when it is still shown), then runs the choice with the trimmed text.
-    /// </summary>
+    /// <summary>Asks the player for a text over a dimmed screen.</summary>
     public sealed class TextPrompt
     {
         const string OverlayClass = "confirm-overlay";
@@ -30,12 +25,8 @@ namespace MHK.UI
         bool closed;
 
         /// <summary>
-        /// Asks <paramref name="message"/> over the screen of <paramref name="from"/> with a text field of at most
-        /// <paramref name="maxLength"/> characters starting with <paramref name="text"/> (<paramref name="hint"/> shows while it
-        /// is empty). <paramref name="confirmLabel"/> is the confirm button's text, <paramref name="danger"/> makes it red.
-        /// <paramref name="onConfirm"/> gets the trimmed text (confirming an empty field does nothing unless
-        /// <paramref name="allowEmpty"/>), <paramref name="onCancel"/> runs on Cancel, Back or a tap outside. Null when
-        /// <paramref name="from"/> is not shown.
+        /// Returns null when <paramref name="from"/> is not on screen. The text is trimmed, and an empty one is refused
+        /// unless <paramref name="allowEmpty"/> is set.
         /// </summary>
         public static TextPrompt Show(VisualElement from, string message, string confirmLabel, Action<string> onConfirm,
             int maxLength = 256, string text = "", bool danger = true, bool allowEmpty = false, Action onCancel = null, string hint = "",
@@ -89,7 +80,6 @@ namespace MHK.UI
             });
         }
 
-        // The screen root the overlay covers: the topmost element below the panel's root.
         static VisualElement ScreenOf(VisualElement from)
         {
             var top = from?.panel?.visualTree;
@@ -116,7 +106,6 @@ namespace MHK.UI
             overlay.RegisterCallback<PointerDownEvent>(OnOverlayPointerDown);
             overlay.RegisterCallback<DetachFromPanelEvent>(OnDetach);
             field.RegisterCallback<KeyDownEvent>(OnFieldKey, TrickleDown.TrickleDown);
-            // On the screen root, so the prompt keeps navigation, submit and cancel wherever the focus is while it is open.
             host.RegisterCallback<NavigationMoveEvent>(OnNavigate, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationCancelEvent>(OnCancel, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationSubmitEvent>(OnSubmit, TrickleDown.TrickleDown);
@@ -173,7 +162,6 @@ namespace MHK.UI
             Cancel();
         }
 
-        // Submit on a button presses it; in the field it is typing (Enter is handled as a key).
         void OnSubmit(NavigationSubmitEvent e)
         {
             if (e.target is Button b && buttons.Contains(b)) return;
@@ -186,7 +174,6 @@ namespace MHK.UI
             Focusable next;
             if (at < 0)
             {
-                // In the field Left / Right move the caret; Down or Next go to the buttons.
                 if (e.direction is NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Right) return;
                 next = e.direction is NavigationMoveEvent.Direction.Down or NavigationMoveEvent.Direction.Next ? buttons[0] : field;
             }

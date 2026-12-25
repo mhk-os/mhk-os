@@ -7,8 +7,8 @@ using UnityEngine.UIElements;
 namespace MHK.Editor.UI
 {
     /// <summary>
-    /// Inspector of every UI screen and layer: opens its layout in UI Builder and, for menu screens while playing,
-    /// shows the screen in the game. The component's own fields follow.
+    /// Inspector of UI screens with buttons to open the layout in UI Builder and to show the screen in the running
+    /// game.
     /// </summary>
     [CustomEditor(typeof(UiScreen), true)]
     public class UiScreenEditor : UnityEditor.Editor

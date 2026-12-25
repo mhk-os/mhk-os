@@ -4,19 +4,15 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// Turns a loaded track round for a reverse variant (<see cref="Modding.TrackOptionRules.reverse"/>): the main racing
-    /// line runs from the finish line the other way (its key checkpoints stay where they are), every alternative route is
-    /// driven from its other end, routes that can only be driven the original way (a gap jumped, a drop driven down) are
-    /// left out, the start grid moves behind the finish line in the new direction, and speed pads and respawn points face
-    /// the other way. Runs once right after the track (and its overlays) loaded, before anything measured the lines.
+    /// Turns a loaded track round for a reverse variant. It must run right after the overlays have loaded, before anything
+    /// reads the racing lines.
     /// </summary>
     public static class TrackReverse
     {
-        // A route falling more than this share of a sample step (steeper than about 45°) is a drop: no climbing it.
         const float DropShare = 0.7f;
         const float SampleStep = 2f;
 
-        /// <summary>Turns <paramref name="runtime"/>'s track round.</summary>
+        /// <summary>Reverses the lines, start grid, speed pads and respawn points. Routes with jumps or steep drops are switched off.</summary>
         public static void Apply(TrackRuntime runtime)
         {
             var main = runtime.MainPath;
@@ -37,7 +33,6 @@ namespace MHK.Race
                 bridge.RebakeRoute();
         }
 
-        // Node 0 (the finish line) stays first, the others run backwards: [0, n-1, ..., 1].
         static void ReverseMain(TrackPath main)
         {
             var nodes = main.Nodes;
@@ -55,7 +50,6 @@ namespace MHK.Race
             TrackGaps.Forget(route);
         }
 
-        // A gap or a drop along the route's original direction: driven backwards it would be a jump onto a wall or a climb.
         static bool IsOneWay(TrackRuntime runtime, TrackPath route)
         {
             for (var x = 0f; x <= route.Length; x += SampleStep)
@@ -64,8 +58,6 @@ namespace MHK.Race
             return false;
         }
 
-        // Each start slot as distance along the main line from the finish line (negative: behind it), offset to the right of
-        // the line and height above it.
         static List<(Transform slot, float along, float lateral, float height)> MeasureGrid(TrackRuntime runtime, TrackPath main)
         {
             var grid = new List<(Transform, float, float, float)>(runtime.startGrid.Count);
@@ -79,8 +71,6 @@ namespace MHK.Race
             return grid;
         }
 
-        // The same distances and offsets along the reversed line: behind the finish line in the new direction, the pole still
-        // on its side of the road as seen in driving direction.
         static void PlaceGrid(TrackRuntime runtime, TrackPath main, List<(Transform slot, float along, float lateral, float height)> grid)
         {
             foreach (var (slot, along, lateral, height) in grid)
@@ -92,9 +82,6 @@ namespace MHK.Race
             }
         }
 
-        // Speed pads turn karts to their forward axis and respawn points face the driving direction: both turn round about
-        // their own up axis (a pad on a slope stays on it), speed pads about their box centre. Conveyor belts and fans (push
-        // zones) keep pushing the way they are drawn.
         static void TurnZones(TrackRuntime runtime)
         {
             foreach (var root in runtime.gameObject.scene.GetRootGameObjects())

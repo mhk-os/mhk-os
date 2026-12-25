@@ -5,37 +5,41 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// MHK2 black hole (ctor 0x4559a0, update 0x4555b0): a thrown ball that opens a flat hole where it lands. The first
-    /// kart within <see cref="triggerRadius"/> gets <see cref="effect"/>, then the hole closes. One victim per hole.
+    /// Opens a hole in the ground that swallows the first kart to drive into it, then closes. Add a
+    /// <see cref="PlacementPowerup"/> to drop or throw it.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Black Hole Trap")]
     public class BlackHoleTrap : PowerupBehaviour, IPlantedHazard
     {
         const float MinShrinkTime = 0.01f;
 
+        [Tooltip("Status effect given to the kart that falls in.")]
         [SerializeField] StatusEffectDefinition effect;
-        [Tooltip("Shown while the hole is thrown, hidden when it lands.")]
+        [Tooltip("Model shown while the item flies. It is hidden when the hole opens.")]
         [SerializeField] GameObject flightModel;
+        [Tooltip("Ground Decal that draws the hole.")]
         [SerializeField] GroundDecal hole;
-        [Tooltip("MHK2 'black hole size': radius of the open hole (m).")]
+        [Tooltip("Radius in metres of the open hole.")]
         [SerializeField] float openRadius = 2.5f;
-        [Tooltip("Radius growth while opening (m/s).")]
+        [Tooltip("Speed in m/s at which the hole's radius grows while it opens.")]
         [SerializeField] float openSpeed = 10f;
+        [Tooltip("Distance in metres from the middle of the hole at which a kart falls in.")]
         [SerializeField] float triggerRadius = 1.6f;
-        [Tooltip("Karts further above / below the hole than this are not caught.")]
+        [Tooltip("Largest height in metres above or below the hole at which a kart falls in.")]
         [SerializeField] float triggerHeight = 2f;
         [Tooltip("Seconds from catching a kart until the hole is gone.")]
         [SerializeField] float closeTime = 2f;
-        [Tooltip("The hole shrinks to nothing during the last seconds of closeTime.")]
+        [Tooltip("Seconds the hole takes to shrink to nothing, at the end of the Close Time.")]
         [SerializeField] float shrinkTime = 0.25f;
-        [Tooltip("Optional spin of the flying ball (deg/s). The original does not spin it.")]
+        [Tooltip("How fast the Flight Model spins, in degrees per second around each axis.")]
         [SerializeField] Vector3 flightSpin;
 
         [Header("Sounds")]
-        [Tooltip("One-shot when the hole opens where it landed (MHK2 PBH_open).")]
+        [Tooltip("Played when the hole opens.")]
         [SerializeField] AudioClip openSound;
-        [Tooltip("Loop while the hole lies open, waiting for a victim (MHK2: none).")]
+        [Tooltip("Loop played while the open hole waits for a kart.")]
         [SerializeField] Audio.LoopSound idleLoop = new();
-        [Tooltip("One-shot when the closing hole starts to shrink, shrinkTime before it is gone (MHK2 PBH_close).")]
+        [Tooltip("Played when the hole starts to shrink.")]
         [SerializeField] AudioClip closeSound;
 
         float radius, closing = -1f;
@@ -55,7 +59,6 @@ namespace MHK.Powerups
         void OnEnable() => PlantedHazards.Register(this);
         void OnDisable() => PlantedHazards.Unregister(this);
 
-        // The flying ball's spin is visual only: it follows frame time.
         void Update()
         {
             if (!open && InFlight && flightModel != null) flightModel.transform.Rotate(flightSpin * Time.deltaTime, Space.Self);
@@ -80,7 +83,6 @@ namespace MHK.Powerups
 
         protected internal override float NetHitReach => triggerRadius;
 
-        // Another client saw the hole catch a racer: it closes here as well.
         protected internal override void OnNetHit(Kart victim)
         {
             if (!open || closing >= 0f) return;

@@ -7,18 +7,13 @@ using UnityEngine.Pool;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// The item part of an online race's <see cref="RaceLoaded"/>: what this client's track and content make of the
-    /// item boxes, the item pool, the character specials and the item rules. The server draws from the agreed table.
-    /// </summary>
+    /// <summary>Tells the server which item boxes and powerups this client has loaded, so that it can give out items.</summary>
     public static class NetItemContent
     {
         internal const float WeightStep = 1f / (RaceProtocol.PoolWeights - 1);
         const float MsPerSecond = 1000f;
 
-        /// <summary>
-        /// Declares scene objects and item rules after <see cref="OnlineItems.Begin"/> collects the loaded objects.
-        /// </summary>
+        /// <summary>Call it after <see cref="OnlineItems.Begin"/>, which collects the objects in the scene.</summary>
         public static void Fill(RaceLoaded loaded, RaceManager race)
         {
             var content = GameRoot.Instance.Content;
@@ -36,7 +31,6 @@ namespace MHK.Powerups
                 var id = b.fixedPowerupId ?? "";
                 if (b.FixedPickup && packs != null)
                 {
-                    // A local status pickup would otherwise still apply even if the server denied the box.
                     var def = content.Get<ContentDefinition>(id);
                     var pack = ContentManifests.PackOf(id);
                     if (def is not (PowerupDefinition or StatusEffectDefinition) &&
@@ -79,11 +73,9 @@ namespace MHK.Powerups
                 Vector3 Centre(CollapsingBridge.Gate gate) => b.transform.TransformPoint((gate.left + gate.right) * 0.5f);
             }
 
-            // A cross-pack special resolves only on clients with that pack installed.
             loaded.specials.Clear();
             var online = OnlineRace.Current;
             if (online != null)
-                // A stand-in or an already despawned kart must not change a grid slot's special.
                 foreach (var slot in online.Setup.grid)
                 {
                     var character = content.Get<CharacterDefinition>(slot.characterId);
@@ -94,7 +86,6 @@ namespace MHK.Powerups
                 }
             loaded.specials.Sort((a, b) => a.slot.CompareTo(b.slot));
 
-            // Every driver's special of the lobby's content, whoever races, for the server's draw of a random special.
             loaded.specialPool.Clear();
             loaded.randomSpecials.Clear();
             using var _ = ListPool<PowerupDefinition>.Get(out var specials);
@@ -120,7 +111,10 @@ namespace MHK.Powerups
             };
         }
 
-        /// <summary>Samples the enabled curves for the server and supplies charges for non-random pickups.</summary>
+        /// <summary>
+        /// Adds the weights of the random powerups. Powerups that only come from elsewhere are added for their charges and
+        /// must keep weights of 0.
+        /// </summary>
         public static void FillPool(RaceLoaded loaded, ContentRegistry content, GameSession session)
         {
             loaded.pool.Clear();
@@ -133,7 +127,6 @@ namespace MHK.Powerups
                 loaded.pool.Add(entry);
             }
 
-            // The server also looks up special and fixed charges here. Leave their draw weights at zero.
             foreach (var id in loaded.specialPool) AddCharges(id);
             foreach (var id in loaded.randomSpecials) AddCharges(id);
             foreach (var slot in loaded.specials) AddCharges(slot.powerupId);

@@ -15,12 +15,8 @@ using Screen = UnityEngine.Device.Screen;
 namespace MHK.Attract
 {
     /// <summary>
-    /// The main menu's background race: a random circuit of any loaded pack with random computer drivers, built from a
-    /// <see cref="RaceManager"/> prefab in attract mode and shown through the <see cref="MenuStage"/>. Race sounds are
-    /// muted. A new track loads on every menu visit and after <see cref="AttractSettings.minutesPerTrack"/>. Loading is
-    /// lazy, so the menu stays smooth: it starts <see cref="AttractSettings.loadDelaySeconds"/> after the loading screen
-    /// closed, at the lowest background loading priority, and the loaded race draws unseen behind the neutral background
-    /// (or into the still picture's target) a few new materials per frame (<see cref="RenderWarmUp"/>) before it fades in.
+    /// Runs a muted race between computer drivers behind the main menu. It loads after the title has opened and fades in
+    /// once it is ready.
     /// </summary>
     public partial class MenuAttract : MonoBehaviour
     {
@@ -28,20 +24,20 @@ namespace MHK.Attract
         const int LoadAttempts = 3;
         const string CommandLineMode = "-attract";
 
-        [SerializeField, Tooltip("Shots, race setup, track rotation and the setups per platform and preset.")]
+        [SerializeField, Tooltip("Shots, race setup and the setups per platform and preset.")]
         AttractSettings settings;
-        [SerializeField, Tooltip("Attract race prefab: a RaceManager with its karts root and a camera with ChaseCamera and AttractDirector.")]
+        [SerializeField, Tooltip("Race prefab for the menu. Needs a Race Manager with a karts root and a camera with Chase Camera and Attract Director.")]
         RaceManager racePrefab;
         [SerializeField, Tooltip("The menu stage that fades the race or its picture in and out.")]
         MenuStage stage;
 
         /// <summary>
-        /// Mode for every platform and preset, null = the settings' setups. The regression harness sets Off before play
-        /// mode starts (deterministic menu pictures). The command line <c>-attract off|still|live</c> does the same in players.
+        /// Overrides the mode of every platform and preset when set. The regression harness and the <c>-attract
+        /// off|still|live</c> command line option use it.
         /// </summary>
         [NoAutoStaticsCleanup] public static AttractMode? Forced;
 
-        /// <summary>The background shows what it will keep showing: the race, its picture, or the neutral background for good.</summary>
+        /// <summary>True once the background shows what it will keep showing.</summary>
         [AutoStaticsCleanup] public static bool Settled { get; private set; }
 
         [NoAutoStaticsCleanup] static string lastTrackId;
@@ -70,7 +66,6 @@ namespace MHK.Attract
             if (picture != null) Destroy(picture);
         }
 
-        // Leaving the menu cancels every wait, the scene change unloads the race with the menu.
         async Awaitable RunUntilLeftAsync(CancellationToken ct)
         {
             try
@@ -121,7 +116,6 @@ namespace MHK.Attract
             Settled = true;
         }
 
-        // The title first: the loading screen closes and the title's entry animations run before anything loads.
         async Awaitable WaitForIdleMenuAsync(CancellationToken ct)
         {
             var screen = GameRoot.Instance.LoadingScreen;
@@ -137,8 +131,6 @@ namespace MHK.Attract
             return Enum.TryParse<AttractMode>(CommandLine.Value(CommandLineMode), true, out var fromCommandLine) ? fromCommandLine : profile.mode;
         }
 
-        // Tries other tracks when one cannot be built. False when none could. The menu's frames come first: loaded assets
-        // integrate a little per frame (the lowest background priority) and nothing draws until the race is complete.
         async Awaitable<bool> LoadRaceAsync(int karts, bool offScreen, CancellationToken ct)
         {
             var priority = UnityEngine.Application.backgroundLoadingPriority;
@@ -153,7 +145,6 @@ namespace MHK.Attract
                     race = Instantiate(racePrefab, transform);
                     director = race.GetComponentInChildren<AttractDirector>();
                     race.RunAsAttract(BuildSession(track, karts));
-                    // A still picture renders into a target once the race is complete.
                     if (offScreen) director.Camera.targetTexture = NewTarget();
                     director.Camera.enabled = false;
                     while (race.Phase == RacePhase.Loading && !race.LoadFailed) await Awaitable.NextFrameAsync(ct);
@@ -169,7 +160,6 @@ namespace MHK.Attract
             }
         }
 
-        // The race's track scene and the overlay scenes of its variant.
         List<Scene> RaceScenes()
         {
             var scenes = new List<Scene>();
@@ -181,7 +171,6 @@ namespace MHK.Attract
 
         static bool Raceable(TrackDefinition t) => t != null && t.HostsRaces && t.scene.IsSet;
 
-        // With no mod that has a race track and a driver (the base content disabled) the title shows the empty background.
         bool CanRace()
         {
             if (Content.All<CharacterDefinition>().Count == 0) return false;
@@ -236,7 +225,6 @@ namespace MHK.Attract
             return session;
         }
 
-        // The race renders into the picture until it is taken, then unloads: nothing runs while the menu is open.
         async Awaitable TakePictureAsync(CancellationToken ct)
         {
             while (race.Phase != RacePhase.Racing) await Awaitable.NextFrameAsync(ct);

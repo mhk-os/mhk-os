@@ -9,39 +9,37 @@ namespace MHK.Race
     public enum TrackNodeFlags
     {
         None = 0,
-        /// <summary>Start/finish line: always node 0 of the main (closed) path.</summary>
+        /// <summary>The start and finish line, which is always the first node of the main line.</summary>
         Finish = 1 << 0,
-        /// <summary>Key checkpoint: all of them must be passed in order before crossing the finish counts as a lap.</summary>
+        /// <summary>Karts must pass all checkpoints in order for a lap to count.</summary>
         Checkpoint = 1 << 1,
     }
 
-    /// <summary>
-    /// Racing line of a track as a polyline in this transform's space. The closed main line starts at the finish line
-    /// (node 0), so every distance on it is the distance driven since the line. Open paths below the same
-    /// <see cref="TrackRuntime"/> are its alternative routes.
-    /// </summary>
+    /// <summary>Racing line of a track. Put it below the Track Runtime object, with the first node of the main line on the finish line.</summary>
+    [AddComponentMenu("MHK/Track/Track Path")]
     public class TrackPath : MonoBehaviour
     {
+        /// <summary>One point of the line.</summary>
         [Serializable]
         public struct Node
         {
+            [Tooltip("Position of the node relative to this object.")]
             public Vector3 position;
-            [Tooltip("Drivable width around the line (m).")]
+            [Tooltip("Width of the road at this node in metres.")]
             public float width;
-            [Tooltip("Finish: the start/finish line (main path node 0). Checkpoint: key checkpoint of a lap.")]
+            [Tooltip("Marks the finish line or a checkpoint. The finish is always the first node of the main line.")]
             public TrackNodeFlags flags;
         }
 
-        [Tooltip("Closed loop: the track's main racing line (one per track). Open: an alternative route (shortcut / " +
-                 "branch) from its first node, where it forks off the main line, to its last, where it rejoins.")]
+        [Tooltip("On for the main racing line, which is a loop. Off for an alternative route, which starts and ends on the main line.")]
         public bool closed = true;
+        [Tooltip("Points of the line in driving direction.")]
         [SerializeField] List<Node> nodes = new();
 
-        /// <summary>Road width (m) of a path without nodes.</summary>
+        /// <summary>Road width in metres of a path without nodes.</summary>
         public const float DefaultWidth = 8f;
-        /// <summary>Height differences count this much more than horizontal ones in projections (bridges, overpasses).</summary>
+        /// <summary>How much more height differences count than horizontal ones, so roads above each other stay apart.</summary>
         public const float HeightWeight = 2.5f;
-        /// <summary>Segments searched on either side of a valid projection hint.</summary>
         const int SearchRadius = 12;
         const float MinLength = 0.001f;
 
@@ -56,17 +54,16 @@ namespace MHK.Race
         public int Count => nodes.Count;
         public float Length { get { Bake(); return length; } }
         public IReadOnlyList<Node> Nodes => nodes;
-        /// <summary>World-space bounds of the nodes (road width not included).</summary>
+        /// <summary>World bounds of the nodes, without the road width.</summary>
         public Bounds WorldBounds { get { Bake(); return worldBounds; } }
         int SegmentCount => closed ? nodes.Count : Mathf.Max(0, nodes.Count - 1);
 
-        /// <summary>Number of key checkpoints (nodes flagged <see cref="TrackNodeFlags.Checkpoint"/>).</summary>
         public int CheckpointCount { get { Bake(); return checkpointDistances.Length; } }
 
-        /// <summary>Horizontal unit normal of the start/finish plane, pointing in driving direction.</summary>
+        /// <summary>Horizontal driving direction at the finish line.</summary>
         public Vector3 FinishNormal { get { Bake(); return finishNormal; } }
 
-        /// <summary>Distance from the finish line of key checkpoint <paramref name="index"/> (in node order).</summary>
+        /// <summary>Distance in metres from the finish line.</summary>
         public float GetCheckpointDistance(int index)
         {
             Bake();
@@ -97,7 +94,7 @@ namespace MHK.Race
             baked = false;
         }
 
-        /// <summary>Drops the baked world-space data (call after editing nodes through serialization or undo).</summary>
+        /// <summary>Call this after nodes were edited through serialization or undo.</summary>
         public void Invalidate() => baked = false;
 
         void OnValidate()
@@ -109,7 +106,6 @@ namespace MHK.Race
         }
 
 #if UNITY_EDITOR
-        // A new racing line closes when its track has no main line yet, else it is a route.
         void Reset()
         {
             var runtime = GetComponentInParent<TrackRuntime>(true);
@@ -128,7 +124,6 @@ namespace MHK.Race
             BakeDistances(n);
             worldBounds = new Bounds(n > 0 ? worldPos[0] : transform.position, Vector3.zero);
             for (var i = 1; i < n; i++) worldBounds.Encapsulate(worldPos[i]);
-            // Finish plane normal: horizontal driving direction at node 0 (chord over its neighbours).
             finishNormal = n >= 2 ? worldPos[1] - worldPos[closed && n >= 3 ? n - 1 : 0] : transform.forward;
             finishNormal.y = 0f;
             finishNormal = finishNormal.sqrMagnitude > 1e-8f ? finishNormal.normalized : Vector3.forward;
@@ -168,7 +163,7 @@ namespace MHK.Race
             return cumulative[Wrap(i)];
         }
 
-        /// <summary>Node index wrapped around a closed loop, clamped to the ends of an open path.</summary>
+        /// <summary>Wraps a node index around a closed path and clamps it to the ends of an open one.</summary>
         public int Wrap(int i)
         {
             var n = nodes.Count;
@@ -176,7 +171,7 @@ namespace MHK.Race
             return closed ? ((i % n) + n) % n : Mathf.Clamp(i, 0, n - 1);
         }
 
-        /// <summary>Distance wrapped into [0, Length) on a closed loop, clamped to [0, Length] on an open path.</summary>
+        /// <summary>Wraps a distance around a closed path and clamps it to the ends of an open one.</summary>
         public float WrapDistance(float d)
         {
             var l = Length;
@@ -185,7 +180,7 @@ namespace MHK.Race
             return d < 0 ? d + l : d;
         }
 
-        /// <summary>World position on the line at distance <paramref name="d"/> from node 0.</summary>
+        /// <summary>World position at a distance in metres from the first node.</summary>
         public Vector3 GetPoint(float d)
         {
             Bake();
@@ -195,7 +190,6 @@ namespace MHK.Race
             return Vector3.Lerp(worldPos[i], worldPos[(i + 1) % nodes.Count], t);
         }
 
-        /// <summary>Road width (m) at distance <paramref name="d"/>, interpolated between the nodes.</summary>
         public float GetWidth(float d)
         {
             Bake();
@@ -213,7 +207,7 @@ namespace MHK.Race
             t = segLen > 1e-5f ? Mathf.Clamp01((d - cumulative[segment]) / segLen) : 0f;
         }
 
-        /// <summary>Unit tangent (driving direction) at distance d, smoothed over a few metres.</summary>
+        /// <summary>Driving direction, measured between points <paramref name="smoothing"/> metres to either side.</summary>
         public Vector3 GetTangent(float d, float smoothing = 2f)
         {
             if (!closed) d = Mathf.Clamp(d, smoothing, Mathf.Max(smoothing, Length - smoothing));
@@ -223,7 +217,7 @@ namespace MHK.Race
             return t.sqrMagnitude > 1e-6f ? t.normalized : transform.forward;
         }
 
-        /// <summary>Horizontal unit driving direction at <paramref name="d"/>, world forward when the line is vertical there.</summary>
+        /// <summary>Horizontal driving direction, or world forward where the line is vertical.</summary>
         public Vector3 GetFlatTangent(float d, float smoothing = 2f)
         {
             var t = GetTangent(d, smoothing);
@@ -231,38 +225,20 @@ namespace MHK.Race
             return flat.sqrMagnitude < 0.01f ? Vector3.forward : flat;
         }
 
-        /// <summary>
-        /// Horizontal unit vector to the right of <paramref name="tangent"/>, or <see cref="Vector3.right"/> when the
-        /// tangent's horizontal part is not longer than sqrt(<paramref name="minSqrMagnitude"/>).
-        /// </summary>
+        /// <summary>Horizontal direction to the right of a tangent, or world right when the tangent is nearly vertical.</summary>
         public static Vector3 RightOf(Vector3 tangent, float minSqrMagnitude = 1e-8f)
         {
             var side = new Vector3(tangent.z, 0f, -tangent.x);
             return side.sqrMagnitude > minSqrMagnitude ? side.normalized : Vector3.right;
         }
 
-        /// <summary>Horizontal unit vector to the right of the driving direction at <paramref name="d"/>.</summary>
         public Vector3 GetRight(float d, float smoothing = 2f) => RightOf(GetTangent(d, smoothing));
 
-        /// <summary>
-        /// Lateral road position of <paramref name="worldPosition"/> at <paramref name="d"/>: 0 = left edge, 1 = right
-        /// edge of a road <paramref name="width"/> metres wide, unclamped.
-        /// </summary>
+        /// <summary>Position across the road, from 0 at the left edge to 1 at the right. It goes past both beside the road.</summary>
         public float GetRoadLane(Vector3 worldPosition, float d, float width) =>
             0.5f + Vector3.Dot(worldPosition - GetPoint(d), GetRight(d)) / width;
 
-        /// <summary>World point at <paramref name="lane"/> (0 = left edge, 1 = right edge) of a road <paramref name="width"/> metres wide.</summary>
-        public Vector3 GetPointAtLane(float d, float lane, float width) =>
-            GetPoint(d) + GetRight(d) * ((lane - 0.5f) * width);
-
-        /// <summary>Point <paramref name="ahead"/> metres along the line from the projection of <paramref name="worldPosition"/>.</summary>
-        public Vector3 PointAhead(Vector3 worldPosition, ref int hintSegment, float ahead) =>
-            GetPoint(Project(worldPosition, ref hintSegment, out _) + ahead);
-
-        /// <summary>
-        /// Signed horizontal distance (m) of <paramref name="worldPosition"/> from the start/finish plane (vertical,
-        /// through node 0, across the driving direction there), positive past the line.
-        /// </summary>
+        /// <summary>Horizontal distance in metres from the finish line. It is positive past the line.</summary>
         public float SignedDistanceToFinish(Vector3 worldPosition)
         {
             Bake();
@@ -271,7 +247,7 @@ namespace MHK.Race
             return d.x * finishNormal.x + d.z * finishNormal.z;
         }
 
-        /// <summary>Index of the segment containing distance <paramref name="d"/> (a projection hint).</summary>
+        /// <summary>Segment at a distance, for use as the hint of <see cref="Project(Vector3, ref int, out float)"/>. It is -1 without segments.</summary>
         public int SegmentAt(float d)
         {
             Bake();
@@ -290,16 +266,13 @@ namespace MHK.Race
         }
 
         /// <summary>
-        /// Projects a world position onto the line. If <paramref name="hintSegment"/> is valid only nearby
-        /// segments are searched (fast, avoids snapping to parallel track sections).
+        /// Distance along the line of the point nearest to a position. With a valid hint only the segments around it are
+        /// searched, which keeps the result off parallel roads. Pass -1 to search the whole line.
         /// </summary>
         public float Project(Vector3 worldPosition, ref int hintSegment, out float lateralDistance)
             => Project(worldPosition, ref hintSegment, out lateralDistance, out _);
 
-        /// <summary>
-        /// Projection as above. <paramref name="score"/> is the distance to the line with heights weighted by
-        /// <see cref="HeightWeight"/>, comparable between paths.
-        /// </summary>
+        /// <summary>Also returns a score to compare paths with. It is the distance to the line weighted by <see cref="HeightWeight"/>.</summary>
         public float Project(Vector3 worldPosition, ref int hintSegment, out float lateralDistance, out float score)
             => Track(worldPosition, ref hintSegment, float.NaN, 0f, out lateralDistance, out score);
 
@@ -310,10 +283,8 @@ namespace MHK.Race
         }
 
         /// <summary>
-        /// Projection that follows a moving object: candidates further than <paramref name="allowance"/> metres
-        /// along the line from <paramref name="previousDistance"/> are penalised by the excess (squared), so the
-        /// result walks continuously around hairpins instead of jumping to the other leg. Pass NaN for a plain
-        /// nearest-point projection. <paramref name="score"/> is the unpenalised height-weighted distance.
+        /// Projection for a moving object. Points more than <paramref name="allowance"/> metres from the previous distance
+        /// count as worse, so the result does not jump to the other side of a hairpin. Pass NaN to ignore the previous distance.
         /// </summary>
         public float Track(Vector3 worldPosition, ref int hintSegment, float previousDistance, float allowance,
             out float lateralDistance, out float score)
@@ -373,7 +344,7 @@ namespace MHK.Race
             return excess > 0f ? excess * excess : 0f;
         }
 
-        /// <summary>Signed distance travelled from <paramref name="from"/> to <paramref name="to"/> taking the loop into account.</summary>
+        /// <summary>Signed distance between two points on the line, the shorter way round on a closed path.</summary>
         public float Delta(float from, float to)
         {
             var d = to - from;
@@ -385,7 +356,6 @@ namespace MHK.Race
         }
 
 #if UNITY_EDITOR
-        /// <summary>Editor gizmo: line, road width, finish line and key checkpoints.</summary>
         public void DrawGizmoLines()
         {
             baked = false;

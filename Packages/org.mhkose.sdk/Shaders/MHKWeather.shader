@@ -1,12 +1,3 @@
-// Weather particles (snow, rain, sand) of MHK.Effects.WeatherEffect: one static quad mesh animated on the GPU. Seeds fill a
-// box that wraps around the camera, so no CPU simulation is needed and particles never pop. The cover map hides particles
-// under roofs. With _WEATHER_SPLASH (WeatherEffect's splash material) the quads are drop splashes landing on the cover
-// map's surfaces. Particles are lit per vertex (they are small): scene light, a share of the point and spot lights
-// (headlight beams, lamps; no shadows; not on the Low graphics tier) and the lightning flash (_MHKFlash).
-// WeatherEffect turns on extras on the High graphics tier through uniforms (all 0 elsewhere, and for effects that do not
-// use them): streaks stretched by their speed relative to the camera, per-drop brightness and backlight, the first
-// particles drawn as soft far rain sheets, richer splashes and the first splashes drawn as ground mist. The sheets and the
-// mist fade where they meet the scene (the camera depth texture, on in every URP asset of the game).
 Shader "MHK/Weather"
 {
     Properties
@@ -59,18 +50,10 @@ Shader "MHK/Weather"
             #define WEATHER_MIN_ALPHA 0.002
             #define WEATHER_CULLED_POSITION float4(0, 0, -2, 1)
             #define WEATHER_GOLDEN_RATIO 0.6180339
-            // Splashes: landings per splash before its spot sequence repeats (WeatherEffect wraps its clock there), height
-            // step (m) between the nearest and the filtered cover height that marks an edge without splashes, sink (m) of
-            // the quad's foot below the surface, crown droplets.
             #define WEATHER_SPLASH_CYCLES 4096.0
             #define WEATHER_SPLASH_STEP 0.25
             #define WEATHER_SPLASH_SINK 0.03
             #define WEATHER_SPLASH_DROPS 6
-            // High tier: shortest stretched streak (share of its length), most a short streak brightens, sharpness of the
-            // backlight around the sun, the flash's share in it. Soft quads (sheets, mist) fade over this depth (m) where
-            // they meet the scene. Sheets stand on the cover's topmost surface (else this far below the camera), their foot
-            // this far under it, and are this much haze besides their streaks. Mist fades out nearer than this (m) and
-            // sinks this far into the ground.
             #define WEATHER_MIN_STRETCH 0.35
             #define WEATHER_MAX_STRETCH_GAIN 1.25
             #define WEATHER_BACKLIGHT_POWER 6.0
@@ -87,19 +70,6 @@ Shader "MHK/Weather"
             TEXTURE2D(_MHKWeatherCover);
             SAMPLER(sampler_MHKWeatherCover);
 
-            // Set every frame by WeatherEffect (MaterialPropertyBlock):
-            // Area xyz box size, w 1 / edge fade width. Center xyz box offset in the camera's yaw frame, w near fade (m).
-            // Offset xyz fall + wind displacement, w sway phase. Velocity xyz fall + wind (m/s), w sway amplitude (m).
-            // CameraVelocity xyz camera velocity x stretch. Size x width, y length, z size variation, w streaks.
-            // Near x share of the particles in the near box, y its scale (1 / whole number: the motion wraps seamlessly).
-            // CoverRect xy map minimum, zw 1 / size. CoverHeight x height of 0, y range, z bias, w 1 / fade height.
-            // Splash x side of the square (m), y its centre ahead of the camera (m), z life (s), w clock (s).
-            // SplashSize x width, y height (m), z 1 = High tier splash (second ring, rebound jet).
-            // High (0 below the High tier) x most streak stretch (0 = fixed length), y brightness variation, z backlight.
-            // Sheet x particles drawn as sheets (the first ones), y box scale along x and z (power of two), z near fade (m),
-            // w fall phase (sheet heights, wraps at 1). SheetSize x width, y height (m), z opacity relative to the colour's.
-            // Mist x splashes drawn as mist (the first ones), y life in splash lives (a power of two), z opacity, w side of
-            // its square (m). MistSize x width, y height (m).
             float4 _WeatherArea;
             float4 _WeatherCenter;
             float4 _WeatherOffset;
@@ -128,8 +98,6 @@ Shader "MHK/Weather"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                // xy texture uv (splash and mist: x across -1..1, y up 0..1; sheet: 0..1), z splash life 0..1 (mist: its
-                // life + a whole-number seed, sheet: its seed), w eye depth of a soft quad (sheet, mist; 0 = not soft).
                 float4 uv : TEXCOORD0;
                 half4 color : COLOR;
                 half fogFactor : TEXCOORD1;
@@ -139,21 +107,17 @@ Shader "MHK/Weather"
 
             float WeatherHash(float n) { return frac(sin(n) * 43758.5453); }
 
-            // The camera's heading on the ground plane.
             float2 WeatherHeading()
             {
                 float2 f2 = -UNITY_MATRIX_V[2].xz;
                 return dot(f2, f2) > 1e-6 ? normalize(f2) : float2(0, 1);
             }
 
-            // The camera's right on the ground plane (upright quads: splashes, sheets, mist).
             float3 WeatherYawRight()
             {
                 return normalize(float3(UNITY_MATRIX_V[0].x, 0, UNITY_MATRIX_V[0].z) + float3(1e-5, 0, 0));
             }
 
-            // The box reaches further ahead of the camera's yaw than behind it (WeatherEffect repeats this for its bounds).
-            // The near box is the volume scaled by scale around the camera, the sheets' box by scale along x and z only.
             float3 WeatherBoxCenter(float3 camPos, float3 scale)
             {
                 float2 f2 = WeatherHeading();
@@ -161,13 +125,11 @@ Shader "MHK/Weather"
                 return camPos + float3(f2.y, 0, -f2.x) * c.x + float3(0, c.y, 0) + float3(f2.x, 0, f2.y) * c.z;
             }
 
-            // Light of a visible particle vertex (MHKParticleLight.hlsl): scene light, lamps and the lightning flash.
             half3 WeatherLight(float3 world, float4 positionCS)
             {
                 return MHKParticleLight(world, positionCS, _SceneLight, _LampLight);
             }
 
-            // Share of a soft quad's fragment in front of the scene: it fades out where it meets geometry.
             half WeatherSoftFade(float4 positionCS, float eyeDepth)
             {
                 float scene = LinearEyeDepth(LoadSceneDepth(uint2(positionCS.xy)), _ZBufferParams);
@@ -176,8 +138,6 @@ Shader "MHK/Weather"
 
             #if defined(_WEATHER_SPLASH)
 
-            // Height of the topmost surface under xz (the nearest cover texel). 0 outside the map, where nothing is and at
-            // a height step (walls, roof edges), where the filtered height leaves the nearest one.
             half SplashGround(float2 xz, out float height)
             {
                 height = 0;
@@ -191,7 +151,6 @@ Shader "MHK/Weather"
                 return nearest > 0.0 && abs(nearest - filtered) * _WeatherCoverHeight.y < WEATHER_SPLASH_STEP ? 1 : 0;
             }
 
-            // Spot of a landing in its world-anchored tile of side tile, the tiles repeating around boxCenter.
             float2 SplashSpot(float2 spot, float2 drift, float tile, float2 boxCenter)
             {
                 float2 boxMin = boxCenter - tile * 0.5;
@@ -199,8 +158,6 @@ Shader "MHK/Weather"
                 return boxMin + p - floor(p / tile) * tile;
             }
 
-            // Fades of a splash or mist quad standing at world: the square's border, the camera's nearness (near: the
-            // distance where it is gone) and the height away from the camera.
             half SplashFade(float3 world, float2 boxCenter, float tile, float3 camPos, float near)
             {
                 float2 d = abs(world.xz - boxCenter) / (tile * 0.5);
@@ -211,8 +168,6 @@ Shader "MHK/Weather"
                 return alpha;
             }
 
-            // Ground mist (High tier): a wide soft quad standing on a surface for a long life (a power of two of splash
-            // lives, so its clock wraps with the splashes'), drifting with the wind while it swells and fades.
             Varyings MistVert(Attributes v, float3 camPos)
             {
                 Varyings o;
@@ -247,8 +202,6 @@ Shader "MHK/Weather"
                 return o;
             }
 
-            // Each landing hops to another spot of the splash's world-anchored tile, and tiles repeat around the camera,
-            // so a splash stays where it landed while it lives. On the High tier the first splashes are ground mist.
             Varyings vert(Attributes v)
             {
                 float3 camPos = _WorldSpaceCameraPos;
@@ -286,8 +239,6 @@ Shader "MHK/Weather"
                 return o;
             }
 
-            // A drop's crown: droplets thrown out and up along arcs that spread and fall over the splash's life, above a
-            // ring spreading on the ground. q: x across -1..1, y up 0..1.
             half WeatherSplashShape(float2 q, float life)
             {
                 float spread = 0.25 + 0.75 * sqrt(life);
@@ -303,8 +254,6 @@ Shader "MHK/Weather"
                 return max(ring, drops) * (1.0 - life * life);
             }
 
-            // High tier: the crown, then a second, slower ring and the rebound jet, a thin column rising from the centre
-            // and sinking again with a droplet breaking off its top.
             half WeatherSplashShapeHigh(float2 q, float life)
             {
                 half crown = WeatherSplashShape(q, life);
@@ -317,8 +266,6 @@ Shader "MHK/Weather"
                 return max(crown, max(ring, max(column, droplet) * (1.0 - late)));
             }
 
-            // Mist: a soft cloud swelling in the quad's middle, with slow wisps across it. q: x across -1..1, y up 0..1;
-            // lifeSeed: life 0..1 + a whole-number seed.
             half WeatherMistShape(float2 q, float lifeSeed)
             {
                 float2 d = float2(q.x, (q.y - 0.4) * 2.0);
@@ -340,7 +287,6 @@ Shader "MHK/Weather"
 
             #else
 
-            // Sway frequencies are multiples of 1 / WEATHER_SWAY_STEPS so WeatherEffect can wrap the phase without a jump.
             float3 WeatherParticlePosition(Attributes v, float3 center, float3 size)
             {
                 float k = v.cornerSpeedRandom.z;
@@ -361,7 +307,6 @@ Shader "MHK/Weather"
                 return saturate((world.y - h - _WeatherCoverHeight.z) * _WeatherCoverHeight.w);
             }
 
-            // Height of the topmost cover surface under xz (bilinear), fallback where the map has none.
             float WeatherGround(float2 xz, float fallback)
             {
                 float2 cuv = (xz - _WeatherCoverRect.xy) * _WeatherCoverRect.zw;
@@ -380,8 +325,6 @@ Shader "MHK/Weather"
                 return alpha;
             }
 
-            // Streaks lie along the particle's motion relative to the camera across the view. On the High tier their
-            // length follows that speed (motion blur): stretch is the length multiple, 1 below High and for flakes.
             void WeatherQuadAxes(float k, float3 viewDir, out float3 right, out float3 up, out float stretch)
             {
                 right = UNITY_MATRIX_V[0].xyz;
@@ -404,9 +347,6 @@ Shader "MHK/Weather"
                 }
             }
 
-            // A rain sheet (High tier): a wide upright quad far from the camera standing on the cover's topmost surface,
-            // drifting with the wind (at the base speed: the box is a power-of-two multiple of the volume along x and z, so
-            // the wrapped displacement stays seamless) and its streaks falling in the fragment.
             Varyings SheetVert(Attributes v, float3 camPos)
             {
                 Varyings o;
@@ -449,7 +389,6 @@ Shader "MHK/Weather"
                 if ((float)(v.vertexID >> 2) < _WeatherSheet.x) return SheetVert(v, camPos);
 
                 Varyings o;
-                // Golden-ratio spacing over the particle index: any drawn prefix (quality tiers) keeps the near share.
                 float scale = frac((v.vertexID >> 2) * WEATHER_GOLDEN_RATIO) < _WeatherNear.x ? _WeatherNear.y : 1.0;
                 float3 center = WeatherBoxCenter(camPos, scale);
                 float3 size = _WeatherArea.xyz * scale;
@@ -466,7 +405,6 @@ Shader "MHK/Weather"
                 WeatherQuadAxes(v.cornerSpeedRandom.z, viewDir, right, up, stretch);
                 float2 corner = v.cornerSpeedRandom.xy;
                 world += right * (corner.x * 0.5 * _WeatherSize.x * sizeMul) + up * (corner.y * 0.5 * _WeatherSize.y * sizeMul * stretch);
-                // High tier: a long (blurred) streak spreads its drop thinner; drops differ in how much light they catch.
                 alpha *= min(rsqrt(stretch), WEATHER_MAX_STRETCH_GAIN);
                 half bright = 1.0 + _WeatherHigh.y * (frac(r * 29.71) * 2.0 - 1.0);
 
@@ -479,7 +417,6 @@ Shader "MHK/Weather"
                 if (shown)
                 {
                     light = WeatherLight(world, o.positionCS);
-                    // High tier: drops light up seen against the sun (refracting it) and in a lightning flash.
                     UNITY_BRANCH
                     if (_WeatherHigh.z > 0)
                     {
@@ -492,9 +429,6 @@ Shader "MHK/Weather"
                 return o;
             }
 
-            // One layer of a sheet's falling streaks: columns of streaks with a bright head and a fading tail, some
-            // columns empty, reps streaks per column over the sheet's height, falling by the sheet's phase (a whole reps
-            // keeps the wrap of the phase seamless).
             half WeatherSheetLayer(float2 uv, float columns, float reps, float seed)
             {
                 float c = uv.x * columns;
@@ -505,7 +439,6 @@ Shader "MHK/Weather"
                 return column * dash * step(0.3, h);
             }
 
-            // A sheet: haze and two layers of streaks, soft towards its sides, foot and top. uv 0..1 across and up.
             half WeatherSheetShape(float2 uv, float seed)
             {
                 half envelope = sin(uv.x * PI) * saturate(uv.y * 3.0) * saturate((1.0 - uv.y) * 2.5);

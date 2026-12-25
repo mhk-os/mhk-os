@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- One built-in mod on the first start download screen. Code sets the title, the size, the state (icon, text, colour class, tooltip, hidden while it downloads), the download bar (base-progress: pause or resume button, percent, bar) and base-action: Download, Retry after an error, Installed (disabled) afterwards, hidden while it downloads or is paused. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="mod-row base-row">
         <ui:VisualElement class="mod-logo mod-logo-fallback src-logo i-extension" />

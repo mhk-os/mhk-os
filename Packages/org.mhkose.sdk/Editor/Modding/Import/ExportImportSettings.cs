@@ -6,195 +6,173 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// A track whose models and coordinates get an extra scale, for exports whose tracks use other units than the karts:
-    /// keep each track's original road width and lap length relative to the karts (enlarging narrow tracks breaks their
-    /// proportions; an imported track is rescaled with <see cref="MHK.Editor.Tracks.TrackScaler"/>).
-    /// </summary>
+    /// <summary>Extra scale for one track, for exports whose tracks use other units than the karts.</summary>
     [Serializable]
     public class TrackScaleOverride
     {
-        [Tooltip("Track id as in its track.json.")]
+        [Tooltip("Track id from its track.json.")]
         public string trackId;
-        [Tooltip("Multiplier on ExportImportSettings.scale for this track.")]
+        [Tooltip("Multiplies the general Scale for this track.")]
         public float scale = 1f;
     }
 
-    /// <summary>A hand-tuned pose of a track's Lighting/Sun that replaces the one the import derives from track.json.</summary>
+    /// <summary>Position and rotation of the sun for one track, used in place of the values from the export.</summary>
     [Serializable]
     public class TrackSunOverride
     {
-        [Tooltip("Track id as in its track.json.")]
+        [Tooltip("Track id from its track.json.")]
         public string trackId;
-        [Tooltip("Local position of Lighting/Sun.")]
+        [Tooltip("Position of the sun relative to the Lighting object.")]
         public Vector3 position;
-        [Tooltip("Local rotation of Lighting/Sun (the light shines along its forward).")]
+        [Tooltip("Rotation of the sun relative to the Lighting object. The light shines along its forward axis.")]
         public Quaternion rotation = Quaternion.identity;
     }
 
-    /// <summary>A fixed item spawn type ("fixed:&lt;type&gt;" in track.json itemSpawns) and what its box gives.</summary>
+    /// <summary>What an item box with a fixed item gives.</summary>
     [Serializable]
     public class FixedItemMapping
     {
-        [Tooltip("The &lt;type&gt; of \"fixed:&lt;type&gt;\".")]
+        [Tooltip("Item type from the track's item spawns, without the \"fixed:\" in front.")]
         public string type;
-        [Tooltip("ItemBox.fixedPowerupId: a powerup id, a status effect id (applied on contact) or @special.")]
+        [Tooltip("Id of the powerup or status effect that the box gives. A status effect is applied on contact, and @special gives the character's special item.")]
         public string contentId;
-        [Tooltip("Item box prefab for this type (empty = the default item box).")]
+        [Tooltip("Item box prefab for this type. Empty uses the default item box.")]
         public GameObject prefab;
     }
 
-    /// <summary>The default kart of one imported character.</summary>
+    /// <summary>The default kart of one character.</summary>
     [Serializable]
     public class CharacterKartMapping
     {
-        [Tooltip("Character id as in its character.json.")]
+        [Tooltip("Character id from its character.json.")]
         public string characterId;
-        [Tooltip("Kart the character drives when the player does not pick one (any loaded kart, e.g. a core kart).")]
+        [Tooltip("Kart the character drives when the player does not pick one. It can be a kart of the base game.")]
         public KartDefinition kart;
     }
 
     /// <summary>
-    /// Per-pack settings of <b>MHK ▸ Modding ▸ Import Export Folder…</b>: source folder, target pack, scale, and track and
-    /// character import options. Select it and run the menu again (or its context menu) to re-import.
+    /// Settings for importing an export folder into a mod pack. Select the asset and run MHK > Modding > Import Export
+    /// Folder to import again.
     /// </summary>
     [CreateAssetMenu(menuName = "MHK/Modding/Export Import Settings", fileName = "ImportSettings")]
     public class ExportImportSettings : ScriptableObject
     {
-        [Tooltip("Folder with the converter output (absolute path).")]
+        [Tooltip("Absolute path of the folder with the converted files.")]
         public string exportFolder;
-        [Tooltip("Pack that receives the definitions. The assets are written into its folder (Tracks/, Characters/, Karts/).")]
+        [Tooltip("Content pack that gets the imported content. The files are saved in the folder of the pack.")]
         public ContentPack pack;
 
         [Header("What")]
-        [Tooltip("Import tracks/<id>/track.json.")]
+        [Tooltip("Import the tracks of the export folder.")]
         public bool tracks = true;
-        [Tooltip("Import characters/<id>/character.json.")]
+        [Tooltip("Import the characters of the export folder.")]
         public bool characters = true;
-        [Tooltip("Import karts/<id>/kart.json.")]
+        [Tooltip("Import the karts of the export folder.")]
         public bool karts = true;
-        [Tooltip("Import only the track / character / kart with this id (empty = all).")]
+        [Tooltip("Import only the track, character or kart with this id. Empty imports everything.")]
         public string onlyId;
-        [Tooltip("After the import, merge the textures, audio and materials it added into identical ones of the pack and " +
-                 "optimize the model libraries it wrote (animation keys, mesh Read/Write). The rest of the pack stays as it is.")]
+        [Tooltip("Merge new files with identical ones in the pack and shrink the imported animations and meshes after the import. Other files of the pack stay as they are.")]
         public bool optimizeAfterImport = true;
 
         [Header("Scale")]
-        [Tooltip("Uniform scale of every model and track coordinate (1 = the export's metres, the export contract sizes " +
-                 "karts like MHK2's).")]
+        [Tooltip("Scale of all models and positions. 1 keeps the size from the export.")]
         public float scale = 1f;
-        [Tooltip("Extra scale per track.")]
+        [Tooltip("Extra scale for single tracks.")]
         public List<TrackScaleOverride> trackScales = new();
 
         [Header("Tracks")]
-        [Tooltip("Item box for \"random\" item spawns.")]
+        [Tooltip("Item box for spawns with a random item. Empty uses the SDK's item box.")]
         public GameObject itemBoxPrefab;
-        [Tooltip("Boxes for \"fixed:<type>\" item spawns.")]
+        [Tooltip("Item boxes for spawns that always give the same item.")]
         public List<FixedItemMapping> fixedItems = new();
-        [Tooltip("Laps when track.json has none.")]
+        [Tooltip("Number of laps when the export does not say.")]
         [Min(1)] public int defaultLaps = 3;
-        [Tooltip("Width (m) of racing-line nodes without one.")]
+        [Tooltip("Width in metres of racing line nodes without a width.")]
         public float defaultPathWidth = 10f;
-        [Tooltip("Racing-line and route nodes wider than this × the median width of their 3 neighbours on each side (and " +
-                 "wider than 30 m) get that median (TrackPathTools.ClampWidthSpikes): converted AI lanes measured across " +
-                 "both branches where a route leaves the line. 0 = off.")]
+        [Tooltip("Racing line nodes wider than this many times their neighbours are narrowed to match them. This fixes wrong widths where routes split. 0 turns it off.")]
         [Min(0f)] public float widthSpikeFactor = Tracks.TrackPathTools.DefaultWidthSpikeFactor;
-        [Tooltip("Lighting settings asset of the track scenes.")]
+        [Tooltip("Lighting settings of the track scenes. Empty uses the SDK's settings.")]
         public LightingSettings lightingSettings;
-        [Tooltip("Physics material of drivable collision.")]
+        [Tooltip("Physics material of ground that karts drive on. Empty uses the SDK's material.")]
         public PhysicsMaterial groundMaterial;
-        [Tooltip("Physics material of wall collision.")]
+        [Tooltip("Physics material of walls. Empty uses the SDK's material.")]
         public PhysicsMaterial wallMaterial;
-        [Tooltip("Linear-space multiplier on the export's ambient colour (the originals lit in gamma space with baked " +
-                 "world light, real-time lighting needs more ambient).")]
+        [Tooltip("Multiplies the ambient light from the export. Old games usually need more than 1 to look right.")]
         public float ambientScale = 3f;
-        [Tooltip("Multiplier on sun and fill light intensities.")]
+        [Tooltip("Multiplies the brightness of the sun and the fill lights.")]
         public float lightScale = 1.3f;
-        [Tooltip("Extra multiplier on fill lights (they cast no shadows).")]
+        [Tooltip("Multiplies the brightness of the fill lights once more. They cast no shadows.")]
         public float fillScale = 1f;
-        [Tooltip("Sun shadow strength (the built-in tracks use 0.5).")]
+        [Tooltip("Darkness of the sun's shadows. 0 means no shadow and 1 is black.")]
         [Range(0f, 1f)] public float sunShadowStrength = 0.5f;
-        [Tooltip("Height (m) under the lowest visual geometry where karts are respawned, when track.json has no respawnHeight.")]
+        [Tooltip("Karts respawn when they fall this many metres below the lowest visible part of the track. Only used when the export has no respawn height.")]
         public float killDepth = 15f;
-        [Tooltip("Speed pads (track.json boostPads): status effect id applied.")]
+        [Tooltip("Id of the status effect that speed pads give.")]
         public string boostPadEffectId;
-        [Tooltip("Slick zones (track.json zones kind \"slick\": oil): status effect id the karts have while inside (a short " +
-                 "low-grip effect). Empty = slick zones are skipped.")]
+        [Tooltip("Id of the status effect that karts have while they are on a slippery area. Empty leaves these areas out.")]
         public string slickEffectId;
-        [Tooltip("Crushers / hazards (props with \"crusher\" or \"hazard\"): status effect id applied to the hit kart " +
-                 "(e.g. the built-in mhk3.hit.crushed). Ids are resolved at race time, so a mod can use core effects by id.")]
+        [Tooltip("Id of the status effect that crushers and other moving hazards give to a kart they hit.")]
         public string crushEffectId;
-        [Tooltip("Squash volumes (props with \"squash\": TINcan surface 14, closing doors): status effect id applied to the " +
-                 "kart inside. Empty = crushEffectId.")]
+        [Tooltip("Id of the status effect for karts caught in areas that squash, such as closing doors. Empty uses Crush Effect Id.")]
         public string squashEffectId;
-        [Tooltip("Every crusher / squash volume is a touch hazard (a trigger: any overlap applies the effect), ignoring the " +
-                 "export's \"stomp\" hint. The originals' ODE crush geoms were triggers (TINcan surfaces 14 / 16).")]
+        [Tooltip("Crushers and hazards affect a kart on any touch, even when the export says they only hit from above.")]
         public bool crushersAsTriggers;
-        [Tooltip("Moving walls (animated colliding props without a hazard) also crush karts they come down on (a stomp " +
-                 "hazard with crushEffectId): closing gates and lowered containers squash a kart under them instead of " +
-                 "pressing it into the floor.")]
+        [Tooltip("Moving walls without a hazard crush karts they come down on. They use Crush Effect Id.")]
         public bool movingWallsCrush;
-        [Tooltip("Karts in the air with no ground within this distance (m, before the track scale) below them fall: the " +
-                 "drop effect (freeze, fall animation, respawn) as on drop geometry (TrackRuntime.fallDepth, TINcan: a kart " +
-                 "whose ground ray misses falls). 0 = off: karts land on whatever is below.")]
+        [Tooltip("A kart in the air falls and respawns when there is no ground within this many metres below it. The value is multiplied by the scale of the track. 0 turns it off.")]
         [Min(0f)] public float fallDepth;
-        [Tooltip("Sun poses per track that replace the one derived from track.json (hand-tuned lighting survives re-imports).")]
+        [Tooltip("Sun positions and rotations for single tracks. They are kept when the track is imported again.")]
         public List<TrackSunOverride> sunOverrides = new();
-        [Tooltip("Ambient sounds (track \"sounds\", prop \"sound\"): volume when the entry has none.")]
+        [Tooltip("Volume of ambient sounds that have none in the export.")]
         [Range(0f, 1f)] public float ambienceVolume = 0.6f;
-        [Tooltip("Ambient sounds: full volume within this distance (m) when the entry has none.")]
+        [Tooltip("Distance in metres up to which an ambient sound has full volume. Only used when the export has none.")]
         public float ambienceMinDistance = 2f;
-        [Tooltip("Ambient sounds: silent beyond this distance (m) when the entry has none.")]
+        [Tooltip("Distance in metres beyond which an ambient sound is silent. Only used when the export has none.")]
         public float ambienceMaxDistance = 25f;
-        [Tooltip("Kart physics overrides written to every imported track.")]
+        [Tooltip("Kart physics changes that every imported track gets.")]
         public TrackPhysicsSettings trackPhysics = new();
-        [Tooltip("Collision triangles with a longer edge (m) are split (PhysX handles triangles over 500 m badly). 0 = off.")]
+        [Tooltip("Collision triangles with an edge longer than this many metres are split, because very large ones cause physics problems. 0 turns it off.")]
         public float maxCollisionEdge = 100f;
-        [Tooltip("Split large visual meshes into chunks after the import (MHK ▸ Optimize ▸ Chunk Large Meshes).")]
+        [Tooltip("Split large visible meshes into smaller parts after the import, so parts outside the view are not drawn.")]
         public bool chunkLargeMeshes = true;
-        [Tooltip("A racing line crossing the finish line farther (m) from the start checkpoint's centre is reported.")]
+        [Tooltip("Log a message when the racing line crosses the finish line more than this many metres from its centre.")]
         [Min(0f)] public float finishLineReportDistance = 3f;
-        [Tooltip("Alternative routes bypassing less of the lap than this share are skipped.")]
+        [Tooltip("Alternative routes that bypass less than this share of the lap are left out.")]
         [Range(0f, 1f)] public float minRouteBypass = 0.01f;
-        [Tooltip("Alternative routes bypassing more of the lap than this share are skipped.")]
+        [Tooltip("Alternative routes that bypass more than this share of the lap are left out.")]
         [Range(0f, 1f)] public float maxRouteBypass = 0.5f;
-        [Tooltip("Rigidbody sleep threshold of dynamic props.")]
+        [Tooltip("Movement energy below which loose props stop being simulated until something hits them.")]
         [Min(0f)] public float dynamicPropSleepThreshold = 0.1f;
 
         [Header("Track fallbacks (no export value)")]
-        [Tooltip("Flat ambient colour.")]
+        [Tooltip("Ambient colour when the export has none.")]
         public Color defaultAmbient = new(0.4f, 0.4f, 0.4f);
-        [Tooltip("Direction the sun shines along, in scene space.")]
+        [Tooltip("Direction in which the sun shines when the export has none.")]
         public Vector3 defaultSunDirection = new(0.3f, -0.8f, 0.5f);
-        [Tooltip("Fog density at scale 1.")]
+        [Tooltip("Fog density when the export has none. It is adjusted to the scale of the track.")]
         public float defaultFogDensity = 0.002f;
-        [Tooltip("Linear fog start (m, before the track scale).")]
+        [Tooltip("Distance in metres at which fog starts when the export has none. It is multiplied by the scale of the track.")]
         public float defaultFogStart = 50f;
-        [Tooltip("Linear fog end (m, before the track scale).")]
+        [Tooltip("Distance in metres at which fog is full when the export has none. It is multiplied by the scale of the track.")]
         public float defaultFogEnd = 600f;
-        [Tooltip("Race camera far clip (m, before the track scale).")]
+        [Tooltip("Distance in metres up to which the race camera draws when the export has none. It is multiplied by the scale of the track.")]
         public float defaultFarClip = 1000f;
 
         [Header("Characters")]
-        [Tooltip("Default kart of imported characters without an entry in characterKarts (a core kart works: the mod " +
-                 "bundle carries a copy that is resolved to the game's kart by id when the mod loads).")]
+        [Tooltip("Default kart of characters that are not listed in Character Karts. It can be a kart of the base game.")]
         public KartDefinition defaultKart;
-        [Tooltip("Default kart per character.")]
+        [Tooltip("Default karts for single characters.")]
         public List<CharacterKartMapping> characterKarts = new();
-        [Tooltip("Path from the character model to its own wheels. Keep this branch even if the export hides it " +
-                 "for a separate kart. Empty for ordinary drivers.")]
+        [Tooltip("Path in the character model to its own wheels, for characters that have wheels themselves. These parts stay even when the export hides them. Empty for ordinary drivers.")]
         public string characterWheelRoot;
-        [Tooltip("CharacterDefinition.modelScale of imported characters (character.json \"modelScale\" wins).")]
+        [Tooltip("Size of imported characters. A size in the character's own file wins.")]
         public float characterScale = 1f;
-        [Tooltip("Portrait picture of characters without a \"portrait\" entry, relative to the export folder. {0} = the " +
-                 "character's id without its pack prefix (e.g. ui/portraits/{0}.png). Empty or missing file = none (render one " +
-                 "with MHK ▸ Content ▸ Render Missing Previews, Portraits & Icons).")]
+        [Tooltip("Path of the portrait file inside the export folder, for characters whose own file names none. {0} stands for the character's id without the pack name. Empty means no portrait.")]
         public string portraitPattern;
-        [Tooltip("Preview picture of tracks without a \"preview\" entry, relative to the export folder. {0} = the track's " +
-                 "id without its pack prefix. Empty = none (capture one in game).")]
+        [Tooltip("Path of the preview file inside the export folder, for tracks whose own file names none. {0} stands for the track's id without the pack name. Empty means no preview.")]
         public string previewPattern;
 
-        /// <summary>Scale of the track <paramref name="trackId"/>.</summary>
+        /// <summary>The general scale multiplied by the track's extra scale.</summary>
         public float TrackScale(string trackId)
         {
             foreach (var t in trackScales)
@@ -202,7 +180,6 @@ namespace MHK.Editor.Modding.Import
             return scale;
         }
 
-        /// <summary>The default kart of <paramref name="characterId"/>.</summary>
         public KartDefinition KartFor(string characterId)
         {
             foreach (var m in characterKarts)
@@ -210,7 +187,9 @@ namespace MHK.Editor.Modding.Import
             return defaultKart;
         }
 
-        /// <summary>Fills the empty asset references with the SDK defaults (and the game's item box in the game project) and saves the settings when that changed them.</summary>
+        /// <summary>
+        /// Fills empty asset fields with the SDK's defaults and saves the settings when that changed something.
+        /// </summary>
         public void ApplyDefaultAssets()
         {
             if (!(Fill(ref itemBoxPrefab, SdkPaths.ItemBoxPrefab) | Fill(ref lightingSettings, SdkPaths.TrackLighting) |

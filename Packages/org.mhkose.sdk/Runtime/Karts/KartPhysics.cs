@@ -4,10 +4,7 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// MHK2 rigid-body kart (RwpVehicle 0x42c270): four ray-probed wheel contacts solved by a sequential-impulse solver on
-    /// top of a PhysX chassis. Remake deviations are documented on the fields and in work/mhk2/physics.md.
-    /// </summary>
+    /// <summary>Simulates how a kart drives, with a rigidbody chassis and four wheels that probe the ground.</summary>
     [RequireComponent(typeof(Rigidbody))]
     public partial class KartPhysics : MonoBehaviour
     {
@@ -23,53 +20,37 @@ namespace MHK.Karts
         [SerializeField] KartPhysicsProfile profile;
         [Tooltip("Layers the wheels can drive on.")]
         [SerializeField] LayerMask groundMask = ~0;
-        [Tooltip("Physics material of the chassis box (MHK2: bounce 0.1, slide 0.5, combine minimum).")]
+        [Tooltip("Physics material of the chassis box.")]
         [SerializeField] PhysicsMaterial chassisMaterial;
-        [Tooltip("Velocity-solver iterations for the wheel contacts.")]
+        [Tooltip("How often the wheel forces are solved per physics step. More is more accurate and slower.")]
         [SerializeField] int solverIterations = 8;
 
-        [Header("Handling (deliberate deviations from the decoded MHK2 vehicle code)")]
-        [Tooltip("Wheels within this distance of the ground get a speculative contact (no push, only stops the approach). " +
-                 "Prevents contact chatter of the very stiff MHK2 wheel springs at 60 Hz, which dropped grip on every bump.")]
+        [Header("Handling")]
+        [Tooltip("Distance in metres at which a wheel already counts as close to the ground. It keeps grip steady over bumps.")]
         [SerializeField] float contactMargin = 0.05f;
-        [Tooltip("Height (0 = ground contact, 1 = centre of mass) at which lateral tyre friction acts. The decoded model " +
-                 "applies it at the ground, so the grip (μ 2.0 to 2.2) exceeds the static roll-over limit (1.53) and karts " +
-                 "two-wheel in every fast corner. Raising the force point removes the roll moment (like WheelCollider.forceAppPointDistance).")]
+        [Tooltip("Height at which sideways grip acts, from 0 at the ground to 1 at the centre of mass. Low values make karts tip over in fast corners.")]
         [Range(0f, 1f)] [SerializeField] float lateralForceHeight = 1f;
-        [Tooltip("Static faces steeper than this (|normal.y| below it, 0.6 ≈ 53°) are walls for the chassis: it slides along " +
-                 "them without friction, as along MHK2's invisible walls, so a shallow hit turns the kart parallel instead of " +
-                 "dragging it round. Head-on hits still stop it. 0 = off.")]
+        [Tooltip("Surfaces steeper than this count as walls, and the chassis slides along them without friction. 1 is flat ground and 0 is vertical. 0 turns it off.")]
         [Range(0f, 1f)] [SerializeField] float wallMaxNormalY = 0.6f;
 
-        [Header("Ghost (intangible effects) / run over (flattened)")]
-        [Tooltip("Layers a ghost kart's chassis passes through entirely (other karts, dropped items).")]
+        [Header("Ghosts and flattened karts")]
+        [Tooltip("Layers a ghost kart passes through.")]
         [SerializeField] LayerMask ghostExcludeLayers = GameLayers.KartAndItemMask;
-        [Tooltip("Layers the chassis of a kart that can be run over (StatusEffectDefinition.runOver, flattened) passes " +
-                 "through: other karts.")]
+        [Tooltip("Layers that pass through a kart that can be driven over.")]
         [SerializeField] LayerMask runOverExcludeLayers = GameLayers.KartMask;
-        [Tooltip("After a ghost or run-over effect ends the kart stays passable while it still overlaps something it let " +
-                 "through, at most this long (s), so it never ends up stuck inside another kart or prop.")]
+        [Tooltip("Longest time in seconds a kart stays passable after such an effect while it still overlaps something.")]
         [SerializeField] float ghostExitTimeout = 3f;
 
         public LayerMask GroundMask => groundMask;
-        public PhysicsMaterial ChassisMaterial => chassisMaterial;
-        public int SolverIterations => solverIterations;
-        public float ContactMargin => contactMargin;
-        public float LateralForceHeight => lateralForceHeight;
-        public float WallMaxNormalY => wallMaxNormalY;
-        public LayerMask GhostExcludeLayers => ghostExcludeLayers;
-        public LayerMask RunOverExcludeLayers => runOverExcludeLayers;
-        public float GhostExitTimeout => ghostExitTimeout;
 
         public Rigidbody Body { get; private set; }
-        /// <summary>The chassis box (its footprint is what touches hazards that hit by model footprint).</summary>
         public BoxCollider Chassis => chassis;
         public bool IsGrounded { get; private set; }
         public bool JustLanded { get; private set; }
         public float ForwardSpeed { get; private set; }
-        /// <summary>Visual front-wheel angle in Unity convention (positive = right).</summary>
+        /// <summary>Angle of the front wheels in degrees, positive to the right.</summary>
         public float SteerAngle { get; private set; }
-        /// <summary>Commanded steering before wash-out, −1 (full left) … +1 (full right).</summary>
+        /// <summary>Steering from -1 for full left to 1 for full right, before it is reduced at speed.</summary>
         public float SteerCommand01 => profile != null && profile.maxSteeringAngle > 0f ? Mathf.Clamp(-steerCommandDeg / profile.maxSteeringAngle, -1f, 1f) : 0f;
         public float Rpm { get; private set; }
         public int Gear { get; private set; }
@@ -79,30 +60,26 @@ namespace MHK.Karts
         public float AirTime { get; private set; }
         public SurfaceKind Surface { get; private set; }
         public float LateralSlip { get; private set; }
-        /// <summary>Wheels touching the ground in the last step.</summary>
+        /// <summary>Number of wheels on the ground.</summary>
         public int ContactCount { get; private set; }
         internal bool OnAllWheels => ContactCount == WheelCount;
         public float SpeedKmh => ForwardSpeed * Units.KmhPerMs;
 
-        /// <summary>Engine class factor (MHK2 50/100/150cc = 0.9/1.1/1.3): diff ratio ÷ f, torque × f.</summary>
+        /// <summary>Engine power factor of the engine class.</summary>
         public float ClassFactor { get; set; } = 1.1f;
-        /// <summary>
-        /// Velocity scale of this kart (default <see cref="GlobalSpeedScale"/>): top speed and accelerations × s, so the
-        /// speed/time curve is the original one × s. Speed in original units = v ÷ s.
-        /// </summary>
+        /// <summary>Scales top speed and acceleration for the engine class.</summary>
         public float SpeedScale { get; set; } = 1f;
-        /// <summary>A world speed (m/s) in original MHK2 units (÷ <see cref="SpeedScale"/>), for MHK2 speed thresholds.</summary>
-        public float ToOriginalSpeed(float worldSpeed) => worldSpeed / Mathf.Max(MinSpeedScale, SpeedScale);
-        /// <summary>Forward speed in original MHK2 units (m/s ÷ <see cref="SpeedScale"/>), for MHK2 speed thresholds.</summary>
-        public float ForwardSpeedOriginal => ToOriginalSpeed(ForwardSpeed);
-        /// <summary>Largest rear-wheel lateral friction usage of the last step (0 = no side force, 1 = sliding).</summary>
-        public float RearGripUsage { get; private set; }
-        /// <summary>MHK2 skid energy: summed lateral slip speed of the touching wheels in original (unscaled) m/s.</summary>
-        public float SkidEnergy => ToOriginalSpeed(LateralSlip);
         /// <summary>
-        /// While true the body is moved externally (e.g. the molehill dig): <see cref="Step"/> applies no input, forces or
-        /// wheel queries, it clears the ground contact state and only updates <see cref="ForwardSpeed"/>.
+        /// Removes the speed scale of the engine class from a speed. Thresholds use this value so they fit every
+        /// class.
         /// </summary>
+        public float ToOriginalSpeed(float worldSpeed) => worldSpeed / Mathf.Max(MinSpeedScale, SpeedScale);
+        public float ForwardSpeedOriginal => ToOriginalSpeed(ForwardSpeed);
+        /// <summary>Share of the sideways grip the rear wheels use. At 1 they slide.</summary>
+        public float RearGripUsage { get; private set; }
+        /// <summary>Sideways sliding speed of all wheels added up, without the speed scale.</summary>
+        public float SkidEnergy => ToOriginalSpeed(LateralSlip);
+        /// <summary>Set while something else moves the kart. The physics step then applies no input or forces.</summary>
         public bool Suspended { get; set; }
 
         readonly Wheel[] wheels = new Wheel[WheelCount];
@@ -114,8 +91,7 @@ namespace MHK.Karts
         bool wasGrounded;
         bool boostOverspeed;
         BoxCollider chassis;
-        // The scene the kart's queries run in: the default one in races, a local physics scene when the ghost validation
-        // re-simulates a run (MHK.Validation). Taken at every step, as the kart can be moved between scenes.
+        /// <summary>Read again on every step, because the kart can be moved to another scene.</summary>
         PhysicsScene physicsScene;
 
         void Awake()
@@ -135,7 +111,7 @@ namespace MHK.Karts
 
         static Vector3 FromOriginal(Vector3 v) => new(v.z, v.y, v.x);
 
-        /// <summary>Chassis box of <paramref name="p"/> in kart space: centre and half extents (what <see cref="Chassis"/> gets).</summary>
+        /// <summary>Chassis box in the kart's space.</summary>
         public static void ChassisBox(KartPhysicsProfile p, out Vector3 centre, out Vector3 halfExtents)
         {
             centre = FromOriginal(p.chassisCollOffset);
@@ -181,7 +157,6 @@ namespace MHK.Karts
             }
         }
 
-        // Volume-weighted inertia of box + 4 wheel spheres about their volume centroid (0x4d5a40).
         void ComputeInertia(KartPhysicsProfile p, Vector3 half, Vector3 boxCentre)
         {
             var vols = new float[WheelCount + 1];
@@ -216,10 +191,7 @@ namespace MHK.Karts
             return new Vector3(r2, r2, r2);
         }
 
-        /// <summary>
-        /// Takes the inspector settings (ground mask, chassis material, solver and handling tweaks, pass-through layers) of
-        /// <paramref name="source"/>, for a kart built in code that must step exactly like the race kart prefab.
-        /// </summary>
+        /// <summary>Copies the Inspector settings of another kart, for a kart built in code that has to drive the same.</summary>
         public void CopySettings(KartPhysics source)
         {
             groundMask = source.groundMask;
@@ -234,10 +206,7 @@ namespace MHK.Karts
             if (profile != null) ApplyProfile();
         }
 
-        /// <summary>
-        /// Sets the input model's state after a <see cref="Teleport"/> to a recorded one (re-simulation): steering command
-        /// (as <see cref="SteerCommand01"/>) and the pedals fully on or off.
-        /// </summary>
+        /// <summary>Sets steering and pedals directly after a teleport to a recorded state.</summary>
         public void PrimeInput(float steerCommand01, bool throttle, bool brake)
         {
             if (profile == null) return;
@@ -249,7 +218,6 @@ namespace MHK.Karts
 
         internal event System.Action PoseCut;
 
-        // A portal keeps momentum, a respawn resets it. Neither should interpolate across the gap.
         internal void SnapPose(Vector3 position, Quaternion rotation)
         {
             if (kart != null) kart.Slipstream.Cut();
@@ -277,7 +245,7 @@ namespace MHK.Karts
             boostOverspeed = false;
         }
 
-        /// <summary>Height of the kart origin above flat ground when it stands on its wheels (lowest wheel bottom).</summary>
+        /// <summary>Height in metres of the kart origin above flat ground when it stands on its wheels.</summary>
         public float RestHeight
         {
             get
@@ -288,29 +256,21 @@ namespace MHK.Karts
             }
         }
 
-        /// <summary>
-        /// Teleports the kart onto the ground at <paramref name="point"/>: standing on its wheels on the surface with
-        /// <paramref name="normal"/>, facing <paramref name="forward"/> along it (start grid).
-        /// </summary>
+        /// <summary>Teleports the kart so it stands on its wheels at this point.</summary>
         public void PlaceOnGround(Vector3 point, Vector3 normal, Vector3 forward)
         {
             var along = Vector3.ProjectOnPlane(forward, normal);
             if (along.sqrMagnitude < 1e-4f) along = Vector3.ProjectOnPlane(transform.forward, normal);
-            // 1 cm above rest height: the wheels are in contact range at once, nothing starts inside the road.
             Teleport(point + normal * (RestHeight + 0.01f), Quaternion.LookRotation(along, normal));
         }
 
-        /// <summary>
-        /// One physics tick: input model, engine, forces, wheel contacts and the contact solver, then the post-step wheel
-        /// state. Called by <see cref="Kart"/> from FixedUpdate.
-        /// </summary>
+        /// <summary>Advances the kart by one physics tick.</summary>
         public void Step(in KartInput input, float h)
         {
             if (profile == null) return;
             physicsScene = gameObject.scene.GetPhysicsScene();
             UpdateIntangible(GhostKart || (effects != null && effects.GhostActive), h);
             UpdateHazardPassage(effects != null ? effects.Modifiers.hazardBurst : null, h);
-            // A ploughing kart lets other karts through like a flattened one.
             UpdateRunOver(effects != null && (effects.RunOverActive || effects.PloughActive), h);
             UpdatePropKnock(effects != null && !Suspended ? effects.PropKnockSpeed : 0f, h);
             if (Suspended)
@@ -345,7 +305,7 @@ namespace MHK.Karts
             for (var i = 0; i < wheels.Length; i++) wheels[i].onGround = false;
         }
 
-        // Per-wheel ground state of the last step, for tyre effects (skid marks, dust). 0 = FL, 1 = FR, 2 = RL, 3 = RR.
+        /// <summary>Wheels are numbered front left, front right, rear left, rear right.</summary>
         public bool WheelOnGround(int i) => wheels[i].onGround;
         public Vector3 WheelContactPoint(int i) => wheels[i].point;
         public Vector3 WheelContactNormal(int i) => wheels[i].normal;

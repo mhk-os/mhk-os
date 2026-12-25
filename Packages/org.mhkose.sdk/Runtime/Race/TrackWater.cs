@@ -10,18 +10,7 @@ using UnityEngine.Rendering;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// HD water of the running race where the graphics options show it (<see cref="GraphicsQuality.HdWater"/>, the
-    /// Medium and High presets). Every MHK/Lit water material of the loaded track (by name, see
-    /// <see cref="IsWaterBody"/>) is swapped on its renderers for a copy drawn with <see cref="GameConfig.waterShader"/>.
-    /// That shader (MHK/Water) draws waves with sky reflection and sun highlights over the original's average colour,
-    /// so none of the old water's texture shows through. Opaque and alpha-blended water also fades with the depth below
-    /// it, with foam at the shores (<see cref="FadeByDepth"/>) that keeps to a narrow band on narrow water
-    /// (<see cref="NarrowFoam"/>). Other blending stays as the original had it. Medium draws one wave layer
-    /// (<see cref="MHKLitIds.DetailCut"/>). Without HD water the track keeps its own water, and a change of the option
-    /// during the race (<see cref="Refresh"/>) swaps or restores it. Sky domes keep theirs. The race's end puts the
-    /// originals back and frees the copies. Without the shader in the config the water stays as the track made it.
-    /// </summary>
+    /// <summary>Replaces the track's water with HD water while the graphics options ask for it. Water is recognised by the names of materials and textures.</summary>
     public static partial class TrackWater
     {
         static readonly int WaveMap = Shader.PropertyToID("_WaveMap");
@@ -31,21 +20,17 @@ namespace MHK.Race
         static readonly int FoamDepth = Shader.PropertyToID("_FoamDepth");
         static readonly int FoamWidthScale = Shader.PropertyToID("_FoamWidthScale");
         static readonly int MaskId = Shader.PropertyToID("_MHKWaterMaskId");
-        // Depth-faded water draws right after the opaque geometry and before the other see-through things.
         const int WaterQueue = (int)RenderQueue.GeometryLast + 1;
-        // Lava and magma are not water, though the wet look leaves them out by the same names.
         static readonly Regex LavaName = new("lava|magma", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        // Config of the running race (null when there is none) and whether its water is swapped. Then the renderers
-        // swapped with their materials before and the HD ones they got, and the copies.
         [AutoStaticsCleanup] static GameConfig race;
         [AutoStaticsCleanup] static bool shown;
         [AutoStaticsCleanup] static readonly List<(Renderer renderer, Material[] materials, Material[] hd)> swapped = new();
         [AutoStaticsCleanup] static readonly List<Material> copies = new();
 
         /// <summary>
-        /// Starts the race's water, HD water when the graphics options show it. Call after the variant's overlays loaded
-        /// and before <see cref="TrackWeather.Begin"/> (which then leaves the HD water alone) and the sky domes are prepared.
+        /// Call this after the overlays have loaded and before <see cref="TrackWeather.Begin"/> and
+        /// <see cref="WorldSkyDome.Apply"/>.
         /// </summary>
         public static void Begin(GameConfig config)
         {
@@ -54,18 +39,13 @@ namespace MHK.Race
             Refresh();
         }
 
-        /// <summary>Ends the race's HD water. The track's own water materials are back and the copies freed.</summary>
         public static void End()
         {
             race = null;
             Restore();
         }
 
-        /// <summary>
-        /// Matches the running race's water to the graphics options (<see cref="GraphicsQuality.Apply"/> calls it on every
-        /// change). It shows HD water when they ask for it, else the track's own water, which <see cref="TrackWeather"/>
-        /// dries again in a wet race. Nothing happens outside a race.
-        /// </summary>
+        /// <summary>Matches the water to the graphics options. Call it whenever they change. Does nothing outside a race.</summary>
         public static void Refresh()
         {
             if (race == null || shown == GraphicsQuality.HdWater) return;
@@ -118,11 +98,6 @@ namespace MHK.Race
             }
         }
 
-        // Foam gathers where the bottom lies less than _FoamDepth deep. Track banks shelve about 1 in 7, so the band is
-        // some 3.5 m wide at each shore. That suits lakes but covers most of a narrow river. Water narrower than the
-        // reference width (_FoamDepth / (BankSlope × ShoreFoamShare), 70 m at the default 0.5 m) gets a copy of its HD
-        // material whose _FoamWidthScale (width / reference, in steps of 1/FoamScaleSteps) leaves a band of 5% of the
-        // width at each shore. Wider water and water of unknown width keep the shared copy.
         const float BankSlope = 1f / 7f;
         const float ShoreFoamShare = 0.05f;
         const int FoamScaleSteps = 20;
@@ -152,18 +127,13 @@ namespace MHK.Race
             }
         }
 
-        // Largest side of the width mask (texels) and its finest texel (m).
         const int MaskTexels = 1024;
         const float MaskMinTexel = 0.25f;
 
-        // The width (m) of each renderer's water, estimated once per track as 2 × area / shore length (about w for a river
-        // of width w). The track meshes keep no CPU copy, so the GPU draws the water submeshes from above into a mask
-        // (MHK/Water's WaterMask pass, 1 render and 1 readback) with each renderer's number. Opaque geometry over the
-        // water's area draws into it as well, as no water, and the depth test keeps the topmost surface. So only the water
-        // in sight counts and a sea plane under the land gets its coast as shore. Area counts a renderer's texels and shore
-        // counts their edges to texels without water, so seams between water renderers are no shore. Texel edges overstate
-        // a slanted shore, which π/4 evens out over all directions. A renderer that is hidden or has no shore in the mask
-        // gets no width.
+        /// <summary>
+        /// Estimates the width in metres of each renderer's water by drawing it from above into a mask. Water that is hidden
+        /// or has no shore gets no entry.
+        /// </summary>
         static Dictionary<Renderer, float> WaterWidths(List<(MeshRenderer renderer, Material[] hd, List<int> slots)> water,
             List<MeshRenderer> land)
         {
@@ -180,7 +150,6 @@ namespace MHK.Race
             var texel = Mathf.Max(Mathf.Max(bounds.size.x, bounds.size.z) / MaskTexels, MaskMinTexel);
             var cols = Mathf.Max(1, Mathf.CeilToInt(bounds.size.x / texel));
             var rows = Mathf.Max(1, Mathf.CeilToInt(bounds.size.z / texel));
-            // Straight down from above the highest cover with x along world x and y along world z.
             var eye = new Vector3(bounds.center.x, top + 1f, bounds.center.z);
             var view = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
                 Matrix4x4.TRS(eye, Quaternion.LookRotation(Vector3.down, Vector3.forward), Vector3.one).inverse;
@@ -224,9 +193,6 @@ namespace MHK.Race
             return widths;
         }
 
-        // The opaque submeshes (not alpha clipped) that may hide some of the water from above. These are those of other
-        // renderers over the water's area and the other submeshes of the water's own renderers. top is the highest of
-        // them and the water.
         static List<(Renderer renderer, int slot)> Covers(List<(MeshRenderer renderer, Material[] hd, List<int> slots)> drawn,
             List<MeshRenderer> land, Bounds water, out float top)
         {
@@ -261,7 +227,6 @@ namespace MHK.Race
         static bool Opaque(Material m) =>
             m != null && m.renderQueue < (int)RenderQueue.AlphaTest && !m.IsKeywordEnabled(MHKLitIds.AlphaTestKeyword);
 
-        // Each renderer number's width (m) from the mask, 0 when it has no area or no shore there.
         static float[] MaskWidths(NativeArray<Color32> mask, int cols, int rows, int count, float texel)
         {
             var area = new long[count + 1];
@@ -286,13 +251,11 @@ namespace MHK.Race
             return widths;
         }
 
-        // The renderer number a mask texel holds, 0 without water.
         static int MaskValue(NativeArray<Color32> mask, int k) => mask[k].r | mask[k].g << 8;
 
         /// <summary>
-        /// A water body's material: MHK/Lit, fogged (not a sky) and not self-lit (not an effect), named water but not lava
-        /// (<see cref="TrackWeather.HasWaterName"/>). A frame-animated texture named water on a material named otherwise is
-        /// an effect, such as MHK 3 UFO's force fields.
+        /// Whether a material shows water. A flipbook texture named like water on a material with another name is an effect
+        /// and does not count.
         /// </summary>
         static bool IsWaterBody(Material m)
         {
@@ -320,7 +283,6 @@ namespace MHK.Race
                 hd.SetVector(MHKLitIds.Flipbook, m.GetVector(MHKLitIds.Flipbook));
             }
             if (waves != null) hd.SetTexture(WaveMap, waves);
-            // Only the HD water shows, over the old texture's average colour. Waterfalls and walls keep the texture.
             hd.SetFloat(Detail, 0f);
             hd.SetFloat(MHKLitIds.Fog, m.GetFloat(MHKLitIds.Fog));
             foreach (var id in new[] { MHKLitIds.SrcBlend, MHKLitIds.DstBlend, MHKLitIds.ZWrite, MHKLitIds.Cull })
@@ -335,9 +297,10 @@ namespace MHK.Race
             return hd;
         }
 
-        // The water fades with the depth below it (MHK/Water _DepthFade), which the camera depth texture tells. The texture
-        // must not hold the water itself, so the water draws after the opaque geometry and blends its colour premultiplied.
-        // An opaque original ignores its texture's alpha.
+        /// <summary>
+        /// Makes the water fade with its depth. It must draw after the opaque geometry, because the depth texture it reads
+        /// must not contain the water itself.
+        /// </summary>
         static void FadeByDepth(Material hd, bool opaque)
         {
             hd.SetFloat(DepthFade, 1f);
@@ -348,8 +311,6 @@ namespace MHK.Race
             hd.SetOverrideTag("RenderType", "Transparent");
         }
 
-        // Puts back the materials of the renderers still showing their HD water (TrackWeather's end may have put the
-        // track's own back already) and frees the copies.
         static void Restore()
         {
             shown = false;

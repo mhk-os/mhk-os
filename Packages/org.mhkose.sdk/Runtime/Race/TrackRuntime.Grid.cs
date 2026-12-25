@@ -17,8 +17,7 @@ namespace MHK.Race
         const float ExtraGridTangentSmoothing = 4f;
 
         /// <summary>
-        /// Start slot <paramref name="index"/> as authored. More racers than slots continue the grid behind its rearmost
-        /// slot (along the main line through bends), no slots: a grid generated behind the finish line. Use
+        /// Pose of a start slot. When there are more racers than slots the grid continues behind the last one. Use
         /// <see cref="FindGridGround"/> to put a kart on the road there.
         /// </summary>
         public Pose GetGridPose(int index)
@@ -33,11 +32,7 @@ namespace MHK.Race
             return new Pose(transform.position, transform.rotation);
         }
 
-        /// <summary>
-        /// Start slot <paramref name="index"/> of a race on an arena (its circuit course,
-        /// <see cref="Modding.TrackOptionRules.circuit"/>). Its authored slots are battle spawns spread over the floor, so
-        /// races use the grid generated behind the finish line of the main line instead, the same as a track without slots.
-        /// </summary>
+        /// <summary>Start pose for a race on a battle arena. Its slots are spread over the floor, so the grid is generated behind the finish line.</summary>
         public Pose GetRaceGridPose(int index) => HasMainPath ? FallbackGridPose(index) : GetGridPose(index);
 
         Pose FallbackGridPose(int index)
@@ -51,8 +46,6 @@ namespace MHK.Race
             return new Pose(p + Vector3.up * FallbackGridLift, Quaternion.LookRotation(fwd, Vector3.up));
         }
 
-        // Rows continue backwards from the rearmost slot at the grid's own spacing, alternating between its two columns:
-        // along the main line when there is one (up to 50 karts reach well into the bend before the grid), else straight.
         Pose ExtraGridPose(int extra)
         {
             var pole = startGrid[0];
@@ -69,7 +62,6 @@ namespace MHK.Race
             return new Pose(p, Quaternion.LookRotation(fwd, Vector3.up));
         }
 
-        // back metres behind the rearmost slot along the main line, at the column's offset from the line (kept on the road).
         Pose LineGridPose(Transform rear, Transform column, float back)
         {
             var path = MainPath;

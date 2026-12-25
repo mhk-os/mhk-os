@@ -1,9 +1,9 @@
 namespace MHK.Karts
 {
-    /// <summary>Anything that controls a kart. Called once per physics tick before the simulation step.</summary>
+    /// <summary>Anything that controls a kart.</summary>
     public interface IKartDriver
     {
-        /// <summary>Writes this tick's controls of <paramref name="kart"/> into <paramref name="input"/>.</summary>
+        /// <summary>Called once per physics tick, before the kart moves.</summary>
         void UpdateInput(Kart kart, ref KartInput input);
     }
 }

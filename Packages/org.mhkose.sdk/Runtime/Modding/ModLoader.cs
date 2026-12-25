@@ -9,12 +9,8 @@ using UnityEngine.Experimental.Rendering;
 namespace MHK.Modding
 {
     /// <summary>
-    /// Discovers content packs and registers the enabled ones in load order: the game's own packs (built-in catalog,
-    /// always on, always lowest), the game's base content <see cref="CorePackId"/> (shipped like a mod, always on, right
-    /// above them), then editor project packs and mods (folders, zips and <c>.mhkmod</c> files in the dev mods folders,
-    /// the user mods folder and <see cref="ShippedFolder"/>) from the bottom of the load order up, so a mod higher in
-    /// the order replaces definitions with the same id. A mod built for another mod API level, or whose files or content
-    /// fail to load or register, is left out for the session (<see cref="ProblemOf"/>), the others load as usual.
+    /// Finds the installed mods and loads the enabled ones on top of the game's content. A mod that fails to load is
+    /// skipped, and <see cref="ProblemOf"/> says why.
     /// </summary>
     public static partial class ModLoader
     {
@@ -23,8 +19,7 @@ namespace MHK.Modding
         public const string BuiltinCatalogResource = "BuiltinContent";
 
         /// <summary>
-        /// Pack id of the game's base content. It ships with the game in <see cref="ShippedFolder"/> like a mod, but it is
-        /// part of the game: always loaded below every mod, never disabled, reordered or listed in the Mods screen.
+        /// Pack id of the game's base content. It ships as a mod, but it always loads below the others and can't be disabled.
         /// </summary>
         public const string CorePackId = "core";
 
@@ -35,42 +30,37 @@ namespace MHK.Modding
         [AutoStaticsCleanup] static readonly List<ContentPack> available = new();
 
         /// <summary>
-        /// Editor only: project packs to load like installed mods (the shipped base content, plus the project's own mods
-        /// with "Load Project Mods in Play Mode"), replacing an installed mod with the same pack id. Null in players. Set
-        /// by the editor, so it survives play-mode entry.
+        /// Project packs to load like installed mods. They win over an installed mod with the same id. Set by the editor, null
+        /// in builds.
         /// </summary>
         [NoAutoStaticsCleanup] public static Func<IEnumerable<ContentPack>> EditorProjectPacks { get; set; }
 
         /// <summary>
-        /// Editor only: extra folders with built mods (MHK ▸ Modding ▸ Dev Mods Folders), searched before the user folder
-        /// so a fresh build wins over an installed copy of the same pack. Null in players. Set by the editor.
+        /// Extra folders with built mods, searched before the user folder. Set by the editor, null in builds.
         /// </summary>
         [NoAutoStaticsCleanup] public static Func<IEnumerable<string>> EditorModFolders { get; set; }
 
         /// <summary>
-        /// Every mod found by the last <see cref="LoadAll"/>, enabled or disabled, in load order: first = highest priority
-        /// (the Mods screen). The game's own packs and <see cref="CorePackId"/> are not listed. A disabled, incompatible or
-        /// failed bundled mod is a stand-in that only carries its metadata and logo.
+        /// Every installed mod with the highest priority first, without the base content. Mods that aren't loaded only have
+        /// their title, logo and similar details.
         /// </summary>
         public static IReadOnlyList<ContentPack> AvailablePacks => available;
 
-        /// <summary><see cref="AvailablePacks"/> and the base content below them: every pack loaded from the project or from files.</summary>
+        /// <summary><see cref="AvailablePacks"/> followed by the base content.</summary>
         internal static IReadOnlyList<ContentPack> OrderedPacks => ordered;
 
-        /// <summary>Whether <paramref name="pack"/> is the game's base content (<see cref="CorePackId"/>), not a mod.</summary>
         public static bool IsCore(ContentPack pack) => pack != null && string.Equals(pack.packId, CorePackId, StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>Whether <paramref name="scenePath"/> comes from a loaded mod scene bundle (load it with SceneManager, not as a project scene).</summary>
+        /// <summary>True if the scene comes from a loaded mod bundle. The editor must load it through SceneManager.</summary>
         public static bool IsBundleScene(string scenePath) => bundleScenes.Contains(scenePath);
 
-        // Bundles of the previous play session must be unloaded, not just forgotten, or they cannot load again.
+        /// <summary>Unity can't load a bundle again while the one from the last play session is still loaded.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void UnloadPreviousSession() => UnloadExternal();
 
         /// <summary>
-        /// Loads the game's own packs and base content, then every mod not in <paramref name="disabledPackIds"/> into
-        /// <paramref name="registry"/>, in the load order <paramref name="order"/> (pack ids, first = highest, see
-        /// <see cref="ModOrder"/>). Both lists ignore <see cref="CorePackId"/>.
+        /// Loads the game's content and every enabled mod into <paramref name="registry"/>. <paramref name="order"/> lists
+        /// pack ids with the highest priority first.
         /// </summary>
         public static void LoadAll(ContentRegistry registry, ICollection<string> disabledPackIds = null, IReadOnlyList<string> order = null)
         {
@@ -93,7 +83,7 @@ namespace MHK.Modding
             RegisterMods(registry, disabledPackIds);
         }
 
-        /// <summary>Unloads every mod bundle and the stand-ins of disabled mods, after restoring the references resolved into the game's own packs.</summary>
+        /// <summary>Unloads every mod and undoes the changes mods made to the game's packs.</summary>
         public static void UnloadExternal()
         {
             ContentReferenceResolver.RestoreRecorded();
@@ -108,8 +98,7 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Points the definition references of the game's own and project packs back at the original definitions (the
-        /// editor calls it when play mode ends, so project assets never keep a mod's replacement).
+        /// Undoes the changes mods made to project assets. The editor calls it when play mode ends.
         /// </summary>
         public static void RestoreResolvedReferences() => ContentReferenceResolver.RestoreRecorded();
 
@@ -150,9 +139,7 @@ namespace MHK.Modding
             }
         }
 
-        // A disabled or incompatible mod's bundle is unloaded right away: only a metadata stand-in stays for the Mods
-        // screen. A file named like a pack already loaded from a bundle is skipped, a second copy of a loaded bundle cannot
-        // load (Unity logs an error). folderOf gets the folder of each enabled pack's content bundle, where its scene bundle must be.
+        /// <summary>Skips a second copy of a mod by its file name, because Unity can't load the same bundle twice.</summary>
         static void AddExternalPacks(List<ContentPack> packs, List<string> sceneBundles, ICollection<string> disabledPackIds)
         {
             var bundleFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -174,7 +161,6 @@ namespace MHK.Modding
             }
         }
 
-        // A bundle that does not load is listed as a failed mod named like its file.
         static void AddBundle(string file, string name, List<ContentPack> packs, ICollection<string> disabledPackIds)
         {
             AssetBundle bundle = null;
@@ -267,7 +253,7 @@ namespace MHK.Modding
             return s;
         }
 
-        // A GPU copy: the source texture goes with its bundle and is not readable.
+        /// <summary>Copies on the GPU, because the source isn't readable and is unloaded with its bundle.</summary>
         static Texture2D CopyTexture(Texture2D source)
         {
             if (source == null || SystemInfo.copyTextureSupport == UnityEngine.Rendering.CopyTextureSupport.None) return null;
@@ -293,8 +279,10 @@ namespace MHK.Modding
             standIns.Clear();
         }
 
-        // Scene bundles of enabled mods stay loaded so the race can load their scenes by path. They load from the top of
-        // the load order down: a scene path a higher mod already provides is left to it. A mod whose scene bundle fails is dropped.
+        /// <summary>
+        /// Goes from the highest priority down, so a scene path is taken by the first mod that has it. The bundles stay loaded
+        /// because races load their scenes by path.
+        /// </summary>
         static void LoadSceneBundles(List<string> files)
         {
             for (var i = 0; i < ordered.Count; i++)

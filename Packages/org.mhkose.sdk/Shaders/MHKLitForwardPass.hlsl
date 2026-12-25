@@ -6,7 +6,6 @@
 #include "MHKWet.hlsl"
 #include "MHKViewFog.hlsl"
 
-// Share of the lightning flash reaching covered surfaces (the wet cover map: tunnels, under roofs).
 #define MHK_FLASH_COVERED 0.15
 
 struct Attributes
@@ -61,9 +60,6 @@ half3 MHKLambert(Light l, half3 n)
     return l.color * (saturate(dot(n, l.direction)) * l.distanceAttenuation * l.shadowAttenuation);
 }
 
-// URP binds no SH for lightmapped renderers and baked track probes hold baked light (only their occlusion is wanted),
-// so baked surfaces, and all objects while baked probes are loaded, use the ambient cube. BakedIndirectLighting scenes
-// use the colour lightmap (static) or the probes (everything else) instead.
 half3 MHKAmbient(Varyings i, half3 n)
 {
     bool bakedIndirect = MHK_ON(_MHKBakedIndirect.x);
@@ -89,8 +85,6 @@ half4 MHKShadowMask(Varyings i)
     #endif
 }
 
-// Realtime sun shadow combined with the baked one (shadowmask or probe occlusion) by min, so an overlap never darkens
-// twice. _RECEIVE_SHADOWS_OFF drops only the realtime part, _IGNORE_SUN_SHADOWS drops both.
 Light MHKMainLight(Varyings i, half4 shadowMask)
 {
     Light light = GetMainLight();
@@ -111,8 +105,6 @@ void MHKAddLight(Light l, half3 n, MHKWetSurface wet, bool highlights, inout hal
     if (highlights) specular += MHKWetSpecular(l, n, wet);
 }
 
-// Lambert of the additional lights into light and, on a wet surface, their highlights into specular (not on the Low
-// graphics tier: one pow per light and fragment).
 void MHKAddAdditionalLights(Varyings i, half3 n, half4 shadowMask, MHKWetSurface wet, inout half3 light, inout half3 specular)
 {
     #if defined(_ADDITIONAL_LIGHTS)
@@ -152,9 +144,6 @@ float3 MHKMeltHash(float3 p)
     return frac((p.xxy + p.yxx) * p.zyx);
 }
 
-// One layer of boiling bubbles in melt-local cells: each cell may hold a bubble at a random spot that swells, holds
-// and pops on its own random cycle. A bubble stays inside its cell, so only that cell is evaluated. x = bubble film
-// (brighter rim), y = specular glint.
 half2 MHKMeltBubbles(float3 p, float time)
 {
     float3 cell = floor(p);
@@ -163,7 +152,6 @@ half2 MHKMeltBubbles(float3 p, float time)
     float life = frac(time / (0.55 + 0.75 * g.x) + g.y);
     float maxRadius = 0.22 + 0.2 * g.z;
     float3 centre = 0.5 + (h - 0.5) * (1.0 - 2.0 * maxRadius);
-    // Swell, then burst slightly wider while fading; a fifth of the cells stay empty.
     float radius = maxRadius * (smoothstep(0.0, 0.7, life) + 0.15 * smoothstep(0.82, 1.0, life));
     half alive = step(0.2, h.x) * smoothstep(0.0, 0.08, life) * (1.0 - smoothstep(0.82, 0.95, life));
     float3 offset = p - cell - centre;
@@ -175,10 +163,6 @@ half2 MHKMeltBubbles(float3 p, float time)
     return half2(disc * 0.25 + rim * 0.75, glint) * alive;
 }
 
-// Shading normal: the vertex normal, or the face's own normal where the vertex normal is broken. Ground meshes of some
-// ported tracks (MHK Extra Docklands, MHK 2 Island) carry normals lying flat in the road or pointing down, the originals
-// never lit them; the sun, the headlights and the wet look then miss the road. The face normal is the one of the drawn
-// side (facing the camera). Normals within 60° of it keep their smooth shading, beyond 75° the face's replaces them.
 half3 MHKShadingNormal(float3 positionWS, half3 n)
 {
     float3 face = cross(ddy(positionWS), ddx(positionWS));
@@ -197,8 +181,6 @@ half4 frag(Varyings i) : SV_Target
     half3 light = MHKAmbient(i, n) + MHKLambert(mainLight, n);
     half3 specular = 0;
     MHKAddAdditionalLights(i, n, shadowMask, wet, light, specular);
-    // The lightning flash lights everything outdoors (under cover only a glimmer); self-illuminated surfaces only
-    // brighten with it when unfogged (sky domes). The wet look's cover share serves where it was taken.
     half3 flash = _MHKFlash.rgb;
     UNITY_BRANCH
     if (any(flash > 0.0))
@@ -232,12 +214,10 @@ half4 frag(Varyings i) : SV_Target
         rim *= rim;
         half water = _MeltOrigin.w * _MeltWater.a;
         col = lerp(col, _MeltWater.rgb, saturate(water * (0.3 + 0.3 * rim)));
-        // Bubble films read clearly over the thin sheen; a sheen with zero strength has no bubbles either.
         half bubbleStrength = _MeltOrigin.w * saturate(_MeltWater.a * 2.0);
         col = lerp(col, _MeltWater.rgb, saturate(bubbles.x * bubbleStrength * 0.85)) + bubbles.y * bubbleStrength * 0.5;
     }
     col = MHKGlitchColor(col, i.positionCS, i.positionWS);
-    // An additive glow (_DstBlend One) fades out at the end of the fog, where its colour would light the fog up.
     half3 fogged = _DstBlend == 1.0 ? MixFog(col, i.fogFactor) * (1.0 - MHKViewFog(i.positionWS)) : MHKMixFog(col, i.fogFactor, i.positionWS);
     col = lerp(col, fogged, _Fog);
     return half4(col, tex.a * _Tint.a);

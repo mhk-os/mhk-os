@@ -186,9 +186,9 @@ namespace MHK.Tests
             var remote = kart.GetComponent<RemoteKart>();
             var other = Spawn(0).GetComponent<RemoteKart>();
             Receive(remote, Pose(90, 9), 92);
-            Receive(remote, Pose(94, 9.4f), 95); // tick 92 lost
+            Receive(remote, Pose(94, 9.4f), 95);
             Receive(remote, Pose(98, 9.8f), 99);
-            Receive(remote, Pose(96, 55), 100); // late
+            Receive(remote, Pose(96, 55), 100);
             Step(remote, 101);
             Assert.That(kart.Progress.RaceDistance, Is.EqualTo(9.5f).Within(0.001f));
             Assert.That(kart.Physics.ForwardSpeed, Is.EqualTo(6f).Within(0.001f));

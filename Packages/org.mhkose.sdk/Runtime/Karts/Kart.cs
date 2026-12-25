@@ -9,7 +9,10 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>Kart root: feeds the driver's input to the physics each tick and owns race identity, health and respawning.</summary>
+    /// <summary>
+    /// Root component of a kart. It passes the driver's input to the physics and handles health, respawns and
+    /// elimination.
+    /// </summary>
     [RequireComponent(typeof(KartPhysics), typeof(KartEffects), typeof(PowerupInventory))]
     [RequireComponent(typeof(RacerProgress))]
     public partial class Kart : MonoBehaviour, IKartView
@@ -31,37 +34,21 @@ namespace MHK.Karts
         public string DisplayName => Setup != null && !string.IsNullOrEmpty(Setup.displayName) ? Setup.displayName : Character != null ? Character.DisplayName : name;
 
         public IKartDriver Driver { get; set; }
-        /// <summary>When false the kart ignores its driver (countdown, after finishing for humans until AI takes over).</summary>
+        /// <summary>When false the kart ignores its driver.</summary>
         public bool ControlsEnabled { get; set; }
         /// <summary>
-        /// Another online racer's kart, or an AI kart another client hosts: a kinematic stand-in that follows the received
-        /// states (<see cref="Online.RemoteKart"/>). It runs no driver, physics step, items or respawns here; its client
-        /// simulates it.
+        /// True for a kart that another client simulates in an online race. It only follows the received state.
         /// </summary>
         public bool IsRemote { get; private set; }
         public KartInput CurrentInput => input;
-        /// <summary>
-        /// The input the physics stepped with in the last tick: the driver's, after the countdown / effects locks
-        /// (recorded by time-trial ghosts for a future re-simulation).
-        /// </summary>
+        /// <summary>Input the physics used in the last tick, after effects and the countdown have changed it.</summary>
         public KartInput EffectiveInput { get; private set; }
-        /// <summary>
-        /// The headlights are on (<see cref="SetHeadlights"/>): off after spawning until the race switches them on, the
-        /// player toggles them with the Headlights key or touch button. Sent online and recorded by ghosts.
-        /// </summary>
         public bool Headlights { get; private set; }
 
-        /// <summary>
-        /// Forward speed as a share of the kart's <see cref="NormalTopSpeed"/>: 0 standing, 1 at full throttle on flat
-        /// road, above 1 boosted or downhill.
-        /// </summary>
+        /// <summary>Forward speed as a share of the normal top speed. Above 1 while boosted or downhill.</summary>
         public float SpeedFraction => Physics != null ? Physics.ForwardSpeed / NormalTopSpeed : 0f;
 
-        /// <summary>
-        /// Top speed (m/s) at full throttle on flat road without effects (<see cref="KartPhysics.FlatTopSpeed"/> of the
-        /// kart's profile, engine class, speed scale and <see cref="GameConfig.driveTorqueScale"/>), recomputed only
-        /// when one of them changes. At least 1.
-        /// </summary>
+        /// <summary>Top speed in metres per second at full throttle on a flat road without effects.</summary>
         public float NormalTopSpeed
         {
             get
@@ -84,10 +71,7 @@ namespace MHK.Karts
         KartPhysicsProfile topSpeedProfile;
         float topSpeedClass, topSpeedScale, topSpeedTorque, normalTopSpeed = 1f;
 
-        /// <summary>
-        /// Extra horizontal field of view (degrees) of the active boost effects for the race camera: the largest
-        /// <see cref="StatusEffectDefinition.cameraFovBoost"/> × the kart's <see cref="SpeedFraction"/> (at most 1).
-        /// </summary>
+        /// <summary>Extra horizontal field of view in degrees from boosts. It grows with speed.</summary>
         public float CameraFovBoost
         {
             get
@@ -100,7 +84,6 @@ namespace MHK.Karts
             }
         }
 
-        // IKartView: what the visuals and the race camera read (a replayed ghost provides the same from its recording).
         bool IKartView.RaceOver => !IsGhost && (Progress.Finished || Eliminated);
         float IKartView.SteerAngle => Physics.SteerAngle;
         float IKartView.SteerCommand01 => Physics.SteerCommand01;
@@ -112,7 +95,7 @@ namespace MHK.Karts
         float IKartView.ScaleMultiplier => Effects.ScaleMultiplier;
         float IKartView.VerticalScale => Effects.VerticalScale;
         float IKartView.Opacity => (IsGhost ? Mathf.Min(Effects.Opacity, GameRoot.Instance.Config.ghostKartOpacity) : Effects.Opacity) * LeaveFade;
-        /// <summary>Set to 0 to fade the kart out as it leaves the track: an online racer that left, a kart knocked out of Last Man Standing.</summary>
+        /// <summary>Set to 0 to fade out a kart that leaves the track.</summary>
         internal float LeaveFade { get; set; } = 1f;
         bool IKartView.Burned => Effects.Burned;
         Color IKartView.ModelTint => Effects.ModelTint;
@@ -125,26 +108,14 @@ namespace MHK.Karts
         public event Action<Kart> Respawned;
         public event Action<Kart, Collision> Collided;
 
-        /// <summary>
-        /// Thunder health (0..GameConfig.maxHealth). Hits by other karts cost health (those of ghost karts excepted), but
-        /// only battles eliminate karts at 0.
-        /// </summary>
+        /// <summary>Karts are only knocked out at 0 in battles.</summary>
         public int Health { get; private set; }
-        /// <summary>
-        /// Knocked out of a battle or of Last Man Standing. Items and hits leave such a kart alone and it stays parked
-        /// without respawns, unless it drives on as a ghost (<see cref="IsGhost"/>).
-        /// </summary>
+        /// <summary>Knocked out of a battle or Last Man Standing. The kart stays parked unless it drives on as a ghost.</summary>
         public bool Eliminated { get; private set; }
 
         /// <summary>
-        /// An eliminated kart that drives on as a ghost (online battles and Last Man Standing). <see cref="Eliminated"/>
-        /// stays true, so the rules and the ranking still count it as out. Setting it after <see cref="Eliminate"/> gives
-        /// the controls back and lets the losing pose finish. The kart then respawns as usual, draws see-through
-        /// (<see cref="GameConfig.ghostKartOpacity"/>) and passes through other karts and movable props
-        /// (<see cref="KartPhysics.Intangible"/>), while the track still holds it. Items and hostile effects of other karts
-        /// leave it alone and homing items never pick it. Its own items work, item boxes give it only light powerups
-        /// (<see cref="PowerupRoller.RollGhost"/>), and its hits on other karts land but cost them no health. Clearing it
-        /// parks an eliminated kart again.
+        /// Lets an eliminated kart drive on. It is see-through, passes through other karts and cannot be hit, and its
+        /// own hits cost no health. The rules still count it as out.
         /// </summary>
         public bool IsGhost
         {
@@ -166,14 +137,12 @@ namespace MHK.Karts
         bool isGhost;
 
         [AutoStaticsCleanup] static readonly List<Kart> all = new();
-        /// <summary>All karts currently active in the scene.</summary>
         public static IReadOnlyList<Kart> All => all;
 
         KartInput input;
         bool respawnRequested;
         float respawnCooldown;
-        // Powerup uses (PowerupContext.usage) that already cost this kart health, the oldest overwritten first. Ids only
-        // grow, so a slot never matches a newer use; 32 covers every use still able to hit (hazards lying around included).
+        /// <summary>Has to cover every powerup use that can still hit, including hazards lying on the track.</summary>
         const int DamagedUsageMemory = 32;
         readonly int[] damagedUsages = new int[DamagedUsageMemory];
         int nextDamagedUsage;
@@ -189,7 +158,7 @@ namespace MHK.Karts
         void OnEnable() => all.Add(this);
         void OnDisable() => all.Remove(this);
 
-        /// <summary>The kart <paramref name="c"/> belongs to (its rigidbody's kart, else a Kart above it), or null.</summary>
+        /// <summary>Null when the collider does not belong to a kart.</summary>
         public static Kart FromCollider(Collider c)
         {
             if (c == null) return null;
@@ -200,7 +169,7 @@ namespace MHK.Karts
 
         public KartSlipstream Slipstream { get; } = new();
 
-        /// <summary>Configures identity and attaches visuals. Called once by <see cref="RaceManager"/> after instantiation.</summary>
+        /// <summary>Called once by the race after the kart is created.</summary>
         public void Initialize(int racerIndex, RacerSetup setup, CharacterDefinition character, KartDefinition kartDef, KartPhysicsProfile physicsProfile)
         {
             RacerIndex = racerIndex;
@@ -227,8 +196,10 @@ namespace MHK.Karts
             CheckRespawnTriggers(effective);
         }
 
-        // The player's Headlights key or touch button toggles them at any time, except while the race is paused. Polled
-        // per frame like the camera key: the driver's UpdateInput also runs as a probe and would lose presses.
+        /// <summary>
+        /// The headlights key is read here, because the driver's input is also polled as a probe and would lose
+        /// presses.
+        /// </summary>
         void Update()
         {
             if (IsRemote || Driver is not Input.PlayerKartDriver player || !player.HeadlightsPressed()) return;
@@ -236,7 +207,6 @@ namespace MHK.Karts
             if (race == null || !race.Paused) SetHeadlights(!Headlights);
         }
 
-        /// <summary>Switches the headlights on or off. Works from right after <see cref="Initialize"/>.</summary>
         public void SetHeadlights(bool on)
         {
             if (on == Headlights) return;
@@ -244,10 +214,7 @@ namespace MHK.Karts
             if (Visual != null) Visual.SetHeadlights(on);
         }
 
-        /// <summary>
-        /// Turns this kart into a remote racer's stand-in: no driver, a kinematic body the local kart bumps into. Called
-        /// right after spawning, and online for an AI kart whenever another client becomes its host.
-        /// </summary>
+        /// <summary>Hands the kart over to another client. From then on it only follows the received state.</summary>
         internal void BecomeRemote()
         {
             IsRemote = true;
@@ -257,30 +224,25 @@ namespace MHK.Karts
             Physics.Body.interpolation = RigidbodyInterpolation.Interpolate;
         }
 
-        /// <summary>
-        /// Turns a remote stand-in back into a kart simulated here (online: this client took the AI karts over from their
-        /// host): <paramref name="driver"/> drives it on from its current pose at <paramref name="velocity"/>.
-        /// </summary>
+        /// <summary>Takes a remote kart over and simulates it here from its current pose.</summary>
         internal void BecomeLocal(IKartDriver driver, Vector3 velocity)
         {
             IsRemote = false;
             Driver = driver;
             var body = Physics.Body;
             body.isKinematic = false;
-            // As KartPhysics sets a simulated kart up.
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.linearVelocity = velocity;
             body.angularVelocity = Vector3.zero;
         }
 
-        /// <summary>A remote racer's controls as received (animations and look-back read them).</summary>
         internal void SetRemoteInput(in KartInput remote)
         {
             input = remote;
             EffectiveInput = remote;
         }
 
-        /// <summary>A remote racer's battle health as its client reports it (its own client decides hits on it).</summary>
+        /// <summary>Sets the health a remote racer's own client reports.</summary>
         public void SetRemoteHealth(int health)
         {
             if (IsRemote) RestoreHealth(health);
@@ -320,7 +282,6 @@ namespace MHK.Karts
             if (Physics.IsGrounded) ReactToSurface(Physics.Surface);
             if (track != null && Falling(track)) TouchDropGeometry();
             if (CollapsingBridge.IsDownAt(Physics.Body.position)) TouchDropGeometry();
-            // The driver's own respawn never cuts a hit short; kill zones and falls above still respawn (keeping it).
             if (effective.respawn && RespawnAvailable) respawnRequested = true;
             if (Eliminated && !IsGhost) respawnRequested = false;
             if (respawnRequested && respawnCooldown <= 0f) RespawnBehind(GameRoot.Instance.Config.respawnBackDistance);
@@ -335,19 +296,13 @@ namespace MHK.Karts
 
         public void RequestRespawn() => respawnRequested = true;
 
-        /// <summary>
-        /// The driver's own respawn (respawn input, touch button) works now. That needs a racing or ghost kart without a
-        /// running hit or one waiting for its respawn (<see cref="KartEffects.HasHostileEffect"/>) that did not just respawn.
-        /// </summary>
+        /// <summary>False while a hit is running, right after a respawn and when the kart is not racing.</summary>
         public bool RespawnAvailable =>
             ControlsEnabled && (!Eliminated || IsGhost) && !Effects.HasRespawnPending && !Effects.HasHostileEffect && respawnCooldown <= 0f;
 
         /// <summary>
-        /// Thunder damage formula: base × attacker's dealt multiplier (quad 4, hammer 2) × own taken multiplier
-        /// (hammer 0.5), rounded down. <paramref name="usage"/> is the powerup use the hit comes from
-        /// (<see cref="Powerups.PowerupContext.usage"/>, 0 = none): each use costs this kart health once, so its further
-        /// hits (more soap bubbles, the jammer field again, other bananas of the same rain) do not. Hits by a ghost kart
-        /// (<see cref="IsGhost"/>) cost nothing.
+        /// Costs health only once per powerup use, however often that use hits. A usage of 0 always counts. Hits by
+        /// ghost karts cost nothing.
         /// </summary>
         public void TakeDamage(int baseDamage, Kart attacker, int usage = 0)
         {
@@ -376,7 +331,7 @@ namespace MHK.Karts
             Health = Mathf.Clamp(Health + amount, 0, GameRoot.Instance.Config.maxHealth);
         }
 
-        /// <summary>Knocks the kart out (battle, Last Man Standing): it stops where it is and plays its losing animation.</summary>
+        /// <summary>Stops the kart where it is and plays its losing animation.</summary>
         public void Eliminate()
         {
             if (Eliminated) return;
@@ -388,25 +343,20 @@ namespace MHK.Karts
             Celebrate(false);
         }
 
-        /// <summary>Finish reaction: the character's win / lose animation and voice.</summary>
+        /// <summary>Plays the win or lose animation and voice.</summary>
         public void Celebrate(bool won)
         {
             if (Visual != null) Visual.PlayWin(won);
             if (TryGetComponent<KartAudio>(out var audio)) audio.PlayWin(won);
         }
 
-        /// <summary>
-        /// Real-time length of an action animation on this kart: the longer of the driver's and the separate kart model's
-        /// clip at its playback speed (a guest driver's own fall plus the kart's drop), 0 when neither has one.
-        /// </summary>
+        /// <summary>Length in seconds of the longer clip of driver and kart model, 0 when neither has one.</summary>
         public float AnimationDuration(CharacterAnimRole role)
         {
             if (Visual != null) return Visual.ActionDuration(role);
             return Character != null && Character.TryResolve(role, out var b) ? b.Duration : 0f;
         }
 
-        // MHK2 drop geometry plays the falling animation on the frozen kart and then respawns it. A ghost refuses the drop
-        // like any hostile effect and is put back at once.
         void TouchDropGeometry()
         {
             var drop = GameRoot.Instance.Config.dropEffect;
@@ -414,19 +364,18 @@ namespace MHK.Karts
             if (!Effects.HasRespawnPending && !Effects.Apply(drop, this) && IsGhost) respawnRequested = true;
         }
 
-        // In the air for TrackRuntime.fallMinAirTime with no ground within fallDepth below (TINcan robots falling off).
+        const float FallMinAirTime = 0.1f;
+
         bool Falling(TrackRuntime track)
         {
-            if (track.fallDepth <= 0f || Physics.IsGrounded || Physics.AirTime < track.fallMinAirTime || Effects.HasRespawnPending)
+            if (track.fallDepth <= 0f || Physics.IsGrounded || Physics.AirTime < FallMinAirTime || Effects.HasRespawnPending)
                 return false;
             return !GroundProbe.Any(transform.position, track.fallDepth, track.groundMask);
         }
 
         /// <summary>
-        /// Puts the kart back on the racing line, <paramref name="backDistance"/> metres behind the last point
-        /// where it was safely on the track (MHK2: 15 units, +2 drop height, buffs cancelled, item kept). Running hits
-        /// keep their time left unless they end on respawn (<see cref="KartEffects.ClearForRespawn"/>).
-        /// Like MHK3, the spot moves further back while another kart occupies it, so respawns never stack.
+        /// Puts the kart back on the racing line this many metres behind its last safe point, or further back when
+        /// another kart is in the way. Buffs end and the held item stays.
         /// </summary>
         public void RespawnBehind(float backDistance)
         {
@@ -452,7 +401,6 @@ namespace MHK.Karts
             return pose;
         }
 
-        // Ghost karts pass through the others, so they neither block a spot nor look for a free one.
         bool Occupied(Vector3 spot)
         {
             if (IsGhost) return false;
@@ -465,7 +413,6 @@ namespace MHK.Karts
         void OnCollisionEnter(Collision c)
         {
             var surface = TrackSurface.Of(c.collider);
-            // A remote racer's respawns are its own client's business.
             if (surface != null && !IsRemote) ReactToSurface(surface.kind);
             Collided?.Invoke(this, c);
         }

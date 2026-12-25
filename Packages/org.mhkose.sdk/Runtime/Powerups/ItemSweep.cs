@@ -4,8 +4,8 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// One continuous piece of an item's motion. Resolve contacts on [From, To] first. Only if it reached To
-    /// can the item cross the aperture and spend the rest of the same step on the other side.
+    /// Splits the movement of an item at portals. Check for hits between <see cref="From"/> and <see cref="To"/> before
+    /// calling <see cref="Next"/> to go on behind the portal.
     /// </summary>
     internal struct ItemSweep
     {
@@ -29,7 +29,6 @@ namespace MHK.Powerups
             if (track != null && track.TryCrossPortal(from, to, out var gate, out var fraction))
             {
                 To = Vector3.LerpUnclamped(from, to, fraction);
-                // Bound coincident or cyclic links, including a zero-length transition back into the same gate.
                 Gate = crossings < track.Portals.Count ? gate : null;
             }
             else
@@ -64,8 +63,6 @@ namespace MHK.Powerups
         public static Vector3 Before(TrackZone gate, Vector3 point) =>
             gate.transform.position + Quaternion.Inverse(gate.PortalRotation) * (point - gate.respawnPoint.position);
 
-        // Unfold an exit-side target into the approaching item's frame. A direct bearing is valid only through
-        // the aperture. A locked hunter outside that cone must first centre up, not fly diagonally across the void.
         public static TrackZone Unfold(Vector3 from, ref Vector3 target) =>
             Unfold(from, ref target, false, out _);
 
@@ -104,8 +101,6 @@ namespace MHK.Powerups
             return link;
         }
 
-        // The authored path includes the undriven connection. Walk only the segments in the look-ahead window
-        // to find the crossing, even if the next node lies in a bend beyond the entrance.
         public static TrackZone Ahead(TrackPath path, float d, float metres, out float distance)
         {
             distance = 0f;

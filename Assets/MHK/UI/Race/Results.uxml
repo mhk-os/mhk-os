@@ -1,9 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Results. Code fills the header (title: the track; info: mode, cup race or engine class; online the chips instead), rows (one per racer with the driver's portrait and kart icon, the time with the gap to the winner, the best lap and, in championships and online sets, this race's points chip; a long table scrolls, the player's row in view), the columns and buttons of the mode.
-         Next opens the championship standings. Results or Cancel returns to the race table. After the last race the champion celebrates beside the standings and Menu replaces Next race.
-         Online set races keep Standings beside Back to lobby (whose countdown runs on both pages); Results (or Cancel) goes back.
-         Time trials (and replays) show the lap table instead of the racer rows: tt-laps (one LapRow per lap and a total row, the delta column against the ghost raced), the New record plate and the note, and the Watch replay / Export buttons.
-         Preview classes on results: preview-championship (Points column, +N chips, Next instead of Race again and Menu), preview-standings (with preview-championship: the standings page instead of panel, Results and Next race instead of Next), preview-champion (the champion plate on the standings), preview-battle (Status column instead of Best lap), preview-time-trial (lap table, New record!, Watch replay and Export). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="ResultRow" src="/Assets/MHK/UI/Race/Templates/ResultRow.uxml" />
     <ui:Template name="LapRow" src="/Assets/MHK/UI/Race/Templates/LapRow.uxml" />

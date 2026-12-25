@@ -6,20 +6,16 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>How a notice of <see cref="OnlineNotices"/> looks.</summary>
+    /// <summary>Look of an online notice.</summary>
     public enum NoticeKind
     {
-        /// <summary>Dark plate: something about another racer.</summary>
+        /// <summary>Something about another racer.</summary>
         Info,
-        /// <summary>Accent plate: something that happened to the player.</summary>
+        /// <summary>Something that happened to the player.</summary>
         Bad,
     }
 
-    /// <summary>
-    /// Online races: short notices stacked at the top centre of the race HUD, above the countdown: racers removed from
-    /// the race (desync, kicked by a moderator, left), the player's own removal, and stand-ins for
-    /// content this game does not have. Notices posted before the HUD exists wait for it.
-    /// </summary>
+    /// <summary>Short notices at the top of the race HUD in online races, for example when a racer was removed.</summary>
     [AddComponentMenu("")]
     public partial class OnlineNotices : MonoBehaviour
     {
@@ -41,7 +37,7 @@ namespace MHK.UI
         VisualElement root, anchor;
         readonly List<Shown> shown = new();
 
-        /// <summary>Shows <paramref name="text"/> for a few seconds (queued until the race HUD is there).</summary>
+        /// <summary>Shows the text for a few seconds. Notices posted before the HUD exists wait for it.</summary>
         public static void Post(string text, NoticeKind kind)
         {
             if (!string.IsNullOrEmpty(text)) pending.Add((text, kind));
@@ -118,7 +114,6 @@ namespace MHK.UI
             }
         }
 
-        // The HUD document can be rebuilt (layout changes, UI reloads): the stack follows its current root.
         bool Attach()
         {
             if (hud == null) hud = FindAnyObjectByType<RaceHud>();

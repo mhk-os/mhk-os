@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace MHK.Validation
 {
-    /// <summary>Checks a <see cref="KartValidator"/> runs.</summary>
     [Flags]
     public enum ValidationChecks
     {
@@ -18,15 +17,12 @@ namespace MHK.Validation
         Laps = 32,
         Data = 64,
         Divergence = 128,
-        /// <summary>Checks that need nothing but the samples themselves (any rules, track or kart version).</summary>
+        /// <summary>Checks that work for any version of the rules, track or kart.</summary>
         Kinematic = Teleport | Data,
         All = Speed | Acceleration | Teleport | WallClip | Flying | Laps | Data | Divergence,
     }
 
-    /// <summary>
-    /// How close the samples came to each threshold so far, as a share of it (1 = at the threshold), for tuning and
-    /// diagnostics. Only samples that were not flagged count.
-    /// </summary>
+    /// <summary>How close a run came to each limit without being flagged, where 1 is the limit. Used to tune the limits.</summary>
     public struct ValidationMargins
     {
         public float speed, acceleration, teleport, data, flying, penetration, wallCrossing, lapError, divergence;
@@ -39,43 +35,33 @@ namespace MHK.Validation
     }
 
     /// <summary>
-    /// Compares the <see cref="KartSample"/>s of a recorded ghost, in tick order, with what the kart's physics, the track and the
-    /// active effects allow and reports each <see cref="FlagReason"/> once, at the race time it happened. Re-simulation
-    /// windows go to a <see cref="Resimulator"/>, which reports back through <see cref="ReportWindow"/>.
-    /// Thresholds leave room for platform differences (desktop Mono vs Android IL2CPP, PhysX without enhanced
-    /// determinism): nothing is ever compared for equality.
+    /// Checks whether a recorded run was possible with the kart's physics and the track. Results differ a little between
+    /// platforms, so every limit needs some tolerance.
     /// </summary>
     public sealed class KartValidator
     {
-        // Speed: the kart's flat top speed (redline speed after boosts) × this, plus what height loss explains.
         const float SpeedTolerance = 1.12f;
         const float UnknownEffectSpeed = 1.5f;
         const float SpeedExcessDecaySeconds = 4f;
         const float SpeedSustainSeconds = 0.25f;
         const float BoostAllowanceSeconds = 0.5f;
-        // Acceleration: speed gained over a window against engine + gravity.
         const float AccelWindowSeconds = 0.2f;
         const float AccelFactor = 1.25f;
         const float AccelSlack = 3f;
         const float AccelSlackSpeed = 1f;
-        // Teleport: displacement not explained by the velocity.
         const float TeleportSlack = 3f;
         const float TeleportReach = 2f;
         const float RespawnForwardSlack = 25f;
-        // Data: recorded velocity vs positional delta.
         const int DataWindow = 30;
         const float DataMinError = 2f;
         const float DataRelativeError = 0.15f;
         const float DataShare = 0.8f;
-        // Geometry queries run every few ticks.
         const int QueryStride = 3;
-        // Flying: airborne (no static ground within this below the kart origin) and above the ballistic path.
         const float AirborneClearance = 1.5f;
         const float GroundProbeDepth = 60f;
         const float FlyingMinSeconds = 1f;
         const float FlyingSlack = 1f;
         const float FlyingGravityShare = 0.4f;
-        // Wall clip: chassis inside static geometry, or behind a wall face it passed through.
         const float PenetrationDepth = 0.25f;
         const float PenetrationSeconds = 0.3f;
         const float WallMaxNormalY = 0.6f;
@@ -83,21 +69,16 @@ namespace MHK.Validation
         const float BehindRange = 15f;
         const float BehindSeconds = 0.3f;
         const float CrossingMaxStep = 20f;
-        // Laps.
         const float LapTolerance = 0.05f;
         const float LapGrace = 1.5f;
-        // Re-simulation.
         const int ResimWarmupTicks = 20;
         const int ResimTicks = 60;
         const float ResimMinSpeed = 3f;
-        // A tick whose motion differs this much (m/s) from the observed velocity had a chassis contact (scraping a wall
-        // gives 0.4 and more, free driving below 0.25): compare up to it only.
         const float ResimPush = 0.4f;
         const float DivergenceBase = 1.5f;
         const float DivergenceShareOfTravel = 0.05f;
         const int DivergedWindowsToFlag = 3;
         const float DivergedShareToFlag = 0.4f;
-        // Influence of effects, respawns and track features lasts this long after them.
         const float ExemptSeconds = 0.3f;
         const int HistoryCapacity = 256;
 
@@ -126,7 +107,6 @@ namespace MHK.Validation
         int lastPush = int.MinValue / 2, lastMover = int.MinValue / 2, lastBridge = int.MinValue / 2, lastMovesKart = int.MinValue / 2;
         ulong prevEffects;
         float allowedSpeedSq, speedOver;
-        // Geometry query state.
         int lastQueryTick = int.MinValue / 2;
         Vector3 lastQueryCentre;
         bool lastQueryValid;
@@ -136,19 +116,12 @@ namespace MHK.Validation
         bool crossing;
         Vector3 crossPoint, crossNormal;
         int crossTick;
-        // Laps: time of the latest crossing that counted no lap (checkpoints missing) since the last counted one.
         float lastUncounted = float.NaN;
-        // Re-simulation.
         int cleanSince = int.MaxValue, nextWindowTick;
         int pendingWindows;
         ValidationMargins margins;
 
-        /// <param name="track">The track the kart drives on.</param>
-        /// <param name="spec">Its physics.</param>
-        /// <param name="effects">Resolves the effect bits of the samples.</param>
-        /// <param name="lapCount">Laps of the race.</param>
-        /// <param name="tickSeconds">Length of a physics tick.</param>
-        /// <param name="resimulator">Runs the re-simulation windows, null to skip <see cref="ValidationChecks.Divergence"/>.</param>
+        /// <param name="resimulator">Can be null, which skips <see cref="ValidationChecks.Divergence"/>.</param>
         public KartValidator(TrackContext track, KartSpec spec, EffectSet effects, int lapCount, float tickSeconds,
             ValidationChecks checks = ValidationChecks.All, Resimulator resimulator = null)
         {
@@ -168,21 +141,18 @@ namespace MHK.Validation
             Array.Fill(recordedLaps, float.NaN);
         }
 
-        /// <summary>Seconds of recorded time between two re-simulation windows (more ghosts, fewer windows each).</summary>
+        /// <summary>Seconds of the run between two simulated windows.</summary>
         public float ResimInterval { get; set; } = 3f;
-        /// <summary>Every problem found, at most one per reason, in the order found.</summary>
+        /// <summary>Problems in the order they were found, at most one per reason.</summary>
         public IReadOnlyList<Violation> Violations => violations;
-        /// <summary>Raised for each new entry of <see cref="Violations"/>.</summary>
         public event Action<Violation> Found;
         public ValidationMargins Margins => margins;
-        /// <summary>Tick of the latest sample, -1 before the first.</summary>
-        public int LastTick => started ? prev.tick : -1;
-        /// <summary>Re-simulation windows handed out and not reported back yet.</summary>
+        /// <summary>Simulated windows whose result is still missing.</summary>
         public int PendingWindows => pendingWindows;
 
         /// <summary>
-        /// The race says lap <paramref name="lap"/> ended at <paramref name="time"/> (s from GO); lap 0 = the first
-        /// crossing that starts lap 1. Compared with the crossings the samples show.
+        /// Sets the recorded end of a lap in seconds since GO, to compare with the samples. Lap 0 is the first crossing of the
+        /// line.
         /// </summary>
         public void ClaimLap(int lap, float time)
         {
@@ -191,7 +161,7 @@ namespace MHK.Validation
             CompareLap(lap);
         }
 
-        /// <summary>The next observed state (ticks increasing).</summary>
+        /// <summary>Checks the next sample. Samples must come in tick order.</summary>
         public void Push(in KartSample s)
         {
             if (!started)
@@ -215,14 +185,14 @@ namespace MHK.Validation
             prev = s;
         }
 
-        /// <summary>No more samples: laps the race claimed and the samples never showed are resolved.</summary>
+        /// <summary>Call this after the last sample. Claimed laps that never showed up are reported now.</summary>
         public void Finish()
         {
             if (!started) return;
             CheckOverdueLaps(float.PositiveInfinity);
         }
 
-        /// <summary>A problem the caller found outside the samples (e.g. in a ghost's header), reported like the validator's own.</summary>
+        /// <summary>Reports a problem that the caller found, for example in the file header.</summary>
         public void Flag(FlagReason reason, int atTick, string detail) => Report(reason, atTick, detail);
 
         void Begin(in KartSample s)
@@ -253,7 +223,6 @@ namespace MHK.Validation
 
         bool Recent(int since, int now, float seconds) => (now - since) * tick <= seconds;
 
-        // Teleport: displacement beyond what the velocity explains, without a respawn cut.
         void CheckTeleport(in KartSample s, float dt)
         {
             var delta = s.position - prev.position;
@@ -265,8 +234,6 @@ namespace MHK.Validation
             else margins.teleport = Mathf.Max(margins.teleport, err / limit);
         }
 
-        // Data: the recorded velocity must carry the kart to its next position. Collisions break single ticks, so only a
-        // window where nearly every tick disagrees counts.
         void CheckData(in KartSample s, float dt, bool cut)
         {
             var exempt = cut || Recent(lastPush, s.tick, ExemptSeconds) || Recent(lastMover, s.tick, ExemptSeconds)
@@ -301,7 +268,6 @@ namespace MHK.Validation
             return cap * SpeedTolerance;
         }
 
-        // Speed: above the top speed plus the energy of the height lost since (the excess fades like drag would).
         void CheckSpeed(in KartSample s, float dt, bool cut)
         {
             var cap = Cap(s.tick);
@@ -326,7 +292,6 @@ namespace MHK.Validation
             margins.speed = Mathf.Max(margins.speed, speed / allowed);
         }
 
-        // Acceleration: speed gained over a short window against the engine's best plus gravity.
         void CheckAcceleration(in KartSample s)
         {
             if (!TryHistoryBefore(s.tick - Mathf.Max(1, Mathf.RoundToInt(AccelWindowSeconds / tick)), out var from)) return;
@@ -351,7 +316,6 @@ namespace MHK.Validation
             lastQueryValid = true;
         }
 
-        // Flying: no ground below for a while and higher than a ballistic arc from where it left the ground.
         void CheckFlying(in KartSample s, bool cut)
         {
             var exempt = cut || fx.any || Recent(lastMovesKart, s.tick, ExemptSeconds) || Recent(lastBoost, s.tick, ExemptSeconds)
@@ -378,7 +342,6 @@ namespace MHK.Validation
             else margins.flying = Mathf.Max(margins.flying, dev / limit);
         }
 
-        // Wall clip: the chassis deep inside static geometry for a while, or its centre passed a wall face and stayed behind it.
         void CheckWalls(in KartSample s, Vector3 centre, bool cut, float dt)
         {
             var exempt = cut || Recent(lastMover, s.tick, ExemptSeconds) || Recent(lastBridge, s.tick, ExemptSeconds) || Recent(lastCut, s.tick, ExemptSeconds);
@@ -461,8 +424,6 @@ namespace MHK.Validation
             else margins.lapError = Mathf.Max(margins.lapError, err / LapTolerance);
         }
 
-        // A claimed crossing the samples did not show in time: after a crossing without every checkpoint it is a skipped
-        // checkpoint, otherwise the lap times are wrong.
         void CheckOverdueLaps(float now)
         {
             if ((checks & ValidationChecks.Laps) == 0) return;
@@ -480,7 +441,6 @@ namespace MHK.Validation
 
         int TickAt(float time) => Mathf.RoundToInt(time / tick);
 
-        // A window opens when the samples have been free of anything the stripped kart does not simulate for long enough.
         void ScheduleWindow(in KartSample s)
         {
             var clean = !s.Has(KartSampleFlags.Cut) && !fx.any && s.Has(KartSampleFlags.ControlsEnabled)
@@ -519,7 +479,6 @@ namespace MHK.Validation
                 keys = new KartKeys[count],
                 steerCommand = new float[count],
             };
-            // Samples from the newest backwards; `last` is not in the history yet.
             var b = last;
             var i = 0;
             for (var t = last.tick; t >= firstTick; t--)
@@ -537,11 +496,9 @@ namespace MHK.Validation
                 }
                 if (b.tick == t && t >= firstTick) Fill(w, t - firstTick, b);
             }
-            // Backwards, so the observed velocity of tick j - 1 is still there to compare with the motion out of it.
             w.compareIndex = count - 1;
             for (var j = count - 1; j >= 1; j--)
             {
-                // The velocity a tick starts with is the one the physics moved the kart with since the tick before.
                 var moved = (w.position[j] - w.position[j - 1]) / tick;
                 if (j - 1 > ResimWarmupTicks && (moved - w.velocity[j - 1]).magnitude > ResimPush) w.compareIndex = j - 1;
                 w.velocity[j] = moved;
@@ -562,7 +519,6 @@ namespace MHK.Validation
             w.steerCommand[j] = s.steerCommand;
         }
 
-        // Ticks strictly between samples a and b (b newer), down to firstTick: Hermite position, slerped rotation, a's keys.
         void FillBetween(ResimWindow w, in KartSample a, in KartSample b, int firstTick, int fromTick)
         {
             var span = b.tick - a.tick;
@@ -583,14 +539,13 @@ namespace MHK.Validation
             if (a.tick >= firstTick) Fill(w, a.tick - firstTick, a);
         }
 
-        /// <summary>Result of a window this validator handed to the <see cref="Resimulator"/>.</summary>
+        /// <summary>Called by the <see cref="Resimulator"/> when a window is done.</summary>
         public void ReportWindow(ResimWindow w, ResimOutcome outcome)
         {
             pendingWindows = Mathf.Max(0, pendingWindows - 1);
             margins.windows++;
             var limit = DivergenceBase + DivergenceShareOfTravel * w.TravelledTo(outcome.index);
             var ratio = outcome.error / limit;
-            // Still on track when it hit a wall: the rest of the window is no evidence either way.
             if (outcome.touched && ratio <= 1f)
             {
                 margins.windowsTouched++;
@@ -616,7 +571,6 @@ namespace MHK.Validation
             historyCount = Mathf.Min(historyCount + 1, HistoryCapacity);
         }
 
-        // i = 0 is the newest remembered sample.
         KartSample HistoryAt(int i) => history[(historyHead - i + HistoryCapacity) % HistoryCapacity];
 
         bool TryHistoryBefore(int maxTick, out KartSample sample)

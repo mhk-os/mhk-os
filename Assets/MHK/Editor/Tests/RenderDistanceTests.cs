@@ -40,7 +40,6 @@ namespace MHK.Tests
             typeof(TrackRuntime).Assembly.GetType("MHK.Race.RenderDistance")
                 .GetMethod(method, BindingFlags.Static | BindingFlags.Public).Invoke(null, arguments);
 
-        // Where the shader's fade is complete.
         static float FogEnd()
         {
             var fog = Shader.GetGlobalVector(MHKLitIds.ViewFog);

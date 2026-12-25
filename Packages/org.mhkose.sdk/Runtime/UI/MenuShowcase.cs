@@ -8,15 +8,12 @@ using UnityEngine;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// The highlighted character on its kart in the menu scene, built exactly like in races (<see cref="KartRigBuilder.Spawn"/>)
-    /// in the driving pose, on the Menu layer (only the menu camera draws it). The turntable spin is <see cref="MenuStage"/>'s.
-    /// </summary>
+    /// <summary>Shows the chosen driver on its kart in the menu.</summary>
     public class MenuShowcase : MonoBehaviour
     {
-        [SerializeField, Tooltip("Role the driver and kart play on the turntable (races show Drive while driving).")]
+        [SerializeField, Tooltip("Animation the driver and kart play on the turntable.")]
         CharacterAnimRole pose = CharacterAnimRole.Drive;
-        [SerializeField, Tooltip("Playback rate of clips that follow the kart's speed (races: 0.05 when standing, 0.55 at full speed).")]
+        [SerializeField, Tooltip("Playback speed of animations that follow the kart's speed.")]
         float poseRate = 0.6f;
 
         GameObject shown;
@@ -28,9 +25,7 @@ namespace MHK.UI
         readonly List<CosmeticChoice> worn = new();
 
         /// <summary>
-        /// Shows <paramref name="character"/> on <paramref name="kart"/> with an engine of <paramref name="engineClass"/>,
-        /// wearing <paramref name="cosmetics"/>. The model is rebuilt only when one of the first three changed. Other
-        /// cosmetics are put on the shown driver, other colours only recolour them.
+        /// Rebuilds the model only when the driver, kart or engine class changed. Cosmetics are swapped on the shown driver.
         /// </summary>
         public void Show(CharacterDefinition character, KartDefinition kart, Difficulty engineClass, IReadOnlyList<CosmeticChoice> cosmetics)
         {

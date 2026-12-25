@@ -8,17 +8,13 @@ using UnityEngine.Networking;
 
 namespace MHK.Assets
 {
-    /// <summary>
-    /// Sounds loaded from files: sound effects decoded during content load and mapped from the bundled clip to the
-    /// loaded one (<see cref="GameAssets.Audio"/>), music loaded on request and cached per path.
-    /// </summary>
+    /// <summary>Loads replacement sounds from files. Sound effects load with the content, music only when it is needed.</summary>
     static partial class AudioOverrides
     {
         const int ParallelLoads = 8;
         const int MaxMusicClips = 4;
         const string MusicFolder = "Music/";
 
-        /// <summary>A sound effect to load.</summary>
         internal struct Job
         {
             public AudioClip original;
@@ -39,7 +35,7 @@ namespace MHK.Assets
         internal static AudioClip Resolve(AudioClip clip) =>
             clip != null && replacements.TryGetValue(clip, out var r) && r != null ? r : clip;
 
-        /// <summary>Music: below a Music folder of its pack or a streamed clip. Loaded on request, never during content load.</summary>
+        /// <summary>True for streamed clips and for anything in the Music folder of a pack.</summary>
         internal static bool IsMusic(string path, UnityEngine.Object asset)
         {
             var slash = path.IndexOf('/');
@@ -47,7 +43,7 @@ namespace MHK.Assets
             return asset is AudioClip clip && clip.loadType == AudioClipLoadType.Streaming;
         }
 
-        /// <summary>Loads the sound effects of <paramref name="jobs"/>, several files at a time. Returns the number loaded.</summary>
+        /// <summary>Loads sound effects and returns how many worked.</summary>
         internal static async Awaitable<int> LoadAsync(List<Job> jobs, CancellationToken ct)
         {
             var pending = new List<(Job job, UnityWebRequest request)>();
@@ -90,7 +86,6 @@ namespace MHK.Assets
             return true;
         }
 
-        /// <summary>The sound at <paramref name="path"/>: a cached or newly loaded file, else the packed clip.</summary>
         internal static async Awaitable<AudioClip> LoadAsync(string path, bool stream, CancellationToken ct)
         {
             if (string.IsNullOrEmpty(path)) return null;
@@ -136,7 +131,7 @@ namespace MHK.Assets
             musicOrder.Add(path);
         }
 
-        // The oldest cached music goes first, a clip an AudioSource holds (playing or queued) stays.
+        /// <summary>Releases the oldest music, but never a clip that an AudioSource holds, since it may be playing or queued.</summary>
         static void Evict(string keep)
         {
             if (musicOrder.Count <= MaxMusicClips) return;
@@ -174,7 +169,6 @@ namespace MHK.Assets
             return clip;
         }
 
-        /// <summary>Length of the sound at <paramref name="path"/> in seconds, a file is loaded into a temporary clip.</summary>
         internal static async Awaitable<float> DurationAsync(string path, CancellationToken ct)
         {
             if (string.IsNullOrEmpty(path)) return 0f;
@@ -240,7 +234,6 @@ namespace MHK.Assets
             }
         }
 
-        // Each path segment escaped (spaces, '#'), a drive letter kept.
         static string FileUri(string file)
         {
             var full = Path.GetFullPath(file).Replace('\\', '/');
@@ -250,7 +243,9 @@ namespace MHK.Assets
             return "file://" + (full.StartsWith("/", StringComparison.Ordinal) ? "" : "/") + string.Join("/", parts);
         }
 
-        /// <summary>Destroys the loaded clips of scenes that <paramref name="unused"/> accepts.</summary>
+        /// <summary>
+        /// Destroys the clips whose scenes <paramref name="unused"/> accepts and returns how many.
+        /// </summary>
         internal static int ReleaseScenes(Func<string[], bool> unused)
         {
             scratch.Clear();
@@ -267,7 +262,6 @@ namespace MHK.Assets
             return n;
         }
 
-        /// <summary>Destroys every loaded clip (content reload, end of play mode).</summary>
         internal static void Clear()
         {
             foreach (var clip in replacements.Values)

@@ -11,38 +11,29 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>
-    /// Creates and finds <see cref="TrackOverlayDefinition"/>s and their overlay scenes. Naming: the definition
-    /// '&lt;track id&gt;.&lt;option short name&gt;' in '&lt;track folder&gt;/Variants/', the scene '&lt;track scene&gt;.&lt;option short
-    /// name&gt;.unity' next to the track scene.
-    /// </summary>
+    /// <summary>Finds, creates and deletes the overlay definitions of a track and their scenes.</summary>
     public static class TrackOverlayAssets
     {
-        /// <summary>Folder of a track's overlay definitions, inside the track folder.</summary>
         public const string VariantsFolder = "Variants";
 
-        /// <summary>Short name of an option: its id without the pack namespace ('core.rain' gives 'rain').</summary>
+        /// <summary>The option id without its pack prefix.</summary>
         public static string ShortName(string optionId) => ExportJson.ShortName(optionId);
 
-        /// <summary>Id of the overlay that makes <paramref name="track"/> offer <paramref name="optionId"/>.</summary>
         public static string Id(TrackDefinition track, string optionId) => track.Id + "." + ShortName(optionId);
 
-        /// <summary>Folder of a track's files: the folder of its scene, else of its definition.</summary>
+        /// <summary>Folder of the track's scene, or of its definition when it has no scene.</summary>
         public static string TrackFolder(TrackDefinition track) =>
             track.scene.IsSet ? AssetPaths.DirectoryOf(track.scene.Path) : AssetPaths.DirectoryOf(track);
 
-        /// <summary>Asset path of the overlay definition <paramref name="id"/> of the track in <paramref name="trackFolder"/>.</summary>
         public static string DefinitionPath(string trackFolder, string id) => $"{trackFolder}/{VariantsFolder}/{AssetPaths.SafeFileName(id)}.asset";
 
-        /// <summary>Path of the overlay scene of <paramref name="optionId"/>: '&lt;track scene&gt;.&lt;short name&gt;.unity' next to it.</summary>
+        /// <summary>Path of an overlay scene next to the track scene.</summary>
         public static string ScenePath(string trackScenePath, string optionId) =>
             $"{AssetPaths.DirectoryOf(trackScenePath)}/{Path.GetFileNameWithoutExtension(trackScenePath)}.{AssetPaths.SafeFileName(ShortName(optionId))}.unity";
 
-        /// <summary>Every overlay definition asset in the project for <paramref name="track"/>.</summary>
         public static List<TrackOverlayDefinition> ForTrack(TrackDefinition track) =>
             EditorAssets.FindAll<TrackOverlayDefinition>().Where(o => string.Equals(o.trackId, track.Id, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        /// <summary>Every track option definition asset in the project, by modifier and option order.</summary>
         public static List<TrackOptionDefinition> AllOptions()
         {
             var orders = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -52,23 +43,17 @@ namespace MHK.Editor.Tracks
                 .ThenBy(o => o.modifierId, StringComparer.OrdinalIgnoreCase).ThenBy(o => o.order).ToList();
         }
 
-        /// <summary>The modifier definition asset <paramref name="modifierId"/> in the project, null when there is none.</summary>
+        /// <summary>Null when the project has no such modifier.</summary>
         public static TrackModifierDefinition Modifier(string modifierId) =>
             EditorAssets.FindAll<TrackModifierDefinition>().FirstOrDefault(m => string.Equals(m.Id, modifierId, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>The option definition asset <paramref name="optionId"/> in the project, null when there is none.</summary>
+        /// <summary>Null when the project has no such option.</summary>
         public static TrackOptionDefinition Option(string optionId) =>
             EditorAssets.FindAll<TrackOptionDefinition>().FirstOrDefault(o => string.Equals(o.Id, optionId, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>The pack in the project whose content lists <paramref name="def"/>, null when none does.</summary>
-        public static ContentPack PackOf(ContentDefinition def) =>
-            EditorAssets.FindAll<ContentPack>().FirstOrDefault(p => p.content.Contains(def));
-
         /// <summary>
-        /// The overlay definition making <paramref name="track"/> offer <paramref name="option"/>: an existing one in the
-        /// folder of <paramref name="pack"/> (else of <paramref name="trackFolder"/>), else a new asset at
-        /// <see cref="DefinitionPath"/> under <paramref name="trackFolder"/>. Sets its identity, track, option and default flag
-        /// and adds it to <paramref name="pack"/> (when given).
+        /// Updates the overlay that the pack already has for this option or creates one in the track's folder, and adds
+        /// it to the pack.
         /// </summary>
         public static TrackOverlayDefinition CreateOrUpdate(TrackDefinition track, TrackOptionDefinition option, bool isDefault, string trackFolder, ContentPack pack)
         {
@@ -87,12 +72,8 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Opens the overlay scene of <paramref name="def"/> additively, created when missing: a definition without a scene
-        /// gets '&lt;track scene&gt;.&lt;option short name&gt;.unity' next to the loaded track scene <paramref name="trackScene"/>
-        /// (next to the definition when that lies outside the track's folder: an overlay for another mod's track). Gives it
-        /// the overlay layout (<see cref="TrackSceneLayout.EnsureOverlayLayout"/>). A new scene gets the track scene's ambient
-        /// light, fog and skybox, so the track looks as in a race while the overlay is the active scene; a race never uses
-        /// an overlay scene's own lighting settings. A new scene is saved once, the scene is left loaded.
+        /// Opens the overlay scene next to the track scene and creates it when it is missing. A new scene copies the
+        /// track's light, fog and skybox for editing, but races never use an overlay scene's own lighting settings.
         /// </summary>
         public static Scene OpenOrCreateScene(TrackOverlayDefinition def, Scene trackScene)
         {
@@ -117,9 +98,8 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Takes the overlay scene away from <paramref name="def"/>: unassigns it and deletes the scene it named and a scene at
-        /// the default <see cref="ScenePath"/> next to <paramref name="trackScenePath"/>, each only when it lies inside the
-        /// folder <paramref name="scope"/>. Returns the deleted paths.
+        /// Clears the overlay's scene and deletes the scene file if it is inside the given folder. Returns the deleted
+        /// paths.
         /// </summary>
         public static List<string> RemoveScene(TrackOverlayDefinition def, string trackScenePath, string scope)
         {
@@ -137,8 +117,7 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Deletes the scene at <paramref name="path"/> (closed first when loaded) when it exists inside the folder
-        /// <paramref name="scope"/>. Returns whether it did.
+        /// Closes the scene and deletes it if it is inside the given folder. Returns whether it was deleted.
         /// </summary>
         public static bool DeleteScene(string path, string scope)
         {
@@ -149,8 +128,7 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Deletes <paramref name="def"/>: removes it from the content of <paramref name="pack"/>, deletes its overlay scenes
-        /// inside the pack's folder (<see cref="RemoveScene"/>) and the definition asset.
+        /// Deletes the overlay with its scenes and removes it from the pack. Scenes outside the pack's folder are kept.
         /// </summary>
         public static void Delete(TrackOverlayDefinition def, ContentPack pack, string trackScenePath)
         {

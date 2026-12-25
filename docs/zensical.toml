@@ -1,0 +1,112 @@
+[project]
+site_name = "MHK OS Modding"
+site_url = "https://mhk-os.github.io/mhk-os/"
+site_description = "Make mods and asset packs for Moorhuhn Kart: Open Source"
+repo_url = "https://github.com/mhk-os/mhk-os"
+repo_name = "mhk-os/mhk-os"
+docs_dir = "content"
+site_dir = "site"
+use_directory_urls = false
+extra_css = ["css/site.css"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Mods" = [
+    "mods/index.md",
+    { "Your first mod" = [
+      "mods/first-mod/setup.md",
+      "mods/first-mod/driver.md",
+      "mods/first-mod/powerup.md",
+      "mods/first-mod/track.md",
+      "mods/first-mod/test.md",
+      "mods/first-mod/publish.md",
+    ] },
+    { "Guides" = [
+      "mods/variants.md",
+      "mods/cosmetics.md",
+      "mods/ai-agents.md",
+      "mods/troubleshooting.md",
+    ] },
+  ] },
+  { "Asset packs" = [
+    "asset-packs/index.md",
+    "asset-packs/first-pack.md",
+    "asset-packs/publish.md",
+    "asset-packs/upscaling.md",
+  ] },
+  { "Included mods" = [
+    "included-mods/index.md",
+    "included-mods/mhk2.md",
+    "included-mods/mhk3.md",
+    "included-mods/mhke.md",
+    "included-mods/mhkt.md",
+    "included-mods/tincan.md",
+    "included-mods/more-tracks.md",
+  ] },
+  { "How it works" = [
+    "internals/loading.md",
+    "internals/compatibility.md",
+    "internals/releases.md",
+    "internals/track-generator.md",
+    "internals/project.md",
+  ] },
+  { "Reference" = [
+    "reference/definitions.md",
+    "reference/powerups.md",
+    "reference/track.md",
+    "reference/effects.md",
+    "reference/karts-and-cosmetics.md",
+    "reference/types.md",
+    "reference/commands.md",
+  ] },
+]
+
+[project.theme]
+language = "en"
+font = false
+logo = "img/icon.webp"
+favicon = "img/icon.webp"
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Light mode"
+
+[project.plugins.offline]
+
+[project.plugins.glightbox]
+
+[project.extra]
+polyfills = ["js/iframe-worker-shim.js"]
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true

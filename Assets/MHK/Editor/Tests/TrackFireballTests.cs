@@ -12,7 +12,6 @@ namespace MHK.Tests
     {
         const int GroundLayer = 31;
         const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
-        // Isolate the solver's millimetre probes by height without losing horizontal float precision.
         static readonly Vector3 Origin = new(0f, 1000f, 0f);
         readonly List<Kart> karts = new();
         GameObject root;
@@ -47,7 +46,6 @@ namespace MHK.Tests
             PortalRoad();
             var owner = KartAt(new Vector3(1f, 0f, 16.2f), 2);
             KartAt(new Vector3(31.5f, 0.6f, 48.5f), 1);
-            // Beyond the entrance, within one unsplit step.
             Box(new Vector3(1f, 1f, 21f), new Vector3(3f, 2f, 0.1f));
             var shot = Item<StraightProjectile>();
             shot.speed = 4f / Time.fixedDeltaTime;
@@ -240,7 +238,6 @@ namespace MHK.Tests
         {
             PortalRoad();
             var owner = KartAt(new Vector3(2f, 0f, 4f), 1);
-            // The landing road has already turned away from the aperture. The straight chord misses it.
             Box(new Vector3(120f, 0.25f, 56f), new Vector3(10f, 0.5f, 12f));
             Box(new Vector3(120f, 5f, 56f), new Vector3(10f, 0.5f, 12f));
             var lob = Item<TrackLobPowerup>();
@@ -536,7 +533,6 @@ namespace MHK.Tests
         [Test]
         public void SmoothedLunaKinksDoNotOrbitTheRawLookAheadPoint()
         {
-            // Luna nodes 126-130, translated onto an isolated flat road with a return loop.
             main.SetNodes(new[]
             {
                 new TrackPath.Node { position = new Vector3(100f, 0, 50f), width = 11.83741f },
@@ -981,7 +977,6 @@ namespace MHK.Tests
             {
                 var fireball = Launch(owner);
                 fireball.speed = 36.125f;
-                // Measure pursuit independently of the runtime-only Destroy/boiling lifecycle.
                 var contactRadius = fireball.hitRadius;
                 fireball.hitRadius = 0f;
                 var distance = 20f;
@@ -1034,7 +1029,6 @@ namespace MHK.Tests
         {
             var owner = KartAt(Vector3.zero, 2);
             KartAt(new Vector3(0, 0, 95), 1);
-            // A thin roof whose top is inside the ground probe's start height, like Rome's arcades.
             Box(new Vector3(0, roofHeight + 0.05f, 35), new Vector3(20, 0.1f, 50));
             var fireball = Launch(owner, speed: 36.125f);
             var dt = Time.fixedDeltaTime;
@@ -1051,7 +1045,6 @@ namespace MHK.Tests
         [Test]
         public void GapIsCrossedLevel()
         {
-            // Replace the solid floor by a road with a 6 m gap the karts jump, above a deep pit floor.
             Object.DestroyImmediate(root.GetComponentInChildren<BoxCollider>().gameObject);
             Box(new Vector3(0, -0.5f, 10), new Vector3(20, 1, 40));
             Box(new Vector3(0, -0.5f, 70), new Vector3(20, 1, 68));
@@ -1071,7 +1064,6 @@ namespace MHK.Tests
         [Test]
         public void LongDropIsFollowedDown()
         {
-            // The road continues 3 m lower with no far edge within a kart jump.
             Object.DestroyImmediate(root.GetComponentInChildren<BoxCollider>().gameObject);
             Box(new Vector3(0, -0.5f, 10), new Vector3(20, 1, 40));
             Box(new Vector3(0, -3.5f, 115), new Vector3(20, 1, 170));
@@ -1100,7 +1092,6 @@ namespace MHK.Tests
 
         void StraightApproachRoad()
         {
-            // Keep these forward-pressure assertions well away from the solved line's corner approaches.
             main.SetNodes(new[]
             {
                 new TrackPath.Node { position = Vector3.zero, width = 8f },
@@ -1138,7 +1129,6 @@ namespace MHK.Tests
             Invoke(kart, "OnEnable");
             karts.Add(kart);
             kart.Progress.Begin(track, 3);
-            // These fixtures are racing on lap one, not the grid's nearest side of the start/finish line.
             kart.Progress.ApplyRemote(1, kart.Progress.PathDistance);
             Rank(kart, rank);
             return kart;
@@ -1157,7 +1147,6 @@ namespace MHK.Tests
         {
             kart.gameObject.layer = MHK.Core.GameLayers.Kart;
             var profile = ScriptableObject.CreateInstance<KartPhysicsProfile>();
-            // Profile axes are forward/up/side. The resulting box is 2 m wide and 4 m long.
             profile.chassisSize = new Vector3(2f, 0.5f, 1f);
             profile.chassisCollOffset = new Vector3(0.25f, 1.2f, 0f);
             kart.Physics.Profile = profile;
@@ -1176,7 +1165,6 @@ namespace MHK.Tests
 
         void Move(Kart kart, float distance, float speed, float lateral = 0f)
         {
-            // Keep the profile-backed chassis above the road, as in an actual race.
             var tangent = main.GetFlatTangent(distance);
             kart.transform.SetPositionAndRotation(main.GetPoint(distance) + Vector3.up * 0.4f
                 + Vector3.Cross(Vector3.up, tangent) * lateral, Quaternion.LookRotation(tangent));

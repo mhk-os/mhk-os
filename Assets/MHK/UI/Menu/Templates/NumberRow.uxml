@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- One whole-number setting row: label, then the number input (range hint, minus button, text field, plus button). Pages use it as <ui:Instance template="NumberRow" name="row-name" class="setting-row ..."> with AttributeOverrides for setting-label, number-hint and number-field. Bound by NumberInput (hint text, .at-limit on a button at the end of the range, .warn on the hint after a refused or clamped entry). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Label name="setting-label" text="Setting" class="setting-label" />
     <ui:VisualElement class="number-input">

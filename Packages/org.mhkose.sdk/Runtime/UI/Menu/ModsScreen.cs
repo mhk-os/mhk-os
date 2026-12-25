@@ -10,17 +10,12 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Mods and asset packs (Mods.uxml), one section each: a row per installed mod or asset pack in load order (the top
-    /// one wins) with an Enabled / Disabled switch and a drag handle to reorder (<see cref="DragReorder"/>), then a row per
-    /// source (GitHub repository) not installed yet. Items from a source download and update here without reloading; while
-    /// a download or install runs and the page is open the game keeps running without the focus (<see cref="BackgroundRun"/>),
-    /// as the download advances only while frames run. Apply (enabled once something changed since the last load) reloads
-    /// content and asset packs and restarts the menu, Reload does the same and comes back here (finds new mods and packs),
-    /// Open Folder shows the section's folder.
+    /// Page to manage installed mods and asset packs and to find new ones. Changes take effect when Apply or Reload loads
+    /// the content again.
     /// </summary>
     public partial class ModsScreen : MenuScreen
     {
-        enum Section { Mods, AssetPacks }
+        enum Section { Mods, AssetPacks, Discover }
 
         const string FallbackLogoClass = "mod-logo-fallback";
         const string ReportableClass = "mod-reportable";
@@ -33,28 +28,28 @@ namespace MHK.UI
         float rowStep = 0.06f;
         [SerializeField, Tooltip("Entry animation delay of the first row, seconds.")]
         float rowFirst = 0.12f;
-        [SerializeField, Tooltip("Title line of a pack built with a commit. {0} = title, {1} = commit. A pack without one shows only its title.")]
+        [SerializeField, Tooltip("Title line of a pack built with a commit. {0} is the title and {1} the commit. A pack without one shows only its title.")]
         string titleFormat = "{0} | {1}";
         [SerializeField, Tooltip("Switch tooltip of an enabled mod or asset pack.")]
         string enabledText = "Enabled";
         [SerializeField, Tooltip("Switch tooltip of a disabled mod or asset pack.")]
         string disabledText = "Disabled";
-        [SerializeField, Tooltip("Added to the switch tooltip of a loaded pack whose drivers have no loaded kart. {0} = number of drivers.")]
+        [SerializeField, Tooltip("Added to the switch tooltip of a loaded pack whose drivers have no loaded kart. {0} is the number of drivers.")]
         string missingKartsTip = "{0} drivers have no kart. Enable the pack with their karts.";
-        [SerializeField, Tooltip("Tooltip of a loaded mod whose definitions are replaced by mods above it. {0} = number of definitions.")]
+        [SerializeField, Tooltip("Tooltip of a loaded mod whose definitions are replaced by mods above it. {0} is the number of definitions.")]
         string replacedTip = "{0} of its definitions are replaced by mods above it.";
         [SerializeField, Tooltip("Line of a mod built for an older game version (another mod API level), which is not loaded.")]
         string needsModUpdateText = "Made for an older game version.";
         [SerializeField, Tooltip("Line of a mod built for a newer game version, which is not loaded.")]
         string needsNewerGameText = "Made for a newer game version. Update the game.";
-        [SerializeField, Tooltip("Line of a mod that failed to load. {0} = one-line reason.")]
+        [SerializeField, Tooltip("Line of a mod that failed to load. {0} is the reason in one line.")]
         string loadFailedText = "Could not be loaded. {0}";
-        [SerializeField, Tooltip("Tooltip of Report on a mod that is not loaded. {0} = source repository (owner/name).")]
+        [SerializeField, Tooltip("Tooltip of Report on a mod that is not loaded. {0} is the owner and name of its repository.")]
         string reportTip = "Opens the issues page of {0} in the browser to ask its author for an update.";
-        [SerializeField, Tooltip("Page Report opens. {0} = source repository (owner/name).")]
+        [SerializeField, Tooltip("Page Report opens. {0} is the owner and name of the repository.")]
         string issuesUrlFormat = "https://github.com/{0}/issues";
         [SerializeField, Tooltip("Chip texts of the sections.")]
-        string modsTab = "Mods", packsTab = "Asset Packs";
+        string modsTab = "Mods", packsTab = "Asset Packs", discoverTab = "Discover";
         [SerializeField, Tooltip("Empty line of the Mods section.")]
         string modsEmpty = "No mods found.";
         [SerializeField, Tooltip("Empty line of the Asset Packs section.")]
@@ -91,15 +86,18 @@ namespace MHK.UI
             list.RegisterCallback<NavigationMoveEvent>(OnListNavigate);
             DragReorder.Attach(list, "mod-drag", OnRowMoved, scroll);
             sections.RegisterCallback<NavigationMoveEvent>(OnSectionsNavigate);
-            ChipGroup.Fill(sections, chipTemplate, new[] { modsTab, packsTab }, (int)section, index =>
+            ChipGroup.Fill(sections, chipTemplate, new[] { modsTab, packsTab, discoverTab }, (int)section, index =>
             {
                 Click();
                 section = (Section)index;
+                ShowSourceError(null);
+                if (section == Section.Discover) ModSources.Discover(false);
+                scroll.scrollOffset = Vector2.zero;
                 Fill(true);
             });
             BindSources();
             Fill(true);
-            FocusTarget = list.childCount > 0 ? FirstButton(list[0]) : sourceInput;
+            FocusTarget = section == Section.Discover ? checkUpdates : list.childCount > 0 ? FirstButton(list[0]) : sourceInput;
             BindApply();
             OnClick("open-mods", () => GhostUi.Reveal(section == Section.AssetPacks ? AssetPacks.UserFolder : ModLoader.UserFolder));
             OnClick("reload", Reload);
@@ -114,8 +112,6 @@ namespace MHK.UI
             sections = null;
         }
 
-        // Up and down keep the column (drag handle, switch, Update, ...) from row to row: a hidden or disabled one falls
-        // back to the row's first one, up from the first row goes to the source tools. Below the last row MenuScreen takes over.
         void OnListNavigate(NavigationMoveEvent e)
         {
             var up = e.direction == NavigationMoveEvent.Direction.Up;
@@ -130,7 +126,7 @@ namespace MHK.UI
         void OnSectionsNavigate(NavigationMoveEvent e)
         {
             if (e.direction != NavigationMoveEvent.Direction.Down || e.target is not VisualElement from) return;
-            Navigate(e, from, sourceInput);
+            Navigate(e, from, section == Section.Discover ? checkUpdates : sourceInput);
         }
 
         VisualElement FirstRowButton() => list.childCount > 0 ? RowButton(list[0], null) : null;
@@ -143,7 +139,6 @@ namespace MHK.UI
             return RowButton(row, null);
         }
 
-        // The row's element named like the one the focus comes from, else its first shown and enabled focusable element.
         static VisualElement RowButton(VisualElement row, string name)
         {
             var same = name != null ? row.Q(name) : null;
@@ -168,13 +163,19 @@ namespace MHK.UI
         {
             list.Clear();
             sourceViews.Clear();
+            discoverViews.Clear();
             var packsShown = section == Section.AssetPacks;
-            if (packsShown) FillPacks();
-            else FillMods();
-            FillSources();
+            if (section == Section.Discover) FillDiscovered();
+            else
+            {
+                if (packsShown) FillPacks();
+                else FillMods();
+                FillSources();
+            }
             var empty = Q<Label>("mod-empty");
-            empty.text = packsShown ? packsEmpty : modsEmpty;
+            empty.text = packsShown ? packsEmpty : section == Section.Discover && ModSources.Discovering ? searchingText : modsEmpty;
             empty.SetVisible(list.childCount == 0);
+            Q<VisualElement>("source-bar").EnableInClassList(DiscoverClass, section == Section.Discover);
             Root.SetText("open-mods-label", packsShown ? packsFolderText : modsFolderText);
             Q<Button>("reload").tooltip = packsShown ? packsReloadTip : modsReloadTip;
             ShowTools();
@@ -212,7 +213,6 @@ namespace MHK.UI
             }
         }
 
-        // AssetPacks.Available is the order of the last load. Moves since then are in the settings, which list every pack after a move.
         void PendingPackOrder(List<AssetPacks.Info> result)
         {
             result.Clear();
@@ -230,7 +230,6 @@ namespace MHK.UI
             return -1;
         }
 
-        // The row knows its pack (userData) for ShowProblem, which ShowInstalled runs again on every source change.
         void FillPackRow(VisualElement row, ContentPack pack)
         {
             row.userData = pack;
@@ -251,7 +250,6 @@ namespace MHK.UI
             BindInstalledSource(row, pack.packId);
         }
 
-        // A mod that is not loaded: the reason and no toggle, Report (ShowProblem shows it) when its author can fix it and its repository is known.
         void BindProblem(VisualElement row, Button toggle, ContentPack pack)
         {
             var problem = ModLoader.ProblemOf(pack);
@@ -275,8 +273,6 @@ namespace MHK.UI
             };
         }
 
-        // An installed update replaces the reason until content reloads (it runs the old copy until then). Report waits
-        // while an update is available, downloads or awaits the reload: the update may fix the problem.
         static void ShowProblem(VisualElement row, ModSources.Source source)
         {
             if (row.userData is not ContentPack pack) return;
@@ -308,8 +304,6 @@ namespace MHK.UI
             logo.EnableInClassList(FallbackLogoClass, fallback);
         }
 
-        // Only a loaded pack can tell: a disabled one is a metadata stand-in without content. A driver whose default kart
-        // is missing takes another kart (ContentRegistry.DefaultKart), so only drivers with no kart loaded at all count.
         static int DriversWithoutKart(ContentPack pack)
         {
             if (Content.RootOf(pack) == null) return 0;
@@ -328,7 +322,6 @@ namespace MHK.UI
             return count;
         }
 
-        // The switch's state is its tooltip, a note (drivers without kart) follows it.
         void BindToggle(Button toggle, string id, List<string> disabled, string note = null)
         {
             void Show()
@@ -339,11 +332,17 @@ namespace MHK.UI
                 toggle.EnableInClassList("on", enabled);
                 toggle.EnableInClassList("off", !enabled);
             }
-            toggle.clicked += () =>
+            void Switch()
             {
                 if (!disabled.Remove(id)) disabled.Add(id);
                 Show();
                 ShowApply();
+            }
+            toggle.clicked += () =>
+            {
+                var repo = disabled.Contains(id) ? SourceOf(id)?.repo : null;
+                if (repo != null) AskIfFlagged(toggle, repo, enableFlaggedText, Switch);
+                else Switch();
             };
             Show();
         }
@@ -356,7 +355,6 @@ namespace MHK.UI
             handle.SetEnabled(count > 1);
         }
 
-        // The rows are already in their new order (installed rows come first, so row and item indices match).
         void OnRowMoved(int from, int to)
         {
             if (section == Section.Mods)

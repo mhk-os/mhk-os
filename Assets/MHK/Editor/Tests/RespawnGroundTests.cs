@@ -42,7 +42,6 @@ namespace MHK.Tests
             }
             else prop.AddComponent<TrackHazard>().kind = HazardKind.Stomp;
             var obstacle = Box(prop.transform, Vector3.zero, new Vector3(4f, 1f, 4f));
-            // Keep it solid even if a lifecycle callback ran before the hazard kind was assigned.
             obstacle.isTrigger = false;
             Physics.SyncTransforms();
 

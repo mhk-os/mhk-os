@@ -8,8 +8,8 @@ using UnityEngine.SceneManagement;
 namespace MHK.Core
 {
     /// <summary>
-    /// Player-build benchmark (<c>-benchmark &lt;seconds&gt;</c>, optional <c>-race &lt;trackId&gt;</c>): measures frame
-    /// times after a warm-up, appends one JSON line to benchmark.jsonl and quits. GPU times need Frame Timing Stats.
+    /// Measures frame times when the game starts with -benchmark and a number of seconds. It adds the result to
+    /// benchmark.jsonl and quits.
     /// </summary>
     public class BenchmarkRunner : MonoBehaviour
     {
@@ -18,11 +18,11 @@ namespace MHK.Core
         const float WarmupSeconds = 3f;
         const int AiSeedOffset = 1000;
 
-        /// <summary>One benchmark result (a line of benchmark.jsonl).</summary>
+        /// <summary>One line of benchmark.jsonl. A value of -1 means it couldn't be measured.</summary>
         [Serializable]
         public class Result
         {
-            [Tooltip("Commit of the measured build (BuildInfo.Commit).")]
+            [Tooltip("Commit of the measured build.")]
             public string build;
             public string label;
             public float seconds;
@@ -33,7 +33,7 @@ namespace MHK.Core
             public float processCpuPercent;
             public string resolution;
             public int targetFrameRate, vSyncCount;
-            [Tooltip("Graphics settings in effect (GraphicsOptions as JSON).")]
+            [Tooltip("Graphics settings as JSON.")]
             public string graphics;
         }
 
@@ -49,7 +49,6 @@ namespace MHK.Core
 
         bool IsRace => label != MenuLabel;
 
-        // Before the first scene: measuring must go on while the window is unfocused (Run In Background is off).
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void StartIfRequested()
         {
@@ -85,7 +84,6 @@ namespace MHK.Core
 
         void TryStart(RaceManager race, float now)
         {
-            // The menu's background race makes its track the active scene: the menu counts once the background settled.
             var ready = IsRace
                 ? race != null && race.Phase == RacePhase.Racing
                 : SceneManager.GetSceneByName(SceneFlow.MainMenu).isLoaded && Attract.MenuAttract.Settled;

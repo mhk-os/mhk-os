@@ -7,33 +7,30 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Placed magnet (MHK3): catches the nearest kart that comes within <see cref="radius"/>, one at a time, and holds it
-    /// on a leash that shortens towards the magnet. The kart keeps its controls and velocity, only its position is held,
-    /// so it drives off at the speed it built up when the magnet lets go. Never catches its user or ghost karts. A remote
-    /// racer's kart is only held on its own client; here the magnet waits until that racer's state lets it go.
+    /// Catches the first kart that comes near, holds it for a while and then disappears. Add a
+    /// <see cref="PlacementPowerup"/> to drop or throw it.
     /// </summary>
-    [DefaultExecutionOrder(100)] // after Kart: holds the position the physics step is about to move from
+    [DefaultExecutionOrder(100)]
+    [AddComponentMenu("MHK/Powerups/Magnet Powerup")]
     public partial class MagnetPowerup : PowerupBehaviour, IPlantedHazard
     {
         const float SightHeight = 0.5f;
-        // A remote racer's catch shows once its client confirms it (HitApplied / its state); the magnet holds on meanwhile (s).
         const float RemoteConfirmSeconds = 1f;
 
-        [Tooltip("A kart whose centre comes this close (m) is caught: the nearest one, if the magnet is free. MHK3: 5.")]
+        [Tooltip("Distance in metres at which a kart is caught. The kart that used the magnet is never caught.")]
         public float radius = 5f;
-        [Tooltip("Applied to the caught kart. The magnet holds the kart as long as it has this effect, so its duration is " +
-                 "the hold time (MHK3: 2.7 s). Use one that leaves throttle, steering and speed alone.")]
+        [Tooltip("Status effect given to the caught kart. The magnet holds the kart until this effect ends, and catches nothing " +
+                 "without one.")]
         [SerializeField] StatusEffectDefinition catchEffect;
-        [Tooltip("How fast (m/s) the leash shortens from the catch distance towards holdDistance: the slow pull towards " +
-                 "the magnet, whatever the kart does.")]
+        [Tooltip("Speed in m/s at which the caught kart is drawn towards the magnet.")]
         [SerializeField] float pullSpeed = 2f;
-        [Tooltip("The leash stops shortening at this distance (m). Inside it the held kart moves freely.")]
+        [Tooltip("Distance in metres at which the pull stops. The kart can move freely within it.")]
         [SerializeField] float holdDistance = 1.5f;
-        [Tooltip("Seconds the magnet waits for a kart before it vanishes. After a catch it vanishes when it lets go.")]
+        [Tooltip("Seconds the magnet waits for a kart before it disappears.")]
         [SerializeField] float lifetime = 120f;
-        [Tooltip("Visual scale grows from 0 to 1 over this time.")]
+        [Tooltip("Seconds the model takes to grow to full size.")]
         [SerializeField] float growTime = 0.5f;
-        [Tooltip("One-shot at the kart when it is caught.")]
+        [Tooltip("Played at the kart when it is caught.")]
         [SerializeField] AudioClip catchSound;
 
         [AutoStaticsCleanup] static readonly HashSet<Kart> held = new();
@@ -43,11 +40,10 @@ namespace MHK.Powerups
         float active, caughtAt;
         Vector3 baseScale;
 
-        /// <summary>A magnet holds <paramref name="kart"/> right now (its driver should not count it as stuck).</summary>
+        /// <summary>True while a magnet holds the kart. Its driver should not count as stuck then.</summary>
         public static bool Holds(Kart kart) => kart != null && held.Contains(kart);
 
         public Vector3 Position => transform.position;
-        /// <summary>The catch radius while the magnet is down and free. 0 in flight or while it holds a kart.</summary>
         public float DangerRadius => InFlight || victim != null ? 0f : radius;
         public bool LooksLikeItemBox => false;
 
@@ -70,7 +66,6 @@ namespace MHK.Powerups
             transform.localScale = baseScale * Mathf.Clamp01(growTime > 0f ? active / growTime : 1f);
         }
 
-        // Holds a kart through the physics step: catching up a remote use would move karts several steps at once.
         protected internal override bool FastForwards => false;
 
         protected override void Step(float dt)
@@ -113,12 +108,10 @@ namespace MHK.Powerups
             return best;
         }
 
-        // Nothing is caught through a wall or the road: the hold would pull it through.
         static bool InSight(Kart k, Vector3 centre) =>
             !Physics.Linecast(centre + Vector3.up * SightHeight, k.Physics.Body.position + Vector3.up * SightHeight,
                 k.Physics.GroundMask, QueryTriggerInteraction.Ignore);
 
-        // Moves the kart back onto the leash circle where this step would carry it beyond. Its velocity is not touched.
         void Hold(float h)
         {
             var confirming = victim != null && victim.IsRemote && active - caughtAt < RemoteConfirmSeconds;
@@ -136,7 +129,6 @@ namespace MHK.Powerups
             var position = body.position;
             if (ItemSweep.Unfold(centre, ref position) != null)
             {
-                // The planted magnet stays on the approach. Never drag a kart back across the missing road.
                 Remove();
                 return;
             }

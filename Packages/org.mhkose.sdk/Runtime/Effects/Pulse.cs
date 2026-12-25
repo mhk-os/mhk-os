@@ -2,23 +2,21 @@ using UnityEngine;
 
 namespace MHK.Effects
 {
-    /// <summary>
-    /// Scale animation: grows in over <see cref="growIn"/> seconds, then pulses (MHK2 shield: 1.2 + 0.05·sin(14t)),
-    /// optionally wobbling each axis on its own (MHK3 soap bubble).
-    /// </summary>
+    /// <summary>Grows the object in and then makes it pulse in size.</summary>
+    [AddComponentMenu("MHK/Effects/Pulse")]
     public class Pulse : MonoBehaviour
     {
-        [Tooltip("Scale factor the pulse swings around.")]
+        [Tooltip("Size the pulse swings around, as a multiple of the object's own scale.")]
         [SerializeField] float baseScale = 1.2f;
-        [Tooltip("Sine amplitude added to the base scale.")]
+        [Tooltip("How far the size swings up and down from Base Scale.")]
         [SerializeField] float amplitude = 0.05f;
-        [Tooltip("Angular frequency of the pulse (rad/s).")]
+        [Tooltip("Speed of the pulse in radians per second. About 6.3 gives one pulse per second.")]
         [SerializeField] float frequency = 14f;
-        [Tooltip("Seconds to grow from zero to full size.")]
+        [Tooltip("Seconds to grow from nothing to full size.")]
         [SerializeField] float growIn = 0.3f;
-        [Tooltip("Share of the scale each local axis swings by on its own, 0 = none (MHK3 soap bubble: a jelly wobble).")]
+        [Tooltip("How much each local axis swings in size on its own, as a share of the size. 0 turns it off.")]
         [SerializeField] Vector3 axisWobble;
-        [Tooltip("Full wobble swings per second of each local axis.")]
+        [Tooltip("Swings per second of the wobble along each local axis.")]
         [SerializeField] Vector3 axisFrequency = Vector3.one;
 
         float t;

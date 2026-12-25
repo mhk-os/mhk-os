@@ -7,9 +7,8 @@ using UnityEngine;
 namespace MHK.AI
 {
     /// <summary>
-    /// Picks a passing side before the driver catches slower traffic and holds it until clear. Follow speed applies
-    /// when neither side is free or the driver needs time to move out. A driver that hunts shrunk karts steers
-    /// towards one it can flatten (<see cref="DifficultySettings.aiFlattenSeekChance"/>).
+    /// Picks the side a computer driver passes slower karts on and holds it until it is past them. It slows down when
+    /// neither side is free.
     /// </summary>
     internal sealed class AIPassPlanner
     {
@@ -17,7 +16,6 @@ namespace MHK.AI
         const float BlockGap = 3f, ReturnGap = 1.5f, PassClearMargin = 2f, AbortDrop = 2f, AbortSeconds = 0.3f;
         const float FollowGap = 2.5f, FollowHeadway = 0.25f, FollowBackOff = 1f, CrawlSpeed = 2f, LaneLag = 0.3f;
         const float BrakePreview = 0.8f, UrgentSeconds = 1f, LostSeconds = 1f;
-        // Don't sit directly behind a kart at about our speed if there's a comfortable lane alongside it.
         const float ShadowGap = 8f, ShadowRelease = 14f, ShadowClosing = 2f, ShadowEdgeMargin = 0.5f;
         const float TrafficReach = 10f, AlongsideMargin = 1f, DefaultHalfWidth = 0.6f, DefaultHalfLength = 1f;
         const float FlattenReach = 30f, FlattenSwerveShare = 0.5f;
@@ -25,7 +23,6 @@ namespace MHK.AI
 
         public delegate bool HazardCheck(Kart kart, float speed, float range, float roadShift, float lane);
 
-        // All distances are in metres except the lateral clearance Half, in lanes at the other kart.
         readonly struct Traffic
         {
             public readonly Kart Kart;
@@ -70,13 +67,13 @@ namespace MHK.AI
             this.clearOfHazards = clearOfHazards;
         }
 
-        /// <summary>Speed limit for traffic in m/s, infinity when the way is free.</summary>
+        /// <summary>Speed limit in m/s, infinite when the way is free.</summary>
         public float FollowSpeed { get; private set; } = float.PositiveInfinity;
 
-        /// <summary>On a late move, aim beside the blocker instead of steering towards a point well past it.</summary>
+        /// <summary>Look-ahead limit in metres that keeps a late move aimed beside the kart ahead. Infinite otherwise.</summary>
         public float SteerAhead { get; private set; } = float.PositiveInfinity;
 
-        /// <summary>Small lane corrections count too while passing or aiming at a kart.</summary>
+        /// <summary>True while passing or aiming at a kart, when small lane changes count too.</summary>
         public bool Engaged { get; private set; }
 
         public float Plan(Kart self, float kartSpeed, float capSpeed, float roadWidth, float shift, float range, float dt,
@@ -112,7 +109,6 @@ namespace MHK.AI
             return GiveRoom(u, ref urgent);
         }
 
-        // A ram dodge or the final wall sweep can put us back behind a kart even after we found a passing lane.
         public void Finish(float lane)
         {
             for (var i = 0; i < near.Count; i++)
@@ -121,13 +117,11 @@ namespace MHK.AI
                 if (o.Gap < 0f || !o.Overlaps(lane, cfg.aiPassSideGap) || !Blocks(o)) continue;
                 Follow(o);
             }
-            // Don't brake into a jump for a kart that slowed on landing (MHK2 Winter).
             if (float.IsPositiveInfinity(FollowSpeed)) return;
             var floor = Mathf.Min(cap, kart.NormalTopSpeed) * JumpSpeedShare;
             if (FollowSpeed < floor && line.GapWithin(Mathf.Max(JumpApproachMin, speed * JumpApproachSeconds))) FollowSpeed = floor;
         }
 
-        // Project each nearby kart once per plan, including when both sides need several clearance checks.
         float GatherNear(float u, ref bool urgent)
         {
             var position = kart.transform.position;
@@ -146,7 +140,6 @@ namespace MHK.AI
                 var tangent = line.Tangent(at.Ahead, 2f);
                 var forward = o.transform.forward;
                 var alignment = Vector3.Dot(tangent, forward);
-                // Remote bodies are kinematic. Project their reported forward speed onto our road.
                 var v = o.IsRemote ? o.Physics.ForwardSpeed * alignment : Vector3.Dot(o.Physics.Body.linearVelocity, tangent);
                 HalfSize(o, out var w, out var l);
                 var across = Mathf.Abs(tangent.z * forward.x - tangent.x * forward.z);
@@ -163,7 +156,6 @@ namespace MHK.AI
                 }
                 if (kart.Physics.IgnoresRacer(o.Physics)) continue;
                 var half = (halfWidth + w * Mathf.Abs(alignment) + l * across + cfg.aiPassSideGap) / at.Width;
-                // Start moving when the brake lights come on. Use the measured speed for actual emergency braking.
                 var pace = v > 0f ? Mathf.Max(0f, v - o.Physics.BrakeAmount * cfg.aiPlanBraking * BrakePreview) : v;
                 if (o == target && line.Direction == passDirection) targetIndex = near.Count;
                 near.Add(new Traffic(o, at, half, lengths, v, pace));
@@ -176,7 +168,6 @@ namespace MHK.AI
             return u;
         }
 
-        // Keep progress around bends and the lap seam. Across forks project onto our road, never the kart's local Z.
         bool Locate(Kart o, Vector3 position, float reach, out LanePosition at)
         {
             if (line.TryLaneOf(o, out var lane, out var ahead))
@@ -190,7 +181,6 @@ namespace MHK.AI
             return (position - road).sqrMagnitude <= AILanes.SameLevelHeight * AILanes.SameLevelHeight;
         }
 
-        // A shrunk stand-in is passable so we can actually catch it, but it is still a flattening target.
         static bool PassedThrough(Kart k) => k.Physics.Intangible || k.Effects.Ghost || k.Effects.RunOverActive ||
             k.Effects.PloughActive || (k.Physics.RunOver && !(k.IsRemote && CrushOnKartContact.IsCrushable(k)));
 
@@ -210,7 +200,6 @@ namespace MHK.AI
                 var o = near[i];
                 if (o.At.Ahead <= 0f || o.Gap >= gap) continue;
                 if (Mathf.Abs(o.At.Lane - u) >= o.Half && Mathf.Abs(o.At.Lane - myU) >= o.Half && !o.Between(myU, u)) continue;
-                // A nose touching the tail can already overlap a little. Karts genuinely alongside get GiveRoom.
                 if (o.Gap < 0f && !o.Overlaps(myU, cfg.aiPassSideGap)) continue;
                 var blocks = Blocks(o);
                 if (!blocks && (o.Gap > ShadowGap || cap - o.Pace <= -MinClosing)) continue;
@@ -232,7 +221,6 @@ namespace MHK.AI
                 if (!shadow) Follow(o);
                 return u;
             }
-            // The seeded starting lane breaks close ties. Don't let a pickup wish pull us across the blocker.
             var leftCost = Mathf.Abs(left - myU) + 0.5f * Mathf.Abs(left - u);
             var rightCost = Mathf.Abs(right - myU) + 0.5f * Mathf.Abs(right - u);
             side = !rightFree || leftFree && leftCost + preferredSide * 0.2f / width < rightCost ? -1f : 1f;
@@ -245,7 +233,6 @@ namespace MHK.AI
             return side < 0f ? left : right;
         }
 
-        // Hold one side until clear, even if a different kart or pickup would now win a fresh decision.
         bool KeepPass(float dt, ref float u, ref bool urgent)
         {
             var o = near[targetIndex];
@@ -270,7 +257,6 @@ namespace MHK.AI
                 }
                 else
                 {
-                    // Too late to change sides. Stay beside it and drop back if the way stays blocked.
                     u = o.At.Lane + side * o.Half;
                     if (o.At.Ahead > 0f && blockedTime > AbortSeconds) FollowSpeed = Mathf.Max(0f, o.Speed - AbortDrop);
                 }
@@ -279,7 +265,6 @@ namespace MHK.AI
             return true;
         }
 
-        // Ask for the full side gap, but only brake when even an urgent move would leave the chassis overlapping.
         void MoveOut(in Traffic o, ref bool urgent)
         {
             var sideways = (o.Half - side * (myU - o.At.Lane)) * o.At.Width;
@@ -291,7 +276,6 @@ namespace MHK.AI
             if (overlap <= 0f) return;
             SteerAhead = o.At.Ahead;
             if (speed <= o.Speed || o.Kart.Progress.Finished) return;
-            // Once the kart is already moving out, don't charge it the steering lag again every tick.
             var tangent = line.Tangent(0f, 2f);
             var velocity = kart.Physics.Body.linearVelocity;
             var outward = side * (velocity.x * tangent.z - velocity.z * tangent.x);
@@ -325,7 +309,6 @@ namespace MHK.AI
             return u;
         }
 
-        // A kart or obstacle just beside the blocker needn't rule out the whole side of a wide road.
         bool TrySide(in Traffic o, float sign, out float lane)
         {
             var left = AILanes.DriveMin - roadShift;
@@ -339,7 +322,6 @@ namespace MHK.AI
             var need = Mathf.Max(o.At.Ahead + o.Lengths + PassClearMargin, speed * passTime);
             var reach = Mathf.Min(feelers.Range, need);
             var margin = shadowing ? ShadowEdgeMargin : 0f;
-            // A bend can move the racing line across the road. Intersect the drivable bands before trying lanes.
             if (!FitRoad(0f, margin, ref left, ref right) || !FitRoad(Mathf.Max(0f, o.At.Ahead), margin, ref left, ref right) ||
                 !FitRoad(reach * 0.5f, margin, ref left, ref right) || !FitRoad(reach, margin, ref left, ref right)) return false;
             lane = sign < 0f ? right : left;

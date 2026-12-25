@@ -15,13 +15,9 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>
-    /// Applies <see cref="TrackLightingProfile"/> entries to their scenes: indirect light, environment overrides,
-    /// emitter glow and generated baked lights.
-    /// </summary>
+    /// <summary>Applies the entries of <see cref="TrackLightingProfile"/> assets to their scenes.</summary>
     public static class TrackLightingProfiles
     {
-        /// <summary>Name of the group holding the generated lights.</summary>
         public const string LightsGroupName = "Profile Lights";
         const string MenuRoot = "MHK/Lighting/";
         const float WeldCellsPerMetre = 100f;
@@ -32,13 +28,12 @@ namespace MHK.Editor.Lighting
         const float MinAreaLightSize = 0.05f;
         const double MinClusterArea = 1e-9;
 
-        /// <summary>What <see cref="Apply"/> did to one scene.</summary>
         public class Result
         {
             public string profile;
             public bool bakedIndirect;
             public int glowMaterials, lights;
-            /// <summary>Renderers of <see cref="TrackLightingProfile.Track.unbakedObjects"/>: left out of the bake, lit as outdoors.</summary>
+            /// <summary>Renderers that are left out of the bake and lit as if they were outdoors.</summary>
             public readonly HashSet<Renderer> unbaked = new();
             public readonly List<string> warnings = new();
 
@@ -51,6 +46,9 @@ namespace MHK.Editor.Lighting
             }
         }
 
+        /// <summary>
+        /// Applies the matching lighting profile to every open track scene without baking. The scenes stay unsaved.
+        /// </summary>
         [MenuItem(MenuRoot + "Apply Lighting Profiles to Open Track Scenes")]
         static void ApplyOpenMenu() => TrackScenes.ForEachLoaded(scene =>
         {
@@ -58,6 +56,7 @@ namespace MHK.Editor.Lighting
             return result == null ? null : $"[Lighting] {scene.path}: {result}";
         });
 
+        /// <summary>Prepares and bakes all track scenes listed in the selected lighting profile and saves them.</summary>
         [MenuItem(MenuRoot + "Bake Scenes of Selected Lighting Profile")]
         static void BakeSelectedMenu()
         {
@@ -69,11 +68,10 @@ namespace MHK.Editor.Lighting
         [MenuItem(MenuRoot + "Bake Scenes of Selected Lighting Profile", true)]
         static bool BakeSelectedValidate() => Selection.activeObject is TrackLightingProfile;
 
-        /// <summary>Scene paths of every entry of <paramref name="profile"/>.</summary>
         public static List<string> ScenePaths(TrackLightingProfile profile) =>
             profile.tracks.Where(t => t.scene != null).Select(t => AssetDatabase.GetAssetPath(t.scene)).Distinct().ToList();
 
-        /// <summary>The first profile entry (of any profile asset) for the scene at <paramref name="scenePath"/>.</summary>
+        /// <summary>The first entry in any profile that lists the scene.</summary>
         public static (TrackLightingProfile profile, TrackLightingProfile.Track track) Find(string scenePath)
         {
             if (string.IsNullOrEmpty(scenePath)) return default;
@@ -86,8 +84,7 @@ namespace MHK.Editor.Lighting
         }
 
         /// <summary>
-        /// Applies the scene's profile entry, null when no profile lists the scene (nothing changed). Marks nothing
-        /// dirty itself, callers save.
+        /// Returns null when no profile lists the scene. The caller marks the scene as changed and saves it.
         /// </summary>
         public static Result Apply(Scene scene)
         {
@@ -116,8 +113,6 @@ namespace MHK.Editor.Lighting
             return result;
         }
 
-        // The sun's parent, else the environment's lighting object (created in 'Environment', or under the track in a scene
-        // that is not in the TrackSceneLayout yet).
         static Transform LightingObject(Scene scene, Transform root, List<Light> lights)
         {
             var sun = lights.FirstOrDefault(l => l.type == LightType.Directional && l.transform.parent != null);
@@ -175,7 +170,6 @@ namespace MHK.Editor.Lighting
             });
         }
 
-        // Every earlier group, wherever it ended up (a scene may have Lighting objects at the root and under the track).
         static void RemoveOldLightGroups(Scene scene)
         {
             foreach (var old in scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Transform>(true))
@@ -255,7 +249,9 @@ namespace MHK.Editor.Lighting
             }
         }
 
-        // A readable copy of the glow map read from its file (import settings do not matter), else null. Caller destroys it.
+        /// <summary>
+        /// Reads the file itself, so the import settings of the texture do not matter. The caller destroys the copy.
+        /// </summary>
         static Texture2D LoadMask(Texture2D glowMap)
         {
             var path = glowMap != null ? AssetDatabase.GetAssetPath(glowMap) : null;
@@ -287,7 +283,10 @@ namespace MHK.Editor.Lighting
             return new Regex(string.Join("|", alternatives), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
 
-        // Spaces and underscores alike: imported material names have spaces replaced by underscores.
+        /// <summary>
+        /// Treats spaces and underscores alike, because the importer replaces spaces in material names with
+        /// underscores.
+        /// </summary>
         static string Normalize(string s) => s.Replace(' ', '_');
 
         static bool Matches(Regex glob, string name) => glob == null || glob.IsMatch(Normalize(name));
@@ -370,7 +369,6 @@ namespace MHK.Editor.Lighting
             }
         }
 
-        // Faces of one submesh sharing welded world vertices form clusters. A glow mask keeps only faces on its white parts.
         static void AddClusters(Mesh mesh, int submesh, Matrix4x4 toWorld, Texture2D mask, Vector2 scale, Vector2 offset,
                                 List<Cluster> into, Result result)
         {
@@ -462,7 +460,6 @@ namespace MHK.Editor.Lighting
         {
             TrackLightingProfile.LightFacing.Down => Vector3.down,
             TrackLightingProfile.LightFacing.Up => Vector3.up,
-            // A closed tube's normals cancel out: such lamps shine down.
             _ => cluster.normalSum.magnitude > ClosedTubeNormalShare * cluster.area ? cluster.normalSum.normalized : Vector3.down,
         };
 

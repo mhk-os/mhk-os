@@ -5,10 +5,9 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>Undoable racing-line edits shared by the inspectors, the scene tool and the path tools.</summary>
+    /// <summary>Changes racing lines with undo support.</summary>
     internal static class TrackPathUndo
     {
-        /// <summary>Records <paramref name="target"/> for undo, applies <paramref name="change"/> and keeps prefab instance overrides.</summary>
         public static void Record<T>(T target, string label, Action<T> change) where T : Object
         {
             Undo.RecordObject(target, label);
@@ -16,14 +15,14 @@ namespace MHK.Editor.Tracks
             if (PrefabUtility.IsPartOfPrefabInstance(target)) PrefabUtility.RecordPrefabInstancePropertyModifications(target);
         }
 
-        /// <summary>Undoable edit of <paramref name="path"/> that also drops its baked data and its track's racing lines.</summary>
+        /// <summary>Also discards the calculated data of the line, so the track finds its racing lines again.</summary>
         public static void Edit(TrackPath path, string label, Action<TrackPath> change)
         {
             Record(path, label, change);
             Invalidate(path);
         }
 
-        /// <summary>Drops the baked world-space data of <paramref name="path"/>; its track finds its racing lines again.</summary>
+        /// <summary>Discards the calculated data of the line. Call this after moving the line or its track.</summary>
         public static void Invalidate(TrackPath path)
         {
             path.Invalidate();

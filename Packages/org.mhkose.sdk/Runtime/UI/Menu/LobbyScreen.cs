@@ -11,21 +11,11 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// The online lobby the player is in (Lobby.uxml). Header: name, the room code with Copy code / Copy link and the
-    /// lobby's rules as chips. A banner with the phase and its countdown. One card per player (driver, kart, name with its
-    /// score rank and player card, country, ping, set points, owner / moderator / ready / waiting / voted badges, kick for
-    /// the room owner and moderators, also on the player card), one per AI driver of the set (character, kart, set
-    /// points), ranked together by set points, and a tile for the free places up to the room size. Side: the player's
-    /// driver and kart (the Character and Kart pages limited to the lobby's content), Ready in private rooms, Vote while
-    /// voting (the Track page with the lobby's tracks and Random, opened by itself when voting starts), Race AI while the
-    /// player is alone in a public lobby without AI, the owner's Start (in owner-pick race rooms the Track page, which
-    /// between sets also offers the lobby's cups: a cup is then the set) and Room settings, the last race's results (names
-    /// with rank and player card, AI drivers marked) and Leave. Races start from RaceSetup (OnlineRace) and come back here
-    /// with <see cref="OnlineLobby.ReturnToLobby"/>.
+    /// Page of the online lobby the player is in. Shows the players, the rules and the actions of the current phase.
     /// </summary>
     public class LobbyScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Player card (Templates/LobbyMemberCard.uxml).")]
+        [SerializeField, Tooltip("Card of a player (Templates/LobbyMemberCard.uxml).")]
         VisualTreeAsset memberTemplate;
 
         [Header("Texts")]
@@ -33,34 +23,32 @@ namespace MHK.UI
         [SerializeField] string waitingOthersText = "Waiting for the owner";
         [SerializeField] string aloneText = "Waiting for players";
         [SerializeField] string votingText = "Vote for the next track";
-        [SerializeField, Tooltip("{0} = track.")] string loadingFormat = "Loading {0}";
+        [SerializeField, Tooltip("Status while the race loads. {0} is the track.")] string loadingFormat = "Loading {0}";
         [SerializeField] string countdownText = "Get ready!";
         [SerializeField] string racingText = "Race running";
         [SerializeField] string sittingOutText = "You race in the next one";
         [SerializeField] string soloRacingText = "Racing AI";
-        [SerializeField, Tooltip("Badge of an AI driver's card and result row.")] string aiDriverText = "Computer driver";
+        [SerializeField, Tooltip("Tooltip of the badge on computer drivers.")] string aiDriverText = "Computer driver";
         [SerializeField] string resultsText = "Results";
         [SerializeField] string setResultsText = "Set results";
-        [SerializeField, Tooltip("{0} = race in the set, {1} = races in the set.")] string setRaceFormat = "Race {0} of {1}";
+        [SerializeField, Tooltip("Race within the set. {0} is the race number and {1} the number of races.")] string setRaceFormat = "Race {0} of {1}";
         [SerializeField] string publicLobbyText = "Online lobby";
-        [SerializeField, Tooltip("Lobby title of a public lobby. {0} = lobby label, {1} = number.")] string publicTitleFormat = "{0} #{1}";
+        [SerializeField, Tooltip("Title of a public lobby. {0} is its label and {1} its number.")] string publicTitleFormat = "{0} #{1}";
         [SerializeField] string noLoadoutText = "Choose a driver";
         [SerializeField] string readyText = "Ready", notReadyText = "Ready?";
         [SerializeField] string voteText = "Vote", changeVoteText = "Change vote";
         [SerializeField] string startVoteText = "Start voting", pickTrackText = "Choose track";
-        [SerializeField, Tooltip("Start of an owner-pick race room between sets when the room's content has cups.")] string pickTrackOrCupText = "Choose track or cup";
+        [SerializeField, Tooltip("Start button of the room owner when a track or a cup can be picked.")] string pickTrackOrCupText = "Choose track or cup";
         [SerializeField] string soloText = "Race AI while you wait";
-        [SerializeField, Tooltip("Championship start. {0} = next track of the cup.")] string startCupFormat = "Start: {0}";
+        [SerializeField, Tooltip("Start button in championships. {0} is the next track.")] string startCupFormat = "Start: {0}";
         [SerializeField] string lastRaceTitle = "Last race", setTitle = "Set results", soloTitle = "Last race vs AI";
         [SerializeField] string leaveQuestion = "Leave this lobby?", leaveLabel = "Leave";
-        [SerializeField, Tooltip("{0} = player.")] string kickQuestionFormat = "Remove {0} from the lobby? They cannot come back for 10 minutes. Reason (shown to them):";
+        [SerializeField, Tooltip("Question before removing a player. {0} is the player's name.")] string kickQuestionFormat = "Remove {0} from the lobby? They cannot come back for 10 minutes. Reason (shown to them):";
         [SerializeField] string kickLabel = "Kick";
-        [SerializeField, Tooltip("{0} = player.")] string kickedFormat = "{0} was removed.";
+        [SerializeField, Tooltip("Status after removing a player. {0} is the player's name.")] string kickedFormat = "{0} was removed.";
         [SerializeField] string codeCopiedText = "Code copied", linkCopiedText = "Link copied";
         [SerializeField] string dnfText = "DNF";
 
-        // Player cards: five per row, card heights (px), the gap between cards, the card's height around the portrait (top
-        // row, name, badges, points, padding) and the portrait's size range.
         const int CardsPerRow = 5;
         const float MaxCardHeight = 292f, MinCardHeight = 168f, CompactBelow = 262f, CardGap = 16f;
         const float CardChrome = 168f, MinPortrait = 56f, MaxPortrait = 124f;
@@ -71,22 +59,23 @@ namespace MHK.UI
         IVisualElementScheduledItem tick;
         readonly RankTags ranks = new();
         PlayerCardOptions cardOptions;
-        // Voting round (lobby and race of the set) the vote page already opened for by itself. Not the phase's end time:
-        // the server may move it while the round runs, which reopened the page right after the player left it.
+        /// <summary>
+        /// Voting round the vote page has already opened for. The phase's end time cannot identify it because the server may
+        /// move it.
+        /// </summary>
         static (long lobby, int race) autoVoteFor;
 
         static List<string> NoPacks { get; } = new();
 
-        /// <summary>The current lobby's content of type <typeparamref name="T"/> (empty outside a lobby).</summary>
+        /// <summary>Empty outside a lobby.</summary>
         public static List<T> LobbyContent<T>() where T : ContentDefinition =>
             ContentManifests.LobbyContent<T>(GameRoot.Instance.Content, OnlineLobby.Current?.settings.packs ?? NoPacks);
 
-        /// <summary>The current lobby fights battles (arenas).</summary>
         public static bool IsBattle => OnlineLobby.Current != null && OnlineLobby.Current.settings.mode == RoomMode.BattleSet;
 
         /// <summary>
-        /// The player is alone in a waiting public lobby without AI, where they may start a solo race against AI (a
-        /// private room's owner starts races with Start, also alone; AI lobbies start by themselves).
+        /// True while the player is alone in a waiting public lobby without AI and may start a race against computer
+        /// drivers.
         /// </summary>
         public static bool CanRaceAlone
         {
@@ -98,10 +87,7 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>
-        /// The player owns the current lobby, a waiting race room where the owner picks the tracks, between sets: the
-        /// next set may be a cup (<see cref="LobbyCups"/>, <see cref="StartCup"/>) instead of a single track.
-        /// </summary>
+        /// <summary>True while the player owns a waiting room, picks its tracks and no set is running.</summary>
         public static bool CanStartCup
         {
             get
@@ -112,7 +98,7 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>The cups of the current lobby's content whose tracks are all race tracks of it (1 to a set's races), in cup order.</summary>
+        /// <summary>Cups of the lobby's content that fit into one set and use only its race tracks.</summary>
         public static List<CupDefinition> LobbyCups()
         {
             var tracks = LobbyContent<TrackDefinition>();
@@ -122,7 +108,7 @@ namespace MHK.UI
             return cups;
         }
 
-        /// <summary>The menu as title → Online → lobby, the lobby on top (after a card page, a race or a link).</summary>
+        /// <summary>Opens the title, the Online page and the lobby on top, so Back leads through them.</summary>
         public static void Return(MenuFlow flow)
         {
             flow.Selection.lobbyPick = LobbyPick.None;
@@ -131,38 +117,34 @@ namespace MHK.UI
             if (OnlineLobby.InLobby) flow.Show<LobbyScreen>();
         }
 
-        /// <summary>Kart page in loadout mode: sends the loadout and returns to the lobby.</summary>
+        /// <summary>Sends the driver and kart to the server and returns to the lobby.</summary>
         public static void ChooseLoadout(MenuFlow flow, CharacterDefinition character, KartDefinition kart)
         {
             if (character != null && kart != null) Report(flow, OnlineLobby.SetLoadout(character.Id, kart.Id));
             Return(flow);
         }
 
-        /// <summary>Track page while voting: votes (<c>""</c> = Random) with the variant key <paramref name="variant"/> and returns to the lobby.</summary>
+        /// <summary>An empty <paramref name="trackId"/> votes for a random track.</summary>
         public static void Vote(MenuFlow flow, string trackId, string variant)
         {
             Report(flow, OnlineLobby.Vote(trackId, variant));
             Return(flow);
         }
 
-        /// <summary>
-        /// Track page of the room owner or of a player racing AI: starts the race there (<c>""</c> = random) with the
-        /// variant key <paramref name="variant"/> and returns to the lobby.
-        /// </summary>
+        /// <summary>An empty <paramref name="trackId"/> starts on a random track.</summary>
         public static void StartOn(MenuFlow flow, string trackId, string variant)
         {
             Report(flow, OnlineLobby.StartRace(trackId, variant));
             Return(flow);
         }
 
-        /// <summary>Cup page of the room owner: starts <paramref name="cup"/> as the next set and returns to the lobby.</summary>
+        /// <summary>Starts the cup as the next set and returns to the lobby.</summary>
         public static void StartCup(MenuFlow flow, CupDefinition cup)
         {
             Report(flow, OnlineLobby.StartCup(cup.Id, cup.tracks.ConvertAll(t => t.Id)));
             Return(flow);
         }
 
-        // A refused request shows on the lobby page once it answers.
         static async void Report(MenuFlow flow, Task<OnlineResult> request)
         {
             var r = await request;
@@ -214,7 +196,6 @@ namespace MHK.UI
             members = null;
         }
 
-        // The most likely next step: the loadout when there is none, else the shown action.
         Button FirstAction()
         {
             if (OnlineLobby.Me?.blocked == true || !string.IsNullOrEmpty(contactIssue)) return Q<Button>("manage-mods");
@@ -394,7 +375,6 @@ namespace MHK.UI
             var list = new List<LobbyMember>(lobby.members);
             VisualElement refocus = null;
             var showPoints = lobby.setRace > 0 || list.Exists(m => m.setPoints != 0) || lobby.aiDrivers.Exists(d => d.setPoints != 0);
-            // Standings: points first, then who joined first; AI drivers among them by points (after humans on a tie).
             list.Sort((a, b) => a.setPoints != b.setPoints ? b.setPoints.CompareTo(a.setPoints) : a.joined.CompareTo(b.joined));
             var ai = new List<AiDriver>(lobby.aiDrivers);
             ai.Sort((a, b) => b.setPoints.CompareTo(a.setPoints));
@@ -416,7 +396,6 @@ namespace MHK.UI
             FitCards();
         }
 
-        // One quiet tile for the free places (the room size stays obvious without a box per place).
         static VisualElement FreeTile(int free, int maxAi)
         {
             var tip = free == 1 ? "1 free place" : free + " free places";
@@ -437,16 +416,16 @@ namespace MHK.UI
             return tile;
         }
 
-        // Two rows of five cards fill the height left between banner and footer (wide phone screens have less of it):
-        // the cards and their round portrait shrink with it, short cards use the compact text sizes.
+        /// <summary>
+        /// Fits two rows of five cards into the free height. One pixel stays spare because rounding could otherwise wrap the
+        /// fifth card.
+        /// </summary>
         void FitCards()
         {
             if (members == null) return;
             var height = Q<ScrollView>("member-scroll").layout.height;
             var width = members.layout.width;
             if (float.IsNaN(height) || height <= 0f || float.IsNaN(width) || width <= 0f) return;
-            // Five per row with even gaps and no trailing gap: the cards end flush with the banner's edges (one pixel spare:
-            // the layout rounds to physical pixels at non-integer scales and would wrap the fifth card).
             var cardWidth = Mathf.Floor((width - (CardsPerRow - 1) * CardGap - 1f) / CardsPerRow);
             var card = Mathf.Clamp(Mathf.Floor(height / 2f) - CardGap, MinCardHeight, MaxCardHeight);
             var portrait = Mathf.Min(Mathf.Clamp(card - CardChrome, MinPortrait, MaxPortrait), cardWidth - 2f * CardGap);
@@ -499,7 +478,6 @@ namespace MHK.UI
             ContentDisplay.SetDriver(card, m.characterId, m.kartId);
             var ping = card.Q("mem-ping");
             ping.Clear();
-            // The server measures the ping in races only: none before the first one.
             if (m.pingMs > 0)
                 InfoChips.Add(ping, OnlineUi.PingIcon(m.pingMs), m.pingMs.ToString(CultureInfo.InvariantCulture), $"Ping {m.pingMs} ms", OnlineUi.PingState(m.pingMs));
             var points = card.Q<Label>("mem-points");
@@ -523,7 +501,6 @@ namespace MHK.UI
             return card;
         }
 
-        // An AI driver of the set: its character and kart, set points and a badge; nobody can kick or open it.
         VisualElement SpawnAi(AiDriver driver, bool showPoints)
         {
             var card = UiTree.Spawn<VisualElement>(memberTemplate, members);
@@ -559,7 +536,6 @@ namespace MHK.UI
         {
             var character = me != null ? GameRoot.Instance.Content.Get<CharacterDefinition>(me.characterId) : null;
             var kart = me != null ? GameRoot.Instance.Content.Get<KartDefinition>(me.kartId) : null;
-            // The same pictures as the player cards.
             ContentDisplay.SetDriver(Root.Q(className: "lob-loadout"), me?.characterId, me?.kartId);
             Q<Label>("loadout-name").text = character != null ? character.DisplayName : noLoadoutText;
             Q<Label>("loadout-kart").text = kart != null ? kart.DisplayName : "";
@@ -593,8 +569,6 @@ namespace MHK.UI
             return CanStartCup && LobbyCups().Count > 0 ? pickTrackOrCupText : pickTrackText;
         }
 
-        // The owner's running cup's, the championship cup's (or the room's own list's) track after the races of the set
-        // so far (a finished set starts over), "" when none.
         static string NextChampionshipTrack(LobbyState lobby)
         {
             var done = lobby.setRace;
@@ -607,9 +581,6 @@ namespace MHK.UI
             return next != null ? next.Id : "";
         }
 
-        // The last race: from the lobby (results phases) or the race's own result (solo races have no results phase).
-        // Solo races give no points: no points column then. Human racers' names carry their rank and player card, AI
-        // drivers their character's name and a badge. The set results rank by set points.
         void ShowResults(LobbyState lobby)
         {
             var list = Q<VisualElement>("result-list");
@@ -686,7 +657,6 @@ namespace MHK.UI
             return l;
         }
 
-        // A lapped finisher (end at the line) shows the laps it was down instead of its time.
         string ResultTime(RaceResultRow r)
         {
             if (r.finishMs <= 0) return dnfText;
@@ -694,11 +664,12 @@ namespace MHK.UI
             return r.lapsDown == 1 ? "+1 lap" : "+" + r.lapsDown.ToString(CultureInfo.InvariantCulture) + " laps";
         }
 
-        // Voting opens the vote page by itself once per round while the player has not voted. Back from it returns
-        // here for good: the Vote button reopens it.
+        /// <summary>
+        /// Opens the vote page once per round. The scheduled call runs again whenever the page is shown, so it may act only
+        /// the first time.
+        /// </summary>
         void AutoOpenVote(LobbyState lobby, LobbyMember me)
         {
-            // Any other phase re-arms it for the next round.
             if (lobby.Phase != LobbyPhase.Voting)
             {
                 autoVoteFor = default;
@@ -708,8 +679,6 @@ namespace MHK.UI
             var round = (lobby.summary.lobbyId, lobby.setRace);
             if (autoVoteFor == round || Flow.Current != this) return;
             autoVoteFor = round;
-            // A scheduled item of the screen's root resumes when the root is shown again (Back from the vote page): it
-            // must open the page once only, else Back seems to do nothing.
             var pending = true;
             Root.schedule.Execute(() =>
             {
@@ -735,7 +704,6 @@ namespace MHK.UI
             SetStatus(linkCopiedText, true);
         }
 
-        // Driver, then kart (KartScreen sends both at once and returns here), starting from the current loadout.
         void OpenLoadout()
         {
             var me = OnlineLobby.Me;

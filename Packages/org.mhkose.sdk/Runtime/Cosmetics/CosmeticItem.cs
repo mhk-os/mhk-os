@@ -6,21 +6,19 @@ using UnityEngine;
 namespace MHK.Cosmetics
 {
     /// <summary>
-    /// The root of a cosmetic a driver wears, added by <see cref="CosmeticDresser"/> when the model has none. A tintable
-    /// cosmetic draws with its own copies of the model's materials, so <see cref="SetColor"/> recolours it without building
-    /// it again. Materials in <see cref="KeepColor"/> are left as they are, such as painted details drawn over a tinted base.
+    /// Colours a cosmetic. The game adds it to every cosmetic, so you only need it on the prefab to protect some materials from
+    /// the player's colour.
     /// </summary>
     [DisallowMultipleComponent]
+    [AddComponentMenu("MHK/Karts and Cosmetics/Cosmetic Item")]
     public sealed class CosmeticItem : MonoBehaviour
     {
-        [SerializeField, Tooltip("Materials of the model that keep their colour when the player picks one, such as an alpha-clipped " +
-                                 "detail layer (gems, straps, a ribbon) drawn over the tinted base.")]
+        [SerializeField, Tooltip("Materials that keep their colour when the player picks one, for example for gems or straps.")]
         List<Material> keepColor = new();
 
         readonly List<Material> tinted = new();
         readonly List<Color> baseColors = new();
 
-        /// <summary>Materials of the model that are never tinted.</summary>
         public IReadOnlyList<Material> KeepColor => keepColor;
 
         public CosmeticDefinition Definition { get; private set; }
@@ -33,7 +31,7 @@ namespace MHK.Cosmetics
             SetColor(color);
         }
 
-        /// <summary>Multiplies the colours of the model's materials with <paramref name="color"/> (nothing when it is not tintable).</summary>
+        /// <summary>Tints the model. Does nothing visible if the cosmetic isn't tintable.</summary>
         public void SetColor(Color32 color)
         {
             Color = color;
@@ -45,7 +43,6 @@ namespace MHK.Cosmetics
             }
         }
 
-        // One copy per material, shared by the model's renderers that use it.
         void CopyMaterials()
         {
             var copies = new Dictionary<Material, Material>();

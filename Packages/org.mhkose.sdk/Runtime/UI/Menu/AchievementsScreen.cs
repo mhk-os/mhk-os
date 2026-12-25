@@ -9,27 +9,24 @@ using AchievementList = MHK.Achievements.Achievements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Achievements page (Achievements.uxml): the achievements of the enabled mods as cards in their order (icon, title,
-    /// description, progress, unlock date and the share of players who have it), the unlocked count and whether they
-    /// sync with the online account (Log in opens the <see cref="AccountScreen"/>). Opening it asks the server for the
-    /// shares; the cards follow <see cref="MHK.Achievements.Achievements.Changed"/>.
+    /// Page with the achievements of the enabled mods. Opening it asks the server how many players have each one.
     /// </summary>
     public class AchievementsScreen : MenuScreen
     {
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-        [SerializeField, Tooltip("One achievement (Templates/AchievementCard.uxml).")]
+        [SerializeField, Tooltip("Card of one achievement (Templates/AchievementCard.uxml).")]
         VisualTreeAsset cardTemplate;
-        [SerializeField, Tooltip("Header count. {0} = unlocked, {1} = shown.")]
+        [SerializeField, Tooltip("Count in the header. {0} is the number unlocked and {1} the number shown.")]
         string countFormat = "{0} / {1} unlocked";
-        [SerializeField, Tooltip("Sync line: no account, a stored login not online yet ({0} = username), syncing ({0}), synced ({0}).")]
+        [SerializeField, Tooltip("Sync line without an account, while offline, while syncing and when synced. {0} is the username.")]
         string loggedOutText = "Log in to sync your achievements", offlineFormat = "Not connected: they sync with {0} once online",
             syncingFormat = "Syncing with {0}...", syncedFormat = "Synced with {0}";
-        [SerializeField, Tooltip("Unlock date on a card ({0} = date) and its format (invariant culture).")]
+        [SerializeField, Tooltip("Unlock date on a card with {0} as the date, and the .NET date format.")]
         string unlockedFormat = "Unlocked {0}", dateFormat = "d MMM yyyy";
-        [SerializeField, Tooltip("Share of the players who unlocked it ({0} = percentage) and its tooltip.")]
+        [SerializeField, Tooltip("Share of players who unlocked it with {0} as the percentage, and its tooltip.")]
         string shareFormat = "{0}% of players", shareTip = "Of all players who synced achievements";
-        [SerializeField, Tooltip("Icon (Material Symbols name) of a secret achievement until it is unlocked.")]
+        [SerializeField, Tooltip("Icon of a secret achievement until it is unlocked. Uses a Material Symbols name.")]
         string secretIcon = "lock";
 
         readonly List<(string id, VisualElement card)> cards = new();
@@ -69,7 +66,6 @@ namespace MHK.UI
             login = null;
         }
 
-        // Same achievements as shown: the cards are refreshed in place (scroll and focus stay), else built again.
         void Show()
         {
             if (list == null) return;
@@ -130,12 +126,11 @@ namespace MHK.UI
             share.tooltip = shareTip;
         }
 
-        /// <summary>The mod's picture (class picture, untinted) when there is one, else the icon class i-<paramref name="iconName"/>.</summary>
+        /// <summary>Shows the mod's picture, or the icon class when there is none.</summary>
         internal static void SetIcon(VisualElement icon, Texture2D picture, string iconName)
         {
             icon.EnableInClassList("picture", picture != null);
             icon.SetIcon(iconName);
-            // The inline picture covers the class's icon.
             if (picture != null) icon.SetImage(picture);
             else icon.style.backgroundImage = StyleKeyword.Null;
         }

@@ -9,15 +9,11 @@ using UnityEngine;
 
 namespace MHK.Audio
 {
-    /// <summary>
-    /// The music channel: plays a playlist of music files (virtual paths, streamed through <see cref="GameAssets"/>),
-    /// the next song when one ends, looping, optionally shuffled. Lives on the GameRoot object.
-    /// </summary>
+    /// <summary>Plays playlists of music files, one song after another.</summary>
     public partial class MusicPlayer : MonoBehaviour
     {
-        /// <summary>Playlist key of the main menu playlist (<see cref="PlayMenu"/>).</summary>
         public const string MenuKey = "menu";
-        /// <summary>Playlist key of a track playlist: this prefix plus the track id (<see cref="PlayTrack"/>).</summary>
+        /// <summary>Followed by the track id.</summary>
         public const string TrackKeyPrefix = "track:";
         static readonly string[] ChampionshipSongs = { ModLoader.CorePackId + "/" + MusicLibrary.Folder + "core_highscore.ogg" };
         const float RestartThreshold = 3f;
@@ -25,7 +21,6 @@ namespace MHK.Audio
         const float FadeOutSeconds = 1f;
 
         [AutoStaticsCleanup] static MusicPlayer instance;
-
 
         AudioSource source;
         readonly List<string> songs = new();
@@ -40,7 +35,7 @@ namespace MHK.Audio
         CancellationTokenSource loadCancel;
         Resume menuResume;
 
-        // A temporary playlist (race or championship finale) must not lose the previous song or shuffle order.
+        /// <summary>Remembers the song and order of a playlist while another one plays for a while.</summary>
         internal sealed class Resume
         {
             public string key;
@@ -74,29 +69,21 @@ namespace MHK.Audio
 
         void OnDestroy() => loadCancel?.Cancel();
 
-        /// <summary>Changes whenever the song, the pause state or the playlist changes (players refresh their display).</summary>
+        /// <summary>Goes up whenever the song, playlist or pause state changes.</summary>
         public static int Version => instance != null ? instance.version : 0;
-        /// <summary>Key of the playlist that plays (<see cref="MenuKey"/>, a track key or a caller's own), null when stopped.</summary>
+        /// <summary>Null when stopped.</summary>
         public static string Key => instance != null ? instance.key : null;
-        /// <summary>Virtual path of the current song, null when stopped.</summary>
+        /// <summary>Null when stopped.</summary>
         public static string CurrentPath => instance != null && instance.index >= 0 ? instance.order[instance.index] : null;
-        /// <summary>Index of the current song in <see cref="Order"/>, -1 when stopped.</summary>
-        public static int CurrentIndex => instance != null ? instance.index : -1;
-        /// <summary>The songs in play order (shuffled when the playlist shuffles).</summary>
-        public static IReadOnlyList<string> Order => Instance.order;
         public static bool Paused => instance != null && instance.paused;
-        /// <summary>Playback position of the current song in seconds.</summary>
+        /// <summary>Seconds.</summary>
         public static float Time => HasClip ? instance.source.time : 0f;
-        /// <summary>Length of the current song in seconds, 0 while none is loaded.</summary>
+        /// <summary>Seconds, 0 while no song is loaded.</summary>
         public static float Length => HasClip ? instance.source.clip.length : 0f;
 
         static bool HasClip => instance != null && instance.index >= 0 && instance.source.clip != null && !instance.loading;
 
-        /// <summary>
-        /// Plays the main menu playlist (<see cref="MusicLibrary.MenuSongs"/>) at <paramref name="volume"/>: keeps it
-        /// playing when it already does (an edited playlist goes on from the current song), continues where it stopped
-        /// when another playlist replaced it.
-        /// </summary>
+        /// <summary>Keeps playing when the menu music already plays, and otherwise continues where it stopped.</summary>
         public static void PlayMenu(float volume)
         {
             var p = Instance;
@@ -118,7 +105,7 @@ namespace MHK.Audio
             else p.Open(MenuKey, menu, shuffled, volume, null, 0, 0f);
         }
 
-        /// <summary>Plays the playlist of <paramref name="track"/> (<see cref="MusicLibrary.TrackSongs"/>) at the track's music volume (an empty one fades the music out).</summary>
+        /// <summary>Fades the music out when the playlist is empty.</summary>
         public static void PlayTrack(TrackDefinition track)
         {
             if (track == null) return;
@@ -127,9 +114,8 @@ namespace MHK.Audio
         }
 
         /// <summary>
-        /// Plays <paramref name="playlist"/> under <paramref name="playlistKey"/> from song <paramref name="start"/> (an
-        /// index into the playlist) at <paramref name="volume"/>. Without a start the playlist that already plays under
-        /// the same key keeps playing (an edited one from its current song). An empty playlist fades the music out.
+        /// Without a start index, a playlist that already plays under the same key keeps playing. An empty playlist
+        /// fades the music out.
         /// </summary>
         public static void Play(string playlistKey, IReadOnlyList<string> playlist, bool shuffled, float volume, int start = -1)
         {
@@ -158,7 +144,7 @@ namespace MHK.Audio
             else Instance.Open(race.key, race.songs, race.shuffle, race.volume, race.order, race.index, race.time);
         }
 
-        /// <summary>Stops the music (the menu playlist's place is kept for <see cref="PlayMenu"/>).</summary>
+        /// <summary>The menu music keeps its place for later.</summary>
         public static void Stop()
         {
             if (instance == null) return;
@@ -167,19 +153,17 @@ namespace MHK.Audio
             instance.version++;
         }
 
-        /// <summary>Pauses or continues the current song.</summary>
         public static void SetPause(bool pause)
         {
             if (instance != null && instance.index >= 0) instance.SetPaused(pause);
         }
 
-        /// <summary>Next song (wraps to the first).</summary>
         public static void Next()
         {
             if (instance != null && instance.index >= 0) instance.Advance(1);
         }
 
-        /// <summary>Back to the start of the song, or to the previous song when it just started.</summary>
+        /// <summary>Goes back to the start of the song, or to the previous song when it has only just started.</summary>
         public static void Previous()
         {
             if (instance == null || instance.index < 0) return;
@@ -187,7 +171,7 @@ namespace MHK.Audio
             else instance.Advance(-1);
         }
 
-        /// <summary>Moves the current song to <paramref name="seconds"/>.</summary>
+        /// <summary>Position in seconds.</summary>
         public static void Seek(float seconds)
         {
             var p = instance;
@@ -195,7 +179,6 @@ namespace MHK.Audio
             p.source.time = Mathf.Clamp(seconds, 0f, Mathf.Max(0f, p.source.clip.length - SeekEndMargin));
         }
 
-        /// <summary>Applies master × music gain × music setting × the playlist's own volume. Called by <see cref="AudioManager.RefreshVolumes"/>.</summary>
         public static void RefreshVolume()
         {
             if (instance != null) instance.ApplyVolume();
@@ -224,7 +207,6 @@ namespace MHK.Audio
             Load(time);
         }
 
-        // Shuffled orders start with first when given, else they avoid repeating the song that just ended.
         void BuildOrder(string first)
         {
             var last = index >= 0 && index < order.Count ? order[index] : null;
@@ -240,7 +222,6 @@ namespace MHK.Audio
             if (pin > 0) (order[0], order[pin]) = (order[pin], order[0]);
         }
 
-        // The playlist changed while it plays: the current song goes on when it is still in it.
         void Retarget(IReadOnlyList<string> playlist, bool shuffled)
         {
             var current = index >= 0 ? order[index] : null;
@@ -280,7 +261,6 @@ namespace MHK.Audio
             return resume;
         }
 
-        // Stops at once, or lets a song that plays fade out (Update ends it).
         void Halt(bool fadeOut = false)
         {
             loadCancel?.Cancel();
@@ -394,7 +374,6 @@ namespace MHK.Audio
             if (time > 0f) source.time = Mathf.Min(time, Mathf.Max(0f, source.clip.length - SeekEndMargin));
         }
 
-        // A song has ended once it was heard playing and stopped (a streamed clip may start a few frames late).
         void Update()
         {
             if (fading) FadeStep();

@@ -7,9 +7,8 @@ using MHK.Core;
 namespace MHK.Ghosts
 {
     /// <summary>
-    /// Reads and writes the GZip-compressed <c>.mhkghost</c> format: magic, u16 format version, then a length-prefixed
-    /// header block (<see cref="GhostHeaderCodec"/>) and body block (<see cref="GhostBodyCodec"/>). Only
-    /// <see cref="FormatVersion"/> is read: files of other versions throw <see cref="GhostFormatException"/>.
+    /// Reads and writes <c>.mhkghost</c> files. A file is a GZip stream with the magic, a u16 format version, and a header
+    /// and a body block that each start with their i32 length.
     /// </summary>
     public static class GhostFile
     {
@@ -17,7 +16,7 @@ namespace MHK.Ghosts
         public const ushort FormatVersion = 2;
         static readonly byte[] Magic = { (byte)'M', (byte)'H', (byte)'K', (byte)'G' };
 
-        /// <summary>Writes <paramref name="data"/> to <paramref name="path"/> atomically (a complete temporary file replaces it).</summary>
+        /// <summary>Writes a temporary file first and then replaces the target with it.</summary>
         public static void Save(string path, GhostData data) => SafeFile.Write(path, s => Write(s, data));
 
         public static GhostData Load(string path)
@@ -26,7 +25,6 @@ namespace MHK.Ghosts
             return Read(f, false);
         }
 
-        /// <summary>Reads only the header (inflates the start of the file).</summary>
         public static GhostHeader LoadHeader(string path)
         {
             using var f = File.OpenRead(path);
@@ -44,7 +42,7 @@ namespace MHK.Ghosts
             WriteBlock(w, b => GhostBodyCodec.Write(b, data));
         }
 
-        /// <summary>Reads a ghost. <paramref name="headerOnly"/> stops after the header (frames and events stay empty).</summary>
+        /// <summary>Reads a ghost. With <paramref name="headerOnly"/> the frames and events stay empty.</summary>
         public static GhostData Read(Stream stream, bool headerOnly)
         {
             using var gz = new GZipStream(stream, CompressionMode.Decompress, true);
@@ -84,10 +82,9 @@ namespace MHK.Ghosts
         }
     }
 
-    /// <summary>A ghost file of another format version than <see cref="GhostFile.FormatVersion"/>: unreadable by this game.</summary>
+    /// <summary>Thrown for a ghost file whose format version is not <see cref="GhostFile.FormatVersion"/>.</summary>
     public sealed class GhostFormatException : IOException
     {
-        /// <summary>The file's format version.</summary>
         public int Version { get; }
 
         public GhostFormatException(int version) : base($"ghost format {version}, this game reads {GhostFile.FormatVersion}")

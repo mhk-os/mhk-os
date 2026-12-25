@@ -12,19 +12,15 @@ using Debug = UnityEngine.Debug;
 namespace MHK.Assets
 {
     /// <summary>
-    /// Replaces textures in place with image files: the Texture2D keeps its identity (materials, UI and sprites keep
-    /// their reference), its size, mips and pixels come from the file, sRGB, wrap, filter and aniso stay. DXT targets
-    /// are compressed by the decoder, others stay uncompressed. Restoring unloads the texture, so the bundle or project
-    /// asset loads again unchanged.
+    /// Loads image files into existing textures, so everything that uses a texture shows the new picture. Restoring unloads
+    /// the texture, and Unity then loads the original again.
     /// </summary>
     static partial class TextureOverrides
     {
-        // Longest stretch of decoding per frame, so the loading screen keeps moving.
         const double FrameBudgetMs = 40.0;
         const int ReadAhead = 4;
         const int BlockSize = 4;
 
-        /// <summary>A texture to replace.</summary>
         internal struct Job
         {
             public Texture2D texture;
@@ -45,7 +41,7 @@ namespace MHK.Assets
 
         internal static int Count => applied.Count;
 
-        /// <summary>Whether <paramref name="texture"/> already shows <paramref name="file"/> as it is on disk now.</summary>
+        /// <summary>True if the texture already shows this file and the file hasn't changed since.</summary>
         internal static bool IsCurrent(Texture2D texture, string file) =>
             applied.TryGetValue(texture, out var a) && a.key == Key(file);
 
@@ -57,7 +53,6 @@ namespace MHK.Assets
             return info.Exists ? file + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks : file;
         }
 
-        /// <summary>Totals of one <see cref="ApplyAsync"/> run.</summary>
         internal struct Stats
         {
             public long pixels;
@@ -65,7 +60,7 @@ namespace MHK.Assets
             public int frames;
         }
 
-        /// <summary>Replaces every job's texture, reading the next files while the current one decodes.</summary>
+        /// <summary>Replaces the textures over several frames so the loading screen keeps moving.</summary>
         internal static async Awaitable<Stats> ApplyAsync(List<Job> jobs, CancellationToken ct)
         {
             var stats = new Stats();
@@ -91,7 +86,7 @@ namespace MHK.Assets
             return stats;
         }
 
-        /// <summary>Replaces <paramref name="texture"/> with <paramref name="file"/> right away, without recording it (a texture about to be copied).</summary>
+        /// <summary>Replaces one texture right away. It isn't recorded, so it can't be restored.</summary>
         internal static bool ReplaceNow(Texture2D texture, string file)
         {
             try
@@ -129,8 +124,7 @@ namespace MHK.Assets
             return false;
         }
 
-        // Block-compressed textures need sizes in whole 4 pixel blocks (decoding fails otherwise): the image is scaled up
-        // to the next multiple of 4 on the GPU, raw values passed through.
+        /// <summary>Scales an image up to a multiple of 4 pixels, which compressed textures need to decode.</summary>
         static byte[] ToBlockSize(byte[] bytes, int width, int height, bool alpha)
         {
             var source = new Texture2D(2, 2, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Bilinear };
@@ -156,7 +150,10 @@ namespace MHK.Assets
 
         static int RoundUp(int size) => (size + BlockSize - 1) / BlockSize * BlockSize;
 
-        /// <summary>Puts every replaced texture that <paramref name="restore"/> accepts (texture, scenes, from a bundle) back to its bundled or project state.</summary>
+        /// <summary>
+        /// Restores the textures that <paramref name="restore"/> accepts and returns how many. It gets the texture, its scenes and
+        /// whether it is from a bundle.
+        /// </summary>
         internal static int RestoreWhere(Func<Texture2D, string[], bool, bool> restore)
         {
             scratch.Clear();
@@ -172,7 +169,7 @@ namespace MHK.Assets
             return n;
         }
 
-        /// <summary>Forgets the textures of mod bundles (they unload with their bundle) and of scenes.</summary>
+        /// <summary>Forgets the textures from mod bundles without restoring them. They unload with their bundle.</summary>
         internal static void ForgetBundles()
         {
             scratch.Clear();

@@ -9,27 +9,25 @@ using UnityEngine;
 namespace MHK.UI
 {
     /// <summary>
-    /// Main menu owner: its child screens (exactly one active), the back history, the player's choices
-    /// (<see cref="Selection"/>), menu music and the 3D showcase. As an overlay it hosts menu screens over another
-    /// scene instead (the race pause menu's options): <see cref="Open{T}"/> shows one, Back from it closes the overlay.
+    /// Opens the main menu's screens, keeps the back history and holds the player's choices. As an overlay it shows menu
+    /// screens over a race.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public partial class MenuFlow : MonoBehaviour
     {
-        [Tooltip("Turntable that shows the selected driver and kart.")]
+        [Tooltip("Shows the chosen driver and kart on the turntable.")]
         public MenuShowcase showcase;
-        [SerializeField, Tooltip("Menu stage that spins the showcase. Selection pages frame the turntable through it.")]
+        [SerializeField, Tooltip("Menu stage with the turntable and the background.")]
         MenuStage stage;
-        [SerializeField, Tooltip("Volume (0-1) of the main menu playlist and of the Music screen's player.")]
+        [SerializeField, Tooltip("Volume of the main menu music and of the player on the Music screen, from 0 to 1.")]
         [Range(0f, 1f)] float menuMusicVolume = 0.6f;
-        [SerializeField, Tooltip("Empty: the highest-priority content pack's UI click.")]
+        [SerializeField, Tooltip("Click sound of the menu. When empty, the loaded mod with the highest priority sets it.")]
         AudioClip clickSound;
-        [Tooltip("Opened at start.")]
+        [Tooltip("Screen opened at the start.")]
         public MenuScreen titleScreen;
-        [Tooltip("Opened instead of the title screen until the player picked graphics settings once.")]
+        [Tooltip("Opened first until the player has chosen graphics settings once.")]
         public MenuScreen firstRunScreen;
-        [SerializeField, Tooltip("Hosts menu screens over another scene (the race pause menu's options): no menu music, " +
-                                 "showcase or start screen. Back from the first opened screen closes the overlay.")]
+        [SerializeField, Tooltip("Shows menu screens over another scene, such as Options in the pause menu. Plays no music and opens no start screen.")]
         bool overlay;
 
         readonly Stack<MenuScreen> history = new();
@@ -38,20 +36,16 @@ namespace MHK.UI
         public MenuSelection Selection { get; } = new();
         public float MenuMusicVolume => menuMusicVolume;
 
-        /// <summary>Overlay: the overlay closed (Back from its first screen, or <see cref="Close"/>).</summary>
+        /// <summary>Raised when an overlay closes.</summary>
         public event Action Closed;
 
-        /// <summary>
-        /// Screen type the next menu start opens on top of the title screen (Back returns to the title), cleared once
-        /// used. The Mods screen's Reload sets it to come back after the content reload.
-        /// </summary>
+        /// <summary>Screen the menu opens on top of the title at its next start. Cleared once used.</summary>
         [AutoStaticsCleanup] public static Type OpenOnStart { get; set; }
 
         ContentRegistry Content => GameRoot.Instance.Content;
 
         void Awake()
         {
-            // Screens left enabled in the scene (for previewing them in the editor) start closed.
             foreach (var s in GetComponentsInChildren<MenuScreen>(true)) s.gameObject.SetActive(false);
         }
 
@@ -70,7 +64,6 @@ namespace MHK.UI
             var reopen = OpenOnStart;
             OpenOnStart = null;
             if (start != titleScreen) return;
-            // A screen asked for (online lobby, mods), else back to the track's records page after a time trial.
             if (reopen != null) Show(GetComponentInChildren(reopen, true) as MenuScreen);
             else TrackRecordsScreen.ReturnAfterRace(this);
         }
@@ -89,7 +82,6 @@ namespace MHK.UI
                 GameRoot.Instance.SaveSettings();
         }
 
-        // The built-in mods download while they are missing (unless the player skipped it), else the title.
         MenuScreen StartScreen()
         {
             var baseMods = Get<BaseModsScreen>();
@@ -97,10 +89,9 @@ namespace MHK.UI
             return wanted ? baseMods : titleScreen;
         }
 
-        /// <summary>The child screen of type <typeparamref name="T"/>.</summary>
         public T Get<T>() where T : MenuScreen => GetComponentInChildren<T>(true);
 
-        /// <summary>Opens <paramref name="screen"/> (fresh from its UXML). <paramref name="push"/> lets Back return here.</summary>
+        /// <summary><paramref name="push"/> lets Back return to the current screen.</summary>
         public void Show(MenuScreen screen, bool push = true)
         {
             if (screen == null) return;
@@ -115,7 +106,7 @@ namespace MHK.UI
 
         public void Show<T>(bool push = true) where T : MenuScreen => Show(Get<T>(), push);
 
-        /// <summary>Returns to the previous screen (saving the settings), if there is one. In an overlay the first screen closes it.</summary>
+        /// <summary>Also saves the settings. In an overlay, Back from the first screen closes it.</summary>
         public void Back()
         {
             if (history.Count == 0 && !(overlay && Current != null)) return;
@@ -130,14 +121,14 @@ namespace MHK.UI
             Show(history.Pop(), false);
         }
 
-        /// <summary>Overlay: opens <typeparamref name="T"/> as its first screen (Back from it closes the overlay).</summary>
+        /// <summary>Opens the first screen of an overlay. Back from it closes the overlay.</summary>
         public void Open<T>() where T : MenuScreen
         {
             ClearHistory();
             Show<T>(false);
         }
 
-        /// <summary>Overlay: closes the open screen (and the ones below it) without saving.</summary>
+        /// <summary>Closes the overlay without saving.</summary>
         public void Close()
         {
             if (Current == null) return;
@@ -148,7 +139,7 @@ namespace MHK.UI
             Closed?.Invoke();
         }
 
-        /// <summary>Clears the history (and a fixed track) and opens the title screen.</summary>
+        /// <summary>Also clears the history and a fixed track.</summary>
         public void ShowTitle()
         {
             ClearHistory();
@@ -156,7 +147,7 @@ namespace MHK.UI
             Show(titleScreen, false);
         }
 
-        /// <summary>After the first run screen: the built-in mods download while they are missing, else the title screen.</summary>
+        /// <summary>Opens the download of the built-in mods while they are missing, and the title screen otherwise.</summary>
         public void ShowStart()
         {
             ClearHistory();
@@ -172,11 +163,10 @@ namespace MHK.UI
             if (showcase != null && showcase.gameObject.activeSelf != visible) showcase.gameObject.SetActive(visible);
         }
 
-        /// <summary>Shows <paramref name="character"/> on <paramref name="kart"/> on the turntable, in the cosmetics the player wears.</summary>
+        /// <summary>The driver wears the player's cosmetics.</summary>
         public void ShowOnTurntable(CharacterDefinition character, KartDefinition kart) =>
             ShowOnTurntable(character, kart, Cosmetics.CosmeticWardrobe.WornChoices(GameRoot.Instance.Settings, Content));
 
-        /// <summary>Shows <paramref name="character"/> on <paramref name="kart"/> on the turntable in <paramref name="cosmetics"/>.</summary>
         public void ShowOnTurntable(CharacterDefinition character, KartDefinition kart, IReadOnlyList<Cosmetics.CosmeticChoice> cosmetics)
         {
             if (showcase != null && character != null) showcase.Show(character, kart, Selection.difficulty, cosmetics);
@@ -184,28 +174,27 @@ namespace MHK.UI
 
         public void ShowcaseSelection() => ShowOnTurntable(Selection.character, Selection.kart);
 
-        /// <summary>Puts the turntable into <paramref name="viewportArea"/> (viewport units, y up). Null: its place in the scene.</summary>
+        /// <summary>
+        /// The area is in viewport units with y pointing up. Null puts the turntable back to its place in the scene.
+        /// </summary>
         public void FrameShowcase(Rect? viewportArea)
         {
             if (stage != null) stage.FrameTurntable(viewportArea);
         }
 
-        /// <summary>Starts (true) or ends a drag of the turntable (<see cref="MenuStage.DragTurntable"/>).</summary>
+        /// <summary>Pass true to start a drag and false to end it.</summary>
         public void DragShowcase(bool held)
         {
             if (stage != null) stage.DragTurntable(held);
         }
 
-        /// <summary>Turns the dragged turntable for a drag of <paramref name="points"/> to the right across the page.</summary>
+        /// <summary>Positive <paramref name="points"/> mean a drag to the right.</summary>
         public void DragShowcaseBy(float points)
         {
             if (stage != null) stage.DragTurntableBy(points);
         }
 
-        /// <summary>
-        /// After driver and kart: saves the choice and opens the cup (championship) or track choice, or what follows the
-        /// track choice when the track is fixed (<see cref="MenuSelection.trackFixed"/>).
-        /// </summary>
+        /// <summary>Opens the next page after the driver and kart were picked, and saves the choice.</summary>
         public void ShowTrackChoice()
         {
             GameRoot.Instance.SaveSettings();

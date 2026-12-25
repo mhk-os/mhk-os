@@ -7,11 +7,7 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Item use and rear awareness of a computer driver. Items are judged by <see cref="AIItemProfile"/>, the engine class
-    /// decides how cleverly they are aimed or kept, and every item is used before the next item box cluster (in a battle
-    /// after <see cref="GameConfig.aiBattleItemMaxHoldSeconds"/> at the latest). Health items wait until the kart is hurt.
-    /// </summary>
+    /// <summary>Decides when a computer driver looks back and uses its item.</summary>
     internal sealed class AIItemBrain
     {
         const float FirstUseMin = 1f, FirstUseSpread = 3f;
@@ -21,8 +17,6 @@ namespace MHK.AI
         const float SlowAimInterval = 0.3f, FastAimInterval = 0.1f;
         const float OffensiveRange = 60f, OffensiveHalfWidth = 20f, OffensiveBlindChance = 0.2f, ProtectChance = 0.4f;
         const float DropBehind = 3f, BlindDropChance = 0.3f, LookAfterRearUse = 0.3f, ThrowHitMargin = 2f;
-        // Seconds a computer driver waits between the charges of an item on itself (Lesshuhn's three silver feathers), so
-        // boosts and shields follow one another instead of overlapping.
         const float SelfChargeSpacing = 5f;
 
         readonly DifficultySettings difficulty;
@@ -55,7 +49,6 @@ namespace MHK.AI
             judge = new AIItemJudge(difficulty, board, missile);
         }
 
-        /// <summary>Looks back, reacts to homing missiles and decides whether to fire the held item this physics step.</summary>
         public void Tick(Kart kart, ref KartInput input, float dt, GameConfig cfg)
         {
             Decide(kart, ref input, dt, cfg);
@@ -98,7 +91,6 @@ namespace MHK.AI
             else RandomUse(kart, item, ref input, dt);
         }
 
-        // A battle item still loading counts as none yet: the hold timers start, and the fire edge is free, once it is usable.
         void TrackHeld(Kart kart, PowerupInventory inv, float dt, GameConfig cfg)
         {
             var def = inv.HasItem && !inv.Loading ? inv.Held : null;
@@ -114,7 +106,6 @@ namespace MHK.AI
                 maxHold = def != null ? MaxHold(cfg) : float.PositiveInfinity;
                 heldTime = 0f;
                 judge.ClearAim();
-                // Rolled once per item: keep this trap for a narrow segment.
                 plantNarrow = held != null && held.Kind == AIItemKind.Trap && held.CanGoBehind && !held.ThrownBehind && rng.Roll(difficulty.aiNarrowPlantChance);
                 return;
             }
@@ -125,8 +116,6 @@ namespace MHK.AI
             if (plantNarrow && heldTime > PlantTimeout) plantNarrow = false;
         }
 
-        // Roll the last charge's deadline once per pickup. Leave at least the configured lead, but stagger drops
-        // along the approach instead of lining them up in front of ordinary and character-special boxes.
         float UseBy(Kart kart, GameConfig cfg)
         {
             var race = RaceManager.Current;
@@ -157,8 +146,6 @@ namespace MHK.AI
 
         static float ChargeSpacing(AIItemProfile item) => item.Kind == AIItemKind.Self ? SelfChargeSpacing : 0f;
 
-        // Traps go behind, shots and throws ahead (behind for a leader when they can), the rest at once.
-        // Leader hunters include their user: a leader keeps them rather than attacking itself.
         void BlindUse(Kart kart, PowerupInventory inv, AIItemProfile item, ref KartInput input)
         {
             if (firedLast || inv.CoolingDown) return;
@@ -169,7 +156,6 @@ namespace MHK.AI
             input.fire = true;
         }
 
-        // Used once the whole heal counts; at the battle hold limit anyway, which frees the slot for item boxes.
         void HealUse(Kart kart, PowerupInventory inv, AIItemProfile item, ref KartInput input, GameConfig cfg)
         {
             if (firedLast || inv.CoolingDown) return;
@@ -179,11 +165,9 @@ namespace MHK.AI
         bool RearCapable(AIItemProfile item) =>
             item.CanGoBehind || (item.Kind == AIItemKind.Unknown && heldDef.aiUsage == PowerupAiUsage.Defensive);
 
-        // Left behind the kart (dropped traps), not thrown or shot.
         bool IsTrap(AIItemProfile item) =>
             (item.Kind == AIItemKind.Trap && !item.ThrownBehind) || (item.Kind == AIItemKind.Unknown && heldDef.aiUsage == PowerupAiUsage.Defensive);
 
-        // The originals' AI (and 50cc): a random decision every reaction time, traps only after a look back.
         void RandomUse(Kart kart, AIItemProfile item, ref KartInput input, float dt)
         {
             itemTimer -= dt;
@@ -219,8 +203,6 @@ namespace MHK.AI
             _ => true,
         };
 
-        // During a look back: at a kart seen in line behind (or where a backward throw comes down), or a trap planted in
-        // a narrow segment.
         void RearUse(Kart kart, AIItemProfile item, ref KartInput input, float dt)
         {
             if (!RearCapable(item) || lookBack.Elapsed < AILookBack.Warning) return;
@@ -233,8 +215,6 @@ namespace MHK.AI
             lookBack.CutShort(LookAfterRearUse);
         }
 
-        // A backward throw lands its range behind the kart: thrown when a kart behind will be within the blast there as
-        // it comes down.
         bool ThrowHitsBehind(Kart kart, AIItemProfile item)
         {
             var t = kart.transform;
@@ -256,7 +236,6 @@ namespace MHK.AI
             var seen = lookBack.SeenBehind;
             var aimed = seen != null && AILookBack.InRearLine(kart, seen, trap)
                 && (!difficulty.aiAimedShots || (!seen.Effects.IsProtected && (!item.NeedsLineOfSight || AIKartQueries.LineOfSight(kart, seen))));
-            // A trap nobody was seen for is still dropped now and then when the look ends (not one kept for a narrow spot).
             var blind = trap && !plantNarrow && lookBack.Remaining <= dt && rng.NextFloat() < BlindDropChance;
             return aimed || blind;
         }

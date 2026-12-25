@@ -8,36 +8,31 @@ using UnityEngine;
 namespace MHK.Cosmetics
 {
     /// <summary>
-    /// The player's cosmetics, kept in the settings. <see cref="UserSettings.wornCosmetics"/> lists what the player wears
-    /// (newest first, the first loaded and unlocked one of each slot counts) and <see cref="UserSettings.cosmeticColors"/>
-    /// the colour picked for each cosmetic. Ids of packs that are not loaded stay stored and are ignored, like a
-    /// cosmetic whose achievement is not unlocked.
+    /// What the player wears, stored in the settings. Cosmetics that are locked or not loaded stay in the settings but are
+    /// ignored.
     /// </summary>
     public static class CosmeticWardrobe
     {
-        // The base colours offered for every tintable cosmetic, before the player's own one.
         static readonly Color32[] Base =
         {
             new(245, 245, 245, 255), new(40, 40, 44, 255), new(140, 144, 150, 255), new(220, 38, 38, 255),
             new(249, 115, 22, 255), new(250, 204, 21, 255), new(34, 197, 94, 255), new(20, 184, 166, 255),
             new(37, 99, 235, 255), new(147, 51, 234, 255), new(236, 72, 153, 255), new(133, 77, 39, 255),
         };
-        // The game's cape and top hat, and the least of each channel a colour needs to count as white.
         const string CapeId = "game.cosmetic.cape", TopHatId = "game.cosmetic.top_hat";
         const byte WhiteMin = 225;
 
-        /// <summary>The base colours every tintable cosmetic comes in (white, black, gray, red, orange, yellow, green, teal, blue, purple, pink, brown).</summary>
+        /// <summary>The colours offered for every tintable cosmetic.</summary>
         public static IReadOnlyList<Color32> BaseColors => Base;
 
-        /// <summary>Whether the player may wear <paramref name="cosmetic"/>: free from the start or its achievement is unlocked.</summary>
         public static bool IsUnlocked(CosmeticDefinition cosmetic) =>
             cosmetic != null && (cosmetic.UnlockedByDefault || Achievements.Achievements.IsUnlocked(cosmetic.unlockAchievement));
 
-        /// <summary>The loaded achievement that unlocks <paramref name="cosmetic"/>, null when it is free or the achievement is not loaded.</summary>
+        /// <summary>The achievement that unlocks a cosmetic. Null if it needs none or the achievement isn't loaded.</summary>
         public static AchievementView UnlockedBy(CosmeticDefinition cosmetic) =>
             cosmetic == null || cosmetic.UnlockedByDefault ? null : Achievements.Achievements.Find(cosmetic.unlockAchievement);
 
-        /// <summary>The cosmetic the player wears in <paramref name="slot"/>, null for none.</summary>
+        /// <summary>The cosmetic the player wears in a slot, null if it is empty.</summary>
         public static CosmeticDefinition Worn(UserSettings settings, ContentRegistry content, CosmeticSlot slot)
         {
             foreach (var id in settings.wornCosmetics)
@@ -48,7 +43,6 @@ namespace MHK.Cosmetics
             return null;
         }
 
-        /// <summary>What the player wears, one cosmetic per slot with its colour, as racers and the menu turntable show it.</summary>
         public static List<CosmeticChoice> WornChoices(UserSettings settings, ContentRegistry content)
         {
             var worn = new List<CosmeticChoice>();
@@ -62,8 +56,7 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>
-        /// A random outfit for a computer driver, including cosmetics the player has not unlocked.
-        /// Each slot holds one of them or stays empty, a tintable one in a random base colour.
+        /// A random outfit for a computer driver. It can include cosmetics the player hasn't unlocked, and slots can stay empty.
         /// </summary>
         public static List<CosmeticChoice> RandomOutfit(ContentRegistry content, System.Random random)
         {
@@ -75,7 +68,6 @@ namespace MHK.Cosmetics
                 candidates.Clear();
                 foreach (var cosmetic in content.All<CosmeticDefinition>())
                     if (cosmetic.slot == slot && cosmetic.prefab != null) candidates.Add(cosmetic);
-                // The draw past the last cosmetic leaves the slot empty.
                 var pick = random.Next(candidates.Count + 1);
                 if (pick == candidates.Count) continue;
                 var chosen = candidates[pick];
@@ -84,7 +76,7 @@ namespace MHK.Cosmetics
             return outfit;
         }
 
-        /// <summary>Wears <paramref name="cosmetic"/> instead of the loaded cosmetic of its slot.</summary>
+        /// <summary>Puts on a cosmetic and takes off the one in the same slot.</summary>
         public static void Wear(UserSettings settings, ContentRegistry content, CosmeticDefinition cosmetic)
         {
             TakeOff(settings, content, cosmetic.slot);
@@ -92,7 +84,6 @@ namespace MHK.Cosmetics
             RecordOutfit(settings, content);
         }
 
-        /// <summary>Takes off the loaded cosmetics of <paramref name="slot"/>.</summary>
         public static void TakeOff(UserSettings settings, ContentRegistry content, CosmeticSlot slot) =>
             settings.wornCosmetics.RemoveAll(id =>
             {
@@ -100,7 +91,7 @@ namespace MHK.Cosmetics
                 return worn != null && worn.slot == slot;
             });
 
-        /// <summary>The colour the player picked for <paramref name="cosmetic"/>, else its default colour.</summary>
+        /// <summary>The colour the player picked, or the default colour.</summary>
         public static Color32 ColorOf(UserSettings settings, CosmeticDefinition cosmetic)
         {
             foreach (var picked in settings.cosmeticColors)
@@ -108,7 +99,6 @@ namespace MHK.Cosmetics
             return cosmetic.defaultColor;
         }
 
-        /// <summary>Remembers <paramref name="color"/> as the colour of <paramref name="cosmetic"/>.</summary>
         public static void SetColor(UserSettings settings, ContentRegistry content, CosmeticDefinition cosmetic, Color32 color)
         {
             settings.cosmeticColors.RemoveAll(c => string.Equals(c.id, cosmetic.Id, StringComparison.OrdinalIgnoreCase));
@@ -116,7 +106,7 @@ namespace MHK.Cosmetics
             RecordOutfit(settings, content);
         }
 
-        // The cape and the top hat worn together, both in white, are an achievement's goal (AchievementStats.MoorhuhnJackson).
+        /// <summary>Unlocks the achievement for wearing a white cape with a white top hat.</summary>
         static void RecordOutfit(UserSettings settings, ContentRegistry content)
         {
             var hat = Worn(settings, content, CosmeticSlot.Hat);

@@ -9,13 +9,10 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>
-    /// Makes track collision meshes double-sided by adding a reversed copy of every one-sided triangle. Idempotent.
-    /// Used by the export importer and the lighting baker.
-    /// </summary>
+    /// <summary>Makes track collision meshes solid from both sides. Running it again changes nothing.</summary>
     public static class CollisionWinding
     {
-        /// <summary>Makes the collision meshes of <paramref name="scene"/> double-sided, returns the number of faces added.</summary>
+        /// <summary>Returns the number of triangles added.</summary>
         public static int FixScene(Scene scene)
         {
             var added = 0;
@@ -37,7 +34,7 @@ namespace MHK.Editor.Tracks
             return added;
         }
 
-        /// <summary>Adds a reversed copy of every triangle of <paramref name="mesh"/> that has none, returns how many.</summary>
+        /// <summary>Adds a reversed copy of every triangle that has none and returns how many were added.</summary>
         public static int MakeDoubleSided(Mesh mesh)
         {
             var added = 0;
@@ -60,7 +57,6 @@ namespace MHK.Editor.Tracks
 
         static int[] WithBackFaces(int[] tris, ref int added)
         {
-            // Triangles keyed by their vertex cycle, rotated to start at the smallest index.
             var present = new HashSet<(int, int, int)>();
             for (var i = 0; i < tris.Length; i += 3) present.Add(Key(tris[i], tris[i + 1], tris[i + 2]));
             var result = new List<int>(tris.Length * 2);

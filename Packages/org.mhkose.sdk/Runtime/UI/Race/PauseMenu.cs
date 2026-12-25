@@ -6,26 +6,16 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Pause menu (Pause.uxml), open while the race is paused: Continue / Standings / Screenshot / Restart / Options / Quit to
-    /// menu. The title and plate scale in (<c>.hud-pause-column.shown</c>). Standings (championships, from the second race on)
-    /// swaps the plate for the standings before this race (<see cref="StandingsTable"/>); Back, Cancel or the Pause key
-    /// return. Screenshot (offline races, championships and battles) opens the <see cref="photo"/> mode, which hides this menu
-    /// and the HUD while it is open; the race stays paused. Options opens the main menu's Options page (and its UI layout,
-    /// graphics and keyboard keys screens) in the <see cref="options"/> overlay over the pause scrim; the race stays paused
-    /// and takes the changed settings when it closes.
-    /// </summary>
+    /// <summary>Pause menu of a race. Standings, Screenshot and Options open over it while the race stays paused.</summary>
     public class PauseMenu : RaceLayer
     {
         const string UiCancelAction = ProjectActions.UiMap + "/Cancel";
 
-        [SerializeField, Tooltip("Overlay MenuFlow holding the menu's Options screen and the screens it links to, opened by the " +
-                                 "Options button. Empty: no Options button.")]
+        [SerializeField, Tooltip("Menu Flow that holds the Options screen and the screens it links to. Leave empty to hide the Options button.")]
         MenuFlow options;
-        [SerializeField, Tooltip("The championship standings before this race (Standings button): row template, texts and timing.")]
+        [SerializeField, Tooltip("Championship standings before this race.")]
         StandingsTable standings = new();
-        [SerializeField, Tooltip("Photo mode (a GameObject next to the HUD), opened by the Screenshot button in offline races, " +
-                                 "championships and battles. Empty: no Screenshot button.")]
+        [SerializeField, Tooltip("Photo mode opened by the Screenshot button. Leave empty to hide the button.")]
         PhotoMode photo;
 
         [Header("Online")]
@@ -35,14 +25,16 @@ namespace MHK.UI
         string leaveRaceQuestion = "Leave the race and the lobby?";
         [SerializeField, Tooltip("Confirm button of the leave question.")]
         string leaveRaceConfirm = "Leave";
-        [SerializeField, Tooltip("Solo race, someone waits to join: the End race button ({0} = their name).")]
+        [SerializeField, Tooltip("Button that ends a solo race while someone waits to join. {0} is their name.")]
         string endRaceFormat = "End race for {0}";
 
         VisualElement panel, standingsColumn, standingsPage;
         Button continueButton, optionsButton, endRaceButton, standingsButton, standingsBack, photoButton;
         InputAction uiCancel;
         bool shownEndRace, standingsOpen;
-        // Escape is the UI cancel (closes the standings) and the Pause key: the frame they closed in, whichever came first.
+        /// <summary>
+        /// Escape is both cancel and the Pause key. This keeps one press from closing the standings and the menu together.
+        /// </summary>
         int standingsClosedFrame = -1;
 
         bool OptionsOpen => options != null && options.Current != null;
@@ -72,8 +64,6 @@ namespace MHK.UI
             else quit.clicked += () => Race.QuitToMenu();
         }
 
-        // Championships from the second race on: the standings before this race in place of the plate (the first race
-        // has none yet, online races keep their set points in the lobby).
         void BindStandings()
         {
             standingsColumn = Q<VisualElement>("standings-column");
@@ -92,8 +82,6 @@ namespace MHK.UI
             Root.RegisterCallback<NavigationCancelEvent>(OnCancel);
         }
 
-        // Offline single races, championships, battles and Last Man Standing: not online (the race goes on), time trials,
-        // replays or the menu background race.
         void BindPhoto()
         {
             photoButton = Q<Button>("photo");
@@ -140,11 +128,8 @@ namespace MHK.UI
             CloseStandings();
         }
 
-        // Online the race cannot stop or restart: the menu covers it, and quitting leaves race and lobby after a question.
-        // In a solo race someone waits to join, End race is here too (reachable with keys and gamepad).
         void BindOnline(Button quit)
         {
-            // The race goes on behind the menu: its title is the track, not "Paused".
             Q<Label>("title").text = Race.Track != null ? Race.Track.DisplayName : "";
             Q<Button>("restart").SetVisible(false);
             quit.Q<VisualElement>(className: "icon")?.SetIcon("logout");
@@ -159,7 +144,6 @@ namespace MHK.UI
             RefreshEndRace();
         }
 
-        // Someone may start waiting (or the race end) while the menu is open: the button follows.
         void Update()
         {
             if (IsBound && Race != null && Race.IsOnline) RefreshEndRace();
@@ -174,7 +158,6 @@ namespace MHK.UI
             var focused = endRaceButton.focusController != null && endRaceButton.focusController.focusedElement == endRaceButton;
             endRaceButton.SetVisible(waiting);
             if (waiting) endRaceButton.Q<Label>("end-race-label").text = string.Format(endRaceFormat, online.JoinWaitingUser);
-            // Never leave the focus on a hidden button (keys and gamepad would find nothing).
             else if (focused) continueButton.Focus();
         }
 
@@ -184,7 +167,6 @@ namespace MHK.UI
         {
             if (options != null)
             {
-                // Unpaused another way (touch pause button) while the options were open: keep what was changed.
                 if (OptionsOpen)
                 {
                     options.Close();
@@ -194,7 +176,6 @@ namespace MHK.UI
             }
             if (photo != null)
             {
-                // Unpaused another way while taking photos: the camera goes back to the race first.
                 photo.Closed -= OnPhotoClosed;
                 photo.Close();
             }
@@ -206,7 +187,6 @@ namespace MHK.UI
 
         void ShowPanel(Button focus) => ShowColumn(panel, focus);
 
-        // Shows one column of the menu (plate or standings), scaling it in, and focuses a button of it.
         static void ShowColumn(VisualElement column, Button focus)
         {
             column.SetVisible(true);
@@ -217,7 +197,6 @@ namespace MHK.UI
 
         void OpenOptions()
         {
-            // The UI layout screen shows this track behind the HUD it edits.
             options.Selection.track = Race.Track;
             panel.SetVisible(false);
             options.Open<OptionsScreen>();
@@ -230,10 +209,6 @@ namespace MHK.UI
             if (IsBound) ShowPanel(optionsButton);
         }
 
-        // The Pause key is the standings' Back (the race stays paused); Escape is also the UI cancel, which may have
-        // closed them already this frame. In the photo mode it goes back one step there (PhotoMode.TakePauseKey). While the
-        // options are open the Pause key is their Back too: a cancel on the focused element, so the screens' own cancel
-        // handling (prompts, key capture) applies. Escape already goes back there by itself.
         bool OnPauseKey()
         {
             if (photo != null && photo.TakePauseKey()) return true;

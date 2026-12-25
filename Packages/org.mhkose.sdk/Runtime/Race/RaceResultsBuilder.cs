@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MHK.Race
 {
-    /// <summary>End-of-race bookkeeping: finish times for racers still driving, results, points and track records.</summary>
+    /// <summary>Builds the results at the end of a race and saves points and track records.</summary>
     static class RaceResultsBuilder
     {
         const float MinOwnPaceClock = 5f;
@@ -18,16 +18,14 @@ namespace MHK.Race
         const float MinGapBehind = 0.2f, MaxGapBehind = 1.2f;
 
         /// <summary>
-        /// Racers still on the track get a finish time from the distance left (all remaining laps) at their own average
-        /// speed so far, slowed by a random 0-6 % plus 0-4 s per missing lap (MHK2), never ahead of a racer before them.
-        /// Draws three <see cref="Random"/> values per unfinished racer in ranking order.
+        /// Gives racers still driving a finish time, estimated from their speed so far and the distance left. The ranking
+        /// does not change.
         /// </summary>
         public static void EstimateUnfinished(IReadOnlyList<Kart> karts, IReadOnlyList<Kart> ranking, float lapLength, int laps)
         {
             var total = lapLength * laps;
             var finished = karts.Where(k => k.Progress.Finished).ToList();
             var floor = finished.Count > 0 ? finished.Max(k => k.Progress.FinishTime) : 0f;
-            // Field pace for karts without a usable own pace (stuck at the start): finishers' average speed.
             var fieldPace = finished.Count > 0 ? finished.Average(k => total / Mathf.Max(1f, k.Progress.FinishTime)) : 0f;
             foreach (var k in ranking.ToList())
             {
@@ -44,11 +42,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>
-        /// Fills <paramref name="results"/> in ranking order, awards points and updates the track records (only races on the
-        /// track's default variant over its own lap count set them). Knockout modes (battle, Last Man Standing) mark the
-        /// racers still in at the end as survivors.
-        /// </summary>
+        /// <summary>Records only count on the default variant with the track's own number of laps.</summary>
         public static void Build(RaceManager race, IReadOnlyList<Kart> ranking, List<RaceResult> results)
         {
             var cfg = GameRoot.Instance.Config;
@@ -68,10 +62,7 @@ namespace MHK.Race
             GameRoot.Instance.SaveProgress();
         }
 
-        /// <summary>
-        /// Online results: the server's rows (place, time, race and set points, outcome) in its order, AI drivers ranked
-        /// with the humans under their characters' names.
-        /// </summary>
+        /// <summary>Uses the places, times and points sent by the server. Stays empty when there are none.</summary>
         public static void BuildOnline(RaceManager race, Online.OnlineRace online, List<RaceResult> results)
         {
             results.Clear();
@@ -121,7 +112,6 @@ namespace MHK.Race
             result.lapsDown = row.outcome == Online.RaceOutcome.Finished ? row.lapsDown : 0;
             result.pointsGained = row.points;
             result.totalPoints = row.setPoints;
-            // A knockout mode's DNF is a racer still in at the time limit. It gets no badge, the status column says Survivor.
             result.outcome = battle && row.outcome == Online.RaceOutcome.Dnf ? Online.RaceOutcome.Finished : row.outcome;
             if (battle && row.outcome != Online.RaceOutcome.Finished && row.outcome != Online.RaceOutcome.Dnf) result.survived = false;
         }

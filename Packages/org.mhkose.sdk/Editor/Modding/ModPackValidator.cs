@@ -9,15 +9,10 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding
 {
-    /// <summary>
-    /// Pre-build checks of a mod pack: pack id set and free, definition ids namespaced, track scenes present, track overlays
-    /// naming a known track and option with an overlay scene rooted in a TrackOverlay, cup variant keys made of known
-    /// options. The game's and the base content's ids come from the project and from the SDK's <see cref="CoreIndex"/>
-    /// (mod projects).
-    /// </summary>
+    /// <summary>Checks a mod pack for mistakes before it is built.</summary>
     public static class ModPackValidator
     {
-        /// <summary>Track scenes and track overlay scenes of a pack and the packs it includes (the pack's scene bundle).</summary>
+        /// <summary>Track and overlay scenes of the pack and the packs it includes.</summary>
         public static string[] Scenes(ContentPack p)
         {
             var packs = p.SelfAndIncluded().ToList();
@@ -26,7 +21,7 @@ namespace MHK.Editor.Modding
                 .Where(s => s.IsSet).Select(s => s.Path).Distinct().ToArray();
         }
 
-        /// <summary>Logs the errors that break the mod (then returns false) and warnings.</summary>
+        /// <summary>Logs errors and warnings. Returns false when an error would break the mod.</summary>
         public static bool Check(ContentPack root)
         {
             if (string.IsNullOrWhiteSpace(root.packId))
@@ -90,7 +85,6 @@ namespace MHK.Editor.Modding
             return false;
         }
 
-        // A cosmetic needs a model. Its achievement may come from another mod, so an unknown one only warns.
         static bool CheckCosmetic(CosmeticDefinition c, KnownIds known)
         {
             if (c.prefab == null)
@@ -104,7 +98,6 @@ namespace MHK.Editor.Modding
             return true;
         }
 
-        // A driver shown knocked out never drives on, so the game holds such a kart whatever freezeKart says.
         static bool CheckEffect(StatusEffectDefinition e)
         {
             if (e.HoldsKart && !e.freezeKart)
@@ -144,8 +137,6 @@ namespace MHK.Editor.Modding
             return false;
         }
 
-        // Each race's variant key: well-formed and made of known options. Whether its track offers them is checked in game
-        // (an unknown option races the default variant).
         static bool CheckCup(CupDefinition c, KnownIds known)
         {
             var ok = true;
@@ -172,7 +163,6 @@ namespace MHK.Editor.Modding
             return ok;
         }
 
-        // Ids of the project's definition assets and of the base content's definitions, by definition type.
         sealed class KnownIds
         {
             readonly Dictionary<Type, HashSet<string>> byType = new();

@@ -4,10 +4,7 @@ using MHK.Powerups;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Homing missiles hunting a computer driver: the nearest one, whether it is about to hit, and the missile yield
-    /// (a hunted leader without a defence lets a close follower pass so the missile takes that kart instead).
-    /// </summary>
+    /// <summary>Watches the homing missiles that hunt a computer driver and decides when it lets another kart take the hit.</summary>
     internal sealed class AIMissileThreat
     {
         const float DefendDistance = 30f;
@@ -28,10 +25,9 @@ namespace MHK.AI
             this.rng = rng;
         }
 
-        /// <summary>Nearest missile hunting the kart (null = none).</summary>
+        /// <summary>Nearest missile hunting the kart, or null.</summary>
         public TrackHomingMissile Incoming { get; private set; }
 
-        /// <summary>Finds the hunting missile, rolls for a yield once per missile and publishes the yield on the blackboard.</summary>
         public void Tick(Kart kart, AIItemProfile item, float dt)
         {
             Incoming = NearestHunting(kart);
@@ -41,7 +37,7 @@ namespace MHK.AI
             board.yieldTo = yielding ? yieldTo : null;
         }
 
-        /// <summary>The hunting missile has locked on, or is armed and close: a protecting item now outlasts the hit.</summary>
+        /// <summary>True when a protecting item used now would outlast the hit.</summary>
         public bool Imminent(Kart kart)
         {
             var m = Incoming;

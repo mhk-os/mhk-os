@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>Moves cut-out submeshes of baked renderers into child renderers that keep realtime shadows.</summary>
+    /// <summary>Moves the cut-out parts of baked meshes into child renderers that keep realtime shadows.</summary>
     internal static class CutoutSubmeshSplitter
     {
         const string CutoutSuffix = "_cutout";
@@ -19,7 +19,10 @@ namespace MHK.Editor.Lighting
         readonly struct CutMesh
         {
             public readonly Mesh Mesh;
-            // The opaque rest of a mesh that cannot be changed in place (an imported model's), null when the source lost the cut-out submeshes.
+            /// <summary>
+            /// The mesh without its cut-out parts. Only set for meshes of imported models, which cannot be changed in
+            /// place.
+            /// </summary>
             public readonly Mesh Opaque;
             public readonly int[] Submeshes;
 
@@ -32,11 +35,9 @@ namespace MHK.Editor.Lighting
         }
 
         /// <summary>
-        /// Moves the cut-out submeshes of static renderers that also have opaque ones into a <c>_cutout</c> child. A mesh
-        /// in a model library loses those submeshes and the cut-out mesh is stored next to it, so other scenes sharing the
-        /// library reuse it. An imported model (FBX, glTF) cannot be changed, so its renderers get an opaque copy instead,
-        /// stored with the cut-out mesh in <c>&lt;scene folder&gt;/&lt;scene&gt;/&lt;scene&gt;_CutoutSplits.asset</c>, which keeps only the
-        /// meshes the scene uses. Returns the number of renderers split, 0 on a second run.
+        /// Moves cut-out parts into a child and returns how many renderers were split. Meshes in a model library are
+        /// changed in place, so other scenes that share the library reuse the split. Renderers of imported models get
+        /// copies stored next to the scene.
         /// </summary>
         public static int Split(Transform root)
         {
@@ -45,7 +46,7 @@ namespace MHK.Editor.Lighting
             var library = new SplitLibrary(root.gameObject.scene);
             foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (renderer == null) continue; // a lost cut-out child that RepairLostSplit removed
+                if (renderer == null) continue;
                 RepairLostSplit(renderer);
                 if (!TrackBakePreparer.NeverMoves(renderer, root)) continue;
                 var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
@@ -58,9 +59,10 @@ namespace MHK.Editor.Lighting
             return split;
         }
 
-        // A split that removed the cut-out submeshes from an imported model's mesh lasted only until the model was
-        // imported again. The cut-out child then has no mesh and the renderer too few materials for its submeshes, so the
-        // renderer gets the model's materials back and is split again.
+        /// <summary>
+        /// Undoes a split whose cut-out mesh is gone, so the renderer can be split again. This happens when an imported
+        /// model whose mesh was changed is imported again.
+        /// </summary>
         static void RepairLostSplit(MeshRenderer renderer)
         {
             var child = renderer.transform.Find(renderer.name + CutoutSuffix);
@@ -73,7 +75,6 @@ namespace MHK.Editor.Lighting
             renderer.sharedMaterials = materials;
         }
 
-        // The materials the imported model gives the renderer of mesh, null when the mesh is not from a model.
         static Material[] ModelMaterials(Mesh mesh)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GetAssetPath(mesh));
@@ -97,7 +98,6 @@ namespace MHK.Editor.Lighting
         {
             var path = AssetDatabase.GetAssetPath(mesh);
             if (!string.IsNullOrEmpty(path) && !AssetDatabase.IsNativeAsset(mesh)) return SplitImported(mesh, cut, materialCount, library, out entry);
-            // Split before by another scene sharing the model library (the mesh lost its cut-out submeshes): reuse that cut-out mesh.
             var existing = string.IsNullOrEmpty(path) ? null
                 : AssetDatabase.LoadAllAssetsAtPath(path).OfType<Mesh>().FirstOrDefault(m => m.name == mesh.name + CutoutSuffix);
             if (existing != null && cut.Length == existing.subMeshCount && materialCount == mesh.subMeshCount + existing.subMeshCount)
@@ -149,7 +149,9 @@ namespace MHK.Editor.Lighting
             renderer.sharedMaterials = Enumerable.Range(0, materials.Length).Where(i => !entry.Submeshes.Contains(i)).Select(i => materials[i]).ToArray();
         }
 
-        /// <summary>The scene's own mesh file for the split meshes of imported models, created on the first one.</summary>
+        /// <summary>
+        /// Holds the split meshes of imported models for one scene. The asset is created when the first one is added.
+        /// </summary>
         sealed class SplitLibrary
         {
             readonly Scene scene;
@@ -181,7 +183,6 @@ namespace MHK.Editor.Lighting
                 EditorUtility.SetDirty(asset);
             }
 
-            // Removes the meshes that no renderer of the scene uses, such as those of a scene built again from its models.
             public void DropUnused()
             {
                 if (asset == null) return;
@@ -221,7 +222,6 @@ namespace MHK.Editor.Lighting
             return mesh;
         }
 
-        // New vertex numbers in first-use order. order[new] is the source vertex.
         static List<List<int>> RemapIndices(MeshReadback data, int[] submeshes, out int[] order)
         {
             var remap = new Dictionary<int, int>();

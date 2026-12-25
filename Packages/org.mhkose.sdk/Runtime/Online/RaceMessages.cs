@@ -4,66 +4,58 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// Message numbers and limits of the race messages (docs/protocol.md, "Race messages (TCP)" and "Realtime UDP").
-    /// Push 523 RaceResults belongs to the lobby messages.
-    /// </summary>
+    /// <summary>Numbers and limits of the race messages, which have to match the server.</summary>
     public static class RaceProtocol
     {
-        // Pushes (server to client).
         public const ushort RaceSetup = 512, RaceGo = 513, ItemGranted = 514, ItemBoxTaken = 515, ItemDenied = 516,
             ItemUsed = 517, ItemUseRejected = 518, ProjectileCorrect = 519, HitApplied = 520, HitForce = 521,
             PlayerFinished = 522, RaceResults = 523, PlayerLeftRace = 524, Eliminated = 525, BridgeTriggered = 526,
             AiHost = 527;
 
-        // Notifies (client to server, frame kind 3).
         public const ushort RaceLoaded = 528, ItemPickup = 529, ItemUse = 530, HitTaken = 531, HitSeen = 532,
             Finished = 533, UnknownContent = 535, EliminatedSelf = 536, BridgeTrigger = 537,
-            ProjectileGone = 538; // Also a server push, relayed to the other racers.
+            ProjectileGone = 538;
 
         public const ushort RacePlan = 540, PlanAck = 541;
         public const int MaxBridges = 512, MaxPlanProblem = 192, MaxCourse = 64;
 
-        // UDP datagram types.
         public const byte UdpPing = 1, UdpPong = 2, UdpState = 3, UdpWorld = 4, UdpAiStates = 5;
 
         public const int MaxRacers = 50, MaxItemBoxes = 512, MaxPool = 128, MaxEffects = 1024, MaxLaps = 100,
             MaxContentId = 96, MaxUsername = 20, MaxCountry = 2, MaxVariant = 128, MaxMessage = 256, MaxOdds = 64,
             UdpKeySize = 32, PoolWeights = 11;
 
-        /// <summary>Largest datagram either side sends or accepts.</summary>
+        /// <summary>Largest datagram in bytes that either side sends or accepts.</summary>
         public const int UdpMaxDatagram = 1200;
-        /// <summary>type u8, token u64, seq u32.</summary>
+        /// <summary>Holds the type as u8, the token as u64 and the sequence number as u32.</summary>
         public const int UdpHeaderSize = 13;
         public const int UdpMacSize = 8;
 
-        /// <summary>Race ticks per second: the fixed physics rate, counted from GO.</summary>
+        /// <summary>Race ticks per second. This has to be the physics rate.</summary>
         public const int TickRate = 60;
 
-        /// <summary>A slot field's "none" (u8 255 on the wire, -1 here).</summary>
+        /// <summary>Means no slot and is sent as 255. In the slot field of a notify it stands for the sender's own kart.</summary>
         public const int NoSlot = -1;
 
-        /// <summary>Box id of an ItemGranted or ItemDenied that answers a random special use instead of a box pickup.</summary>
+        /// <summary>Box id in the answer to a random special, which has no item box.</summary>
         public const int UseGrantBox = 0xFFFF;
     }
 
-    /// <summary>A server-to-client race push (TCP): every one names its race.</summary>
+    /// <summary>A race message from the server.</summary>
     public interface IRacePush
     {
-        /// <summary>The push type (<see cref="RaceProtocol"/>).</summary>
         ushort Type { get; }
         long RaceId { get; }
     }
 
-    /// <summary>A client-to-server race notify (TCP), sent with <see cref="OnlineRace.Notify"/>.</summary>
+    /// <summary>A race message to the server. Send it with <see cref="OnlineRace.Notify"/>.</summary>
     public interface IRaceNotify
     {
-        /// <summary>The notify type (<see cref="RaceProtocol"/>).</summary>
         ushort Type { get; }
         void Write(WireWriter w);
     }
 
-    /// <summary>Field encodings shared by the race messages.</summary>
+    /// <summary>Encodings shared by the race messages.</summary>
     public static class RaceWire
     {
         public static void Vec3(WireWriter w, Vector3 v)
@@ -85,7 +77,7 @@ namespace MHK.Online
 
         public static Quaternion Quat(WireReader r) => new(r.F32(), r.F32(), r.F32(), r.F32());
 
-        /// <summary>A slot (0-254) or <see cref="RaceProtocol.NoSlot"/> as u8 (255 = none).</summary>
+        /// <summary>Writes a slot as u8, with 255 for <see cref="RaceProtocol.NoSlot"/>.</summary>
         public static void Slot(WireWriter w, int slot) => w.U8(slot < 0 || slot > 254 ? (byte)255 : (byte)slot);
 
         public static int Slot(WireReader r)
@@ -96,7 +88,6 @@ namespace MHK.Online
 
         public static void U8(WireWriter w, int v) => w.U8((byte)Mathf.Clamp(v, 0, 255));
 
-        /// <summary>A u32 tick or id kept as int here (values stay far below 2^31).</summary>
         public static void U32(WireWriter w, int v) => w.U32(unchecked((uint)v));
 
         public static int U32(WireReader r) => unchecked((int)r.U32());
@@ -136,14 +127,14 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>One item switch. The legacy percent field is zero for off and positive for on.</summary>
+    /// <summary>Turns one item on or off. A percentage above 0 means on.</summary>
     public struct RaceOdds
     {
         public string powerupId;
         public float percent;
     }
 
-    /// <summary>One racer of <see cref="RaceSetup.grid"/>.</summary>
+    /// <summary>One racer on the grid.</summary>
     public sealed class RaceSlot
     {
         public int slot;
@@ -152,14 +143,11 @@ namespace MHK.Online
         public string country = "";
         public string characterId = "";
         public string kartId = "";
-        /// <summary>The racer's device: 0 unknown, 1 Windows, 2 macOS, 3 Linux, 4 Android, 5 iOS.</summary>
+        /// <summary>The racer's device. 0 is unknown, 1 Windows, 2 macOS, 3 Linux, 4 Android and 5 iOS.</summary>
         public int platform;
-        /// <summary>An AI kart (accountId 0, no username): the AI host simulates and reports for it.</summary>
+        /// <summary>Whether this is an AI kart, which has no account or username.</summary>
         public bool ai;
-        /// <summary>
-        /// Cosmetics the racer wears. They travel in the trailing list of <see cref="RaceSetup"/>, not in the slot's own
-        /// bytes, so empty from a server that does not pass them on.
-        /// </summary>
+        /// <summary>What the racer wears. <see cref="RaceSetup"/> sends it after its other fields, because older servers leave it out.</summary>
         public List<Cosmetics.CosmeticChoice> cosmetics = new();
 
         public void Write(WireWriter w)
@@ -181,53 +169,52 @@ namespace MHK.Online
         };
     }
 
-    /// <summary>Push 512: a race starts loading (personalised: <see cref="yourSlot"/>, the UDP seat).</summary>
+    /// <summary>Tells a client to load a race. Every client gets its own slot and UDP key.</summary>
     public sealed class RaceSetup : IRacePush
     {
         public long raceId;
         public long lobbyId;
         public string trackId = "";
-        /// <summary>Variant key of the track (<see cref="Modding.TrackVariant.Key"/>), "" = its default.</summary>
+        /// <summary>Variant key of the track, empty for its default.</summary>
         public string variant = "";
-        /// <summary>0 race, 1 battle, 2 Last Man Standing.</summary>
+        /// <summary>0 is a race, 1 a battle and 2 Last Man Standing.</summary>
         public int mode;
         public int engineClass;
-        /// <summary>0 = the track's default.</summary>
+        /// <summary>Number of laps, or 0 for the track's default.</summary>
         public int laps;
         public bool items;
         public List<RaceOdds> itemOdds = new();
-        /// <summary>Grid slot of the human that reports for the AI karts (<see cref="AiHost"/> push), NoSlot without AI.</summary>
+        /// <summary>Slot of the player whose game simulates the AI karts, or NoSlot without AI.</summary>
         public int aiHost = RaceProtocol.NoSlot;
         public ulong seed;
-        /// <summary>Start order: grid position = list index (AI karts first).</summary>
+        /// <summary>The racers in start order.</summary>
         public List<RaceSlot> grid = new();
         public int yourSlot;
         public int udpPort;
         public ulong udpToken;
         public byte[] udpKey = Array.Empty<byte>();
-        /// <summary>Race number in the set, 0 = outside the set (a solo race).</summary>
+        /// <summary>Number of the race in the set from 1, or 0 if it is not part of a set.</summary>
         public int setRace;
         public int setSize;
         /// <summary>Seconds the race goes on after the first kart finished.</summary>
         public int finishWait = RoomSettings.DefaultFinishWait;
-        /// <summary>Once a kart finished, every other kart finishes the next time it crosses the line (with fewer laps).</summary>
+        /// <summary>After the first kart finished, every other kart finishes the next time it crosses the line.</summary>
         public bool endAtLine;
-        /// <summary>Eliminated racers pick up light powerups (battles, Last Man Standing), else they drive through item boxes.</summary>
+        /// <summary>Whether eliminated racers can pick up light powerups.</summary>
         public bool ghostItems = true;
-        /// <summary>Driving behind another kart can earn a speed boost.</summary>
+        /// <summary>Whether driving behind another kart gives a speed boost.</summary>
         public bool slipstream;
         public Core.RacerCollisionMode racerCollisions;
 
-        /// <summary>Room revision frozen by the vote. The race id scopes this revision to one start.</summary>
+        /// <summary>Revision of the room settings this race was started with.</summary>
         public uint revision;
 
         public ushort Type => RaceProtocol.RaceSetup;
         public long RaceId => raceId;
         public bool Battle => mode == 1;
-        /// <summary>A Last Man Standing race. The server knocks out the kart furthest behind every lap.</summary>
         public bool LastManStanding => mode == 2;
 
-        /// <summary>The grid entry of <paramref name="slotNumber"/>, null when none.</summary>
+        /// <summary>Returns the racer in a slot, null if there is none.</summary>
         public RaceSlot Slot(int slotNumber)
         {
             foreach (var s in grid)
@@ -260,7 +247,6 @@ namespace MHK.Online
             w.Bool(endAtLine);
             w.Bool(ghostItems);
             w.Bool(slipstream);
-            // The racers' cosmetics, one list per grid entry in grid order, after the fields older readers know.
             w.ListCount(grid.Count, RaceProtocol.MaxRacers);
             foreach (var s in grid) CosmeticWire.Write(w, s.cosmetics, RaceProtocol.MaxContentId);
             if (revision != 0 || racerCollisions != Core.RacerCollisionMode.On) w.U32(revision);
@@ -294,7 +280,6 @@ namespace MHK.Online
             return m;
         }
 
-        // Lists beyond the grid are read and dropped, a server without cosmetics sends none.
         static void ReadCosmetics(WireReader r, List<RaceSlot> grid)
         {
             var lists = r.ListCount(RaceProtocol.MaxRacers);
@@ -306,26 +291,20 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Push 513: everyone loaded; GO is at <see cref="go"/> on the server clock (the countdown shows the 3 s before).</summary>
+    /// <summary>Sets the time of the start signal once everyone has loaded.</summary>
     public sealed class RaceGo : IRacePush
     {
         public long raceId;
-        /// <summary>Unix milliseconds, server clock.</summary>
+        /// <summary>Time of the start signal in Unix milliseconds on the server clock.</summary>
         public long goMs;
 
         public ushort Type => RaceProtocol.RaceGo;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            w.I64(goMs);
-        }
-
         public static RaceGo Read(WireReader r) => new() { raceId = r.I64(), goMs = r.Time().ToUnixTimeMilliseconds() };
     }
 
-    /// <summary>Push 514: the box gave this powerup to <see cref="slot"/> (the picker's own kart, or an AI kart: then to everyone).</summary>
+    /// <summary>Gives a kart the item from a box. Everyone gets this for an AI kart, and only the owner for a player's kart.</summary>
     public sealed class ItemGranted : IRacePush
     {
         public long raceId;
@@ -342,20 +321,6 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.ItemGranted;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            w.U16((ushort)boxId);
-            w.String(powerupId, RaceProtocol.MaxContentId);
-            RaceWire.U8(w, charges);
-            RaceWire.U32(w, tick);
-            RaceWire.Slot(w, slot);
-            if (requestId == 0) return;
-            w.U32(requestId);
-            w.U32(revision);
-            w.U32(usableAtTick);
-        }
-
         public static ItemGranted Read(WireReader r)
         {
             var m = new ItemGranted
@@ -371,7 +336,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Push 515 (to everyone else): a racer took a box.</summary>
+    /// <summary>Tells the others that a racer took an item box.</summary>
     public sealed class ItemBoxTaken : IRacePush
     {
         public long raceId;
@@ -382,18 +347,10 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.ItemBoxTaken;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.Slot(w, slot);
-            w.U16((ushort)boxId);
-            RaceWire.U32(w, tick);
-        }
-
         public static ItemBoxTaken Read(WireReader r) => new() { raceId = r.I64(), slot = RaceWire.Slot(r), boxId = r.U16(), tick = RaceWire.U32(r) };
     }
 
-    /// <summary>Push 516: an <see cref="ItemPickup"/> of <see cref="slot"/> (own kart, or an AI kart the receiver hosts) was refused.</summary>
+    /// <summary>Refuses an <see cref="ItemPickup"/>.</summary>
     public sealed class ItemDenied : IRacePush
     {
         public const int NotAvailable = 1, TooFar = 2, CannotReceive = 3;
@@ -409,17 +366,6 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.ItemDenied;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            w.U16((ushort)boxId);
-            RaceWire.U8(w, reason);
-            RaceWire.Slot(w, slot);
-            if (requestId == 0) return;
-            w.U32(requestId);
-            w.U32(boxFreeAtTick);
-        }
-
         public static ItemDenied Read(WireReader r)
         {
             var m = new ItemDenied { raceId = r.I64(), boxId = r.U16(), reason = r.U8(), slot = RaceWire.Slot(r) };
@@ -430,7 +376,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Push 517 (to everyone else): a racer used an item.</summary>
+    /// <summary>Tells the others that a racer used an item.</summary>
     public sealed class ItemUsed : IRacePush
     {
         public long raceId;
@@ -446,19 +392,6 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.ItemUsed;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.Slot(w, slot);
-            RaceWire.U32(w, useId);
-            w.String(powerupId, RaceProtocol.MaxContentId);
-            RaceWire.U32(w, tick);
-            RaceWire.Vec3(w, pos);
-            RaceWire.Quat(w, rot);
-            w.Bool(backwards);
-            RaceWire.Slot(w, targetSlot);
-        }
-
         public static ItemUsed Read(WireReader r) => new()
         {
             raceId = r.I64(), slot = RaceWire.Slot(r), useId = RaceWire.U32(r), powerupId = r.String(RaceProtocol.MaxContentId),
@@ -466,11 +399,9 @@ namespace MHK.Online
         };
     }
 
-    /// <summary>Push 518: an <see cref="ItemUse"/> was refused.</summary>
+    /// <summary>Refuses an <see cref="ItemUse"/>.</summary>
     public sealed class ItemUseRejected : IRacePush
     {
-        public const int NotHeld = 1, Cooldown = 2;
-
         public long raceId;
         public int useId;
         public int reason;
@@ -478,17 +409,10 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.ItemUseRejected;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.U32(w, useId);
-            RaceWire.U8(w, reason);
-        }
-
         public static ItemUseRejected Read(WireReader r) => new() { raceId = r.I64(), useId = RaceWire.U32(r), reason = r.U8() };
     }
 
-    /// <summary>Push 519 gives the owner's latest position for one shot or drop.</summary>
+    /// <summary>The latest position of a shot or dropped item, as its owner sees it.</summary>
     public sealed class ProjectileCorrect : IRacePush
     {
         public long raceId;
@@ -501,23 +425,13 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.ProjectileCorrect;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.U32(w, useId);
-            RaceWire.U32(w, tick);
-            RaceWire.Vec3(w, pos);
-            RaceWire.Vec3(w, vel);
-            w.U8(part);
-        }
-
         public static ProjectileCorrect Read(WireReader r) => new()
         {
             raceId = r.I64(), useId = RaceWire.U32(r), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), vel = RaceWire.Vec3(r), part = r.U8(),
         };
     }
 
-    /// <summary>Push 520 (to everyone but the victim): a hit the victim confirmed.</summary>
+    /// <summary>Tells the others about a hit that the victim confirmed.</summary>
     public sealed class HitApplied : IRacePush
     {
         public long raceId;
@@ -530,16 +444,6 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.HitApplied;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.Slot(w, victimSlot);
-            RaceWire.Slot(w, attackerSlot);
-            RaceWire.U32(w, useId);
-            w.String(effectId, RaceProtocol.MaxContentId);
-            RaceWire.U32(w, tick);
-        }
-
         public static HitApplied Read(WireReader r) => new()
         {
             raceId = r.I64(), victimSlot = RaceWire.Slot(r), attackerSlot = RaceWire.Slot(r), useId = RaceWire.U32(r),
@@ -547,7 +451,7 @@ namespace MHK.Online
         };
     }
 
-    /// <summary>Push 521 (to the victim): observers saw this hit; apply it and confirm with <see cref="HitTaken"/>.</summary>
+    /// <summary>Tells the victim about a hit that others saw. The victim applies it and answers with <see cref="HitTaken"/>.</summary>
     public sealed class HitForce : IRacePush
     {
         public long raceId;
@@ -558,21 +462,13 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.HitForce;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.Slot(w, attackerSlot);
-            RaceWire.U32(w, useId);
-            w.String(effectId, RaceProtocol.MaxContentId);
-        }
-
         public static HitForce Read(WireReader r) => new()
         {
             raceId = r.I64(), attackerSlot = RaceWire.Slot(r), useId = RaceWire.U32(r), effectId = r.String(RaceProtocol.MaxContentId),
         };
     }
 
-    /// <summary>Push 522: a racer finished (the server's accepted time).</summary>
+    /// <summary>Tells everyone that a racer finished, with the time the server accepted.</summary>
     public sealed class PlayerFinished : IRacePush
     {
         public long raceId;
@@ -594,7 +490,7 @@ namespace MHK.Online
         public static PlayerFinished Read(WireReader r) => new() { raceId = r.I64(), slot = RaceWire.Slot(r), finishMs = r.I32(), lapMs = RaceWire.LapMs(r) };
     }
 
-    /// <summary>Push 524: a racer left the race (<see cref="outcome"/> as RaceResultRow.outcome).</summary>
+    /// <summary>Tells everyone that a racer left the race. The outcome is a <see cref="RaceOutcome"/> value.</summary>
     public sealed class PlayerLeftRace : IRacePush
     {
         public const int Left = 2, KickedModerator = 4, Desync = 5;
@@ -607,18 +503,10 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.PlayerLeftRace;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.Slot(w, slot);
-            RaceWire.U8(w, outcome);
-            w.String(message, RaceProtocol.MaxMessage);
-        }
-
         public static PlayerLeftRace Read(WireReader r) => new() { raceId = r.I64(), slot = RaceWire.Slot(r), outcome = r.U8(), message = r.String(RaceProtocol.MaxMessage) };
     }
 
-    /// <summary>Push 525 (battle): a racer is out.</summary>
+    /// <summary>Tells everyone that a racer was eliminated.</summary>
     public sealed class Eliminated : IRacePush
     {
         public long raceId;
@@ -629,18 +517,10 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.Eliminated;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            RaceWire.Slot(w, slot);
-            RaceWire.Slot(w, attackerSlot);
-            RaceWire.U32(w, tick);
-        }
-
         public static Eliminated Read(WireReader r) => new() { raceId = r.I64(), slot = RaceWire.Slot(r), attackerSlot = RaceWire.Slot(r), tick = RaceWire.U32(r) };
     }
 
-    /// <summary>Push 526: the winning trigger of a collapsing bridge.</summary>
+    /// <summary>Tells everyone when a collapsing bridge was triggered first.</summary>
     public sealed class BridgeTriggered : IRacePush
     {
         public long raceId;
@@ -650,17 +530,10 @@ namespace MHK.Online
         public ushort Type => RaceProtocol.BridgeTriggered;
         public long RaceId => raceId;
 
-        public void Write(WireWriter w)
-        {
-            w.I64(raceId);
-            w.U16((ushort)bridgeId);
-            RaceWire.U32(w, tick);
-        }
-
         public static BridgeTriggered Read(WireReader r) => new() { raceId = r.I64(), bridgeId = r.U16(), tick = RaceWire.U32(r) };
     }
 
-    /// <summary>Push 527: the human that reports for the AI karts changed (the previous host left the race).</summary>
+    /// <summary>Names the new player whose game simulates the AI karts, after the previous one left.</summary>
     public sealed class AiHost : IRacePush
     {
         public long raceId;
@@ -683,14 +556,14 @@ namespace MHK.Online
         };
     }
 
-    /// <summary>The plan assigns a compact wire index to each authored box id.</summary>
+    /// <summary>An item box on the track. Messages refer to it by its position in the race plan.</summary>
     public sealed class ItemBoxInfo
     {
         public string id = "";
         public Vector3 pos;
-        /// <summary>Respawn time in 0.1 s.</summary>
+        /// <summary>Respawn time in tenths of a second.</summary>
         public int respawnTenths;
-        /// <summary>"" random, a powerup id, "@special", a status effect id (local), or "@disabled" for an unavailable pickup.</summary>
+        /// <summary>Id of the powerup or status effect the box gives. Empty means random, and "@special" and "@disabled" have their own meaning.</summary>
         public string fixedContent = "";
 
         public void Write(WireWriter w)
@@ -703,7 +576,7 @@ namespace MHK.Online
         public static ItemBoxInfo Read(WireReader r) => new() { pos = RaceWire.Vec3(r), respawnTenths = r.U16(), fixedContent = r.String(RaceProtocol.MaxContentId) };
     }
 
-    /// <summary>One powerup of the item pool with its weights at position fractions 0, 0.1, ... 1 (0 = leader).</summary>
+    /// <summary>A powerup in the item pool. Its weights go from the leader to the last place in even steps.</summary>
     public sealed class PoolEntry
     {
         public string powerupId = "";
@@ -728,40 +601,39 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>A slot's special powerup (<see cref="RaceLoaded.specials"/>).</summary>
+    /// <summary>The special powerup of a racer's character.</summary>
     public struct SpecialEntry
     {
         public int slot;
         public string powerupId;
     }
 
-    /// <summary>Item rules of this game version.</summary>
+    /// <summary>Item rules that the server has to know.</summary>
     public struct ItemRules
     {
-        /// <summary>A new item replaces the held one (else a racer holding one cannot receive).</summary>
+        /// <summary>Whether a new item replaces the held one. Otherwise a racer with an item can't get another.</summary>
         public bool replacesHeld;
         public int rouletteMs;
     }
 
-    /// <summary>Notify 528: the race's content as this client loaded it, including the box and effect index tables.</summary>
+    /// <summary>Describes the race as this client loaded it. The server builds the <see cref="RacePlan"/> from it.</summary>
     public sealed partial class RaceLoaded : IRaceNotify
     {
         public long raceId;
-        /// <summary>Content version of the loaded variant (<see cref="Modding.TrackVariant.ContentVersion"/>).</summary>
+        /// <summary>Content version of the loaded track variant.</summary>
         public int trackVersion;
-        /// <summary>Variant key of the loaded track.</summary>
         public string variant = "";
-        /// <summary>Laps of this race (the track's default resolved).</summary>
+        /// <summary>Actual number of laps, never 0 for the default.</summary>
         public int laps;
         public List<ItemBoxInfo> boxes = new();
         public List<PoolEntry> pool = new();
         public List<SpecialEntry> specials = new();
         public ItemRules rules;
-        /// <summary>Sorted status effect ids: the index table of <see cref="KartState.effects"/>.</summary>
+        /// <summary>Sorted status effect ids. <see cref="KartState.effects"/> refers to them by position.</summary>
         public List<string> effects = new();
-        /// <summary>Sorted ids of the specials a random special may turn into, those of every driver of the lobby's content.</summary>
+        /// <summary>Sorted ids of the specials that a random special can turn into.</summary>
         public List<string> specialPool = new();
-        /// <summary>Sorted ids of the powerups whose use grants a random entry of <see cref="specialPool"/>.</summary>
+        /// <summary>Sorted ids of the powerups that give a random special when used.</summary>
         public List<string> randomSpecials = new();
 
         public ushort Type => RaceProtocol.RaceLoaded;
@@ -814,7 +686,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Notify 529: a kart touched an arbitrated item box (<see cref="slot"/>: NoSlot = own kart, else an AI kart the sender hosts).</summary>
+    /// <summary>Reports that a kart touched an item box.</summary>
     public sealed class ItemPickup : IRaceNotify
     {
         public long raceId;
@@ -836,18 +708,9 @@ namespace MHK.Online
             RaceWire.Slot(w, slot);
             if (requestId != 0) w.U32(requestId);
         }
-
-        public static ItemPickup Read(WireReader r) => new()
-        {
-            raceId = r.I64(), boxId = r.U16(), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), slot = RaceWire.Slot(r),
-            requestId = r.Remaining > 0 ? r.U32() : 0,
-        };
     }
 
-    /// <summary>
-    /// Notify 530: a kart used its item (<see cref="useId"/> = (kart slot + 1) &lt;&lt; 24 | n; <see cref="slot"/>: NoSlot
-    /// = own kart, else an AI kart the sender hosts).
-    /// </summary>
+    /// <summary>Reports that a kart used its item.</summary>
     public sealed class ItemUse : IRaceNotify
     {
         const int UseCountMask = 0xFFFFFF;
@@ -865,9 +728,10 @@ namespace MHK.Online
 
         public ushort Type => RaceProtocol.ItemUse;
 
+        /// <summary>Puts the slot plus 1 in the top byte and the kart's use count in the rest. The server expects this layout.</summary>
         public static int UseId(int slot, int n) => (slot + 1) << 24 | (n & UseCountMask);
 
-        /// <summary>n of <paramref name="useId"/>: the how-manieth use of its kart.</summary>
+        /// <summary>Returns the use count from a use id.</summary>
         public static int UseCount(int useId) => useId & UseCountMask;
 
         public void Write(WireWriter w)
@@ -882,16 +746,9 @@ namespace MHK.Online
             RaceWire.Slot(w, slot);
             if (revision != 0) w.U32(revision);
         }
-
-        public static ItemUse Read(WireReader r) => new()
-        {
-            raceId = r.I64(), useId = RaceWire.U32(r), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), rot = RaceWire.Quat(r),
-            backwards = r.Bool(), targetSlot = RaceWire.Slot(r), slot = RaceWire.Slot(r),
-            revision = r.Remaining > 0 ? r.U32() : 0,
-        };
     }
 
-    /// <summary>Notify 531: a kart took a hit (useId 0 = track hazard or zone; <see cref="slot"/>: NoSlot = own kart, else a hosted AI kart).</summary>
+    /// <summary>Reports that a kart took a hit. The use id is 0 if the track itself caused it.</summary>
     public sealed class HitTaken : IRaceNotify
     {
         public long raceId;
@@ -912,15 +769,9 @@ namespace MHK.Online
             RaceWire.U32(w, tick);
             RaceWire.Slot(w, slot);
         }
-
-        public static HitTaken Read(WireReader r) => new()
-        {
-            raceId = r.I64(), attackerSlot = RaceWire.Slot(r), useId = RaceWire.U32(r), effectId = r.String(RaceProtocol.MaxContentId), tick = RaceWire.U32(r),
-            slot = RaceWire.Slot(r),
-        };
     }
 
-    /// <summary>Notify 532: this client saw a projectile hit another kart (not applied locally).</summary>
+    /// <summary>Reports that this client saw a projectile hit another player's kart. The hit is not applied here.</summary>
     public sealed class HitSeen : IRaceNotify
     {
         public long raceId;
@@ -941,15 +792,9 @@ namespace MHK.Online
             w.String(effectId, RaceProtocol.MaxContentId);
             RaceWire.U32(w, tick);
         }
-
-        public static HitSeen Read(WireReader r) => new()
-        {
-            raceId = r.I64(), victimSlot = RaceWire.Slot(r), attackerSlot = RaceWire.Slot(r), useId = RaceWire.U32(r),
-            effectId = r.String(RaceProtocol.MaxContentId), tick = RaceWire.U32(r),
-        };
     }
 
-    /// <summary>Notify 533: a kart crossed the finish (<see cref="slot"/>: NoSlot = own kart, else a hosted AI kart).</summary>
+    /// <summary>Reports that a kart finished.</summary>
     public sealed class Finished : IRaceNotify
     {
         public long raceId;
@@ -968,11 +813,9 @@ namespace MHK.Online
             RaceWire.U32(w, tick);
             RaceWire.Slot(w, slot);
         }
-
-        public static Finished Read(WireReader r) => new() { raceId = r.I64(), finishMs = r.I32(), lapMs = RaceWire.LapMs(r), tick = RaceWire.U32(r), slot = RaceWire.Slot(r) };
     }
 
-    /// <summary>Notify 535: a racer uses content this client does not have (kind as in the pack manifests).</summary>
+    /// <summary>Reports that a racer uses content this client does not have. The kind is a <see cref="ContentKind"/> value.</summary>
     public sealed class UnknownContent : IRaceNotify
     {
         public long raceId;
@@ -989,11 +832,9 @@ namespace MHK.Online
             RaceWire.U8(w, kind);
             w.String(id, RaceProtocol.MaxContentId);
         }
-
-        public static UnknownContent Read(WireReader r) => new() { raceId = r.I64(), slot = RaceWire.Slot(r), kind = r.U8(), id = r.String(RaceProtocol.MaxContentId) };
     }
 
-    /// <summary>Notify 536 (battle): a kart is out (<see cref="slot"/>: NoSlot = own kart, else a hosted AI kart).</summary>
+    /// <summary>Reports that a kart was eliminated.</summary>
     public sealed class EliminatedSelf : IRaceNotify
     {
         public long raceId;
@@ -1010,11 +851,9 @@ namespace MHK.Online
             RaceWire.U32(w, tick);
             RaceWire.Slot(w, slot);
         }
-
-        public static EliminatedSelf Read(WireReader r) => new() { raceId = r.I64(), attackerSlot = RaceWire.Slot(r), tick = RaceWire.U32(r), slot = RaceWire.Slot(r) };
     }
 
-    /// <summary>Notify 537: the local kart triggered a collapsing bridge.</summary>
+    /// <summary>Reports that the local kart triggered a collapsing bridge.</summary>
     public sealed class BridgeTrigger : IRaceNotify
     {
         public long raceId;
@@ -1029,11 +868,9 @@ namespace MHK.Online
             w.U16((ushort)bridgeId);
             RaceWire.U32(w, tick);
         }
-
-        public static BridgeTrigger Read(WireReader r) => new() { raceId = r.I64(), bridgeId = r.U16(), tick = RaceWire.U32(r) };
     }
 
-    /// <summary>The owner ends one shot or drop. The server relays 538 to the other racers.</summary>
+    /// <summary>Reports that a shot or dropped item is gone. The server passes it on to the other racers.</summary>
     public sealed class ProjectileGone : IRaceNotify, IRacePush
     {
         public long raceId;
@@ -1055,12 +892,12 @@ namespace MHK.Online
         public static ProjectileGone Read(WireReader r) => new() { raceId = r.I64(), useId = RaceWire.U32(r), tick = RaceWire.U32(r), part = r.U8() };
     }
 
-    /// <summary><see cref="KartState.flags"/> bits.</summary>
+    /// <summary>On/off states of a <see cref="KartState"/>.</summary>
     [Flags]
     public enum KartStateFlags : byte
     {
         None = 0,
-        /// <summary>Teleported or respawned since the previous state: receivers snap instead of interpolating.</summary>
+        /// <summary>The kart jumped since the previous state, so receivers must not interpolate.</summary>
         Cut = 1 << 0,
         ControlsEnabled = 1 << 1,
         Finished = 1 << 2,
@@ -1068,50 +905,46 @@ namespace MHK.Online
         Intangible = 1 << 4,
         Airborne = 1 << 5,
         LookBack = 1 << 6,
-        /// <summary>The kart's headlights are on (<see cref="Karts.Kart.Headlights"/>).</summary>
         Headlights = 1 << 7,
     }
 
-    /// <summary>
-    /// A kart's snapshot (UDP, 30 Hz): a racer's own in State, the AI host's AI karts in AiStates, received per other
-    /// kart in World.
-    /// </summary>
+    /// <summary>A snapshot of a kart, sent over UDP many times a second.</summary>
     public sealed class KartState
     {
         const float RotScale = 32767f;
         const int MaxEffectsPerState = 255;
-        /// <summary>Encoded bytes without the effect indexes.</summary>
+        /// <summary>Encoded size in bytes without the effects.</summary>
         const int FixedSize = 4 + 12 + 8 + 6 + 1 + 1 + 1 + 1 + 4 + 1 + 1;
 
-        /// <summary>Bytes <see cref="Write"/> produces.</summary>
+        /// <summary>Number of bytes that <see cref="Write"/> produces.</summary>
         public int EncodedSize => FixedSize + 2 * Math.Min(effects.Count, MaxEffectsPerState);
         public int MotionSize => sizeof(uint) + EncodedSize;
 
-        /// <summary>Last reliable decision applied when sampling this kart.</summary>
+        /// <summary>Number of the last server event that was applied before this snapshot.</summary>
         public uint cursor;
 
-        /// <summary>Race tick: physics steps since GO, 0 before GO.</summary>
+        /// <summary>Physics steps since the start signal, 0 before it.</summary>
         public int tick;
         public Vector3 pos;
         public Quaternion rot = Quaternion.identity;
-        /// <summary>m/s (cm/s on the wire, clamped to ±327 m/s).</summary>
+        /// <summary>Velocity in m/s. It is sent in cm/s and limited to about 327 m/s per axis.</summary>
         public Vector3 vel;
-        /// <summary><c>GhostInputKeys</c> bits.</summary>
+        /// <summary>Input as <see cref="Ghosts.GhostInputKeys"/> bits.</summary>
         public byte keys;
         public KartStateFlags flags;
-        /// <summary>Visual steer -1..1.</summary>
+        /// <summary>Visible steering from -1 to 1.</summary>
         public float steer;
         public int lap;
-        /// <summary>Metres along the race (ranking).</summary>
+        /// <summary>Metres driven along the race, used for the ranking.</summary>
         public float raceDistance;
-        /// <summary>Battle health 0-255.</summary>
+        /// <summary>Battle health from 0 to 255.</summary>
         public int health;
-        /// <summary>Active status effects as indexes into <see cref="RaceLoaded.effects"/>.</summary>
+        /// <summary>Active status effects as positions in <see cref="RaceLoaded.effects"/>.</summary>
         public readonly List<ushort> effects = new();
 
         public bool Has(KartStateFlags f) => (flags & f) != 0;
 
-        /// <summary>Protocol 10 motion and recovery both include the decision cursor, even when zero.</summary>
+        /// <summary>Writes the cursor and then the state.</summary>
         public void WriteMotion(WireWriter w)
         {
             w.U32(cursor);
@@ -1151,7 +984,7 @@ namespace MHK.Online
             for (var i = 0; i < n; i++) w.U16(effects[i]);
         }
 
-        /// <summary>Reads into this instance (reusing <see cref="effects"/>).</summary>
+        /// <summary>Overwrites this instance.</summary>
         public void Read(WireReader r)
         {
             cursor = 0;
@@ -1203,7 +1036,7 @@ namespace MHK.Online
             float.IsNaN(v.x) || float.IsNaN(v.y) || float.IsNaN(v.z) || float.IsInfinity(v.x) || float.IsInfinity(v.y) || float.IsInfinity(v.z) ? Vector3.zero : v;
     }
 
-    /// <summary>The owner's state of one shot or drop, piggybacked on a State datagram.</summary>
+    /// <summary>The owner's state of a shot or dropped item, sent along with the kart's state.</summary>
     public struct ProjectileReport
     {
         public const int Size = 4 + 4 + 12 + 12 + 1;
@@ -1213,7 +1046,7 @@ namespace MHK.Online
         public int tick;
         public Vector3 pos;
         public Vector3 vel;
-        /// <summary>Zero-based spawn ordinal with <see cref="Settled"/> set at the final resting position.</summary>
+        /// <summary>Which object of the use this is, counted from 0. The <see cref="Settled"/> bit is set once it stopped moving.</summary>
         public byte part;
 
         public void Write(WireWriter w)
@@ -1224,10 +1057,5 @@ namespace MHK.Online
             RaceWire.Vec3(w, vel);
             w.U8(part);
         }
-
-        public static ProjectileReport Read(WireReader r) => new()
-        {
-            useId = RaceWire.U32(r), tick = RaceWire.U32(r), pos = RaceWire.Vec3(r), vel = RaceWire.Vec3(r), part = r.U8(),
-        };
     }
 }

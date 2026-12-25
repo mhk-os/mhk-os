@@ -10,21 +10,18 @@ using System.Threading;
 namespace MHK.Online
 {
     /// <summary>
-    /// The realtime UDP seat of one race (docs/protocol.md, "Realtime UDP"). A background thread resolves the server,
-    /// pings it 4×/s, receives Pongs (clock offset from the minimum-RTT sample of the last <see cref="ClockSamples"/>,
-    /// own RTT as an EWMA) and Worlds (decoded into pooled <see cref="Received"/> entries for the main thread). The
-    /// main thread sends the local kart's States (<see cref="SendState"/>) and, as AI host, the AI karts' states
-    /// (<see cref="SendAiStates"/>). Never touches the Unity API.
+    /// Exchanges kart states with the server over UDP and measures the server clock. It receives on its own thread, so it
+    /// can't use Unity objects.
     /// </summary>
     internal sealed class OnlineRaceUdp : IDisposable
     {
-        /// <summary>One other kart's state from a World datagram (another racer's, or an AI kart another client hosts).</summary>
+        /// <summary>A received state of a kart that another client simulates.</summary>
         public sealed class Received
         {
             public uint epoch;
             public int slot;
             public int rttMs;
-            /// <summary><see cref="LocalNowMs"/> when the datagram arrived.</summary>
+            /// <summary>When the state arrived, on the clock of <see cref="LocalNowMs"/>.</summary>
             public double receivedMs;
             public readonly KartState state = new();
         }
@@ -47,18 +44,15 @@ namespace MHK.Online
         readonly Thread thread;
         readonly CancellationTokenSource stop = new();
 
-        // Main thread: States.
         readonly WireWriter stateWriter = new(256);
         readonly HMACSHA256 stateMac;
         readonly byte[] stateHash = new byte[32];
 
         volatile Socket socket;
         volatile string failure;
-        // Sequence counter (sendLock).
         uint seq;
         readonly object sendLock = new();
 
-        // Clock (clockLock).
         readonly double[] sampleRtt = new double[ClockSamples];
         readonly double[] sampleOffset = new double[ClockSamples];
         int sampleCount, sampleNext;
@@ -82,10 +76,10 @@ namespace MHK.Online
             thread.Start();
         }
 
-        /// <summary>Local monotonic clock as Unix milliseconds (wall clock at start + elapsed).</summary>
+        /// <summary>Local time in Unix milliseconds that never jumps, even if the system clock is changed.</summary>
         public double LocalNowMs => epochMs + watch.Elapsed.TotalMilliseconds;
 
-        /// <summary>Estimated server clock (Unix ms); the local clock until the first Pong.</summary>
+        /// <summary>Estimated server time in Unix milliseconds. It is the local time until <see cref="Synced"/>.</summary>
         public double ServerNowMs
         {
             get
@@ -94,7 +88,7 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>Server clock minus <see cref="LocalNowMs"/> (ms), 0 until the first Pong.</summary>
+        /// <summary>Milliseconds to add to <see cref="LocalNowMs"/> to get the server time, 0 until <see cref="Synced"/>.</summary>
         public double ClockOffsetMs
         {
             get
@@ -103,7 +97,7 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>At least one Pong arrived: <see cref="ServerNowMs"/> follows the server.</summary>
+        /// <summary>Whether the server clock was measured at least once.</summary>
         public bool Synced
         {
             get
@@ -112,7 +106,7 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>Own round-trip time to the server (ms, smoothed), 0 while unknown.</summary>
+        /// <summary>Smoothed round trip time to the server in milliseconds, 0 if unknown.</summary>
         public int RttMs
         {
             get
@@ -121,10 +115,10 @@ namespace MHK.Online
             }
         }
 
-        /// <summary><see cref="LocalNowMs"/> of the newest World, -1 before the first.</summary>
+        /// <summary>When the last kart states arrived, on the clock of <see cref="LocalNowMs"/>. It is -1 before the first ones.</summary>
         public double LastWorldMs => Interlocked.CompareExchange(ref lastWorldMs, 0, 0);
 
-        /// <summary>Why the socket could not be opened (for the log), null while fine.</summary>
+        /// <summary>Error message for the log, null if there was no error.</summary>
         public string Failure => failure;
 
         public long BytesUp => Interlocked.Read(ref bytesUp);
@@ -132,17 +126,17 @@ namespace MHK.Online
         public long DatagramsUp => Interlocked.Read(ref datagramsUp);
         public long DatagramsDown => Interlocked.Read(ref datagramsDown);
         public long Worlds => Interlocked.Read(ref worlds);
-        /// <summary>Datagrams dropped (bad MAC, other token, nothing newer than already received, malformed).</summary>
+        /// <summary>Number of received datagrams that were invalid or had nothing new.</summary>
         public long Dropped => Interlocked.Read(ref dropped);
 
-        /// <summary>Next received state for the main thread; give it back with <see cref="Recycle"/>.</summary>
+        /// <summary>Gets the next received state. Give it back with <see cref="Recycle"/> after use.</summary>
         public bool TryReceive(out Received r) => stream.TryReceive(out r);
 
         public void Recycle(Received r) => stream.Recycle(r);
 
         public void ChangeEpoch(uint epoch) => stream.Epoch = epoch;
 
-        /// <summary>Sends a State datagram with its piggybacked projectile reports (main thread).</summary>
+        /// <summary>Sends the local kart's state together with some projectile reports. Call it on the main thread.</summary>
         public void SendState(KartState state, List<ProjectileReport> reports, int reportStart, int reportCount)
         {
             var s = socket;
@@ -156,12 +150,12 @@ namespace MHK.Online
             Send(s, w, stateMac, stateHash);
         }
 
-        /// <summary>Most reports one State can carry next to <paramref name="state"/> (datagram limit).</summary>
+        /// <summary>Returns how many projectile reports fit in a datagram with this state.</summary>
         public static int ReportCapacity(KartState state) => (EntryRoom - state.MotionSize) / ProjectileReport.Size;
 
         /// <summary>
-        /// Sends an AiStates datagram (AI host, main thread): the states of AI slots <paramref name="slots"/>, entries
-        /// <paramref name="start"/> to <paramref name="start"/> + <paramref name="count"/> (<see cref="AiStatesCapacity"/>).
+        /// Sends a range of AI kart states in one datagram. Get the count from <see cref="AiStatesCapacity"/> and call it on
+        /// the main thread.
         /// </summary>
         public void SendAiStates(List<int> slots, List<KartState> states, int start, int count)
         {
@@ -179,7 +173,7 @@ namespace MHK.Online
             Send(s, w, stateMac, stateHash);
         }
 
-        /// <summary>How many of <paramref name="states"/> from <paramref name="start"/> one AiStates datagram carries (one always fits).</summary>
+        /// <summary>Returns how many states from <paramref name="start"/> on fit in one datagram.</summary>
         public static int AiStatesCapacity(List<KartState> states, int start)
         {
             var room = EntryRoom;
@@ -193,8 +187,6 @@ namespace MHK.Online
             return n;
         }
 
-        // The sequence number is written last, under sendLock together with the MAC and the send, so datagrams leave in
-        // the order of their numbers whichever thread sends them.
         void Header(WireWriter w, byte type)
         {
             w.U8(type);
@@ -207,6 +199,7 @@ namespace MHK.Online
             }
         }
 
+        /// <summary>Numbers and sends the datagram under one lock, because two threads send and the numbers must leave in order.</summary>
         void Send(Socket s, WireWriter w, HMACSHA256 mac, byte[] hash)
         {
             lock (sendLock)
@@ -229,7 +222,6 @@ namespace MHK.Online
             }
             catch (SocketException)
             {
-                // Unreachable for a moment (network change): the next datagram tries again.
             }
             catch (ObjectDisposedException)
             {
@@ -281,7 +273,6 @@ namespace MHK.Online
                 }
                 catch (SocketException)
                 {
-                    // ICMP port unreachable (server not listening yet) and the like: keep pinging.
                 }
                 catch (ObjectDisposedException)
                 {
@@ -388,7 +379,6 @@ namespace MHK.Online
             Interlocked.Exchange(ref lastWorldMs, now);
         }
 
-        // A split World can arrive backwards. Order snapshots per slot, never by a global packet number.
         internal sealed class WorldStream
         {
             struct Latest
@@ -411,7 +401,6 @@ namespace MHK.Online
 
             public void Recycle(Received r) => pool.Enqueue(r);
 
-            // An old packet can already be in the queue when the control connection changes owners.
             public bool TryReceive(out Received r)
             {
                 while (incoming.TryDequeue(out r))
@@ -422,12 +411,13 @@ namespace MHK.Online
                 return false;
             }
 
+            /// <summary>Datagrams can arrive out of order, so the newest state is tracked for each slot separately.</summary>
             public bool Read(WireReader r, uint sequence, double receivedMs)
             {
                 if (r.I64() != RaceId) return false;
                 var epoch = r.U32();
                 if (epoch != Epoch) return false;
-                r.I64(); // Server send time. Ping/Pong synchronizes the render clock.
+                r.I64();
                 var n = r.U8();
                 var fresh = false;
                 for (var i = 0; i < n; i++)
@@ -449,7 +439,6 @@ namespace MHK.Online
                     }
                     var tick = e.state.tick;
                     ref var prev = ref latest[slot];
-                    // Grid states all have tick zero. A new owner may start behind the old clock.
                     if (tick < 0 || (prev.epoch == epoch && (sequence <= prev.sequence || tick < prev.tick || (tick == prev.tick && tick != 0))))
                     {
                         Recycle(e);

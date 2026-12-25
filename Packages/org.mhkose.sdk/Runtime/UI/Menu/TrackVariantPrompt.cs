@@ -6,13 +6,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// The menu's track variant question, built like <see cref="ConfirmPrompt"/>: the track's name, one setting row per
-    /// modifier the track offers a choice of (<see cref="TrackVariantRows"/>, focused first) and Cancel / the confirm
-    /// button on a glass panel over a dimmed screen. Up and Down walk the rows and the buttons, Left and Right change a
-    /// row's option or walk the buttons; Back, Escape or a tap outside cancel. Closing gives the focus back to the
-    /// element that opened it (when it is still shown), then runs the choice with the variant key.
-    /// </summary>
+    /// <summary>Asks for the variant of a track over a dimmed screen.</summary>
     public sealed class TrackVariantPrompt
     {
         const string OverlayClass = "confirm-overlay";
@@ -23,7 +17,6 @@ namespace MHK.UI
 
         readonly VisualElement from, host, overlay;
         readonly TrackVariantRows rows;
-        // Focus order: the rows' value buttons, then Cancel and the confirm button.
         readonly List<Button> items = new();
         readonly List<Button> buttons = new();
         readonly Action onCancel;
@@ -31,10 +24,8 @@ namespace MHK.UI
         bool closed;
 
         /// <summary>
-        /// Asks for a variant of <paramref name="track"/> over the screen of <paramref name="from"/>, starting at its default.
-        /// <paramref name="rowTemplate"/> is the setting row (Templates/SettingRow.uxml), <paramref name="confirmLabel"/> the
-        /// confirm button's text. <paramref name="onConfirm"/> gets the chosen variant key, <paramref name="onCancel"/> runs on
-        /// Cancel, Back or a tap outside. Null when <paramref name="from"/> is not shown.
+        /// Returns null when <paramref name="from"/> is not on screen. <paramref name="onConfirm"/> gets the key of the
+        /// variant.
         /// </summary>
         public static TrackVariantPrompt Show(VisualElement from, TrackDefinition track, VisualTreeAsset rowTemplate, string confirmLabel,
             Action<string> onConfirm, Action onCancel = null)
@@ -80,7 +71,6 @@ namespace MHK.UI
             });
         }
 
-        // The screen root the overlay covers: the topmost element below the panel's root.
         static VisualElement ScreenOf(VisualElement from)
         {
             var top = from?.panel?.visualTree;
@@ -109,7 +99,6 @@ namespace MHK.UI
         {
             overlay.RegisterCallback<PointerDownEvent>(OnOverlayPointerDown);
             overlay.RegisterCallback<DetachFromPanelEvent>(OnDetach);
-            // On the screen root, so the prompt keeps navigation, submit and cancel wherever the focus is while it is open.
             host.RegisterCallback<NavigationMoveEvent>(OnNavigate, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationCancelEvent>(OnCancel, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationSubmitEvent>(OnSubmit, TrickleDown.TrickleDown);
@@ -141,7 +130,6 @@ namespace MHK.UI
             action?.Invoke();
         }
 
-        // A row's option list (ChoiceList) lies outside the overlay: its own events are left to it.
         bool Outside(EventBase e) => e.target is not VisualElement v || !overlay.Contains(v);
 
         void OnOverlayPointerDown(PointerDownEvent e)
@@ -158,7 +146,6 @@ namespace MHK.UI
             Cancel();
         }
 
-        // Submit on a row or a button presses it.
         void OnSubmit(NavigationSubmitEvent e)
         {
             if (Outside(e) || e.target is Button b && items.Contains(b)) return;
@@ -171,7 +158,6 @@ namespace MHK.UI
             var at = e.target is Button b ? items.IndexOf(b) : -1;
             var firstButton = items.Count - buttons.Count;
             var onButtons = at >= firstButton;
-            // Left / Right on a row step its option (SettingChoice).
             if (at >= 0 && !onButtons && e.direction is NavigationMoveEvent.Direction.Left or NavigationMoveEvent.Direction.Right) return;
             var next = e.direction switch
             {

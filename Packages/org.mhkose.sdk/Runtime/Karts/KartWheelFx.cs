@@ -5,74 +5,67 @@ using UnityEngine.Rendering;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Tyre effects from KartPhysics wheel contacts: skid marks into the shared SkidMarks pool, the kart's skid intensity
-    /// and sound surface, rear-tyre dust (MHK2 Car update rules) and, in wet weather, water spray instead of dust from tyres
-    /// rolling on uncovered ground (<see cref="TrackWeather"/>): drops thrown off the tread in arcs (a rooster tail at speed)
-    /// and a mist cloud that hangs behind the kart, both lit by the scene and the headlights (MHK/Particle). Lower graphics
-    /// tiers throw less of both, and less dust. Low throws no mist at all (its large blended puffs cost the most fill). The spray's
-    /// particle systems are made on the first wet frame, so dry tracks never pay for them.
-    /// </summary>
+    /// <summary>Skid marks, dust and rain spray of the tyres.</summary>
     [RequireComponent(typeof(KartPhysics))]
     public class KartWheelFx : MonoBehaviour
     {
-        [Tooltip("Alpha-blended particle material for tyre dust (MHK2 rauch_partikel puff).")]
+        [Tooltip("Particle material of the dust.")]
         [SerializeField] private Material dustMaterial;
-        [Tooltip("Alpha-blended, vertex-coloured material for skid marks (its texture's middle row is the strip profile).")]
+        [Tooltip("Material of the skid marks. It has to support vertex colours.")]
         [SerializeField] private Material skidMaterial;
 
         [Header("Skid marks")]
-        [Tooltip("Mark width (m). MHK2 tyres: 0.2 m radius, about 0.15 m wide.")]
+        [Tooltip("Width of a skid mark in metres.")]
         [SerializeField] private float markWidth = 0.15f;
-        [Tooltip("Mark segments are added every this many metres.")]
+        [Tooltip("Length in metres of one piece of a skid mark.")]
         [SerializeField] private float segmentLength = 0.3f;
-        [Tooltip("Lift above the ground against z-fighting (m).")]
+        [Tooltip("Height in metres of skid marks above the ground. It keeps them from flickering.")]
         [SerializeField] private float markLift = 0.02f;
-        [Tooltip("Multiplier on the surface's skid mark opacity ('skidColor' alpha × slide intensity), clamped to 1.")]
+        [Tooltip("Multiplies the skid mark opacity of the surface.")]
         [SerializeField] private float markOpacity = 2f;
 
         [Header("Dust")]
-        [Tooltip("Angle between the dust trail and the kart's backward axis, outward (deg).")]
+        [Tooltip("Angle in degrees at which dust flies outwards behind the kart.")]
         [SerializeField] private float dustAngle = 35f;
-        [Tooltip("Upward share of the ejection direction.")]
+        [Tooltip("How much of the dust flies upwards.")]
         [SerializeField] private float dustLift = 0.25f;
-        [Tooltip("Ejection speed relative to the kart (m/s), added to the share of kart speed the dust loses.")]
+        [Tooltip("Speed in metres per second at which dust leaves the tyre.")]
         [SerializeField] private float dustEjectSpeed = 1.5f;
-        [Tooltip("Random start size range of a dust puff (m).")]
+        [Tooltip("Smallest and largest size of a dust puff in metres.")]
         [SerializeField] private Vector2 dustSize = new(0.35f, 0.75f);
-        [Tooltip("Random lifetime range of a dust puff (s).")]
+        [Tooltip("Shortest and longest life of a dust puff in seconds.")]
         [SerializeField] private Vector2 dustLifetime = new(0.6f, 1.1f);
-        [Tooltip("Per-kart particle budget.")]
+        [Tooltip("Most dust puffs per kart.")]
         [SerializeField] private int maxDustParticles = 80;
-        [Tooltip("No dust for karts farther than this from the camera (m).")]
+        [Tooltip("Distance in metres from the camera beyond which karts raise no dust.")]
         [SerializeField] private float dustCullDistance = 90f;
-        [Tooltip("Multiplier on the surface's dust opacity ('dustColor' alpha).")]
+        [Tooltip("Multiplies the dust opacity of the surface.")]
         [SerializeField] private float dustOpacity = 0.35f;
 
         [Header("Rain spray")]
-        [Tooltip("Lit particle material (MHK/Particle) of the spray mist: a 2 × 2 sheet of soft puffs.")]
+        [Tooltip("Particle material of the mist. Its texture holds two by two puffs.")]
         [SerializeField] private Material sprayMistMaterial;
-        [Tooltip("Lit particle material (MHK/Particle) of the spray drops, drawn stretched along their flight.")]
+        [Tooltip("Particle material of the drops.")]
         [SerializeField] private Material sprayDropMaterial;
-        [Tooltip("Colour and opacity of the spray mist (lit by the scene).")]
+        [Tooltip("Colour and opacity of the mist.")]
         [SerializeField] private Color mistColor = new(0.85f, 0.88f, 0.92f, 0.32f);
-        [Tooltip("Colour and opacity of the spray drops (lit by the scene).")]
+        [Tooltip("Colour and opacity of the drops.")]
         [SerializeField] private Color dropColor = new(0.88f, 0.92f, 0.97f, 0.8f);
-        [Tooltip("Ground speed (m/s) from which tyres throw spray, and the speed at which they throw the most.")]
+        [Tooltip("Speeds in metres per second at which spray starts and at which it is strongest.")]
         [SerializeField] private Vector2 spraySpeedRange = new(4f, 30f);
-        [Tooltip("Mist puffs per second of a rear tyre at full speed (front tyres throw a share), on the high graphics tier (none on low).")]
+        [Tooltip("Mist puffs per second of a rear tyre at full speed on the High graphics preset.")]
         [SerializeField] private float mistRate = 28f;
-        [Tooltip("Drops per second of a rear tyre at full speed (front tyres throw a share), on the high graphics tier.")]
+        [Tooltip("Drops per second of a rear tyre at full speed on the High graphics preset.")]
         [SerializeField] private float dropRate = 70f;
-        [Tooltip("Random start size range of a mist puff (m), growing with speed and over its life.")]
+        [Tooltip("Smallest and largest size of a mist puff in metres.")]
         [SerializeField] private Vector2 mistSize = new(0.5f, 0.9f);
-        [Tooltip("Random size range of a drop (m) across; its streak is longer.")]
+        [Tooltip("Smallest and largest width of a drop in metres.")]
         [SerializeField] private Vector2 dropSize = new(0.03f, 0.06f);
-        [Tooltip("Random lifetime range of a mist puff (s).")]
+        [Tooltip("Shortest and longest life of a mist puff in seconds.")]
         [SerializeField] private Vector2 mistLifetime = new(0.4f, 0.75f);
-        [Tooltip("Random lifetime range of a drop (s).")]
+        [Tooltip("Shortest and longest life of a drop in seconds.")]
         [SerializeField] private Vector2 dropLifetime = new(0.2f, 0.4f);
-        [Tooltip("Per-kart mist and drop particle budgets.")]
+        [Tooltip("Most mist puffs and drops per kart.")]
         [SerializeField] private int maxMistParticles = 80, maxDropParticles = 100;
 
         struct Trail
@@ -85,6 +78,7 @@ namespace MHK.Karts
         const int WheelCount = 4, RearLeftWheel = 2;
         const float DefaultMinSkidEnergy = 10f, DefaultMaxSkidEnergy = 20f;
         const float MinEnergyRange = 0.01f, MinMarkLevel = 0.01f;
+        const float DustMinSkidEnergy = 10f, DustMaxSkidEnergy = 20f;
         const float TrailBreakDistanceSq = 9f;
         const float DustMinSpeed = 1f;
         const int MaxDustPerWheelPerFrame = 8;
@@ -95,32 +89,22 @@ namespace MHK.Karts
         const float DustGravity = -0.02f, DustDragLimit = 1000f, DustDrag = 1.5f;
         const float DustGrowStart = 0.6f, DustGrowEnd = 2.2f, DustSpin = 1.2f;
         const float DustFadeInEnd = 0.12f, DustHalfAlphaTime = 0.5f, DustHalfAlpha = 0.5f;
-        // Rain spray: front tyres throw this share of the rear tyres' spray (they roll on ground the rear tyres reach
-        // next); a slow tyre throws the low-speed share, a fast one the full rate, higher and bigger (rooster tail).
         const float FrontSprayShare = 0.3f, LowSpeedSprayShare = 0.2f;
         const int MaxSprayPerWheelPerFrame = 8;
-        // Mist rises off the back of the tyre, a little up and outward, carried along with half the kart's velocity and
-        // braked hard by the air, so it hangs and spreads behind the kart; it grows to a cloud as it fades.
         const float MistAngle = 12f, MistOutward = 0.35f, MistVelocityKeep = 0.55f, MistEjectBase = 1.5f, MistEjectShare = 0.1f;
         const float MistOriginLift = 0.15f, MistOriginBack = 0.25f, MistPositionJitter = 0.15f, MistDirectionJitter = 0.9f;
         const float MistSizeBase = 0.6f, MistSizeSpeed = 0.9f;
         const float MistGravity = -0.03f, MistDrag = 2.2f, MistGrowStart = 1f, MistGrowEnd = 3.5f;
         const float MistFadeInEnd = 0.12f, MistHalfAlphaTime = 0.45f, MistHalfAlpha = 0.6f;
-        // Drops leave the back of the tread up and backwards (deg above the kart's backward axis, slightly outward), faster
-        // and steeper the faster the kart goes, and fall in arcs under full gravity.
         const float DropAngleLow = 25f, DropAngleHigh = 50f, DropOutward = 0.25f, DropVelocityKeep = 0.45f;
         const float DropEjectBase = 1f, DropEjectShare = 0.22f, DropEjectMin = 0.6f, DropEjectMax = 1.1f;
         const float DropOriginLift = 0.12f, DropOriginBack = 0.18f, DropPositionJitter = 0.06f, DropDirectionJitter = 0.3f;
         const float DropGravity = 1f, DropDrag = 0.6f, DropGrowStart = 1f, DropGrowEnd = 0.7f;
         const float DropFadeInEnd = 0.05f, DropHalfAlphaTime = 0.6f, DropHalfAlpha = 0.8f;
-        // Drops are drawn stretched along their motion (streaks): length in drop sizes plus per m/s.
         const float DropStretchLength = 2f, DropStretchVelocity = 0.02f;
         const float SprayShadeMin = 0.93f, SprayShadeMax = 1.05f;
         const int MistSheetTiles = 2;
-        // Share of the full spray per graphics tier: drops, and mist (none on Low).
         const float MediumTierDrops = 0.6f, LowTierDrops = 0.35f, MediumTierMist = 0.4f;
-        // Share of the full dust per graphics tier. Six karts on a dusty road at the full rate keep some 400 puffs alive,
-        // most of the Low tier's particle budget for a whole frame.
         const float MediumTierDust = 0.75f, LowTierDust = 0.4f;
         static readonly Color DefaultSkid = new(0f, 0f, 0f, 0.5f);
 
@@ -132,12 +116,9 @@ namespace MHK.Karts
         readonly float[] mistDebt = new float[WheelCount];
         readonly float[] dropDebt = new float[WheelCount];
 
-        /// <summary>
-        /// Skid intensity of the last frame (0..1): the strongest wheel's skid mark opacity factor, also the volume of the
-        /// kart's skid sound (MHK2 CAL_brake).
-        /// </summary>
+        /// <summary>From 0 to 1. It also sets the volume of the skid sound.</summary>
         public float SkidIntensity { get; private set; }
-        /// <summary>Surface under most wheels (rear wheels first on a tie), null in the air or off any <see cref="TrackSurface"/>.</summary>
+        /// <summary>The surface under most wheels, null in the air.</summary>
         public TrackSurface SoundSurface { get; private set; }
 
         void Awake()
@@ -166,8 +147,6 @@ namespace MHK.Karts
             return cam == null || (cam.transform.position - transform.position).sqrMagnitude <= dustCullDistance * dustCullDistance;
         }
 
-        // A world-space system of puffs drawn with material, emitted by hand: they grow, turn, fade in and out and slow
-        // down by drag.
         ParticleSystem CreateParticles(string objectName, Material material, int maxParticles, float maxLifetime, float gravity, float drag,
             float growStart, float growEnd, float fadeInEnd, float halfAlphaTime, float halfAlpha)
         {
@@ -184,7 +163,7 @@ namespace MHK.Karts
             main.startLifetime = maxLifetime;
             main.gravityModifier = gravity;
             var emission = ps.emission;
-            emission.enabled = false; // emitted manually per wheel
+            emission.enabled = false;
             var shape = ps.shape;
             shape.enabled = false;
             var limit = ps.limitVelocityOverLifetime;
@@ -241,7 +220,6 @@ namespace MHK.Karts
             var count = 0;
             for (var j = 0; j < WheelCount; j++)
                 if (phys.WheelOnGround(j) && phys.WheelSurface(j) == surface) count++;
-            // On a tie the rear wheels' surface wins (wheels 2, 3 come last).
             if (count > soundCount || (count == soundCount && wheel >= RearLeftWheel))
             {
                 sound = surface;
@@ -263,7 +241,6 @@ namespace MHK.Karts
             var p = phys.WheelContactPoint(wheel) + n * markLift;
             if (!t.active || (p - t.pos).sqrMagnitude > TrailBreakDistanceSq)
             {
-                // Start a new strip (also after teleports and respawns).
                 var side0 = Vector3.Cross(n, transform.forward).normalized * (markWidth * 0.5f);
                 SetTrail(ref t, p, p - side0, p + side0, color);
                 return;
@@ -299,7 +276,6 @@ namespace MHK.Karts
             for (var k = 0; k < dustDebt.Length; k++)
             {
                 var surface = phys.WheelSurface(RearLeftWheel + k);
-                // Wet ground raises no dust: the tyre throws spray there instead.
                 if (surface == null || !surface.dust || WetUnderWheel(RearLeftWheel + k)) { dustDebt[k] = 0f; continue; }
                 dustDebt[k] += DustRate(surface, speedN, skidEnergy, out var intensity) * DustTierShare * dt;
                 if (dustDebt[k] < 1f) continue;
@@ -314,7 +290,7 @@ namespace MHK.Karts
         static float DustRate(TrackSurface surface, float speedN, float skidEnergy, out float intensity)
         {
             var speedT = Mathf.Clamp01((speedN - surface.dustSpeedRange.x) / Mathf.Max(MinEnergyRange, surface.dustSpeedRange.y - surface.dustSpeedRange.x));
-            var skidT = Mathf.Clamp01((skidEnergy - surface.dustSkidRange.x) / Mathf.Max(MinEnergyRange, surface.dustSkidRange.y - surface.dustSkidRange.x));
+            var skidT = Mathf.InverseLerp(DustMinSkidEnergy, DustMaxSkidEnergy, skidEnergy);
             intensity = Mathf.Max(speedT, skidT);
             var rate = surface.dustBaseRate + surface.dustSpeedRate * speedT + surface.dustSkidRate * skidT;
             return speedN < DustMinSpeed ? 0f : rate;
@@ -349,8 +325,6 @@ namespace MHK.Karts
             dust.Emit(ep, 1);
         }
 
-        // Every tyre rolling on wet uncovered ground throws drops and mist, rear tyres most, more, higher and bigger the
-        // faster the kart goes. None on dry tracks, from hidden karts or far from the camera; less on lower graphics tiers.
         void UpdateSpray(bool near, float dt)
         {
             if (!TrackWeather.Wet || sprayMistMaterial == null || sprayDropMaterial == null || !near || (view != null && view.Hidden))
@@ -388,7 +362,6 @@ namespace MHK.Karts
             }
         }
 
-        // Adds count to debt and takes the whole particles due now (at most MaxSprayPerWheelPerFrame).
         static int Due(ref float debt, float count)
         {
             debt += count;
@@ -404,12 +377,10 @@ namespace MHK.Karts
             System.Array.Clear(dropDebt, 0, WheelCount);
         }
 
-        // The mist's system is made on the first wet frame of a tier that throws mist (none on Low).
         void CreateMist()
         {
             mist = CreateParticles("TyreSprayMist", sprayMistMaterial, maxMistParticles, mistLifetime.y, MistGravity, MistDrag,
                 MistGrowStart, MistGrowEnd, MistFadeInEnd, MistHalfAlphaTime, MistHalfAlpha);
-            // Each puff shows one of the sheet's puffs, picked at random, for its whole life.
             var sheet = mist.textureSheetAnimation;
             sheet.enabled = true;
             sheet.numTilesX = MistSheetTiles;
@@ -450,7 +421,6 @@ namespace MHK.Karts
             _ => 0f,
         };
 
-        // Spray direction of wheel: angle (deg) above the kart's backward axis, leaning outward by outwardShare.
         Vector3 SprayDirection(int wheel, float angle, float outwardShare)
         {
             var outward = wheel % 2 == 0 ? -transform.right : transform.right;

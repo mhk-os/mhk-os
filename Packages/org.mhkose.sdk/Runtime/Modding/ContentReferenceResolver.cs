@@ -8,9 +8,8 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// Points the definition references of registered content (fields of a <see cref="ContentDefinition"/> type, lists
-    /// and arrays of them) at the registered definition with the same id. An AssetBundle build copies content from other
-    /// packs, so a mod's reference to a core kart or track becomes the registered one, and replacements are followed.
+    /// Points references between definitions at the loaded definition with the same id. Mod bundles contain copies of
+    /// content from other packs, and this swaps the copies for the real thing.
     /// </summary>
     static partial class ContentReferenceResolver
     {
@@ -34,11 +33,9 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Rewires the references of every definition in <paramref name="pack"/>, returns how many changed.
-        /// <paramref name="shared"/> packs outlive the mods (the game's own and project packs): their changes are recorded
-        /// for <see cref="RestoreRecorded"/>. In the other (bundle) packs a reference to another pack's content that is
-        /// not registered (its mod is disabled or missing) is a bundle stub: it is removed, its id added to
-        /// <paramref name="dropped"/> and the field's declared ids kept on the definition (<see cref="ContentDefinition.TryGetUnresolved"/>).
+        /// Updates the references of a pack and returns how many changed. Set <paramref name="shared"/> for packs that aren't
+        /// from a bundle, so <see cref="RestoreRecorded"/> can undo the changes. In bundles, references to content that isn't
+        /// loaded are removed and their ids added to <paramref name="dropped"/>.
         /// </summary>
         public static int Resolve(ContentRegistry registry, ContentPack pack, bool shared, List<string> dropped)
         {
@@ -52,7 +49,7 @@ namespace MHK.Modding
             return remapped;
         }
 
-        /// <summary>Undoes every recorded change, newest first.</summary>
+        /// <summary>Undoes the changes made to shared packs.</summary>
         public static void RestoreRecorded()
         {
             for (var i = recorded.Count - 1; i >= 0; i--)
@@ -87,7 +84,7 @@ namespace MHK.Modding
             return value is IList list ? ResolveList(ctx, def, f, list) : 0;
         }
 
-        // A dropped list entry is removed (a List) or left null (an array).
+        /// <summary>Records the declared ids before the first entry is removed, because the list still holds all of them then.</summary>
         static int ResolveList(Context ctx, ContentDefinition def, FieldInfo f, IList list)
         {
             var remapped = 0;
@@ -98,8 +95,6 @@ namespace MHK.Modding
                 if (resolved == item) continue;
                 remapped++;
                 if (ctx.shared) recorded.Add(new Change { def = def, field = f, index = i, original = item });
-                // Before the first removal entries after i are unchanged or resolved to the same id: the list still
-                // holds the declared ids.
                 if (resolved == null && !def.TryGetUnresolved(f.Name, out _)) def.RecordUnresolved(f.Name, DeclaredIds(list));
                 if (resolved == null && !list.IsFixedSize) list.RemoveAt(i);
                 else list[i] = resolved;

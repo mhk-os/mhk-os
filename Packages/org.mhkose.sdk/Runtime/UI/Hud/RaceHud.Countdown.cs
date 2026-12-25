@@ -6,7 +6,7 @@ namespace MHK.UI
 {
     public partial class RaceHud
     {
-        /// <summary>3 / 2 / 1 pop in from large and fade, GO! springs up with the sunburst turning behind it (unscaled time).</summary>
+        /// <summary>Animates the numbers and GO! at the start. Keeps running while the game is paused.</summary>
         sealed class Countdown
         {
             const float CountSeconds = 0.95f, GoSeconds = 1.35f;
@@ -30,7 +30,7 @@ namespace MHK.UI
                 shown = -1;
             }
 
-            /// <summary>Starts the animation of <paramref name="n"/> (3, 2, 1, or 0 for GO).</summary>
+            /// <summary>Pass 3, 2 or 1, or 0 for GO.</summary>
             public void Show(int n)
             {
                 shown = n;

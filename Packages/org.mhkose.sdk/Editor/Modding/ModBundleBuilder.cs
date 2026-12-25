@@ -7,23 +7,18 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding
 {
-    /// <summary>
-    /// Builds <see cref="ContentPack"/>s into mod folders: &lt;out&gt;/&lt;packid&gt;/ with the "&lt;packid&gt;.mhkmod" AssetBundle
-    /// (content and a <see cref="MHK.Assets.PackAssetIndex"/>), the optional scene bundle and, for a loose desktop build,
-    /// Assets/ with the textures and sounds as files (the bundles then hold placeholders). Copy the folder into the Mods
-    /// folder to install.
-    /// </summary>
+    /// <summary>Builds content packs into mod folders that can be copied into the game's Mods folder.</summary>
     public static class ModBundleBuilder
     {
         internal const float BytesPerMB = 1048576f;
-        /// <summary>Command-line option with the commit of the project the packs are built from (full or short SHA).</summary>
+        /// <summary>Command-line option with the commit of the project.</summary>
         public const string CommitOption = "-mhkCommit";
-        /// <summary>Command-line option with the commit of the SDK the packs are built with (full or short SHA).</summary>
+        /// <summary>Command-line option with the commit of the SDK.</summary>
         public const string SdkCommitOption = "-mhkSdkCommit";
-        /// <summary>Folder of a mod with the loose files of its textures and sounds.</summary>
+        /// <summary>Folder inside a mod that holds its textures and sounds as separate files.</summary>
         public const string LooseFolder = "Assets";
 
-        // Unity refuses AssetBundle output inside Library, so the incremental cache lives in the ignored Builds folder.
+        /// <summary>Must be outside Library, because Unity does not build asset bundles into it.</summary>
         const string CacheRoot = "Builds/Cache/Bundles";
 
         sealed class Plan
@@ -33,17 +28,14 @@ namespace MHK.Editor.Modding
             public List<PackAssetPaths.Item> items;
         }
 
-        /// <summary>Whether <paramref name="target"/> is a desktop platform, where builds can ship loose files.</summary>
+        /// <summary>Only desktop builds can ship textures and sounds as separate files.</summary>
         public static bool IsDesktop(BuildTarget target) =>
             target is BuildTarget.StandaloneOSX or BuildTarget.StandaloneWindows64 or BuildTarget.StandaloneLinux64;
 
         /// <summary>
-        /// Checks and builds <paramref name="packs"/> for <paramref name="target"/> into one folder per pack under
-        /// <paramref name="outDir"/> (default Builds/Mods/&lt;target&gt;). <paramref name="loose"/> (desktop targets only)
-        /// writes the textures and sounds as files and bundles placeholders. The built packs carry the commit of the
-        /// project (<paramref name="commit"/>, else <see cref="ProjectCommit"/>) as their version and the build stamp (mod
-        /// API level <see cref="ModSdk.ApiLevel"/>, SDK commit, <paramref name="sdkCommit"/> else <see cref="SourceCommit.Sdk"/>, Unity version, target). Every project
-        /// file the build changes comes back byte for byte. Returns the folder, or null when a check or the build failed.
+        /// Checks and builds the packs. Returns the output folder, or null when a check or the build failed. All
+        /// project files that the build changes are restored. Separate files for textures and sounds only work on
+        /// desktop platforms.
         /// </summary>
         public static string Build(IList<ContentPack> packs, BuildTarget target, string outDir = null, string commit = null,
                                    string sdkCommit = null, bool loose = false)
@@ -74,13 +66,14 @@ namespace MHK.Editor.Modding
             return outDir;
         }
 
-        /// <summary>HEAD of the git checkout of this project ("-dirty" with changed tracked files), "" without git.</summary>
+        /// <summary>Empty when the project has no git checkout.</summary>
         public static string ProjectCommit() => SourceCommit.Head() ?? "";
 
         static string Label(string commit) => string.IsNullOrEmpty(commit) ? "unknown" : commit;
 
-        // Read before the bundle build: it unloads the pack objects, the stale ones then list no content. Every sound in a
-        // pack's Music folder ships, also those no definition uses (the music library lists them).
+        /// <summary>
+        /// Must run before the bundles are built, because that unloads the packs and leaves their content lists empty.
+        /// </summary>
         static Plan CreatePlan(ContentPack pack)
         {
             var path = AssetDatabase.GetAssetPath(pack);
@@ -121,7 +114,6 @@ namespace MHK.Editor.Modding
             return false;
         }
 
-        // Bundles are built from the saved assets: the stamp and the index are saved for the build, the journal brings the files back.
         static void Stamp(Plan plan, string commit, string sdkCommit, BuildTarget target, bool loose, BuildRestoreJournal journal)
         {
             var index = PackAssetIndexBuild.Create(plan.indexPath, plan.id, loose, plan.items, true, journal);
@@ -140,7 +132,6 @@ namespace MHK.Editor.Modding
             }
         }
 
-        // Every indexed asset is assigned to the content bundle, so the scene bundle uses the same object as the index.
         static AssetBundleBuild[] CreateBundleDefinitions(Plan p)
         {
             var builds = new List<AssetBundleBuild>

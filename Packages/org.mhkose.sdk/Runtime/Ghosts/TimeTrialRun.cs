@@ -10,16 +10,10 @@ using UnityEngine;
 
 namespace MHK.Ghosts
 {
-    /// <summary>
-    /// Time-trial layer of a race: loads and spawns ghosts, records and stores the player's run, and raises lap splits.
-    /// In a replay the watched ghost is the camera target.
-    /// </summary>
+    /// <summary>Runs the ghosts of a time trial or replay, and records and stores the player's run.</summary>
     public class TimeTrialRun : MonoBehaviour
     {
-        // Rigs spawned per frame while the race loads: as many as fit this time, so the loading screen keeps moving.
         const float SpawnBudgetSeconds = 0.008f;
-        // A detailed ghost keeps its detail until another one is this much nearer (distance factor), so ghosts at the
-        // edge of the nearest few do not swap every frame.
         const float DetailKeepFactor = 0.8f;
 
         RaceManager race;
@@ -29,32 +23,28 @@ namespace MHK.Ghosts
         float[] detailScores;
         bool[] detailed;
 
-        /// <summary>Ghosts in this race: raced ones (reference first), or the watched one in a replay.</summary>
+        /// <summary>Ghosts in this race with the reference ghost first, or the watched ghost in a replay.</summary>
         public IReadOnlyList<GhostPlayer> Ghosts => ghosts;
         public bool IsReplay { get; private set; }
         /// <summary>The ghost watched in a replay, null otherwise.</summary>
         public GhostPlayer Spectated { get; private set; }
-        /// <summary>The ghost split times compare with (the personal best when raced), null without ghosts.</summary>
+        /// <summary>The ghost that split times compare with, null without ghosts and in replays.</summary>
         public GhostPlayer Reference { get; private set; }
-        /// <summary>The run recorded in this race (null until the race ended with the player past the line).</summary>
+        /// <summary>The run recorded in this race, null until the race is over and the player finished.</summary>
         public GhostData Run { get; private set; }
-        /// <summary>How the run was stored, null when it was not.</summary>
+        /// <summary>The result of storing the run, null when it was not stored.</summary>
         public GhostSaveResult Saved { get; private set; }
-        /// <summary>The player crossed a lap line: lap (1-based), delta to the reference ghost (s, NaN without one).</summary>
+        /// <summary>Raised when the player completes a lap, with its number from 1 and the gap to the reference ghost in seconds, or NaN without one.</summary>
         public event Action<int, float> Split;
-        /// <summary>Every ghost of this race is spawned (<see cref="Ghosts"/> is complete; also in replays).</summary>
+        /// <summary>Whether every ghost has spawned. The race waits for this.</summary>
         public bool GhostsLoaded { get; private set; }
-        /// <summary>Raised once when <see cref="GhostsLoaded"/> becomes true.</summary>
         public event Action GhostsReady;
-        /// <summary>Share of the ghosts loaded and spawned (0..1) until <see cref="GhostsLoaded"/>.</summary>
+        /// <summary>Share of the ghosts that have spawned, from 0 to 1.</summary>
         public float LoadProgress { get; private set; }
 
         static IGhostStore Store => GhostStores.Current;
 
-        /// <summary>
-        /// While the race loads: recorder and the ghosts (replay: the watched ghost as the camera target).
-        /// Raced ghosts load over the next frames: the race waits for <see cref="GhostsLoaded"/>.
-        /// </summary>
+        /// <summary>Sets up the recorder and the ghosts while the race loads. Raced ghosts spawn over the next frames.</summary>
         public void Load(RaceManager raceManager)
         {
             race = raceManager;
@@ -96,8 +86,6 @@ namespace MHK.Ghosts
             camera.SnapToTarget();
         }
 
-        // Own best first, then the session's ghosts in the order picked; a downloaded one counts like a stored one. Only
-        // ghosts of this engine class, track variant and lap count race (the race settings may change them after picking).
         List<GhostEntry> PickGhosts()
         {
             var session = race.Session;
@@ -122,8 +110,6 @@ namespace MHK.Ghosts
             return picked;
         }
 
-        // The files decode in parallel on worker threads (GhostFile uses no Unity API); the rigs spawn in pick order on
-        // the main thread, spread over frames.
         IEnumerator LoadGhosts(List<GhostEntry> picked, Transform root)
         {
             var started = Time.realtimeSinceStartup;
@@ -157,7 +143,7 @@ namespace MHK.Ghosts
             MarkGhostsLoaded();
         }
 
-        /// <summary>At GO: the recording starts (tick 0).</summary>
+        /// <summary>Starts the recording at the start signal.</summary>
         public void OnGo()
         {
             if (recorder != null) recorder.Begin();
@@ -170,7 +156,6 @@ namespace MHK.Ghosts
             else if (race.LocalPlayer != null) CheckSplit(race.LocalPlayer);
         }
 
-        // After the ghosts moved: the nearest few to the camera (plus the reference and a watched ghost) are shown in full.
         void LateUpdate()
         {
             if (race == null || !GhostsLoaded || ghosts.Count == 0) return;
@@ -211,13 +196,10 @@ namespace MHK.Ghosts
             else if (!Spectated.Finished && camera.CurrentMode == ChaseCamera.Mode.Finished) camera.CurrentMode = ChaseCamera.Mode.Chase;
         }
 
-        /// <summary>Recorded length of the watched ghost's run (s from GO), 0 outside replays.</summary>
+        /// <summary>Length of the watched recording in seconds, 0 outside replays.</summary>
         public float ReplayLength => Spectated != null ? Spectated.Data.Duration : 0f;
 
-        /// <summary>
-        /// Replays only, from GO: jumps the race clock to <paramref name="seconds"/> (clamped to the recording) and
-        /// shows the watched ghost and the camera as they are at that time.
-        /// </summary>
+        /// <summary>Jumps a replay to a race time in seconds. Does nothing before the start signal.</summary>
         public void Seek(float seconds)
         {
             if (!IsReplay || Spectated == null || !race.ClockRunning) return;
@@ -241,10 +223,10 @@ namespace MHK.Ghosts
             Split?.Invoke(laps, delta);
         }
 
-        /// <summary>The watched ghost's recording is over (<see cref="GameConfig.replayEndSeconds"/> after its last tick).</summary>
+        /// <summary>True a moment after the watched recording ended, or when there is no watched ghost.</summary>
         public bool ReplayOver => Spectated == null || Spectated.ShownTime >= Spectated.Data.Duration + GameRoot.Instance.Config.replayEndSeconds;
 
-        /// <summary>At the end of the race: stops the recording and stores the run when the player finished.</summary>
+        /// <summary>Stops the recording at the end of the race and stores the run if the player finished.</summary>
         public void Complete()
         {
             if (recorder == null) return;
@@ -269,7 +251,6 @@ namespace MHK.Ghosts
                 id = Guid.NewGuid().ToString("N"),
                 gameBuild = BuildInfo.Commit,
                 rulesVersion = RulesVersion.Current,
-                // The account name when there is one: the server lists runs under it, the file should not disagree.
                 playerName = settings.SignatureName,
                 playerId = settings.EnsurePlayerId(),
                 dateUtcTicks = DateTime.UtcNow.Ticks,
@@ -307,7 +288,7 @@ namespace MHK.Ghosts
             }
         }
 
-        /// <summary>A session that replays <paramref name="entry"/> on its track variant, lap count and engine class.</summary>
+        /// <summary>Creates a session that replays a ghost.</summary>
         public static GameSession ReplaySession(GhostEntry entry)
         {
             var s = new GameSession

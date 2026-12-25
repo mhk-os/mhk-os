@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Graphics options. Code sets every row value and the tooltips of the preset and Auto values (samples: the default Low preset at 30 fps on a 1080p display) and hides vsync, screen-resolution and display-mode (mobile) / ambient-occlusion (not available). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="SettingRow" src="/Assets/MHK/UI/Menu/Templates/SettingRow.uxml" />
     <ui:VisualElement name="page" class="menu-page">

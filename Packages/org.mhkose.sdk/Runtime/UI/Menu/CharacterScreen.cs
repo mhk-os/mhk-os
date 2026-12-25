@@ -5,14 +5,10 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Driver choice (Character.uxml): a card per character and the info panel below the showcase. The hovered or
-    /// focused card is described and put on the turntable, picking one goes on to the kart. For the online lobby
-    /// (<see cref="LobbyPick.Loadout"/>) it lists the lobby's drivers only.
-    /// </summary>
+    /// <summary>Page to choose the driver. In an online lobby it lists only the lobby's drivers.</summary>
     public class CharacterScreen : CardGridScreen<CharacterDefinition>
     {
-        [SerializeField, Tooltip("Special fact value of characters without a special powerup.")]
+        [SerializeField, Tooltip("Special powerup shown for characters without one.")]
         string noSpecialName = "Random item";
 
         VisualElement kartLine, specialThumb, specialSymbol, kartThumb;
@@ -42,7 +38,6 @@ namespace MHK.UI
 
         protected override void OnShown(CharacterDefinition c) => Flow.ShowOnTurntable(c, DefaultKart(c));
 
-        // In the lobby the driver's default kart counts only when it is lobby content (the No kart always is).
         KartDefinition DefaultKart(CharacterDefinition c)
         {
             if (Selection.lobbyPick == LobbyPick.None && c == Selection.character && Selection.kart != null) return Selection.kart;

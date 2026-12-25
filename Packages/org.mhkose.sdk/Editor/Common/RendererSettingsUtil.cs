@@ -3,12 +3,11 @@ using UnityEngine;
 
 namespace MHK.Editor
 {
-    /// <summary>Child renderers that inherit a source renderer's settings (chunks, split-off submeshes).</summary>
+    /// <summary>Creates child renderers that take over the settings of another renderer.</summary>
     public static class RendererSettingsUtil
     {
         /// <summary>
-        /// New child of <paramref name="parent"/> with its layer and tag, <paramref name="flags"/> and a MeshFilter plus
-        /// MeshRenderer drawing <paramref name="mesh"/>. Materials and renderer settings are left to the caller.
+        /// Creates a child with the layer and tag of its parent. The caller sets the materials and renderer settings.
         /// </summary>
         public static MeshRenderer CreateChildRenderer(GameObject parent, string name, Mesh mesh, StaticEditorFlags flags)
         {
@@ -21,7 +20,7 @@ namespace MHK.Editor
             return child.AddComponent<MeshRenderer>();
         }
 
-        /// <summary>Enabled state, shadows, reflection probes, motion vectors, occlusion and rendering layers.</summary>
+        /// <summary>Copies the visibility, shadow, reflection, motion vector and occlusion settings.</summary>
         public static void CopyDrawSettings(MeshRenderer from, MeshRenderer to)
         {
             to.enabled = from.enabled;
@@ -33,7 +32,7 @@ namespace MHK.Editor
             to.renderingLayerMask = from.renderingLayerMask;
         }
 
-        /// <summary>Every renderer setting except materials, including probes, sorting and the lightmap placement.</summary>
+        /// <summary>Copies every renderer setting except the materials.</summary>
         public static void CopySettings(MeshRenderer from, MeshRenderer to)
         {
             CopyDrawSettings(from, to);

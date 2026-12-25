@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- ghost-main picks a ghost to race. Its badges show the kind and version. Uploaded runs replace Upload with their leaderboard rank. Delete only removes the local copy. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="ghost-row">
         <ui:Button name="ghost-main" class="ghost-main">

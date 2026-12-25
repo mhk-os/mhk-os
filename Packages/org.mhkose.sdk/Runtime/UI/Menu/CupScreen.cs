@@ -8,21 +8,19 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Cup.uxml previews each race with the variant from <see cref="CupDefinition.variants"/> or the track default.
-    /// Pick a cup to open race settings, or edit a custom championship with <see cref="TrackListScreen.OpenWithSetups"/>.
-    /// In an online room the owner picks from <see cref="LobbyScreen.LobbyCups"/> to start the next set.
+    /// Page to choose a cup or edit a custom championship. The owner of an online room picks the next set here.
     /// </summary>
     public class CupScreen : CardGridScreen<CupDefinition>
     {
-        [SerializeField, Tooltip("Track of the cup preview list (Templates/CupTrackItem.uxml).")]
+        [SerializeField, Tooltip("Track in the preview list of a cup (Templates/CupTrackItem.uxml).")]
         VisualTreeAsset trackItemTemplate;
-        [SerializeField, Tooltip("Card tag and preview line. {0} = game, {1} = number of races.")]
+        [SerializeField, Tooltip("Text on the card and in the preview. {0} is the game and {1} the number of races.")]
         string racesFormat = "{0} | {1} races";
-        [SerializeField, Min(0.5f), Tooltip("Seconds each track picture of a cup shows on its card and in the info panel. The cards change one after another, the fade time is the .image-fade transition in MHKMenu.uss.")]
+        [SerializeField, Min(0.5f), Tooltip("Seconds each track picture of a cup is shown.")]
         float pictureSeconds = 3.5f;
-        [SerializeField, Tooltip("Race settings name of the player's own championship.")]
+        [SerializeField, Tooltip("Name of the player's own championship in the race settings.")]
         string customName = "Custom championship";
-        [SerializeField, Tooltip("Header title when the online room owner picks a cup as the next set.")]
+        [SerializeField, Tooltip("Page title when the owner of an online room picks a cup.")]
         string ownerPickTitle = "Choose the room's championship";
 
         readonly Dictionary<CupDefinition, List<Texture2D>> pictures = new();
@@ -95,7 +93,6 @@ namespace MHK.UI
             if (!LobbyScreen.CanStartCup && Flow.Current == this) LobbyScreen.Return(Flow);
         }
 
-        // The cup's track pictures in race order, else its own icon (a mod cup whose tracks have none).
         static List<Texture2D> PicturesOf(CupDefinition c)
         {
             var list = new List<Texture2D>(c.tracks.Count);
@@ -136,7 +133,6 @@ namespace MHK.UI
                 infoCycle.Show(pictures[c]);
                 HighlightRace();
             }
-            // One card changes per tick, so each card changes every pictureSeconds.
             cycleTimer.Every(UiAnim.Ms(pictureSeconds) / cardCycles.Count);
         }
 
@@ -209,7 +205,6 @@ namespace MHK.UI
                 cup.DisplayName, CardImage(cup));
         }
 
-        // Edits persist even if the player backs out before opening race settings.
         void EditCustom() =>
             Flow.Get<TrackListScreen>().OpenWithSetups(Settings.customChampionship, Settings.customChampionshipSetups, null,
                 PickCustom, StoreCustom, customName);
@@ -225,7 +220,6 @@ namespace MHK.UI
             GameRoot.Instance.SaveSettings();
         }
 
-        // The races' random options are rolled when Start! builds the session.
         void PickCustom(List<string> trackIds, List<CustomRaceSetup> setups)
         {
             StoreCustom(trackIds, setups);

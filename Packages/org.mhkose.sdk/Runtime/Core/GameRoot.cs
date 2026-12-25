@@ -5,10 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// Persistent root holding the global services (config, content, settings, save, session). Created by the Boot scene
-    /// or lazily on first access.
-    /// </summary>
+    /// <summary>Holds the services and data that live as long as the game does.</summary>
     [DefaultExecutionOrder(-1000)]
     public partial class GameRoot : MonoBehaviour
     {
@@ -20,7 +17,7 @@ namespace MHK.Core
         [AutoStaticsCleanup] static GameRoot instance;
         [AutoStaticsCleanup] static bool quitting;
 
-        /// <summary>The running game's root. Created on first use in play mode, null in edit mode (never adds a scene object there).</summary>
+        /// <summary>Created on first use in play mode. It can be null in edit mode and while the game quits.</summary>
         public static GameRoot Instance
         {
             get
@@ -39,7 +36,7 @@ namespace MHK.Core
         public UserSettings Settings { get; private set; }
         public SaveData Save { get; private set; }
         public GameSession Session { get; set; }
-        /// <summary>The loading screen (a child of this object, from <see cref="GameConfig.loadingScreen"/>), null when none is set.</summary>
+        /// <summary>Null when the game config has no loading screen.</summary>
         public UI.LoadingScreen LoadingScreen { get; private set; }
 
         readonly CommandLineGraphics commandLineGraphics = new();
@@ -84,7 +81,6 @@ namespace MHK.Core
         {
             Settings = JsonStore.Load<UserSettings>(SettingsFile);
             Settings.graphics.Upgrade();
-            // Legacy saves contain percentages. A positive entry means this item was allowed.
             PowerupOdds.Normalize(Settings.ownItemOdds);
             if (Settings.lastRoom != null) PowerupOdds.Normalize(Settings.lastRoom.itemOdds);
             foreach (var room in Settings.otherRoomModes) PowerupOdds.Normalize(room.itemOdds);
@@ -115,14 +111,13 @@ namespace MHK.Core
             LoadingScreen.gameObject.SetActive(false);
         }
 
-        /// <summary>Applies the volume and graphics settings.</summary>
         public void ApplySettings()
         {
             ApplyAudioSettings();
             ApplyGraphicsSettings();
         }
 
-        /// <summary>Applies the volume settings only (cheap: for sliders that change every frame).</summary>
+        /// <summary>Cheap enough to call every frame from a slider.</summary>
         public void ApplyAudioSettings() => Audio.AudioManager.RefreshVolumes();
 
         public void ApplyGraphicsSettings() => GraphicsQuality.Apply(Settings.graphics);
@@ -131,15 +126,12 @@ namespace MHK.Core
 
         void Update() => GraphicsQuality.Tick();
 
-        /// <summary>Writes the settings file (with the player's own graphics while command-line graphics are active).</summary>
+        /// <summary>Graphics set on the command line are not saved.</summary>
         public void SaveSettings() => commandLineGraphics.Save(Settings, s => JsonStore.Save(SettingsFile, s));
 
         public void SaveProgress() => JsonStore.Save(SaveFile, Save);
 
-        /// <summary>
-        /// Unloads every mod and registers the packs again in <see cref="UserSettings.modOrder"/>, without those in <see cref="UserSettings.disabledPacks"/>.
-        /// Only while no scene uses content: <see cref="SceneFlow.ReloadContent"/> runs it between menu unload and reload.
-        /// </summary>
+        /// <summary>Only call it while no scene uses content. <see cref="SceneFlow.ReloadContent"/> takes care of that.</summary>
         internal void ReloadContent()
         {
             Content.Clear();
@@ -157,8 +149,10 @@ namespace MHK.Core
 
         void OnApplicationQuit() => quitting = true;
 
-        // In the editor OnApplicationQuit runs when play mode stops, which can be after the statics cleanup; without a
-        // domain reload the flag would then survive into the next play session and keep Instance null.
+        /// <summary>
+        /// In the editor the quit event can come after the statics cleanup, so the flag has to be cleared before the
+        /// next play session.
+        /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetQuitting() => quitting = false;
 

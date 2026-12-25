@@ -6,12 +6,9 @@ using UnityEngine;
 namespace MHK.Editor.Build
 {
     /// <summary>
-    /// Signs <see cref="CiBuild"/> Android builds with the release keystore given on the command line
-    /// (<c>-androidKeystoreName</c>, <c>-androidKeystorePass</c>, <c>-androidKeyaliasName</c>, <c>-androidKeyaliasPass</c>:
-    /// game-ci's unity-builder passes them from the ANDROID_* secrets and writes the keystore into the project folder).
-    /// Android only installs an update signed with the same key, so a numbered build (<see cref="BuildStamp.BuildCodeOption"/>,
-    /// the releases) does not start without the keystore instead of shipping a debug-signed APK that no later build can
-    /// update. Without the options (local builds) Unity signs with its debug key.
+    /// Signs Android builds with the keystore given on the command line. Builds with a build code refuse to start
+    /// without it, because Android only installs an update that is signed with the same key. Local builds use Unity's
+    /// debug key.
     /// </summary>
     public static class AndroidSigning
     {
@@ -22,7 +19,7 @@ namespace MHK.Editor.Build
 
         static (bool custom, string keystore, string alias)? saved;
 
-        /// <summary>Sets the keystore for the next build (undone by <see cref="Restore"/>); false when the build must not run.</summary>
+        /// <summary>Returns false when the build must not run. Call <see cref="Restore"/> afterwards.</summary>
         public static bool Apply()
         {
             Restore();
@@ -49,7 +46,6 @@ namespace MHK.Editor.Build
             return true;
         }
 
-        /// <summary>Puts the project's own signing settings back.</summary>
         public static void Restore()
         {
             if (saved == null) return;

@@ -7,20 +7,15 @@ using Application = UnityEngine.Device.Application;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Title screen (Title.uxml): logo, the built-in mods download while they are missing, the game modes (Time Trials
-    /// opens the records hub), Online, mods (dot for updates and downloads) / options / music / quit, the short commit of
-    /// the build, the game update link, Credits, the achievements and the online account (username or Log in; a stored login that is
-    /// not online shows whether it reconnects, is offline or was refused, with the reason in the tooltip).
-    /// </summary>
+    /// <summary>The title screen with the game modes, options and account.</summary>
     public class TitleScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Account button text while no account is logged in or stored.")]
+        [SerializeField, Tooltip("Account button text when no login is stored.")]
         string loginText = "Log in";
-        [SerializeField, Tooltip("Account button tooltips while a stored login is not online: reconnecting, offline ({0} = reason), the offline reason when none is known, the server refused the session ({0} = its message).")]
+        [SerializeField, Tooltip("Account button tooltips while connecting, while offline with {0} as the reason, the reason when none is known, and after a refused login with {0} as the server's message.")]
         string connectingTip = "Connecting to the server...", offlineTip = "Offline: {0}", unknownOfflineReason = "not connected",
             refusedTip = "Not logged in: {0}";
-        [SerializeField, Tooltip("Page height (panel units) below which the logo shrinks (title-compact) so the buttons stay clear of the footer: wide phones, ultrawide monitors.")]
+        [SerializeField, Tooltip("Page height in panel units below which the logo gets smaller to leave room for the buttons.")]
         float compactHeight = 1000f;
 
         Button getMods, gameUpdate, account;
@@ -73,7 +68,6 @@ namespace MHK.UI
         {
             OnClick("championship", () => StartMode(GameMode.Championship));
             OnClick("single-race", () => StartMode(GameMode.SingleRace));
-            // Time trials start from a track's page in the hub (records, leaderboard, ghosts to race).
             OnClick("time-trials", () => Flow.Show<RecordsScreen>());
             OnClick("battle", () => StartMode(GameMode.Battle));
             OnClick("last-man-standing", () => StartMode(GameMode.LastManStanding));
@@ -100,7 +94,6 @@ namespace MHK.UI
             gameUpdate.SetVisible(BuildInfo.Number > 0 && GameUpdate.Available && !string.IsNullOrEmpty(GameUpdate.ReleaseUrl));
         }
 
-        // A stored login shows its state: reconnecting (or resuming), offline, or connected but refused by the server.
         void ShowAccount()
         {
             if (account == null) return;

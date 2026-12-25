@@ -4,19 +4,19 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// Base class of every piece of moddable content (characters, karts, tracks, cups, powerups, effects).
-    /// Content is identified by a globally unique, namespaced <see cref="Id"/> ("mhk2.moorhuhn").
-    /// A later-loaded pack may override an earlier definition by reusing its id.
+    /// Base of everything a mod can add, such as karts and tracks. To replace content from another mod, give yours the same id.
     /// </summary>
     public abstract class ContentDefinition : ScriptableObject
     {
-        [Tooltip("Globally unique id, namespaced by pack: '<pack>.<name>'.")]
+        [Tooltip("Unique id that starts with the pack id, for example mymod.kart1. Leave it empty to use the file name.")]
         [SerializeField] string id;
+        [Tooltip("Name shown to players. Leave it empty to show the id.")]
         [SerializeField] string displayName;
-        [Tooltip("Pack id of the original game this content comes from (mhke, mhk2, mhk3, mhkt) or the mod's pack id.")]
+        [Tooltip("Pack id of the game or mod this belongs to. Menus use it to group and filter content.")]
         [SerializeField] string sourceGame;
+        [Tooltip("Picture shown in menus.")]
         [SerializeField] Texture2D icon;
-        [Tooltip("Hidden content is registered but not offered in menus (e.g. variants, debug content).")]
+        [Tooltip("Keeps this out of the menus. Other content can still use it.")]
         [SerializeField] bool hidden;
 
         public string Id => string.IsNullOrEmpty(id) ? name : id;
@@ -25,22 +25,18 @@ namespace MHK.Modding
         public Texture2D Icon => icon;
         public bool Hidden => hidden;
 
-        /// <summary>Pack that registered this definition (set by the registry at load time).</summary>
+        /// <summary>The pack this was loaded from, null until it is registered.</summary>
         public ContentPack OwnerPack { get; internal set; }
 
-        /// <summary>Id of <see cref="OwnerPack"/>, "" when unregistered.</summary>
         public string OwnerPackId => OwnerPack != null ? OwnerPack.packId : "";
 
-        /// <summary>Commit of <see cref="OwnerPack"/> (<see cref="ContentPack.version"/>), "" when unregistered or not built.</summary>
         public string OwnerPackCommit => OwnerPack != null ? OwnerPack.version : "";
 
-        // Reference fields whose content the loader removed because its pack is not loaded: field name → the ids as
-        // declared (one per list entry, null for an empty entry).
         Dictionary<string, string[]> unresolvedReferences;
 
         /// <summary>
-        /// The ids reference field <paramref name="field"/> declared when the loader removed some of them because their
-        /// pack is not loaded (the field itself holds null or fewer entries then).
+        /// The ids a field referred to before the loader removed some of them because their pack isn't loaded. False if
+        /// nothing was removed.
         /// </summary>
         internal bool TryGetUnresolved(string field, out string[] declaredIds)
         {
@@ -48,7 +44,7 @@ namespace MHK.Modding
             return unresolvedReferences != null && unresolvedReferences.TryGetValue(field, out declaredIds);
         }
 
-        /// <summary>Records the declared ids of <paramref name="field"/> before its first removal (later passes keep it).</summary>
+        /// <summary>Remembers the ids of a field. Only the first call per field counts, so call it before removing anything.</summary>
         internal void RecordUnresolved(string field, string[] declaredIds)
         {
             unresolvedReferences ??= new Dictionary<string, string[]>();

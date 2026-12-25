@@ -10,10 +10,10 @@ using UnityEngine.Rendering.Universal;
 namespace MHK.Race
 {
     /// <summary>
-    /// A flat aperture in the entry frame shows the same rays from the exit frame. The camera clips at the
-    /// exit plane, so the aperture and the view behind it split a crossing kart without a second physics body.
+    /// Draws the view through portals, and both halves of karts that are crossing one. It must run after the chase camera and
+    /// before the sky and weather.
     /// </summary>
-    [DefaultExecutionOrder(998)] // After ChaseCamera, before the sky and weather follow the eye.
+    [DefaultExecutionOrder(998)]
     sealed class PortalViews : MonoBehaviour
     {
         sealed class Window
@@ -28,7 +28,6 @@ namespace MHK.Race
 
         static readonly int GateU = Shader.PropertyToID("_GateU");
         static readonly int GateV = Shader.PropertyToID("_GateV");
-        // A rectangle clipped by four side planes has at most eight vertices.
         readonly Vector3[] polygon = new Vector3[8], scratch = new Vector3[8];
         readonly List<Window> windows = new();
         readonly Plane[] frustum = new Plane[6];
@@ -61,7 +60,6 @@ namespace MHK.Race
                     views.Initialise(camera, track);
                 }
                 var surface = new Material(shader) { name = gate.portalWindow.name };
-                // The shader keeps drawing in the last few centimetres before the crossing.
                 var bounds = gate.portalWindow.localBounds;
                 bounds.Expand(camera.nearClipPlane * 2f);
                 gate.portalWindow.localBounds = bounds;
@@ -101,7 +99,6 @@ namespace MHK.Race
             properties = new MaterialPropertyBlock();
         }
 
-        // A sky shell or the portal surface can hide a whole second copy of the pack from the main camera.
         void CullOtherWorld(ScriptableRenderContext context, Camera camera)
         {
             if (!liveView || (camera != viewer && camera != linked)) return;
@@ -124,8 +121,6 @@ namespace MHK.Race
             }
         }
 
-        // Reject only bounds wholly behind the plane and inside the cone through the inscribed rectangle.
-        // Keep parts that straddle the rim. DrawCrossings submits their other halves separately.
         bool BehindWindow(Bounds bounds, Vector3 eye)
         {
             var delta = bounds.center - eye;
@@ -173,8 +168,6 @@ namespace MHK.Race
             var world = sky != null ? sky.RegionAt(eye) : 0;
             GeometryUtility.CalculateFrustumPlanes(viewer, frustum);
             var low = GraphicsQuality.Tier == GraphicsPreset.Low;
-            // Low can afford one live view. A distant opening keeps the authored view instead of
-            // submitting the entire destination for a few pixels, often behind other scenery.
             Window largest = null;
             float largestArea = 0f;
             foreach (var window in windows)
@@ -212,8 +205,6 @@ namespace MHK.Race
             }
         }
 
-        // The kart teleports at its centre. Until the chase boom follows, the eye is still on the entry side.
-        // A first-person camera or rear view can cross before the kart instead.
         void PlaceEye()
         {
             if (chase == null || !chase.enabled || chase.Target == null) return;
@@ -227,8 +218,6 @@ namespace MHK.Race
                 break;
             }
 
-            // The whole visible frustum can already be in the next world. Hand it off before the off-axis
-            // projection collapses at zero eye distance, without advancing the camera by a single centimetre.
             foreach (var window in windows)
             {
                 var gate = window.gate;
@@ -249,8 +238,6 @@ namespace MHK.Race
             return true;
         }
 
-        // Intersect the window with the sides of the driving frustum. Don't clip against its near plane:
-        // the eye can be closer to the window than the near clip, especially mid-crossing.
         float Aperture(Transform entry, Bounds bounds, out Rect rect)
         {
             rect = default;
@@ -312,6 +299,7 @@ namespace MHK.Race
         static Vector4 Coordinate(Vector3 axis, Vector3 eye, float min, float span) =>
             new Vector4(axis.x, axis.y, axis.z, -Vector3.Dot(axis, eye) - min) / span;
 
+        /// <summary>Renders the view from the exit. The window is hidden meanwhile, because its own texture is being written.</summary>
         void Render(Window window, Rect rect)
         {
             var gate = window.gate;
@@ -322,8 +310,6 @@ namespace MHK.Race
             linked.rect = new Rect(0f, 0f, 1f, 1f);
             linked.allowMSAA = false;
             linked.useOcclusionCulling = false;
-            // Use the exit as an off-centre near plane. The eye follows the driver, but the lens stays
-            // parallel to the gate. This keeps the far plane finite even when looking across a gate.
             var entry = gate.transform;
             var depth = Vector3.Dot(entry.forward, entry.position - eye.position);
             var near = Mathf.Max(depth, 0.01f);
@@ -345,10 +331,7 @@ namespace MHK.Race
             }
             request.destination = window.texture;
             linked.targetTexture = window.texture;
-            // No recursion. The window itself must not sample a texture while it is being written.
             gate.portalWindow.forceRenderingOff = true;
-            // Weather meshes follow the main eye in LateUpdate, after this offscreen pass. Never reuse the
-            // preceding city frame's streaks or splashes when viewing a sheltered exit through a window.
             linkedRegion = sky != null ? sky.RegionAt(exit.position) : 0;
             var dry = weather != null && sky.IsSheltered(linkedRegion);
             if (dry) foreach (var effect in weather) effect.HideForPortal(true);
@@ -381,7 +364,6 @@ namespace MHK.Race
             }
         }
 
-        // A wheel can reach the exit before the chassis. Draw its current pose in the opposite camera only.
         void DrawOtherHalf(Kart kart, Vector3 origin, Vector3 normal, Matrix4x4 map, Camera camera)
         {
             kart.GetComponentsInChildren(false, parts);

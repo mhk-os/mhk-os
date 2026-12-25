@@ -11,22 +11,21 @@ using UnityEngine;
 namespace MHK.Editor.Build
 {
     /// <summary>
-    /// Player builds of the release targets (CI and local). Command line: <c>-executeMethod MHK.Editor.Build.CiBuild.Build
-    /// -mhkTarget macos-arm64 -mhkOut build/macos-arm64 [-mhkLoose true|false] [-mhkExtraMods &lt;folder&gt;]</c> plus the
-    /// <see cref="BuildStamp"/> options and, for Android, the <see cref="AndroidSigning"/> ones; exit code 0 on success.
-    /// Desktop: &lt;out&gt;/ holds the executable or .app and Mods/&lt;id&gt;/ with the shipped mods, their textures and
-    /// sounds loose by default.
+    /// Builds the game for a release platform from the command line with <c>-executeMethod
+    /// MHK.Editor.Build.CiBuild.Build -mhkTarget macos-arm64 -mhkOut build/macos-arm64</c>. The exit code is 0 on
+    /// success.
     /// </summary>
     public static class CiBuild
     {
         public const string TargetOption = "-mhkTarget";
         public const string OutOption = "-mhkOut";
-        /// <summary>Command-line option: "false" bundles the textures and sounds of a desktop build.</summary>
+        /// <summary>
+        /// Command-line option. "false" packs the textures and sounds of a desktop build into the bundles.
+        /// </summary>
         public const string LooseOption = "-mhkLoose";
-        /// <summary>File name of the player executable (and of the .app and .apk).</summary>
         public const string ExecutableName = "MoorhuhnKart";
 
-        /// <summary>A release target: its CI name, Unity build target, CPU architecture (null: the platform's only one) and player file extension.</summary>
+        /// <summary>A release platform. The architecture is null when the platform has only one.</summary>
         public readonly struct Target
         {
             public readonly string name;
@@ -43,8 +42,10 @@ namespace MHK.Editor.Build
             }
         }
 
-        // Scripting backends come from the Player Settings: Mono on desktop (deterministic ghosts), IL2CPP ARM64 on Android.
-        // Unity 6.6 has no desktop Linux Arm64 player (Arm64 Linux is Dedicated Server or Embedded Linux only), so no linux-arm64.
+        /// <summary>
+        /// Desktop players have to use Mono, because ghosts rely on it giving the same results every time. The backend
+        /// is set in the Player Settings.
+        /// </summary>
         public static readonly Target[] Targets =
         {
             new("android", BuildTarget.Android, null, ".apk"),
@@ -55,7 +56,7 @@ namespace MHK.Editor.Build
             new("windows-arm64", BuildTarget.StandaloneWindows64, OSArchitecture.ARM64, ".exe"),
         };
 
-        /// <summary>Command-line entry point: builds <see cref="TargetOption"/> into <see cref="OutOption"/> and quits with the result.</summary>
+        /// <summary>Entry point for the command line. Quits the editor when it is done.</summary>
         public static void Build()
         {
             var ok = false;
@@ -72,11 +73,8 @@ namespace MHK.Editor.Build
         }
 
         /// <summary>
-        /// Builds the target named <paramref name="targetName"/> into <paramref name="outFolder"/> (default Builds/&lt;target&gt;)
-        /// with the global scene list, desktop textures and sounds <paramref name="loose"/>, plus the built mods in
-        /// <paramref name="extraMods"/> (&lt;id&gt;/ folders). The editor's architecture setting and every project file the
-        /// build changes get their values back afterwards. A target other than the active one leaves the editor switched to
-        /// it (Unity defers that switch past the build). True on success.
+        /// Builds one platform and returns whether it worked. Changed project files are restored, but the editor stays
+        /// on the platform it built for.
         /// </summary>
         public static bool Run(string targetName, string outFolder, bool loose = true, string extraMods = null)
         {
@@ -127,7 +125,6 @@ namespace MHK.Editor.Build
             return summary.result == BuildResult.Succeeded;
         }
 
-        // The UserBuildSettings class of the platform's build support module, null when the module is not installed.
         static PropertyInfo ArchitectureSetting(BuildTarget target)
         {
             var typeName = target switch

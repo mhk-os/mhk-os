@@ -8,48 +8,44 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// Mod sources: GitHub repositories whose releases the player installs and updates by hand, mods (a <c>mod.json</c>
-    /// asset plus one zip per platform) into the user Mods folder and asset packs (one zip with pack.json, optionally a
-    /// pack.json asset) into the asset pack folder. Every source is checked once at game start. Downloads can be paused
-    /// and resumed and never reload content. The base game mods, TINcan Race, the Music Pack and the HD Textures pack are
-    /// built-in sources.
+    /// Installs and updates mods and asset packs from the releases of GitHub repositories. A finished install is used
+    /// after the next content reload.
     /// </summary>
     public static partial class ModSources
     {
         /// <summary>
-        /// What the last check found or what runs. NeedsNewerGame and NeedsModUpdate: no release has this game's mod API
-        /// level (<see cref="ModSdk.ApiLevel"/>), the newest is newer or older. Paused: a download stopped (by <see cref="Pause"/>
-        /// or a lost connection) with its bytes kept, <see cref="InstallAsync"/> or <see cref="Resume"/> continues it.
+        /// What the last check found or what is running now. NeedsNewerGame and NeedsModUpdate mean that no release works with
+        /// this game. Paused also covers a download that lost its connection.
         /// </summary>
         public enum State { Unknown, Checking, NotInstalled, UpToDate, UpdateAvailable, Downloading, Installing, NeedsNewerGame, NoRelease, Offline, Error, NeedsModUpdate, Paused }
 
-        /// <summary>What a source publishes, Unknown until the first check of an added source finds out.</summary>
+        /// <summary>What a source publishes. An added source is Unknown until a check finds a release.</summary>
         public enum Kind { Unknown, Mod, AssetPack }
 
-        /// <summary>One repository and what the last check found. Read it on the main thread, <see cref="Changed"/> reports changes.</summary>
+        /// <summary>A GitHub repository and what the last check found. Read it on the main thread.</summary>
         public sealed class Source
         {
-            /// <summary>"owner/name".</summary>
+            /// <summary>Owner and name, separated by a slash.</summary>
             public string repo;
             public bool builtIn;
             public Kind kind;
-            /// <summary>Mod pack id or asset pack id, title and description from the release's mod.json or pack.json once known (built-in sources know them from the start), title else the repository name.</summary>
+            /// <summary>The title is the repository name and the others are null until they are known.</summary>
             public string packId, title, description;
             public State state;
             /// <summary>
-            /// Identity of the installed copy (null when unknown) and of the release an install would take: the mod commit,
-            /// for asset packs the pack.json commit or else the release tag. <see cref="error"/> is a one-line reason (Offline, Error, NoRelease, NeedsNewerGame, NeedsModUpdate).
+            /// Commits of the installed copy and of the release an install would take. An asset pack without a commit uses the
+            /// release tag. The error is a one-line reason for the state, null if there is none.
             /// </summary>
             public string installedCommit, latestCommit, error;
-            /// <summary>Size of the chosen release's zip and the bytes downloaded so far (while Downloading or Paused).</summary>
+            /// <summary>Size of the release's zip and how much of it a running or paused download already has.</summary>
             public long downloadBytes, downloadedBytes;
-            /// <summary>A copy of the pack is installed (a loaded or disabled mod or asset pack, or a folder the game installed).</summary>
+            /// <summary>Also true for a disabled copy and for one the player installed by hand.</summary>
             public bool installed;
-            /// <summary>The installed copy came from this source (its folder has source.json). False for manual installs.</summary>
+            /// <summary>True if the installed copy came from this source.</summary>
             public bool managed;
             /// <summary>
-            /// An install or update finished since the last content load: the game still runs the copy it loaded (or none)
-            /// until content reloads. <see cref="state"/> already describes the installed copy (UpToDate after an update).
+            /// True if an install finished but the game still runs what it loaded before. The state already describes the new
+            /// copy.
             /// </summary>
             public bool pendingReload;
 
@@ -59,11 +55,11 @@ namespace MHK.Modding
             internal string installedTag;
             internal CancellationTokenSource pause;
 
-            /// <summary>A built-in mod (a base game or TINcan Race), the ones the first start download offers. Built-in asset packs are only listed.</summary>
+            /// <summary>True for a built-in mod, which the game offers to download at the first start.</summary>
             public bool BaseMod => builtIn && kind == Kind.Mod;
         }
 
-        /// <summary>Command-line option with another GitHub API base URL (tests use a local mock server).</summary>
+        /// <summary>Command-line option with another GitHub API address, such as a local test server.</summary>
         public const string ApiOption = "-modSourcesApi";
         public const string DefaultApi = "https://api.github.com";
 
@@ -82,19 +78,19 @@ namespace MHK.Modding
         [AutoStaticsCleanup] static bool checking, retried, pendingChanges;
         [AutoStaticsCleanup] static float lastChanged;
 
-        /// <summary>State or progress of a source changed, a source was added or removed (main thread).</summary>
+        /// <summary>Raised on the main thread when a source, its download progress or the search for mods changes.</summary>
         public static event Action Changed;
 
-        /// <summary>Editor only: whether play mode checks the mod sources at start (MHK ▸ Modding toggle). Set by the editor.</summary>
+        /// <summary>Editor only. Whether play mode checks the sources at start.</summary>
         [NoAutoStaticsCleanup] public static Func<bool> EditorAutomatic { get; set; }
 
-        /// <summary>Editor only: another GitHub API base URL from the editor preferences, empty for GitHub. Set by the editor.</summary>
+        /// <summary>Editor only. Another GitHub API address, empty for the default.</summary>
         [NoAutoStaticsCleanup] public static Func<string> EditorApiBase { get; set; }
 
-        /// <summary>Every source in list order: the built-in ones the player kept, then the added ones.</summary>
+        /// <summary>The built-in sources come first, then the ones the player added.</summary>
         public static IReadOnlyList<Source> All => sources ??= LoadSources();
 
-        /// <summary>Whether the sources are checked at game start: always in players, in the editor only with the MHK ▸ Modding toggle.</summary>
+        /// <summary>True if the sources are checked at game start. The editor has a setting for it.</summary>
         public static bool Enabled
         {
             get
@@ -107,10 +103,10 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>A check of every source runs (the start check or <see cref="RetryFailedChecks"/>).</summary>
+        /// <summary>True while the whole list is checked. The check of a newly added source doesn't count.</summary>
         public static bool Checking => checking;
 
-        /// <summary>A download or install runs (paused ones do not count).</summary>
+        /// <summary>Also true while installing. Paused downloads don't count.</summary>
         public static bool AnyDownloading
         {
             get
@@ -121,7 +117,7 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>An installed source of <paramref name="kind"/> has an update (UpdateAvailable, or its update download is Paused).</summary>
+        /// <summary>True if an installed source has an update, even if its download is paused.</summary>
         public static bool HasUpdates(Kind kind)
         {
             foreach (var s in All)
@@ -129,10 +125,10 @@ namespace MHK.Modding
             return false;
         }
 
-        /// <summary>An install, update or deletion finished since the last content load: the Mods page's Apply loads it.</summary>
+        /// <summary>True if an install or deletion waits for the next content reload.</summary>
         public static bool PendingChanges => pendingChanges;
 
-        /// <summary>A built-in mod in the list has no installed pack with its id (enabled or disabled).</summary>
+        /// <summary>True if a built-in mod in the list isn't installed. Disabled mods count as installed.</summary>
         public static bool BaseGamesMissing
         {
             get
@@ -143,7 +139,7 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>The source of <paramref name="repo"/> ("owner/name", any case), null when it is not in the list.</summary>
+        /// <summary>Ignores case. Returns null if the repository isn't in the list.</summary>
         public static Source Find(string repo)
         {
             foreach (var s in All)
@@ -152,8 +148,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Adds the repository of <paramref name="input"/> (a GitHub link, <c>github.com/owner/name</c> or <c>owner/name</c>)
-        /// to the list, saves it and checks it. False with a one-line <paramref name="error"/> when it is no repository or already listed.
+        /// Adds a repository from a GitHub link or from its owner and name, then checks it. Returns false with an error to
+        /// show if that isn't possible.
         /// </summary>
         public static bool TryAdd(string input, out string error)
         {
@@ -168,21 +164,23 @@ namespace MHK.Modding
                 return false;
             }
             error = null;
+            List(repo);
+            var root = GameRoot.Instance;
+            if (root != null) CheckQuietlyAsync(Find(repo), null, InSession(root.destroyCancellationToken)).LogExceptionsAndForget();
+            return true;
+        }
+
+        static void List(string repo)
+        {
             var builtIn = BuiltInRepo(repo);
             if (builtIn != null) RemoveIgnoreCase(Settings?.removedModSources, builtIn);
             else Settings?.modSources.Add(repo);
             Save();
             sources = LoadSources();
             RaiseChanged();
-            var root = GameRoot.Instance;
-            if (root != null) CheckQuietlyAsync(Find(repo), null, InSession(root.destroyCancellationToken)).LogExceptionsAndForget();
-            return true;
         }
 
-        /// <summary>
-        /// Removes <paramref name="repo"/> from the list (a built-in one stays removed until added again) and drops its
-        /// paused download. With <paramref name="deleteInstalledMod"/> its installed folder is deleted too (<see cref="PendingChanges"/>).
-        /// </summary>
+        /// <summary>Also deletes a paused download. A built-in source stays removed until the player adds it again.</summary>
         public static void Remove(string repo, bool deleteInstalledMod)
         {
             var source = Find(repo);
@@ -201,8 +199,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Checks again, once per game run, the sources whose start check failed or did not run (Unknown, Offline, Error):
-        /// the Mods page calls it when it opens. Only when <see cref="Enabled"/> and no check runs. True when it started one.
+        /// Repeats the checks that failed or never ran, at most once per game run. Returns true if it started. The Mods page
+        /// calls it when it opens.
         /// </summary>
         public static bool RetryFailedChecks()
         {
@@ -217,10 +215,7 @@ namespace MHK.Modding
             return true;
         }
 
-        /// <summary>
-        /// Checks every listed source again (the Mods page's Check for Updates), also in the editor without the start
-        /// check. Ignored while a check runs. True when it started one, <see cref="Changed"/> reports its progress.
-        /// </summary>
+        /// <summary>Checks every source, even if <see cref="Enabled"/> is false. Returns true if it started.</summary>
         public static bool CheckAll()
         {
             var root = GameRoot.Instance;
@@ -231,7 +226,6 @@ namespace MHK.Modding
 
         static bool Failed(Source s) => !s.busy && s.state is State.Unknown or State.Offline or State.Error;
 
-        // onlyFailed: the retry of the sources whose start check failed.
         static async Awaitable CheckAllQuietlyAsync(bool onlyFailed, CancellationToken ct)
         {
             if (checking) return;
@@ -271,9 +265,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Downloads (continuing a paused download of the same release) and installs the release the start check chose
-        /// for <paramref name="repo"/> (a source without one is checked first). Never reloads content: true when installed,
-        /// the new copy loads at the next content load (<see cref="PendingChanges"/>). False when it failed or was paused.
+        /// Installs the release the last check chose and continues its paused download if there is one. Returns false if it
+        /// failed or was paused. The new copy is used after the next content reload.
         /// </summary>
         public static async Awaitable<bool> InstallAsync(string repo, CancellationToken ct)
         {
@@ -286,7 +279,7 @@ namespace MHK.Modding
             return await InstallLatestAsync(s, ct);
         }
 
-        /// <summary>Pauses the running download of <paramref name="repo"/>: its bytes stay in the cache (state Paused). True when one was paused.</summary>
+        /// <summary>Stops the download and keeps the bytes it has. Returns true if a download was running.</summary>
         public static bool Pause(string repo)
         {
             var s = Find(repo);
@@ -295,7 +288,7 @@ namespace MHK.Modding
             return true;
         }
 
-        /// <summary>Starts <see cref="InstallAsync"/> for <paramref name="repo"/> in the background (continues a paused download). True when it started.</summary>
+        /// <summary>Starts an install or continues a paused one in the background. Returns true if it started.</summary>
         public static bool Resume(string repo)
         {
             var s = Find(repo);
@@ -316,8 +309,6 @@ namespace MHK.Modding
             }
         }
 
-        // With domain reload off, a check or download still awaiting when play mode ends would otherwise go on in the
-        // next play session (an install nobody asked for there). Every operation is tied to the session it started in.
         [NoAutoStaticsCleanup] static CancellationTokenSource session = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -331,18 +322,19 @@ namespace MHK.Modding
 
         static void EndSession() => session.Cancel();
 
+        /// <summary>Ends an operation with its play session. Without a domain reload it would go on in the next one.</summary>
         static CancellationToken InSession(CancellationToken ct) => CancellationTokenSource.CreateLinkedTokenSource(ct, session.Token).Token;
 
         /// <summary>
-        /// Game start (called by <see cref="GameRoot"/> once mods are loaded): removes downloads of sources no longer listed
-        /// and, when <see cref="Enabled"/>, starts the checks of the game (<see cref="GameUpdate"/>, first so it gets an API
-        /// request before the sources use up the hourly limit) and of every source.
+        /// GameRoot calls it once the mods are loaded. The game's own update check goes first, because the sources can use up
+        /// GitHub's hourly request limit.
         /// </summary>
         internal static void Startup(CancellationToken ct)
         {
             PruneDownloads();
             if (!Enabled) return;
             GameUpdate.Check(InSession(ct));
+            FetchListsQuietlyAsync(InSession(ct)).LogExceptionsAndForget();
             CheckAllQuietlyAsync(false, InSession(ct)).LogExceptionsAndForget();
         }
 
@@ -361,7 +353,7 @@ namespace MHK.Modding
             if (root != null) root.SaveSettings();
         }
 
-        // Sources already listed keep their objects, so adding one does not reset what the others' checks found.
+        /// <summary>Keeps the objects of sources that are already listed, so the results of their checks aren't lost.</summary>
         static List<Source> LoadSources()
         {
             var list = new List<Source>();
@@ -378,7 +370,6 @@ namespace MHK.Modding
 
         static Source Listed(string repo) => sources?.Find(s => SameRepo(s.repo, repo));
 
-        // A built-in source comes with its kind, an added one is Kind.Unknown until its first check.
         static Source NewSource(string repo, Kind kind, string packId, string title)
         {
             var s = new Source
@@ -412,7 +403,6 @@ namespace MHK.Modding
             return null;
         }
 
-        // Progress fires many times a second while downloading: the UI hears about it at most every ProgressSeconds.
         static void RaiseChanged(bool progressOnly = false)
         {
             if (progressOnly && Time.realtimeSinceStartup - lastChanged < ProgressSeconds) return;

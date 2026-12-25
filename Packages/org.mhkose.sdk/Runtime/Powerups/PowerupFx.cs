@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Powerups
 {
-    /// <summary>Fire-and-forget visual/sound effects and the shared parent of runtime powerup objects.</summary>
+    /// <summary>Spawns powerup objects and their effects.</summary>
     public static partial class PowerupFx
     {
         public const string RootName = "Powerups";
@@ -13,10 +13,7 @@ namespace MHK.Powerups
 
         [AutoStaticsCleanup] static Transform root;
 
-        /// <summary>
-        /// Parent of every runtime powerup object (use prefabs, shots, hazards, effects): a "Powerups" object at the
-        /// root of the active track scene, created on first use and destroyed with the scene.
-        /// </summary>
+        /// <summary>Parent of every spawned powerup object. It is created on first use and destroyed with the track scene.</summary>
         public static Transform Root
         {
             get
@@ -27,14 +24,10 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Instantiates <paramref name="prefab"/> under <see cref="Root"/> at a world pose.</summary>
         public static GameObject Instantiate(GameObject prefab, Vector3 position, Quaternion rotation) =>
             Object.Instantiate(prefab, position, rotation, Root);
 
-        /// <summary>
-        /// Instantiates a use prefab under <see cref="Root"/> and launches all its behaviours in component order (online
-        /// they join their use first, <see cref="OnlineItems"/>).
-        /// </summary>
+        /// <summary>Spawns a use prefab and launches its components in order. Null when the shot has already ended online.</summary>
         public static GameObject SpawnAndLaunch(GameObject prefab, Vector3 position, Quaternion rotation, in PowerupContext ctx)
         {
             var go = Instantiate(prefab, position, rotation);
@@ -53,10 +46,8 @@ namespace MHK.Powerups
         }
 
         /// <summary>
-        /// Spawns <paramref name="prefab"/> and plays <paramref name="sound"/> there (both optional), carrying as far as
-        /// <paramref name="range"/> says (null = the default one-shot range). The spawned object fades out after 4 s
-        /// (<see cref="Effects.FadeOut"/>), its opaque parts going at once as nothing of a powerup shrinks. Returns the
-        /// spawned object, null for none.
+        /// Spawns an effect that fades out after a few seconds and plays a sound. The prefab and the sound are both
+        /// optional. Returns null without a prefab.
         /// </summary>
         public static GameObject Spawn(GameObject prefab, Vector3 position, AudioClip sound = null, float volume = 1f, Audio.SoundRange range = null)
         {
@@ -66,11 +57,7 @@ namespace MHK.Powerups
             return fx;
         }
 
-        /// <summary>
-        /// Lets the particle systems below <paramref name="owner"/> outlive it. Each one is moved to <see cref="Root"/>
-        /// where it is, stops emitting, and goes once its last particles have died. Call before removing the owner, so
-        /// a flame or smoke dies away instead of vanishing.
-        /// </summary>
+        /// <summary>Detaches the particle systems and lets their last particles die away. Call it before removing the owner.</summary>
         public static void LetParticlesFinish(GameObject owner)
         {
             using (ListPool<ParticleSystem>.Get(out var systems))
@@ -78,7 +65,6 @@ namespace MHK.Powerups
                 owner.GetComponentsInChildren(systems);
                 foreach (var ps in systems)
                 {
-                    // Sub-emitters and nested systems go with the topmost system of their branch.
                     var parent = ps.transform.parent;
                     if (parent != null && parent.GetComponentInParent<ParticleSystem>() != null && parent.IsChildOf(owner.transform)) continue;
                     ps.transform.SetParent(Root, true);

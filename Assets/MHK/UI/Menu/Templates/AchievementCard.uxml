@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- One achievement on the Achievements page (focusable for keyboard and gamepad). Code sets the icon (ach-icon: class i-<name>, or the mod's picture with class picture), the title, the description, the unlock date (ach-date, shown with .unlocked), the progress bar width (ach-bar-fill), the progress text, the share of players (ach-share, hidden while unknown) and the classes .unlocked (highlighted, date shown) and .secret (a locked secret one: its texts are the secret placeholders, no progress). UI Builder previews: sample-unlocked, sample-secret on the instance. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement name="ach-card" focusable="true" class="ach-card">
         <ui:VisualElement class="ach-medal">

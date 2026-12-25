@@ -7,14 +7,12 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// How far the race camera sees on a track. The fog closes completely at that distance (MHKViewFog.hlsl) and the
-    /// <see cref="GameLayers.Scenery"/> wholly beyond it is culled. Both measure from the eye, whatever the field of view
-    /// and the quality level's LOD bias. Everything on other layers is still drawn, so the ground never leaves a hole.
-    /// The player's setting scales the track's distance (<see cref="GraphicsQuality.RenderDistanceScale"/>).
+    /// Hides everything beyond the track's render distance in fog and skips drawing the Scenery layer there. Other layers
+    /// are still drawn, so the ground never has holes.
     /// </summary>
     internal static partial class RenderDistance
     {
-        /// <summary>Share of the distance where the hard end of the fog begins.</summary>
+        /// <summary>Share of the render distance at which the fog starts to close.</summary>
         const float FadeFrom = 0.7f;
         const int LayerCount = 32;
 
@@ -23,8 +21,7 @@ namespace MHK.Race
         [AutoStaticsCleanup] static float farClip, sceneryRadius;
 
         /// <summary>
-        /// Sets up <paramref name="camera"/>, whose far clip plane is final, for the loaded track. Run it with the track
-        /// scene active and its variant applied.
+        /// Call this with the track scene active, after the variant was applied and the camera's far clip was set.
         /// </summary>
         public static void Begin(Camera camera, TrackRuntime runtime)
         {
@@ -38,23 +35,19 @@ namespace MHK.Race
             Refresh();
         }
 
-        /// <summary>Gives another camera of the running race the same culling (the view through a portal).</summary>
+        /// <summary>Gives another camera of the race the same culling.</summary>
         public static void Add(Camera camera)
         {
             cameras.Add(camera);
             Refresh();
         }
 
-        /// <summary>
-        /// Matches the running race to the player's setting. Nothing happens outside a race. A sky that hides the distance
-        /// itself (<see cref="WorldSkyDome.FadesToSky"/>) keeps its own distance and needs no fog.
-        /// </summary>
+        /// <summary>Applies the player's render distance setting. Does nothing outside a race.</summary>
         public static void Refresh()
         {
             if (track == null) return;
             var authored = track.renderDistance > 0f ? track.renderDistance : farClip;
             var distance = Mathf.Min(farClip, track.SkyHidesDistance ? authored : authored * GraphicsQuality.RenderDistanceScale);
-            // Unity culls a layer by the distance to the centre of a renderer's bounds.
             var distances = new float[LayerCount];
             distances[GameLayers.Scenery] = distance < farClip ? distance + sceneryRadius : 0f;
             foreach (var camera in cameras)
@@ -67,7 +60,6 @@ namespace MHK.Race
             Shader.SetGlobalVector(MHKLitIds.ViewFog, track.SkyHidesDistance ? Vector4.zero : new Vector4(start, 1f / (distance - start), 0f, 0f));
         }
 
-        /// <summary>Ends the race's render distance and turns the hard end of the fog off.</summary>
         public static void End()
         {
             track = null;
@@ -75,6 +67,7 @@ namespace MHK.Race
             Shader.SetGlobalVector(MHKLitIds.ViewFog, Vector4.zero);
         }
 
+        /// <summary>Added to the culling distance, because Unity measures it to the centre of a renderer's bounds.</summary>
         static float LargestSceneryRadius(TrackRuntime runtime)
         {
             var radius = 0f;

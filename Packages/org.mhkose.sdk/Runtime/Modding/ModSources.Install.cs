@@ -18,8 +18,25 @@ namespace MHK.Modding
         static string InstalledFolder(string root, string packId) => Path.Combine(root, packId);
         static string HiddenFolder(string root, string packId, string suffix) => Path.Combine(root, "." + packId + suffix);
 
-        // A pause (Pause, or a connection lost while downloading) keeps the partial file, the next install continues it.
-        // Once the download is complete the partial file goes, whether the install works or not.
+        /// <summary>
+        /// Copies a mod built in the editor into a Mods folder and replaces the old copy. Returns true if a running game has
+        /// that copy locked. The new one then waits until the game reloads its mods.
+        /// </summary>
+        public static bool InstallBuild(string build, string modsFolder, string packId, string commit)
+        {
+            var staging = HiddenFolder(modsFolder, packId, StagingSuffix);
+            DeleteFolder(staging);
+            foreach (var file in Directory.GetFiles(build, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(staging, Path.GetRelativePath(build, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Copy(file, target);
+            }
+            var manifest = new ModManifest { packId = packId, commit = string.IsNullOrEmpty(commit) ? "local" : commit, sdkApi = ModSdk.ApiLevel };
+            SafeFile.WriteAllText(Path.Combine(staging, ManifestFile), JsonUtility.ToJson(manifest));
+            return Replace(modsFolder, packId, staging);
+        }
+
         static async Awaitable<bool> InstallLatestAsync(Source s, CancellationToken ct)
         {
             var release = s.latest;
@@ -100,7 +117,6 @@ namespace MHK.Modding
             SetEvaluated(s);
         }
 
-        // Extraction runs on a worker thread. The result is the folder that becomes <root>/<id> and that id.
         static async Awaitable<(string folder, string id)> StageAsync(string repo, Release release, string zip, string staging, CancellationToken ct)
         {
             (string, string) result = default;
@@ -140,7 +156,7 @@ namespace MHK.Modding
             return (folder, packId);
         }
 
-        // Every entry is checked before anything is written: one entry outside the folder rejects the whole zip.
+        /// <summary>Checks every entry before it writes anything, so a zip with a file outside the folder is rejected as a whole.</summary>
         static void ExtractChecked(string zip, string folder, CancellationToken ct)
         {
             var root = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
@@ -174,8 +190,10 @@ namespace MHK.Modding
             return Path.GetFullPath(Path.Combine(root, name)).StartsWith(root, StringComparison.Ordinal);
         }
 
-        // <root>/<id> moves aside, the new folder takes its place, the old one is deleted. When loaded files lock the
-        // folder (Windows), the new folder waits as .<id>.pending for ApplyPending. True = pending.
+        /// <summary>
+        /// Returns true if the old folder is locked, which happens on Windows while its files are loaded. The new folder then
+        /// waits for <see cref="ApplyPending"/>.
+        /// </summary>
         static bool Replace(string root, string packId, string folder)
         {
             var target = InstalledFolder(root, packId);
@@ -209,9 +227,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Finishes what had to wait until no mod or asset pack was loaded and repairs an interrupted replace, in the Mods
-        /// and the asset pack folder: restores a lone <c>.&lt;id&gt;.old</c>, moves <c>.&lt;id&gt;.pending</c> into place,
-        /// deletes folders marked for removal and leftover staging folders. <see cref="GameRoot"/> calls it before content loads.
+        /// Finishes installs and deletions that had to wait and undoes an interrupted update. GameRoot calls it before content
+        /// loads, because loaded files can be locked.
         /// </summary>
         internal static void ApplyPending()
         {
@@ -237,7 +254,7 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>Mods and asset packs were (re)loaded (called by <see cref="GameRoot"/>): installed copies and the states that depend on them are read again.</summary>
+        /// <summary>GameRoot calls it after content has loaded, to look at the installed copies again.</summary>
         internal static void ContentLoaded()
         {
             pendingChanges = false;
@@ -252,13 +269,13 @@ namespace MHK.Modding
             RaiseChanged();
         }
 
+        /// <summary>Leaves a pending mod that doesn't work with this game, because another build of the game may have downloaded it.</summary>
         static void ApplyHidden(Kind kind, string root, string packId, string suffix, string dir)
         {
             if (string.IsNullOrEmpty(packId)) return;
             if (suffix == StagingSuffix) DeleteFolder(dir);
             else if (suffix == PendingSuffix)
             {
-                // A different game build may have staged this update while its bundles were locked.
                 if (kind == Kind.Mod)
                 {
                     var manifest = ModManifest.Parse(ReadText(Path.Combine(dir, ManifestFile)));
@@ -280,7 +297,6 @@ namespace MHK.Modding
             return name.Length > suffix.Length + 1 ? name.Substring(1, name.Length - suffix.Length - 1) : null;
         }
 
-        // Deleting a loaded folder can fail (Windows): a marker lets ApplyPending delete it at the next reload.
         static void DeleteInstalled(Source s)
         {
             if (string.IsNullOrEmpty(s.packId) || s.kind == Kind.Unknown) return;

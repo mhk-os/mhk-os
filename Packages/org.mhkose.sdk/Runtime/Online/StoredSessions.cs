@@ -5,11 +5,7 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// The player's session tokens (account.json in the persistent data folder, apart from the settings), one per server
-    /// endpoint so a development and the release server keep their own login. Never holds a password. Field names are
-    /// JSON keys: never rename them.
-    /// </summary>
+    /// <summary>The player's login sessions, one per server. They are stored as JSON, so the fields must keep their names.</summary>
     [Serializable]
     public sealed class StoredSessions
     {
@@ -18,13 +14,13 @@ namespace MHK.Online
         [Serializable]
         public sealed class Entry
         {
-            [Tooltip("OnlineEndpoint.Text of the server the session belongs to.")]
+            [Tooltip("Address of the server this session belongs to.")]
             public string endpoint = "";
-            [Tooltip("Opaque session token, sent with Resume.")]
+            [Tooltip("Token that logs the account in again.")]
             public string token = "";
-            [Tooltip("Expiry, Unix milliseconds UTC (sliding: every Resume extends it).")]
+            [Tooltip("When the session expires, in Unix milliseconds. Every login extends it.")]
             public long expires;
-            [Tooltip("Username of the account, shown while the session resumes.")]
+            [Tooltip("Username to show while the game logs in again.")]
             public string username = "";
         }
 
@@ -41,7 +37,7 @@ namespace MHK.Online
 
         public void Save() => JsonStore.Save(File, this);
 
-        /// <summary>The unexpired session for <paramref name="endpoint"/>, or null.</summary>
+        /// <summary>Returns the session for a server, null if there is none or it expired.</summary>
         public Entry Find(string endpoint)
         {
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -50,7 +46,7 @@ namespace MHK.Online
             return null;
         }
 
-        /// <summary>Stores (or replaces) the session of <paramref name="endpoint"/> and saves.</summary>
+        /// <summary>Replaces the session for a server and saves.</summary>
         public void Put(string endpoint, Session session)
         {
             var entry = Find(endpoint);
@@ -66,7 +62,7 @@ namespace MHK.Online
             Save();
         }
 
-        /// <summary>Keeps the stored name of <paramref name="endpoint"/>'s session in step with a renamed account and saves.</summary>
+        /// <summary>Updates the stored name after the account was renamed, and saves.</summary>
         public void SetUsername(string endpoint, string username)
         {
             var entry = Find(endpoint);
@@ -75,7 +71,7 @@ namespace MHK.Online
             Save();
         }
 
-        /// <summary>Forgets the session of <paramref name="endpoint"/> and saves when there was one.</summary>
+        /// <summary>Removes the session for a server and saves.</summary>
         public void Remove(string endpoint)
         {
             if (sessions.RemoveAll(e => e.endpoint == endpoint) > 0) Save();

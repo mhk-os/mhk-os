@@ -3,27 +3,23 @@ using UnityEngine;
 
 namespace MHK.Effects
 {
-    /// <summary>
-    /// Stars circling the head of a dazed driver, as in TINcan Race. Rings of stars tilted against each other spin around
-    /// the head in opposite directions, and the halo sways a little. The kart visual (<see cref="KartVisual"/>) shows them
-    /// above any driver while an effect plays its Dizzy animation (<see cref="Show"/>). They grow in and shrink away.
-    /// </summary>
-    [AddComponentMenu("MHK/Dizzy Stars")]
+    /// <summary>Rings of stars that circle the head of a dazed driver.</summary>
+    [AddComponentMenu("MHK/Effects/Dizzy Stars")]
     public class DizzyStars : MonoBehaviour
     {
-        [SerializeField, Tooltip("Rings of stars, each spun about its own up axis.")]
+        [SerializeField, Tooltip("Rings of stars. Each one spins around its own up axis.")]
         Transform[] rings = System.Array.Empty<Transform>();
-        [SerializeField, Tooltip("Spin of each ring (degrees per second, same order as rings). Negative turns the other way.")]
+        [SerializeField, Tooltip("Spin of each ring in degrees per second, in the same order as Rings. Negative values turn the other way.")]
         float[] spins = { 320f, -260f };
-        [SerializeField, Tooltip("Height (m) of the halo's centre above the top of the driver's head. Negative lowers it around the head.")]
+        [SerializeField, Tooltip("Height in metres of the stars above the top of the driver's head. Negative values lower them.")]
         float lift = -0.05f;
-        [SerializeField, Tooltip("Height (m) of the halo's centre above the kart when it shows no driver.")]
+        [SerializeField, Tooltip("Height in metres above the kart when it has no visible driver.")]
         float fallbackHeight = 1.1f;
-        [SerializeField, Tooltip("Seconds to grow in and to shrink away.")]
+        [SerializeField, Tooltip("Seconds the stars take to grow in and to shrink away.")]
         float growSeconds = 0.25f;
-        [SerializeField, Tooltip("Sway of the whole halo (degrees).")]
+        [SerializeField, Tooltip("How far the stars tilt from side to side, in degrees.")]
         float sway = 10f;
-        [SerializeField, Tooltip("Sways per second.")]
+        [SerializeField, Tooltip("Number of sways per second.")]
         float swayRate = 1.1f;
 
         KartVisual visual;
@@ -31,7 +27,7 @@ namespace MHK.Effects
         float shown, phase;
         bool on;
 
-        /// <summary>Starts the stars circling, or lets them shrink away and switch off.</summary>
+        /// <summary>Starts the stars, or lets them shrink away and then disables the object.</summary>
         public void Show(bool show)
         {
             on = show;

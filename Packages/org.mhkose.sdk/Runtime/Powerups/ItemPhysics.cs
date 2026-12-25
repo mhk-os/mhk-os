@@ -6,11 +6,7 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// How thrown and placed items treat the track's special collision. Fall zones (<see cref="SurfaceKind.Drop"/>) only
-    /// exist for karts, so items pass through them. Walls and out-of-bounds borders stay solid. Queries skip karts,
-    /// triggers and dynamic bodies so they only report static level geometry.
-    /// </summary>
+    /// <summary>Physics queries for items. They only find the fixed parts of the track, and pass through fall zones.</summary>
     public static partial class ItemPhysics
     {
         [AutoStaticsCleanup] static TrackRuntime cachedTrack;
@@ -18,7 +14,7 @@ namespace MHK.Powerups
         [AutoStaticsCleanup] static readonly List<Collider> passThrough = new();
         [NoAutoStaticsCleanup] static readonly RaycastHit[] hits = new RaycastHit[32];
 
-        /// <summary>True for track colliders items fly or fall through (fall zones).</summary>
+        /// <summary>True for fall zones, which only catch karts.</summary>
         public static bool IsPassThrough(Collider c)
         {
             if (c == null) return false;
@@ -40,9 +36,8 @@ namespace MHK.Powerups
         }
 
         /// <summary>
-        /// Makes the given item colliders ignore every pass-through track collider of their own physics scene. The
-        /// validation's copies of the track (a separate local physics scene) are found too and must be left out:
-        /// Unity refuses to pair colliders of different physics scenes.
+        /// Makes the colliders pass through fall zones. Fall zones in other physics scenes must be skipped, because Unity
+        /// refuses to pair their colliders.
         /// </summary>
         public static void IgnorePassThrough(IEnumerable<Collider> itemColliders)
         {
@@ -56,7 +51,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Layers that collide with <paramref name="layer"/> according to the physics collision matrix.</summary>
+        /// <summary>Mask of the layers that collide with a layer.</summary>
         public static int MaskFor(int layer)
         {
             if (layer < 0) return Physics.DefaultRaycastLayers;
@@ -66,25 +61,20 @@ namespace MHK.Powerups
             return mask;
         }
 
-        /// <summary>Nearest static, solid level hit along a ray (fall zones, karts, triggers and rigidbodies skipped).</summary>
         public static bool Raycast(Vector3 origin, Vector3 direction, float distance, out RaycastHit hit, int mask)
         {
             var n = Physics.RaycastNonAlloc(origin, direction, hits, distance, mask, QueryTriggerInteraction.Ignore);
             return Nearest(n, out hit);
         }
 
-        /// <summary>
-        /// Solid ground under <paramref name="point"/>: a <see cref="Raycast"/> straight down from <paramref name="up"/> m
-        /// above it to <paramref name="down"/> m below it.
-        /// </summary>
+        /// <summary>Searches straight down from <paramref name="up"/> metres above the point to <paramref name="down"/> metres below it.</summary>
         public static bool TryGroundBelow(Vector3 point, float up, float down, out RaycastHit hit, int mask) =>
             Raycast(point + Vector3.up * up, Vector3.down, up + down, out hit, mask);
 
-        /// <summary>Like <see cref="TryGroundBelow"/> along <c>-up</c> for ground tilted to <paramref name="up"/>.</summary>
+        /// <summary>Like <see cref="TryGroundBelow"/>, but searches against the given up direction.</summary>
         public static bool TryGroundAlong(Vector3 point, Vector3 up, float above, float below, out RaycastHit hit, int mask) =>
             Raycast(point + up * above, -up, above + below, out hit, mask);
 
-        /// <summary>Like <see cref="Raycast"/> between two points.</summary>
         public static bool Linecast(Vector3 from, Vector3 to, out RaycastHit hit, int mask)
         {
             var d = to - from;
@@ -93,14 +83,13 @@ namespace MHK.Powerups
             return Raycast(from, d / len, len, out hit, mask);
         }
 
-        /// <summary>Nearest static, solid level hit of a swept sphere.</summary>
         public static bool SphereCast(Vector3 origin, float radius, Vector3 direction, float distance, out RaycastHit hit, int mask)
         {
             var n = Physics.SphereCastNonAlloc(origin, radius, direction, hits, distance, mask, QueryTriggerInteraction.Ignore);
             return Nearest(n, out hit);
         }
 
-        /// <summary>Nearest loose prop (<see cref="PropKnock.IsKnockable"/>) a swept sphere meets, for shots that explode on props.</summary>
+        /// <summary>Like <see cref="SphereCast"/>, but only finds loose props.</summary>
         public static bool SphereCastProp(Vector3 origin, float radius, Vector3 direction, float distance, out RaycastHit hit, int mask)
         {
             var n = Physics.SphereCastNonAlloc(origin, radius, direction, hits, distance, mask, QueryTriggerInteraction.Ignore);
@@ -126,7 +115,6 @@ namespace MHK.Powerups
                 var h = hits[i];
                 var c = h.collider;
                 if (c == null || c.attachedRigidbody != null) continue;
-                // Sweeps starting inside a collider report distance 0 with no usable point.
                 if (h.distance <= 0f && h.point == Vector3.zero) continue;
                 if (Kart.FromCollider(c) != null || IsPassThrough(c)) continue;
                 if (!found || h.distance < best.distance)

@@ -8,42 +8,41 @@ using MHK.Race;
 
 namespace MHK.UI
 {
-    /// <summary>What the card pages pick for the online lobby (<see cref="LobbyScreen"/>), None in the offline modes.</summary>
+    /// <summary>What the card pages pick for the online lobby.</summary>
     public enum LobbyPick
     {
         None,
-        /// <summary>Driver, then kart: the player's loadout (lobby content only).</summary>
+        /// <summary>The player's driver and kart.</summary>
         Loadout,
-        /// <summary>A track or arena of the lobby (or Random) for the running vote.</summary>
+        /// <summary>A track for the running vote.</summary>
         Vote,
-        /// <summary>The room owner's track for the next race, or between sets of an owner-pick race room a cup (the Cup page) as the next set.</summary>
+        /// <summary>The room owner's track or cup for the next race.</summary>
         OwnerPick,
-        /// <summary>A track (or Random) for a race against AI while the player is alone in the lobby.</summary>
+        /// <summary>A track for a race against computer drivers.</summary>
         Solo,
     }
 
-    /// <summary>The player's choices while walking through the menu, and the race session built from them.</summary>
+    /// <summary>The player's choices in the menu. Builds the race session from them.</summary>
     public sealed class MenuSelection
     {
-        /// <summary>Engine class time trials start in while no personal best picks one (the hub, a track's page): 150cc.</summary>
+        /// <summary>Engine class of time trials while the player has no personal best.</summary>
         public const Difficulty TimeTrialClass = Difficulty.Hard;
 
         public GameMode mode;
         public CharacterDefinition character;
         public KartDefinition kart;
-        /// <summary>Source-game filter of the card browsers (null = all).</summary>
+        /// <summary>Null shows all games.</summary>
         public string gameFilter;
         public Difficulty difficulty = Difficulty.Medium;
-        /// <summary>Computer opponents of a single race, battle or Last Man Standing.</summary>
         public int opponents = GameSession.DefaultOpponents;
-        /// <summary>Computer opponents of a championship, below 0 = <see cref="DefaultChampionshipOpponents"/>.</summary>
+        /// <summary>A negative value uses <see cref="DefaultChampionshipOpponents"/>.</summary>
         public int championshipOpponents = -1;
         public int laps = 3;
         public bool useTrackLaps = true;
         public bool slipstream;
         public RacerCollisionMode racerCollisions;
         RacePreferences preferences;
-        /// <summary>Picking another track restores that track's variant and time trial laps in this mode.</summary>
+        /// <summary>Setting it restores the variant and time trial laps last used on that track.</summary>
         public TrackDefinition track
         {
             get => pickedTrack;
@@ -53,28 +52,24 @@ namespace MHK.UI
             }
         }
         TrackDefinition pickedTrack;
-        /// <summary>
-        /// Single race, battle and time trial: key of the picked variant of <see cref="track"/>
-        /// (<see cref="TrackVariant.Key"/>, "" = the track's default). Championships pick theirs per race (<see cref="BuildSession"/>).
-        /// </summary>
+        /// <summary>Key of the picked variant. Empty is the track's default. Championships pick theirs per race.</summary>
         public string variantKey = "";
-        /// <summary>Time trial: laps to race, 1 for a single lap, 0 for the track's default (<see cref="TrackDefinition.defaultLaps"/>).</summary>
+        /// <summary>1 races a single lap and 0 the track's own count.</summary>
         public int timeTrialLaps;
         /// <summary>
-        /// <see cref="track"/> was chosen before the driver (a time trial from the track's records page): the kart page goes
-        /// straight on to what follows the track choice. Cleared when the player backs out of the driver page.
+        /// The track was picked before the driver, so the track page is skipped. Cleared when the player backs out of the
+        /// driver page.
         /// </summary>
         public bool trackFixed;
-        /// <summary>Time trial: race the personal best of the track and class (picked on the records page, or nothing picked).</summary>
+        /// <summary>Time trials race against the personal best.</summary>
         public bool raceOwnBest = true;
         /// <summary>
-        /// Time trial: the other ghosts picked on the records page (stored or downloaded), in pick order. They race only
-        /// when the race settings keep the engine class, variant and laps they were driven with.
+        /// Other ghosts to race in a time trial, in pick order. They only race on the class, variant and laps they were
+        /// driven with.
         /// </summary>
         public readonly List<string> ghostIds = new();
         /// <summary>
-        /// The card pages work for the online lobby: they list the lobby's content only and hand the choice to the lobby
-        /// instead of starting a race. Set by the lobby screen, cleared by the offline modes.
+        /// Makes the card pages list the lobby's content and send the choice to the lobby. The offline modes clear it.
         /// </summary>
         public LobbyPick lobbyPick;
 
@@ -139,34 +134,26 @@ namespace MHK.UI
             _ => "Single Race",
         };
 
-        /// <summary>Computer opponents a local race has at most (<see cref="GameConfig.maxRacers"/> minus the player).</summary>
         public static int MaxOpponents => Math.Max(0, GameRoot.Instance.Config.maxRacers - 1);
 
-        /// <summary>Championship opponents until the player sets a number: every loaded driver but the player's, at most <see cref="MaxOpponents"/>.</summary>
+        /// <summary>One opponent for every loaded driver except the player's, up to <see cref="MaxOpponents"/>.</summary>
         public int DefaultChampionshipOpponents =>
             Math.Min(MaxOpponents, GameRoot.Instance.Content.All<CharacterDefinition>().Count(c => c != character));
 
-        /// <summary>The championship's opponents: the player's number, else <see cref="DefaultChampionshipOpponents"/>.</summary>
         public int ChampionshipOpponents => championshipOpponents >= 0 ? Math.Min(championshipOpponents, MaxOpponents) : DefaultChampionshipOpponents;
 
-        /// <summary>
-        /// The picked variant of <paramref name="t"/>: <see cref="variantKey"/> when the track offers it, else its default,
-        /// with the course the mode needs (<see cref="TrackVariantSet.ForMode"/>).
-        /// </summary>
+        /// <summary>Falls back to the track's default when it does not have the picked variant.</summary>
         public TrackVariant VariantOf(TrackDefinition t)
         {
             var set = TrackVariants.Of(t);
             return set?.ForMode(set.Resolve(variantKey) ?? set.Default, mode == GameMode.Battle);
         }
 
-        /// <summary>Laps of a time trial on <paramref name="t"/>: 1 when <see cref="timeTrialLaps"/> asks for a single lap, else the track's default.</summary>
         public int TimeTrialLapsOn(TrackDefinition t) => timeTrialLaps == 1 ? 1 : t.defaultLaps;
 
         /// <summary>
-        /// Session for <paramref name="tracks"/>: the player plus <paramref name="opponentCount"/> computer drivers. All races
-        /// except time trials respect the player's item switches (<see cref="ItemOdds.PlayerOdds"/>). A custom championship (<paramref name="setups"/>, same order as the tracks) races each
-        /// track with its fixed options and laps (<see cref="CustomRaceSetup"/>, a missing setup = all random), the random
-        /// ones rolled now with one generator for the whole championship. Cups use <see cref="BuildCupSession"/>.
+        /// <paramref name="setups"/> are the races of a custom championship in the order of the tracks. Their random options
+        /// are rolled here.
         /// </summary>
         public GameSession BuildSession(IEnumerable<TrackDefinition> tracks, int opponentCount, IReadOnlyList<CustomRaceSetup> setups = null)
         {
@@ -191,10 +178,7 @@ namespace MHK.UI
             return session;
         }
 
-        /// <summary>
-        /// Championship session of <paramref name="cup"/>: its tracks in order, each in the variant the cup sets for it
-        /// (<see cref="CupDefinition.VariantAt"/>, the track's default unless the cup says otherwise), with the cup's laps.
-        /// </summary>
+        /// <summary>Races the cup's tracks in order with the variants and laps the cup sets.</summary>
         public GameSession BuildCupSession(CupDefinition cup, int opponentCount)
         {
             var tracks = new List<TrackDefinition>(cup.tracks.Count);
@@ -216,7 +200,6 @@ namespace MHK.UI
             return session;
         }
 
-        // Each race's variant and laps, the random options rolled with one generator for the whole championship.
         static void RollCustomChampionship(GameSession session, List<TrackDefinition> tracks, IReadOnlyList<CustomRaceSetup> setups)
         {
             var rng = new System.Random();
@@ -230,10 +213,7 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>
-        /// A time trial on <paramref name="track"/> (the picked variant and laps, <see cref="TimeTrialLapsOn"/>) against the
-        /// ghosts picked on its records page.
-        /// </summary>
+        /// <summary>Builds a time trial against the ghosts picked on the track's records page.</summary>
         public GameSession BuildTimeTrialSession(TrackDefinition track)
         {
             var session = BuildSession(new[] { track }, 0);
@@ -247,7 +227,6 @@ namespace MHK.UI
             return session;
         }
 
-        // Freeze the selection for the entire cup. Leave the default pool implicit.
         static void ApplyItemOdds(GameSession session)
         {
             var root = GameRoot.Instance;
@@ -266,9 +245,6 @@ namespace MHK.UI
             cosmetics = Cosmetics.CosmeticWardrobe.WornChoices(GameRoot.Instance.Settings, GameRoot.Instance.Content),
         };
 
-        // Random drivers of every loaded pack, each once per round of a new random order (the player's driver only when
-        // there is no other), on random karts of every pack: core games and mods mix on every track. Drivers that race
-        // without a kart keep racing without one.
         void AddOpponents(GameSession session, int count)
         {
             var root = GameRoot.Instance;

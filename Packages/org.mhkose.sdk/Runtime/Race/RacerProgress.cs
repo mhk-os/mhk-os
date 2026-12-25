@@ -5,50 +5,40 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// Tracks a kart's progress on the racing line: race distance, laps and lap times, wrong-way state and the last
-    /// safe respawn point. A lap counts when the kart crosses the finish plane forwards after passing every key
-    /// checkpoint in order.
+    /// Tracks a kart's laps, distance and last safe respawn point. <see cref="Validation.LapReplay"/> repeats this logic for
+    /// ghosts, so change both together.
     /// </summary>
     [RequireComponent(typeof(Kart))]
     public class RacerProgress : MonoBehaviour
     {
-        /// <summary>Distance driven since the start, continuous across laps (negative behind the line at the start).</summary>
+        /// <summary>Metres driven since the first crossing of the line. It is negative on the grid behind the line.</summary>
         public float RaceDistance { get; private set; }
-        /// <summary>Current lap, 1..number of laps (0 before the first crossing of the line).</summary>
+        /// <summary>Current lap, starting at 1. It is 0 before the first crossing of the line.</summary>
         public int Lap { get; private set; }
         public bool Finished { get; private set; }
         public float FinishTime { get; private set; }
-        /// <summary>
-        /// Laps the racer completed when it finished. That is the race's laps, fewer for a racer that finished at the line
-        /// behind the winner (<see cref="FinishAtNextLine"/>, online end at the line).
-        /// </summary>
+        /// <summary>Laps completed at the finish. It can be fewer than the race has when an online race ends early.</summary>
         public int FinishedLaps { get; private set; }
-        /// <summary>The racer finishes the next time a lap counts at the line, with fewer laps (<see cref="FinishAtNextLine"/>).</summary>
+        /// <summary>The racer finishes with its next completed lap.</summary>
         public bool FinishesAtLine { get; private set; }
-        /// <summary>Race position, 1 = leading (written by the race ranking).</summary>
+        /// <summary>Race position, where 1 is the leader.</summary>
         public int Position { get; internal set; } = 1;
         public bool WrongWay { get; private set; }
-        /// <summary>Main-line distance of the last point where the kart was safely on the track.</summary>
+        /// <summary>Main-line distance in metres where the kart was last safely on the track.</summary>
         public float LastSafeDistance { get; private set; }
-        /// <summary>Main-line distance from node 0 (mapped onto the main line while on an alternative route).</summary>
+        /// <summary>Distance in metres along the main line. On an alternative route it is the matching main-line distance.</summary>
         public float PathDistance { get; private set; }
-        /// <summary>Horizontal distance from the line the kart is following (main line or alternative route).</summary>
+        /// <summary>Horizontal distance in metres from the line or route the kart follows.</summary>
         public float LateralOffset { get; private set; }
-        /// <summary>
-        /// How far the kart is outside the road of the line it follows (height-weighted distance to the main line or
-        /// alternative route minus half the road width, 0 on the road).
-        /// </summary>
+        /// <summary>How many metres the kart is off the road. It is 0 on the road, and height differences count extra.</summary>
         public float OffRouteDistance { get; private set; }
-        /// <summary>Main-line segment of the projection.</summary>
+        /// <summary>Segment of the main line that the kart is on.</summary>
         public int PathSegment => segment;
-        /// <summary>Alternative route the kart is on, null on the main line.</summary>
+        /// <summary>Null on the main line.</summary>
         public TrackPath CurrentBranch => branch >= 0 && track != null ? track.Routes[branch] : null;
-        /// <summary>Distance along <see cref="CurrentBranch"/>.</summary>
+        /// <summary>Distance in metres along <see cref="CurrentBranch"/>.</summary>
         public float BranchDistance => branchDistance;
-        /// <summary>
-        /// Unit driving direction of the line the kart follows where it is: along the alternative route it is on, else
-        /// the main line. Zero without a main line.
-        /// </summary>
+        /// <summary>Driving direction of the line or route the kart follows. Zero without a main line.</summary>
         public Vector3 LineTangent(float smoothing = 2f)
         {
             var route = CurrentBranch;
@@ -57,22 +47,19 @@ namespace MHK.Race
         }
         public List<float> LapTimes { get; } = new();
         public float BestLap { get; private set; } = -1f;
-        /// <summary>Explicit respawn pose from a respawn zone, used until the kart is back on the racing line.</summary>
+        /// <summary>Respawn pose set by a track zone. It is cleared once the kart is back on the racing line.</summary>
         public Pose? RespawnOverride { get; private set; }
-        /// <summary>Race clock of this racer: physics steps since GO × the step.</summary>
+        /// <summary>Seconds since GO, counted in whole physics steps so that it does not drift.</summary>
         public float RaceClock => raceClock;
-        /// <summary>Race clock at the line crossing that started the current lap (the end of the last completed lap).</summary>
+        /// <summary>Race time in seconds at which the current lap started.</summary>
         public float LapStartTime => lapStartTime;
 
         public void SetRespawnOverride(Pose pose) => RespawnOverride = pose;
 
-        /// <summary>
-        /// An online remote racer: lap and race distance come from its own client (<see cref="ApplyRemote"/>) and its
-        /// finish from the server; the projection still runs for the minimap, items and targeting.
-        /// </summary>
+        /// <summary>True for another online player, whose laps come from their own game and whose finish comes from the server.</summary>
         public bool Remote { get; private set; }
 
-        /// <summary>Takes a remote racer's lap and race distance as its client reports them (ranking).</summary>
+        /// <summary>Takes over the lap and distance that a remote racer's game reported.</summary>
         public void ApplyRemote(int lap, float raceDistance)
         {
             Remote = true;
@@ -82,14 +69,14 @@ namespace MHK.Race
         }
 
         /// <summary>
-        /// An online AI kart another client hosts (<see cref="ApplyMirror"/>). Its lap and race distance are the host's,
-        /// while the lap state is still counted here for a takeover. It never finishes by itself (the server's finish does).
+        /// True for a computer driver that runs on another player's game. Laps are still counted here in case this game takes
+        /// over, but only the server can finish the kart.
         /// </summary>
         public bool Mirror { get; private set; }
         int mirrorLap;
         float mirrorDistance;
 
-        /// <summary>Takes the host's lap and race distance of a mirrored AI kart (ranking matches the host's and the server's).</summary>
+        /// <summary>Takes over the lap and distance that the kart's host reported.</summary>
         public void ApplyMirror(int lap, float raceDistance)
         {
             Mirror = true;
@@ -100,10 +87,7 @@ namespace MHK.Race
             RaceDistance = mirrorDistance;
         }
 
-        /// <summary>
-        /// The mirrored AI kart is simulated here again (AI host takeover), and laps count from the lap state kept
-        /// meanwhile. A finish the old host never reported happens now, at the start of the lap it missed.
-        /// </summary>
+        /// <summary>Call this when this game takes over a mirrored kart. A finish that the old host never reported happens now.</summary>
         public void StopMirror()
         {
             if (!Mirror) return;
@@ -111,8 +95,6 @@ namespace MHK.Race
             if (!Finished && track != null && crossings - 1 >= totalLaps) Finish(lapStartTime, totalLaps);
         }
 
-        // Merely changing the displayed lap leaves the old crossing count in control on the next step.
-        // Rebase the line side and checkpoint stage at the restored pose before resuming the driver.
         internal void RestoreMotion(int lap, float distance)
         {
             Mirror = Remote = false;
@@ -143,13 +125,10 @@ namespace MHK.Race
             ResetProjection();
         }
 
-        /// <summary>
-        /// Online end at the line. Someone finished, so this racer finishes the next time a lap counts at the line, also
-        /// with fewer laps than the race has.
-        /// </summary>
+        /// <summary>Makes the racer finish with its next completed lap, even if the race has more laps.</summary>
         public void FinishAtNextLine() => FinishesAtLine = true;
 
-        /// <summary>Records lap times a remote racer reported with its finish (seconds).</summary>
+        /// <summary>Takes over the lap times in seconds that a remote racer reported.</summary>
         public void SetRemoteLapTimes(IReadOnlyList<float> laps)
         {
             LapTimes.Clear();
@@ -163,16 +142,15 @@ namespace MHK.Race
 
         public event System.Action<RacerProgress> FinishedRace;
 
-        /// <summary>Near the finish line (m of path distance) crossings are taken from the real line plane.</summary>
+        /// <summary>Metres around the finish line within which crossings are measured against the line itself.</summary>
         const float LineZone = 25f;
-        /// <summary>A passed key checkpoint is only taken back when the kart is this far behind it (m).</summary>
+        /// <summary>Metres a kart must drive back behind a checkpoint before it no longer counts as passed.</summary>
         const float KeyHysteresis = 5f;
-        /// <summary>Height-weighted distance (m) by which a route must be closer before the kart switches to it.</summary>
+        /// <summary>Metres by which another route must be closer before the kart switches to it.</summary>
         const float RouteHysteresis = 1f;
         const float ReacquireInterval = 0.2f;
         const float ReacquireMinScore = 8f;
         const float ReacquireGain = 0.6f;
-        /// <summary>Along-line movement (m) allowed per step before candidates are penalised, plus a share of the speed.</summary>
         const float BaseAllowance = 3f;
         const float AllowanceSpeedFactor = 3f;
         const float JunctionMargin = 0.5f;
@@ -183,9 +161,9 @@ namespace MHK.Race
         const float BranchToleranceSpanShare = 0.5f;
         const float LineNearShare = 0.25f;
         const float TangentSmoothing = 3f;
-        /// <summary>cos 135°: facing further than this away from the track direction is wrong way (MHK2).</summary>
+        /// <summary>Cosine of the angle to the driving direction beyond which a kart faces the wrong way.</summary>
         const float WrongWayCos = -0.7071f;
-        /// <summary>MHK2: a respawn position stays valid within one road width of either edge (u in [-1, 2]).</summary>
+        /// <summary>Distance from the line in road widths up to which a position counts as safe for respawns.</summary>
         const float SafeLateralWidths = 1.5f;
 
         Kart kart;
@@ -202,9 +180,6 @@ namespace MHK.Race
         bool relocate;
         float routeScore;
 
-        // Lap state: crossings = forward finish-line crossings that counted (1 during lap 1), stage = key
-        // checkpoints passed since. undoStage: stage to restore when the kart backs over the line again right
-        // after crossing it (-1 = that crossing counted a lap and is undone).
         int crossings;
         int lapsCounted;
         int stage;
@@ -213,7 +188,6 @@ namespace MHK.Race
 
         int totalLaps = 3;
         float raceClock;
-        // Physics steps since GO: the clock is ticks × dt, not a running float sum (which drifts by tens of ms per race).
         int clockTicks;
         float lapStartTime;
         float wrongWayTimer;
@@ -221,7 +195,7 @@ namespace MHK.Race
 
         void Awake() => kart = GetComponent<Kart>();
 
-        /// <summary>Places the racer on <paramref name="t"/> before the start: lap state from its grid position.</summary>
+        /// <summary>Resets the racer for a new race. Call it when the kart stands on the grid.</summary>
         public void Begin(TrackRuntime t, int laps)
         {
             track = t;
@@ -278,10 +252,7 @@ namespace MHK.Race
 
         public void StopClock() => running = false;
 
-        /// <summary>
-        /// Online the race ticks were corrected to the server clock by <paramref name="ticks"/>. This racer's clock moves
-        /// with them, so its lap and finish times stay on the server clock.
-        /// </summary>
+        /// <summary>Moves this racer's clock when the race ticks are corrected to the server clock.</summary>
         public void ShiftClock(int ticks)
         {
             if (!running) return;
@@ -320,7 +291,6 @@ namespace MHK.Race
         {
             var width = line != null ? line.GetWidth(branchDistance) : track.MainPath.GetWidth(PathDistance);
             OffRouteDistance = Mathf.Max(0f, routeScore - 0.5f * width);
-            // Battles have no wrong way (karts drive both directions): respawns there come back where the kart last was.
             if (kart == null || !kart.Physics.IsGrounded || !(LateralOffset < width * SafeLateralWidths) || (WrongWay && !InBattle)) return;
             LastSafeDistance = PathDistance;
             safeBranch = branch;
@@ -340,8 +310,6 @@ namespace MHK.Race
             ReacquireIfLost(path, pos, reset, ref dMain, ref latMain, ref scoreMain);
             if (branch >= 0 && TryStayOnBranch(alts[branch], pos, reset, allowance, scoreMain))
             {
-                // Routes forking at the same place (Ventilation's Routes 1 and 5) can claim a kart that cuts into the
-                // other one at the fork. Once it has left that route's road, a route that fits clearly better takes over.
                 if (OffRoad(alts[branch], branchDistance, LateralOffset)) TryEnterBranch(path, pos, reset, routeScore, branch);
                 return;
             }
@@ -357,9 +325,6 @@ namespace MHK.Race
             return BaseAllowance + AllowanceSpeedFactor * speed * Time.fixedDeltaTime;
         }
 
-        // Lost the local window (cut across an unmapped shortcut, pushed, teleported, or kept on a route the kart left
-        // somewhere the local window cannot follow): global search, taken only when clearly better so parallel sections
-        // never steal a kart that is on its road. On a route, the route's own fit is the one to beat.
         void ReacquireIfLost(TrackPath path, Vector3 pos, bool reset, ref float dMain, ref float latMain, ref float scoreMain)
         {
             reacquireTimer -= Time.fixedDeltaTime;
@@ -392,8 +357,6 @@ namespace MHK.Race
             return true;
         }
 
-        // The alternative route (other than `current`) that fits better than `scoreToBeat` by RouteHysteresis and covers
-        // the kart's lap position.
         bool TryEnterBranch(TrackPath path, Vector3 pos, bool reset, float scoreToBeat, int current)
         {
             var alts = track.Routes;
@@ -463,7 +426,6 @@ namespace MHK.Race
             var len = track.MainPath.Length;
             var rawLap = PathDistance;
             lineSide = SideOfLine(rawLap);
-            // Near the line the lap distance follows the line plane, so it wraps exactly at the crossing.
             lapDistance = DistanceInLap(rawLap, lineSide);
             if (Finished || Remote) return;
 
@@ -505,7 +467,7 @@ namespace MHK.Race
             undoStage = -1;
             crossings++;
             Lap = Mathf.Min(crossings, totalLaps);
-            if (crossings <= lapsCounted) return; // re-crossing after backing over the line
+            if (crossings <= lapsCounted) return;
             lapsCounted = crossings;
             if (crossings == 1)
             {
@@ -513,7 +475,6 @@ namespace MHK.Race
                 return;
             }
             if (running) RecordLap(crossTime);
-            // A mirrored AI kart finishes when the server says so (its host's crossing), never on this client's own count.
             if (Mirror) return;
             if (crossings - 1 >= totalLaps) Finish(crossTime, totalLaps);
             else if (FinishesAtLine) Finish(crossTime, crossings - 1);
@@ -553,8 +514,8 @@ namespace MHK.Race
         }
 
         /// <summary>
-        /// Respawn pose for a main-line distance relative to <see cref="LastSafeDistance"/> (e.g.
-        /// <c>LastSafeDistance - 15</c>): on the alternative route the kart was last safe on, else on the main line.
+        /// Respawn pose at a main-line distance, usually a bit before <see cref="LastSafeDistance"/>. It lies on the
+        /// alternative route if the kart was last safe on one.
         /// </summary>
         public Pose GetRespawnPose(float distance, float lateralOffset = 0f)
         {
@@ -564,9 +525,8 @@ namespace MHK.Race
         }
 
         /// <summary>
-        /// <paramref name="distance"/> (as for <see cref="GetRespawnPose"/>) moved back so at least
-        /// <paramref name="runUp"/> m of road lie between the respawn point and the next gap ahead (<see cref="TrackGaps"/>):
-        /// from a standstill right before a jump a kart cannot reach its take-off speed.
+        /// Moves a respawn distance back so that <paramref name="runUp"/> metres of road lie before the next jump. A kart
+        /// needs them to get up to speed.
         /// </summary>
         public float BeforeGaps(float distance, float runUp)
         {
@@ -589,13 +549,12 @@ namespace MHK.Race
             lineDistance = distance;
             if (safeBranch < 0 || safeBranch >= alts.Count || alts[safeBranch] == null) return;
             var d = safeBranchDistance + (distance - LastSafeDistance);
-            // A collapsed bridge ahead on the route: the main-line equivalent instead.
             if (d >= 0f && track.IsRouteCut(safeBranch, d)) return;
             if (d >= 0f) line = alts[safeBranch];
             lineDistance = d >= 0f ? d : track.BranchJoinStart(safeBranch) + d;
         }
 
-        /// <summary>Call after teleporting (respawn): the next step re-locates the kart from scratch.</summary>
+        /// <summary>Call this after teleporting the kart, so that its place on the track is searched again.</summary>
         public void ResetProjection()
         {
             if (track == null) return;
@@ -606,7 +565,7 @@ namespace MHK.Race
             segment = track.MainPath.SegmentAt(LastSafeDistance);
         }
 
-        /// <summary>Ends the race for this racer at <paramref name="estimatedTime"/> (it did not cross the line).</summary>
+        /// <summary>Finishes a racer that did not cross the line. Does nothing if it has already finished.</summary>
         public void ForceFinish(float estimatedTime)
         {
             if (Finished) return;
@@ -616,11 +575,7 @@ namespace MHK.Race
             FinishedRace?.Invoke(this);
         }
 
-        /// <summary>
-        /// The server's accepted finish of an online racer (<paramref name="time"/> s, <paramref name="laps"/> completed).
-        /// It replaces a finish this client saw itself (a mirrored or remote kart crossing the line here a little off), and
-        /// finishes the racer when it has not finished yet.
-        /// </summary>
+        /// <summary>Applies the finish the server accepted. It replaces the time of a finish that was already seen here.</summary>
         public void ServerFinish(float time, int laps)
         {
             FinishedLaps = Mathf.Clamp(laps, 0, totalLaps);

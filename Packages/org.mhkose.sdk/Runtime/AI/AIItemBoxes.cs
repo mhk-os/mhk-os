@@ -6,13 +6,9 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Item box clusters along the main track line (boxes projected onto it), cached per track, for the computer
-    /// drivers' rule to use an item before they reach the next cluster.
-    /// </summary>
+    /// <summary>Finds groups of item boxes along the main line, so that computer drivers can use an item before the next group.</summary>
     internal static partial class AIItemBoxes
     {
-        // A cluster starting closer than this ahead is the one the kart is collecting from (box radius plus margin).
         const float PickupSlack = 4f;
 
         [AutoStaticsCleanup] static readonly List<float> starts = new();
@@ -22,8 +18,8 @@ namespace MHK.AI
         [AutoStaticsCleanup] static float cacheGap;
 
         /// <summary>
-        /// Metres along <paramref name="path"/> from <paramref name="distance"/> to the start of the next item box cluster
-        /// ahead, not counting the one the kart is in. Infinity when the track has no item boxes.
+        /// Metres to the next group of boxes, leaving out the one the kart is in. Infinite when the track has no item
+        /// boxes.
         /// </summary>
         public static float ToNextCluster(TrackPath path, float distance, float clusterGap)
         {
@@ -52,7 +48,6 @@ namespace MHK.AI
             starts.Clear();
             for (var i = 0; i < sorted.Count; i++)
                 if (i == 0 || sorted[i] - sorted[i - 1] > clusterGap) starts.Add(sorted[i]);
-            // On a loop the last cluster may run on over the finish line into the first.
             if (path.closed && starts.Count > 1 && sorted[0] + path.Length - sorted[^1] <= clusterGap) starts.RemoveAt(0);
         }
     }

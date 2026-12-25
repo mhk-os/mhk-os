@@ -5,32 +5,35 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>What a collider met by an AI feeler is to a kart driving into it.</summary>
+    /// <summary>What a collider means to a kart driving into it.</summary>
     internal enum ObstacleKind : byte
     {
-        /// <summary>Not in the way (floors, ceilings, the tops of platforms).</summary>
+        /// <summary>Not in the way, like floors or the tops of platforms.</summary>
         Plain,
-        /// <summary>Wall surface or steep static scenery.</summary>
+        /// <summary>A wall or steep scenery.</summary>
         Wall,
-        /// <summary>Kinematic or heavy body (crusher boxes, heavy props).</summary>
+        /// <summary>A kinematic body or one too heavy to push.</summary>
         Body,
-        /// <summary>Light dynamic prop a kart ploughs through (crates, straw bales).</summary>
+        /// <summary>A light prop the kart can plough through.</summary>
         Loose,
     }
 
-    /// <summary>Classifies colliders for the AI's wall and prop perception, cached per collider for the current track.</summary>
+    /// <summary>Sorts colliders into obstacle kinds for computer drivers, cached for the current track.</summary>
     internal static partial class AIObstacleClassifier
     {
-        /// <summary>Normals flatter than this (|y| below) are steep scenery.</summary>
+        /// <summary>Scenery with a normal y below this counts as steep.</summary>
         public const float SteepNormalY = 0.6f;
-        /// <summary>Normals at least this upright are drivable ground and platform tops.</summary>
+        /// <summary>Ground with a normal y of at least this can be driven on.</summary>
         public const float DrivableNormalY = 0.8f;
 
         [AutoStaticsCleanup] static readonly Dictionary<Collider, ObstacleKind> Kinds = new();
         [AutoStaticsCleanup] static TrackRuntime cacheTrack;
         [AutoStaticsCleanup] static float cacheLooseMass;
 
-        /// <summary>Starts a new cache when the track or the loose-prop mass limit changed.</summary>
+        /// <summary>
+        /// Call it before <see cref="Classify"/>. The cache starts over when the track or <paramref name="looseMass"/>
+        /// changes.
+        /// </summary>
         public static void Prepare(float looseMass)
         {
             if (cacheTrack == TrackRuntime.Current && cacheLooseMass == looseMass) return;
@@ -39,7 +42,6 @@ namespace MHK.AI
             cacheLooseMass = looseMass;
         }
 
-        /// <summary>Kind of obstacle <paramref name="hit"/> is, <see cref="ObstacleKind.Plain"/> when it is not in the way.</summary>
         public static ObstacleKind Classify(in RaycastHit hit)
         {
             var collider = hit.collider;
@@ -57,7 +59,6 @@ namespace MHK.AI
             };
         }
 
-        /// <summary>The collider belongs to a wall surface.</summary>
         public static bool IsWall(Collider collider)
         {
             var surface = TrackSurface.Of(collider);

@@ -13,16 +13,12 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// Builds a track scene from an export track folder (work/EXPORT_CONTRACT.md: track.json plus .glb models) in the
-    /// <see cref="TrackSceneLayout"/> ('Shared' with 'Track' holding the standard groups of the built-in tracks and
-    /// 'Environment' with lighting and sky dome), then writes its <see cref="MHK.Modding.TrackDefinition"/>.
-    /// </summary>
+    /// <summary>Builds a track scene and its definition from an exported track.</summary>
     public static class TrackImporter
     {
         const int NonGroundLayers = Physics.IgnoreRaycastLayer | GameLayers.UIMask | GameLayers.KartAndItemMask | 1 << GameLayers.Hidden;
 
-        /// <summary>Imports the track in <paramref name="dir"/> into the settings' pack, replacing an earlier import.</summary>
+        /// <summary>Replaces an earlier import of the same track.</summary>
         public static void Import(string dir, ExportImportSettings s)
         {
             var c = new TrackImportContext(dir, s);

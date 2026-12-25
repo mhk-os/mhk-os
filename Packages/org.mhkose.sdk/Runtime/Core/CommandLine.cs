@@ -3,12 +3,12 @@ using System.Globalization;
 
 namespace MHK.Core
 {
-    /// <summary>Command-line options of the player (<c>-name value</c>). Numbers parse with the invariant culture.</summary>
+    /// <summary>Reads the command-line options of the game.</summary>
     public static class CommandLine
     {
         public static bool Has(string name) => Array.IndexOf(Environment.GetCommandLineArgs(), name) >= 0;
 
-        /// <summary>The argument following <paramref name="name"/>, or null.</summary>
+        /// <summary>The argument after the option, or null.</summary>
         public static string Value(string name)
         {
             var args = Environment.GetCommandLineArgs();

@@ -9,22 +9,14 @@ using UnityEngine;
 
 namespace MHK.Achievements
 {
-    /// <summary>
-    /// The achievements of the loaded content (<see cref="AchievementDefinition"/>) and the player's progress
-    /// (<see cref="AchievementStats"/>), kept in achievements.json: this device's totals, the progress no account has
-    /// received yet and the packs of achievement parts seen. While an account is logged in and its totals are loaded
-    /// (<see cref="Synced"/>), progress is the account's; otherwise this device's. Unlocks are never taken back: one
-    /// unlocked here or by an account logged in here stays unlocked on this device. Main thread only.
-    /// </summary>
+    /// <summary>Tracks the player's achievements and stats. Only use it on the main thread.</summary>
     public static partial class Achievements
     {
         public const string File = "achievements.json";
-        // Quiet time after a change before the file is written and the account synced (never during a race).
         const float CommitDelaySeconds = 3f;
 
-        /// <summary>Progress, unlocks, the account sync or the player shares changed.</summary>
+        /// <summary>Raised when anything a menu shows about achievements has changed.</summary>
         public static event Action Changed;
-        /// <summary>An achievement was just unlocked (main thread).</summary>
         public static event Action<AchievementView> Unlocked;
 
         [AutoStaticsCleanup] static StatBook local;
@@ -40,10 +32,7 @@ namespace MHK.Achievements
         [AutoStaticsCleanup] static bool committing;
         [AutoStaticsCleanup] static float commitAt;
 
-        /// <summary>
-        /// The achievements whose required packs (and the packs of their parts) are all loaded, by order then title.
-        /// Secret ones are listed without their description until unlocked.
-        /// </summary>
+        /// <summary>Achievements whose packs are all loaded, in list order.</summary>
         public static IReadOnlyList<AchievementView> Visible
         {
             get
@@ -65,10 +54,7 @@ namespace MHK.Achievements
             }
         }
 
-        /// <summary>
-        /// Whether the achievement <paramref name="id"/> is unlocked on this device. An unlock stays true while the
-        /// achievement's packs are not loaded (what cosmetics unlocked by it check).
-        /// </summary>
+        /// <summary>Stays true when the achievement's pack is removed.</summary>
         public static bool IsUnlocked(string id)
         {
             if (string.IsNullOrEmpty(id)) return false;
@@ -77,7 +63,7 @@ namespace MHK.Achievements
             return local.unlocked.ContainsKey(id);
         }
 
-        /// <summary>The visible achievement <paramref name="id"/>, null when it is not loaded or its packs are missing.</summary>
+        /// <summary>Null when the achievement isn't visible.</summary>
         public static AchievementView Find(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
@@ -86,32 +72,26 @@ namespace MHK.Achievements
             return null;
         }
 
-        /// <summary>An account is logged in and its totals are loaded: progress shown is the account's.</summary>
+        /// <summary>True while the progress shown comes from the player's account.</summary>
         public static bool Synced => account != null;
 
-        /// <summary>
-        /// The counter <paramref name="stat"/> as achievements count it: the logged-in account's total with what it has
-        /// not received yet once <see cref="Synced"/>, otherwise this device's total.
-        /// </summary>
+        /// <summary>The account's total once synced, otherwise this device's.</summary>
         public static long Counter(string stat)
         {
             EnsureLoaded();
             return CounterOf(stat);
         }
 
-        /// <summary>Asks the server how many players unlocked the visible achievements; the views update (<see cref="Changed"/>).</summary>
+        /// <summary>Asks the server how many players have each achievement. An empty list requests all of them.</summary>
         public static void RefreshShares()
         {
             var ids = new List<string>();
             foreach (var v in Visible) ids.Add(v.Id);
-            // More than one request may name: ask for every achievement instead.
             if (ids.Count > AchievementSharesRequest.MaxIds) ids.Clear();
             OnlineAchievements.FetchShares(ids);
         }
 
         static ContentRegistry Content => GameRoot.Instance != null ? GameRoot.Instance.Content : null;
-
-        // ---- Recording (AchievementStats) ----------------------------------------------------------------------------
 
         internal static void AddCounter(string stat, long delta)
         {
@@ -145,8 +125,6 @@ namespace MHK.Achievements
             ScheduleCommit();
         }
 
-        // ---- Account sync (OnlineAchievements) -----------------------------------------------------------------------
-
         internal static bool HasPending
         {
             get
@@ -156,7 +134,7 @@ namespace MHK.Achievements
             }
         }
 
-        /// <summary>The progress no account has received yet, within the limits of one request.</summary>
+        /// <summary>Progress to send to the account, cut to the size limits of one request.</summary>
         internal static SyncAchievementsRequest TakeBatch()
         {
             EnsureLoaded();
@@ -190,10 +168,7 @@ namespace MHK.Achievements
             return r;
         }
 
-        /// <summary>
-        /// The account has <paramref name="sent"/> (or refused it for good): it leaves the pending progress, what was
-        /// recorded meanwhile stays.
-        /// </summary>
+        /// <summary>Removes progress the server has handled. Anything recorded since then stays.</summary>
         internal static void Delivered(SyncAchievementsRequest sent)
         {
             EnsureLoaded();
@@ -216,10 +191,7 @@ namespace MHK.Achievements
             Save();
         }
 
-        /// <summary>
-        /// The logged-in account's totals (null = logged out or another account): progress shows them from now on and
-        /// their unlocks are kept on this device.
-        /// </summary>
+        /// <summary>Null when the player logs out. Unlocks from the account are also kept on the device.</summary>
         internal static void SetAccountTotals(AchievementTotals totals)
         {
             EnsureLoaded();
@@ -257,14 +229,11 @@ namespace MHK.Achievements
             Changed?.Invoke();
         }
 
-        // Before the first answer, and without players, the share is unknown.
         static float? Share(string id)
         {
             if (sharePlayers == 0) return null;
             return shareCounts.TryGetValue(id, out var n) ? Math.Min(n, sharePlayers) / (float)sharePlayers : 0f;
         }
-
-        // ---- Evaluation ----------------------------------------------------------------------------------------------
 
         static void Reevaluate()
         {
@@ -272,7 +241,6 @@ namespace MHK.Achievements
             if (EnsureViews()) Refresh();
         }
 
-        // Rebuilds the views when the content changed. False without content (no game running).
         static bool EnsureViews()
         {
             var content = Content;
@@ -334,8 +302,6 @@ namespace MHK.Achievements
             ScheduleCommit();
         }
 
-        // The required packs' content of the collected kind, the content of parts that collect their own pack's, and
-        // the items parts name.
         static HashSet<string> Items(ContentRegistry content, AchievementDefinition def, IReadOnlyList<AchievementPartDefinition> parts)
         {
             var items = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -364,11 +330,10 @@ namespace MHK.Achievements
                 if ((arenas ? track.HostsBattles : track.HostsRaces) && OwnedBy(track, pack)) items.Add(track.Id);
         }
 
-        // A mod that replaces a pack's content keeps its id, so the content still counts for that pack.
+        /// <summary>Content that a mod replaces keeps its id, so it still counts for the original pack.</summary>
         static bool OwnedBy(ContentDefinition def, string pack) =>
             string.Equals(def.OwnerPackId, pack, StringComparison.OrdinalIgnoreCase) || def.Id.StartsWith(pack + ".", StringComparison.OrdinalIgnoreCase);
 
-        // Updates every view from the progress in effect and unlocks what is reached.
         static void Refresh()
         {
             List<AchievementView> unlockedNow = null;
@@ -425,8 +390,6 @@ namespace MHK.Achievements
 
         static bool Collected(string stat, string item) => account != null ? account.Has(stat, item) || pending.Has(stat, item) : local.Has(stat, item);
 
-        // ---- Storage -------------------------------------------------------------------------------------------------
-
         static void EnsureLoaded()
         {
             if (local != null) return;
@@ -453,13 +416,11 @@ namespace MHK.Achievements
             JsonStore.Save(File, file);
         }
 
-        /// <summary>Writes achievements.json now when it has unsaved changes (the app may stop before the delayed write).</summary>
         internal static void SaveIfDirty()
         {
             if (dirty && local != null) Save();
         }
 
-        // Writes the file and syncs the account once nothing changed for a moment and no race runs.
         static void ScheduleCommit()
         {
             commitAt = Time.realtimeSinceStartup + CommitDelaySeconds;
@@ -475,7 +436,6 @@ namespace MHK.Achievements
             }
             catch (OperationCanceledException)
             {
-                // Play mode ended or the game quits: Application.quitting saved.
                 return;
             }
             finally

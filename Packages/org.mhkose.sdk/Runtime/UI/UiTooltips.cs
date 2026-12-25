@@ -4,9 +4,7 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Shows the <see cref="VisualElement.tooltip"/> of hovered elements (disabled ones included) and, after a longer
-    /// delay, of the keyboard or gamepad focus, in a themed bubble (<c>.mhk-tooltip</c>) kept inside the screen. A shown
-    /// bubble follows later changes of its tooltip (texts loaded on hover).
+    /// Shows tooltips for hovered elements, and after a longer delay for the element with keyboard or gamepad focus.
     /// </summary>
     public sealed class UiTooltips
     {
@@ -24,7 +22,6 @@ namespace MHK.UI
         VisualElement owner;
         VisualElement hovered;
 
-        /// <summary>Screen root the tooltips of whose descendants this presenter shows.</summary>
         public VisualElement Root => root;
 
         public UiTooltips(VisualElement root)
@@ -46,7 +43,6 @@ namespace MHK.UI
             root.RegisterCallback<FocusOutEvent>(OnFocusOut, TrickleDown.TrickleDown);
         }
 
-        /// <summary>Hides the bubble and drops a pending one.</summary>
         public void Hide()
         {
             showLater.Pause();

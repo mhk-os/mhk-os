@@ -4,18 +4,20 @@ using UnityEngine;
 namespace MHK.Karts
 {
     /// <summary>
-    /// Vehicle parameters in the units of Moorhuhn Kart 2's <c>settings/karts/karts.txt</c> ("class Car"), field names
-    /// mirror the original keys. Original axes: x forward, y up, z right (KartPhysics maps them).
+    /// Weight, engine, tyres and steering of a kart. Positions and sizes use X for forward, Y for up and Z for right.
     /// </summary>
     [CreateAssetMenu(menuName = "MHK/Kart Physics Profile", fileName = "KartPhysics")]
     public class KartPhysicsProfile : ScriptableObject
     {
+        /// <summary>One point of the torque curve.</summary>
         [Serializable]
         public struct TorquePoint
         {
+            [Tooltip("Engine speed in rpm.")]
             public float rpm;
+            [Tooltip("Engine torque at this engine speed at full throttle, per kilogram of mass.")]
             public float torque;
-            [Tooltip("Engine braking factor at this rpm ('e braking N').")]
+            [Tooltip("How strongly the engine brakes at this engine speed without throttle.")]
             public float engineBraking;
         }
 
@@ -26,56 +28,67 @@ namespace MHK.Karts
         };
 
         [Header("Chassis")]
-        [Tooltip("'mass' (kg).")]
+        [Tooltip("Mass in kilograms.")]
         public float mass = 20f;
-        [Tooltip("'chassis size': half extents (x forward, y up, z side) in original axes.")]
+        [Tooltip("Half the length, height and width of the chassis box in metres.")]
         public Vector3 chassisSize = new(0.625f, 0.2f, 0.555f);
-        [Tooltip("'center of mass' in original axes.")]
+        [Tooltip("Centre of mass relative to the kart in metres.")]
         public Vector3 centerOfMass = new(0.05f, 0f, 0f);
-        [Tooltip("'chassis coll offset': centre of the chassis box in original axes.")]
+        [Tooltip("Centre of the chassis box relative to the kart in metres.")]
         public Vector3 chassisCollOffset = new(0.0875f, 0f, 0f);
 
         [Header("Wheels")]
-        [Tooltip("Front wheel contact sphere radius (m).")]
+        [Tooltip("Radius of the front wheels in metres.")]
         public float wheelsRadiusFront = 0.2f;
-        [Tooltip("Rear wheel contact sphere radius (m).")]
+        [Tooltip("Radius of the rear wheels in metres.")]
         public float wheelsRadiusRear = 0.2f;
-        [Tooltip("Front suspension spring stiffness per kg of mass.")]
+        [Tooltip("Stiffness of the front suspension per kilogram of mass.")]
         public float wheelsStiffnessFront = 20000f;
-        [Tooltip("Rear suspension spring stiffness per kg of mass.")]
+        [Tooltip("Stiffness of the rear suspension per kilogram of mass.")]
         public float wheelsStiffnessRear = 20000f;
-        [Tooltip("Front suspension damping per kg of mass.")]
+        [Tooltip("Damping of the front suspension per kilogram of mass.")]
         public float wheelsDampingFront = 200f;
-        [Tooltip("Rear suspension damping per kg of mass.")]
+        [Tooltip("Damping of the rear suspension per kilogram of mass.")]
         public float wheelsDampingRear = 200f;
-        [Tooltip("Front tyre side friction coefficient (μ × load).")]
+        [Tooltip("Sideways grip of the front tyres.")]
         public float lateralFrictionCoeffFront = 2.2f;
-        [Tooltip("Rear tyre side friction coefficient (μ × load).")]
+        [Tooltip("Sideways grip of the rear tyres. Less than at the front makes the rear slide out sooner.")]
         public float lateralFrictionCoeffRear = 2.2f;
-        [Tooltip("Front rolling friction coefficient: braking and traction limit.")]
+        [Tooltip("Grip of the front tyres when braking and accelerating.")]
         public float rollFrictionCoeffFront = 4.4f;
-        [Tooltip("Rear rolling friction coefficient: braking and traction limit.")]
+        [Tooltip("Grip of the rear tyres when braking and accelerating.")]
         public float rollFrictionCoeffRear = 2.2f;
-        [Tooltip("Front friction coefficient once the brake force exceeds maxBrakeFront (locked wheel).")]
+        [Tooltip("Braking grip of the front tyres once they lock.")]
         public float rollFrictionCoeffLockedFront = 1f;
-        [Tooltip("Rear friction coefficient once the brake force exceeds maxBrakeRear (locked wheel).")]
+        [Tooltip("Braking grip of the rear tyres once they lock.")]
         public float rollFrictionCoeffLockedRear = 0.5f;
-        [Tooltip("'wheels N coll offset' (0 = front left, 1 = front right, 2 = rear left, 3 = rear right).")]
+        [Tooltip("Wheel centres relative to the kart in metres, in the order front left, front right, rear left, rear right.")]
         public Vector3[] wheelCollOffsets = (Vector3[])DefaultWheelOffsets.Clone();
+        [Tooltip("Strength of the front brakes. 0 turns them off.")]
         public float brakeCoefficientFront = 1f;
+        [Tooltip("Strength of the rear brakes. 0 turns them off.")]
         public float brakeCoefficientRear = 1f;
+        [Tooltip("Braking force in newtons above which a front wheel locks.")]
         public float maxBrakeFront = 1f;
+        [Tooltip("Braking force in newtons above which a rear wheel locks.")]
         public float maxBrakeRear = 1f;
+        [Tooltip("Share of the engine torque that drives the front wheels. 0 means they are not driven.")]
         public float torqueCoefficientFront;
+        [Tooltip("Share of the engine torque that drives the rear wheels. 0 means they are not driven.")]
         public float torqueCoefficientRear = 1f;
 
         [Header("Gears")]
+        [Tooltip("Ratio of each forward gear, starting with the first. A higher ratio pulls harder and reaches a lower speed.")]
         public float[] gears = { 1f, 1f, 0.75f, 0.5f };
+        [Tooltip("Ratio of the reverse gear.")]
         public float gearReverse = 3f;
+        [Tooltip("Ratio applied on top of every gear. A higher value accelerates harder and lowers the top speed.")]
         public float diffRatio = 6f;
+        [Tooltip("Engine speed in rpm above which the kart shifts up.")]
         public float changeUpRpm = 4000f;
 
         [Header("Torque curve")]
+        [Tooltip("Engine torque at different engine speeds, sorted by rpm. The last point limits the top speed.")]
         public TorquePoint[] torqueCurve =
         {
             new() { rpm = 0, torque = 1.4f, engineBraking = 0f },
@@ -85,66 +98,52 @@ namespace MHK.Karts
         };
 
         [Header("Misc")]
-        [Tooltip("Steering wash-out: the wheel angle is divided by 1 + washout × |speed|^power.")]
+        [Tooltip("How much the front wheels turn less at speed. 0 keeps the full angle at any speed.")]
         public float steeringWashout = 0.03f;
-        [Tooltip("Speed exponent of the steering wash-out.")]
+        [Tooltip("How quickly Steering Washout grows with speed.")]
         public float steeringWashoutPower = 1.6f;
+        [Tooltip("Air resistance. It grows with the square of the speed.")]
         public float dragCoefficient;
+        [Tooltip("Force that presses the kart onto the ground. It grows with the square of the speed.")]
         public float downforceCoefficient = 0.5f;
-        [Tooltip("Degrees per second the steering wheel turns while steering.")]
+        [Tooltip("How fast the steering turns while a key is held, in degrees per second.")]
         public float steeringSpeed = 170f;
-        [Tooltip("Degrees per second the steering returns to centre when released.")]
+        [Tooltip("How fast the steering returns to the centre, in degrees per second.")]
         public float steeringRestSpeed = 600f;
-        [Tooltip("Full steering lock (deg). Also the steering command that sets the extra steering torque.")]
+        [Tooltip("Largest steering angle in degrees.")]
         public float maxSteeringAngle = 40f;
-        [Tooltip("Throttle ramp speed (1/s).")]
+        [Tooltip("How fast the throttle opens and closes. At 10 it takes a tenth of a second.")]
         public float accelerationSpeed = 10f;
-        [Tooltip("Brake ramp speed (1/s).")]
+        [Tooltip("How fast the brakes engage and release. At 10 it takes a tenth of a second.")]
         public float brakeSpeed = 100f;
-        [Tooltip("Share (0..1) of the four wheels' average load in each wheel's friction load, the rest is its own load.")]
+        [Tooltip("How evenly grip is shared between the wheels. At 0 each tyre grips by its own load, at 1 all tyres grip by the average load.")]
         public float frictionEqualizer = 0.8f;
-        [Tooltip("Body angular damping (1/s) while the angular velocity stays below angularVelCollisionLimit.")]
+        [Tooltip("How strongly rotation slows down while the kart turns slower than Angular Vel Collision Limit.")]
         public float angularVelDamping = 2f;
-        [Tooltip("Angular velocity (rad/s) from which angularVelCollisionDamping applies. The steering torque alone cannot " +
-                 "spin the kart much faster than this, which keeps MHK2's slides and spins slow.")]
+        [Tooltip("Rotation speed in radians per second from which Angular Vel Collision Damping applies.")]
         public float angularVelCollisionLimit = 2f;
-        [Tooltip("Body angular damping (1/s) at or above angularVelCollisionLimit.")]
+        [Tooltip("How strongly rotation slows down above that limit. It keeps spins slow.")]
         public float angularVelCollisionDamping = 12f;
-        [Tooltip("Yaw torque (N·m) per degree of steering command (not washed out) while the kart rolls forwards. At full " +
-                 "lock it is stronger than the rear grip on loose ground, which swings the rear out.")]
+        [Tooltip("Extra force that turns the kart for each degree of steering while it rolls forwards.")]
         public float extraSteeringTorque = 3f;
-        [Tooltip("Yaw torque (N·m) per degree of steering change in one physics step.")]
+        [Tooltip("Extra force that turns the kart when the steering changes, for each degree of change.")]
         public float extraSteeringTorqueImpulse;
+        [Tooltip("How strongly the kart is turned back upright when it tilts.")]
         public float uprightTorqueFactor = 100f;
 
-        [Header("Remake handling (not in karts.txt)")]
-        [Tooltip("0 = MHK2: rigid stick-slip side friction (no side slip until the limit μ × load, then free sliding). " +
-                 "Above 0 a softer remake tyre: the slip angle (deg) at which the side force reaches its limit on " +
-                 "gravel-like ground ('lat dir friction' 0.5), growing linearly with the slip below it. Each surface " +
-                 "scales it with its grip (TrackSurface.SlipAngleScaleFor: hard ground ×0.44, sand ×1.3, snow ×1.85).")]
+        [Header("More handling")]
+        [Tooltip("Angle in degrees a tyre can slip sideways on gravel before it reaches full grip. Other surfaces scale it. 0 gives rigid tyres that grip fully until they slide.")]
         [Min(0f)] public float lateralSlipAngle;
-        [Tooltip("How much the extra steering torque follows the side grip under the wheels (the surface's lateral " +
-                 "friction × grip effects, at most 1 per wheel, 0 for a wheel off the ground). 0 = MHK2: the full torque " +
-                 "on any ground, which swings the rear out on sand, grass and snow at a small steering input. 1 = the " +
-                 "torque shrinks with the grip, so loose ground turns as calmly as road, only with less cornering speed.")]
+        [Tooltip("How much Extra Steering Torque drops on slippery ground. At 0 it stays the same, which makes the rear slide out on sand, grass and snow.")]
         [Range(0f, 1f)] public float steeringTorqueGripFollow = 1f;
-        [Tooltip("Share of the gravity component along the ground that acts while the wheels touch it (uphill braking, " +
-                 "downhill pull, sliding down sideways). 1 = original physics, 0.25 keeps steep ramps drivable. Tracks can " +
-                 "override it (TrackDefinition.physics, MHK3: 0). The normal component and airborne gravity are unchanged.")]
+        [Tooltip("How strongly slopes pull on the kart while it is on the ground. 1 is real gravity and lower values make steep ramps easier. A track can override it.")]
         [Range(0f, 1f)] public float slopeGravityFactor = 0.25f;
-        [Tooltip("Rate (1/s) at which the forward speed above the kart's current top speed decays after a speed boost " +
-                 "(an effect with a max speed or acceleration multiplier above 1 or a forward impulse: turbo can, speed pad, " +
-                 "power start) while the wheels touch the ground. The excess shrinks to 37 % every 1/rate seconds. The top " +
-                 "speed is the end of the torque curve in top gear times the active max speed multipliers (at least 1), so " +
-                 "a running boost still reaches its speed and hits that lower it brake nothing extra. Overspeed without a " +
-                 "boost (downhill) is not braked. 2.5 = within 2 % of the normal top speed 0.7 to 1.5 s after a boost " +
-                 "ends. 0 = MHK2 (only linear damping, about 13 s after a turbo can).")]
+        [Tooltip("How quickly the kart drops back to its top speed after a boost. Higher values are faster, and at 0 it only slows down on its own.")]
         [Min(0f)] public float boostOverspeedDecay = 2.5f;
 
-        /// <summary>Default offset of wheel <paramref name="wheel"/> (0..3, see wheelCollOffsets), original axes.</summary>
+        /// <summary>Wheels are ordered front left, front right, rear left, rear right.</summary>
         public static Vector3 DefaultWheelOffset(int wheel) => DefaultWheelOffsets[wheel];
 
-        /// <summary>Linear interpolation of the torque curve at <paramref name="rpm"/>.</summary>
         public void EvaluateTorque(float rpm, out float torque, out float engineBraking)
         {
             var c = torqueCurve;

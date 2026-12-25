@@ -18,7 +18,9 @@ namespace MHK.Modding
         const int DefaultRateLimitMinutes = 10;
         const string ProjectUrl = "https://github.com/mhk-os/mhk-os";
 
-        [AutoStaticsCleanup] static DateTime rateLimitedUntil;
+        const string CoreQuota = "core";
+
+        [AutoStaticsCleanup] static readonly Dictionary<string, DateTime> rateLimitedUntil = new();
 
         internal static string ApiBase
         {
@@ -42,7 +44,6 @@ namespace MHK.Modding
             return r;
         }
 
-        // Cancelling aborts the request. progress runs once a frame while the request runs.
         static async Awaitable SendAsync(UnityWebRequest r, Action progress, CancellationToken ct)
         {
             var op = r.SendWebRequest();
@@ -65,23 +66,24 @@ namespace MHK.Modding
             ParseReleases(await FetchAsync($"{ApiBase}/repos/{repo}/releases?per_page={ReleasesPerPage}", cache, ct));
 
         /// <summary>
-        /// The body of the API answer at <paramref name="url"/>. A request costs one of the 60 per hour, an unchanged answer
-        /// comes back as 304 to the ETag of the last one, kept with its body in <paramref name="cache"/>.
+        /// The body of a GitHub API answer. An unchanged one comes from <paramref name="cache"/>. GitHub counts searches and
+        /// other requests separately, so each <paramref name="quota"/> has its own pause.
         /// </summary>
-        internal static async Awaitable<string> FetchAsync(string url, RepoCache cache, CancellationToken ct)
+        internal static async Awaitable<string> FetchAsync(string url, RepoCache cache, CancellationToken ct, string quota = CoreQuota)
         {
-            if (DateTime.UtcNow < rateLimitedUntil) throw RateLimited();
+            if (rateLimitedUntil.TryGetValue(quota, out var until) && DateTime.UtcNow < until) throw RateLimited(until);
             using var r = Request(url, true);
             var cached = !string.IsNullOrEmpty(cache.etag) && !string.IsNullOrEmpty(cache.body);
             if (cached) r.SetRequestHeader("If-None-Match", cache.etag);
             await SendAsync(r, null, ct);
             if (cached && r.responseCode == 304) return cache.body;
-            ThrowOnFailure(r);
+            ThrowOnFailure(r, quota);
             cache.etag = r.GetResponseHeader("ETag");
             cache.body = r.downloadHandler.text;
             return cache.body;
         }
 
+        /// <summary>Sorts by publication time, because GitHub can list older releases first.</summary>
         static GitHubRelease[] ParseReleases(string body)
         {
             try
@@ -89,7 +91,6 @@ namespace MHK.Modding
                 var list = JsonUtility.FromJson<ReleaseList>("{\"items\":" + body + "}");
                 if (list?.items != null)
                 {
-                    // GitHub can list older releases first. Its UTC publication timestamps sort chronologically as strings.
                     Array.Sort(list.items, static (a, b) => string.CompareOrdinal(b?.published_at, a?.published_at));
                     return list.items;
                 }
@@ -100,7 +101,6 @@ namespace MHK.Modding
             throw new SourceException(State.Error, "GitHub sent an unexpected answer.");
         }
 
-        // mod.json files are small and never change under their asset id: each is downloaded once.
         static async Awaitable<string> ManifestJsonAsync(GitHubAsset asset, RepoCache cache, CancellationToken ct)
         {
             var known = cache.manifests.Find(m => m.assetId == asset.id);
@@ -113,15 +113,15 @@ namespace MHK.Modding
             return json;
         }
 
-        static void ThrowOnFailure(UnityWebRequest r)
+        static void ThrowOnFailure(UnityWebRequest r, string quota = CoreQuota)
         {
             if (r.result == UnityWebRequest.Result.Success) return;
             if (r.result == UnityWebRequest.Result.ConnectionError) throw new SourceException(State.Offline, "No connection to GitHub.");
             var code = r.responseCode;
             if (code == 429 || (code == 403 && r.GetResponseHeader("X-RateLimit-Remaining") == "0"))
             {
-                rateLimitedUntil = RateLimitReset(r);
-                throw RateLimited();
+                rateLimitedUntil[quota] = RateLimitReset(r);
+                throw RateLimited(rateLimitedUntil[quota]);
             }
             if (code == 404) throw NotFound();
             if (code > 0) throw new SourceException(State.Error, Invariant($"GitHub answered HTTP {code}."));
@@ -139,8 +139,8 @@ namespace MHK.Modding
 
         static SourceException NotFound() => new(State.Error, "Not found on GitHub.");
 
-        static SourceException RateLimited() =>
-            new(State.Error, $"GitHub rate limit reached, checks work again at {rateLimitedUntil.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}.");
+        static SourceException RateLimited(DateTime until) =>
+            new(State.Error, $"GitHub rate limit reached, checks work again at {until.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)}.");
 
         [Serializable]
         sealed class ReleaseList
@@ -148,7 +148,7 @@ namespace MHK.Modding
             public GitHubRelease[] items;
         }
 
-        /// <summary>The fields of a GitHub release the game reads (JSON names of the GitHub API).</summary>
+        /// <summary>The parts of a GitHub release the game reads. The field names must match GitHub's JSON.</summary>
         [Serializable]
         internal sealed class GitHubRelease
         {
@@ -179,7 +179,7 @@ namespace MHK.Modding
             public string json;
         }
 
-        /// <summary>What the last check of a repository fetched: ETag and body of the API answer, mod.json files by asset id, pack texts.</summary>
+        /// <summary>What the last check of a repository downloaded, kept on disk so that unchanged data isn't loaded again.</summary>
         [Serializable]
         internal sealed class RepoCache
         {
@@ -217,7 +217,7 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>Reads "owner/name" from a GitHub link (https, .git, a trailing slash or deeper paths), <c>github.com/owner/name</c> or <c>owner/name</c>.</summary>
+        /// <summary>Reads the owner and name of a repository from a GitHub link or from text like owner/name.</summary>
         internal static class RepoLink
         {
             static readonly Regex Owner = new("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$", RegexOptions.CultureInvariant);

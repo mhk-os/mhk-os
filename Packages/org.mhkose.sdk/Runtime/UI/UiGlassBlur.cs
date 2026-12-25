@@ -9,10 +9,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Blurred copy of the main camera's picture at a quarter of its size (<see cref="Texture"/>), rendered once per
-    /// frame by a render-graph pass after post-processing while glass plates are on screen (<see cref="Acquire"/>).
-    /// </summary>
+    /// <summary>Renders a small blurred copy of the camera picture while glass plates are on screen.</summary>
     public static partial class UiGlassBlur
     {
         const int DownLevels = 4;
@@ -29,13 +26,13 @@ namespace MHK.UI
         [AutoStaticsCleanup] static Camera dataCamera;
         [AutoStaticsCleanup] static UniversalAdditionalCameraData cameraData;
 
-        /// <summary>The blurred picture, null while no glass plate is on screen or the shader is missing.</summary>
+        /// <summary>Null while no plate is on screen or the shader is missing.</summary>
         public static RenderTexture Texture => texture;
 
-        /// <summary>Changes whenever <see cref="Texture"/> is replaced (window resized).</summary>
+        /// <summary>Changes whenever <see cref="Texture"/> is replaced.</summary>
         public static int Version => version;
 
-        /// <summary>A glass plate came on screen: blur from now on.</summary>
+        /// <summary>Call it when a plate comes on screen. Each call needs a matching <see cref="Release"/>.</summary>
         public static void Acquire()
         {
             if (users++ > 0) return;
@@ -47,7 +44,6 @@ namespace MHK.UI
             RenderPipelineManager.beginCameraRendering += OnBeginCamera;
         }
 
-        /// <summary>A glass plate left the screen: stop blurring when it was the last.</summary>
         public static void Release()
         {
             if (users <= 0 || --users > 0) return;
@@ -58,8 +54,6 @@ namespace MHK.UI
             pass = null;
         }
 
-        // Every base game camera that draws to the screen. Several of them overwrite the texture in rendering order, so the
-        // last (topmost) one wins.
         static void OnBeginCamera(ScriptableRenderContext context, Camera cam)
         {
             if (pass == null || cam.cameraType != CameraType.Game || cam.targetTexture != null || UiGlass.Lite) return;
@@ -101,7 +95,6 @@ namespace MHK.UI
             version++;
         }
 
-        // Halves the camera colour DownLevels times, then doubles it back up into the persistent quarter-size texture.
         sealed class Pass : ScriptableRenderPass
         {
             static readonly string[] LevelNames = { "_UiGlass1", "_UiGlass2", "_UiGlass3", "_UiGlass4" };
@@ -111,10 +104,11 @@ namespace MHK.UI
 
             public RTHandle Target { get; set; }
 
+            /// <summary>Runs one step after post-processing so the blur includes the mirrored view.</summary>
             public Pass(Material material)
             {
                 this.material = material;
-                renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing + 1; // Sample the mirrored view too.
+                renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing + 1;
                 requiresIntermediateTexture = true;
             }
 

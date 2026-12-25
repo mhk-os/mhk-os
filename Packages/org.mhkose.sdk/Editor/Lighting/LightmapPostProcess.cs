@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>After a bake: tiny unused colour lightmaps, single-channel shadowmasks and the memory report.</summary>
+    /// <summary>Makes the lightmaps smaller after a bake and measures their memory.</summary>
     internal static class LightmapPostProcess
     {
         const int Rgba16PerEacR = 4;
@@ -17,9 +17,8 @@ namespace MHK.Editor.Lighting
         const int BytesPerBlock4bpp = 8;
 
         /// <summary>
-        /// Rewrites the unused colour and directional lightmaps tiny, imports the shadowmasks single-channel when every
-        /// mixed light uses channel 0 and measures memory. Baked-indirect scenes keep their colour lightmaps at the
-        /// component's size cap. The probes' baked light stays (writing bakedProbes would clear their occlusion).
+        /// Shrinks the colour lightmaps and stores shadowmasks in one channel when the lights allow it. Light probes
+        /// must stay as they are, because writing them back would clear their shadow data.
         /// </summary>
         public static void Run(TrackBakeReport report, Scene scene)
         {
@@ -39,11 +38,8 @@ namespace MHK.Editor.Lighting
         }
 
         /// <summary>
-        /// MHK/Lit samples the colour and directional lightmaps only in baked-indirect scenes, but the lightmapper writes
-        /// them at full atlas size. Rewrites the file at <paramref name="path"/> downscaled to <paramref name="maxSize"/>
-        /// in place (same name and GUID, so the LightingData references stay valid) and imports it capped to that size.
-        /// Without a graphics device (batch mode with -nographics) the GPU downsample would write black pixels, so the
-        /// file is left at full size and an error is logged.
+        /// Rewrites the lightmap file in place at the given size, so the lighting data still finds it. Without a
+        /// graphics device the file keeps its size and an error is logged.
         /// </summary>
         public static void ShrinkUnusedLightmap(string path, int maxSize)
         {
@@ -60,7 +56,7 @@ namespace MHK.Editor.Lighting
                 Debug.LogError($"[Lighting] {path}: not shrunk, no graphics device (run without -nographics); the file stays at {width}x{height}.");
                 return;
             }
-            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path); // imported at maxSize already
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             var factor = (float)maxSize / Mathf.Max(width, height);
             var w = Mathf.Max(1, Mathf.RoundToInt(width * factor));
             var h = Mathf.Max(1, Mathf.RoundToInt(height * factor));

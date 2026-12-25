@@ -6,25 +6,26 @@ using UnityEngine.Serialization;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Drops a held item with its held item animation (MHK Extra Nagelbrett-Action, PUNB_01): the model starts where the held
-    /// visual was and plays where it was released. It ends lying on the ground where the clip's last frame puts it, then
-    /// enables <see cref="activateOnLanding"/> (e.g. a <see cref="HazardTrap"/>). The root moves to the resting spot.
+    /// Drops the held item onto the ground with an animation. Add a <see cref="HazardTrap"/> to give it an effect once it
+    /// lies there.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Held Item Drop Powerup")]
     public class HeldItemDropPowerup : PowerupBehaviour
     {
         const float GroundProbeUp = 2f;
         const float GroundProbeDown = 6f;
 
+        [Tooltip("The item's model, a child with a Held Item Animation. The last frame of its clip is the pose on the ground.")]
         [SerializeField, FormerlySerializedAs("addOn")] HeldItemAnimation model;
-        [Tooltip("Clip time at which the item lies on the ground (s). The hazard becomes active then.")]
+        [Tooltip("Time in seconds in the animation at which the item lies on the ground and becomes active.")]
         [SerializeField] float landTime = 0.5f;
-        [Tooltip("Size on the ground relative to the held model (1 = as held). The item grows to it while it drops, " +
-                 "about its resting point. Hazard radii are set separately.")]
+        [Tooltip("Size on the ground compared to the held item. The item grows or shrinks to it while it drops.")]
         [SerializeField, Min(0.01f)] float restScale = 1f;
+        [Tooltip("Layers the item can lie on.")]
         [SerializeField] LayerMask groundMask = ~0;
-        [Tooltip("Disabled until landing, then enabled.")]
+        [Tooltip("Components that are turned off until the item lies on the ground, such as its Hazard Trap.")]
         [SerializeField] Behaviour[] activateOnLanding;
-        [Tooltip("One-shot when the item comes to lie on the ground (landTime).")]
+        [Tooltip("Played when the item lands.")]
         [SerializeField] AudioClip landSound;
 
         float t;
@@ -51,7 +52,6 @@ namespace MHK.Powerups
             SnapToGround(ground, turn * yaw, ground + turn * (modelPosition - rest), turn * modelRotation);
         }
 
-        // Bottom centre of the renderers in the clip's last frame, on the original's flat ground.
         Vector3 RestPointOfLastFrame(Vector3 fallback)
         {
             model.Sample(model.Length);
@@ -60,7 +60,6 @@ namespace MHK.Powerups
             return rest;
         }
 
-        // Moves and tilts the whole drop onto the real ground below the rest point.
         void SnapToGround(Vector3 rest, Quaternion yaw, Vector3 modelPosition, Quaternion modelRotation)
         {
             var ground = rest;
@@ -91,14 +90,12 @@ namespace MHK.Powerups
             PlaySfx(landSound, transform.position);
         }
 
-        // The drop animation is drawn at the frame's time between steps.
         void Update()
         {
             if (model == null || t > model.Length + Time.fixedDeltaTime) return;
             model.Sample(Mathf.Min(t + PoseInterpolation.StepShare * Time.fixedDeltaTime, model.Length));
         }
 
-        // Skinned renderers only update their bounds when skinned for rendering, so they are measured from a baked copy.
         static bool PoseBounds(GameObject root, out Bounds bounds)
         {
             bounds = default;
@@ -113,7 +110,7 @@ namespace MHK.Powerups
                     if (r is SkinnedMeshRenderer skin && skin.sharedMesh != null)
                     {
                         if (baked == null) baked = new Mesh();
-                        skin.BakeMesh(baked); // unscaled renderer space: localToWorldMatrix adds the transform's scale
+                        skin.BakeMesh(baked);
                         baked.GetVertices(vertices);
                         var m = skin.transform.localToWorldMatrix;
                         foreach (var v in vertices) Encapsulate(ref bounds, ref any, m.MultiplyPoint3x4(v));

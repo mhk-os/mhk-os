@@ -4,12 +4,11 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>A row of chips (Templates/Chip.uxml) with exactly one <c>.selected</c>. Picking one moves the selection.</summary>
+    /// <summary>A row of chips with one selected.</summary>
     public static class ChipGroup
     {
         /// <summary>
-        /// Replaces the children of <paramref name="container"/> with one chip per label, selects the chip at
-        /// <paramref name="selected"/> and calls <paramref name="onPick"/> with the index of a clicked chip.
+        /// Replaces the chips in <paramref name="container"/>. <paramref name="onPick"/> gets the index of the clicked chip.
         /// </summary>
         public static void Fill(VisualElement container, VisualTreeAsset template, IReadOnlyList<string> labels, int selected, Action<int> onPick)
         {

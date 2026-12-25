@@ -9,22 +9,21 @@ using UnityEngine;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// Command-line mod build for CI: <c>-executeMethod MHK.Editor.Modding.ModBuildCli.Build -mhkPacks &lt;pack asset
-    /// paths&gt; -mhkOut &lt;folder&gt; [-mhkLoose true|false] [-mhkCommit &lt;sha&gt;] [-mhkSdkCommit &lt;sha&gt;]</c> (with
-    /// <c>-batchmode -quit -buildTarget</c>). Builds for the active build target into &lt;folder&gt;/&lt;target&gt;/&lt;packid&gt;/
-    /// (loose by default on desktop targets) and exits with a non-zero code on failure. The commits default to the git
-    /// checkouts of the project and the SDK, which git in a CI container may refuse to read.
+    /// Builds mods from the command line for the active platform, with <c>-executeMethod
+    /// MHK.Editor.Modding.ModBuildCli.Build -mhkPacks &lt;pack asset paths&gt; -mhkOut &lt;folder&gt;</c>. In batch
+    /// mode it exits with a non-zero code on failure.
     /// </summary>
     public static class ModBuildCli
     {
         public const string PacksOption = "-mhkPacks";
         public const string OutOption = "-mhkOut";
-        /// <summary>Command-line option: "false" bundles the textures and sounds also on desktop targets.</summary>
+        /// <summary>
+        /// Command-line option. "false" puts textures and sounds into the bundles on desktop platforms too.
+        /// </summary>
         public const string LooseOption = "-mhkLoose";
         const string DefaultOut = "Builds/Mods";
         const int FailureExitCode = 1;
 
-        /// <summary>The <c>-executeMethod</c> entry: reads the options, builds and exits (batch mode only, else it only logs the result).</summary>
         public static void Build()
         {
             var ok = false;
@@ -45,9 +44,8 @@ namespace MHK.Editor.Modding
         }
 
         /// <summary>
-        /// Builds the packs at <paramref name="packPaths"/> (asset paths, entries may hold several joined by ',' or ';') for
-        /// the active build target into <paramref name="outRoot"/>/&lt;target&gt;/&lt;packid&gt;/, stamped with <paramref name="commit"/>
-        /// and <paramref name="sdkCommit"/> (null: from git), <paramref name="loose"/> on desktop targets. Returns the output folder, null on failure.
+        /// Builds the packs and returns the output folder, or null on failure. An entry can hold several paths
+        /// separated by commas or semicolons. Commits that are null are read from git.
         /// </summary>
         public static string Run(IEnumerable<string> packPaths, string outRoot, string commit = null, string sdkCommit = null, bool loose = true)
         {
@@ -72,7 +70,6 @@ namespace MHK.Editor.Modding
             return ModBundleBuilder.Build(packs, target, Path.Combine(outRoot, target.ToString()), commit, sdkCommit, loose);
         }
 
-        // The arguments after an option up to the next option (one starting with '-').
         static IEnumerable<string> OptionValues(string[] args, string option)
         {
             var i = Array.IndexOf(args, option);

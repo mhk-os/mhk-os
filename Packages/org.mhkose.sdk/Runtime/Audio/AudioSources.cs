@@ -2,13 +2,10 @@ using UnityEngine;
 
 namespace MHK.Audio
 {
-    /// <summary>Factory for the code-created AudioSources, the one place that sets up how a sound is heard.</summary>
+    /// <summary>Creates every audio source made in code.</summary>
     public static class AudioSources
     {
-        /// <summary>
-        /// Adds a 3D source to <paramref name="host"/>: full volume within <paramref name="minDistance"/>, linear fade to
-        /// silence at <paramref name="maxDistance"/>, not playing on awake.
-        /// </summary>
+        /// <summary>Fades from full volume at the first distance to silence at the second, in metres.</summary>
         public static AudioSource Create3D(GameObject host, bool loop, float minDistance, float maxDistance)
         {
             var s = host.AddComponent<AudioSource>();
@@ -21,7 +18,6 @@ namespace MHK.Audio
             return s;
         }
 
-        /// <summary>Adds a 2D source (music, UI) to <paramref name="host"/>, not playing on awake.</summary>
         public static AudioSource Create2D(GameObject host, bool loop)
         {
             var s = host.AddComponent<AudioSource>();

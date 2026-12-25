@@ -3,27 +3,26 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
-    /// <summary>A championship: an ordered list of tracks, each raced in the variant the cup sets for it.</summary>
+    /// <summary>A championship made of several tracks that are raced one after another.</summary>
     [CreateAssetMenu(menuName = "MHK/Content/Cup", fileName = "Cup")]
     public class CupDefinition : ContentDefinition
     {
+        [Tooltip("Tracks of the cup in race order.")]
         public List<TrackDefinition> tracks = new();
-        [Tooltip("Variant key of each race, same order as tracks: option ids joined by '+' (e.g. core.clear or " +
-                 "core.reverse+core.night). Empty or missing races the track's default variant.")]
+        [Tooltip("Track options for each race, in the same order as Tracks. Join several option ids with +, for example " +
+                 "core.reverse+core.night. Leave an entry empty for the track's defaults.")]
         public List<string> variants = new();
-        [Tooltip("Laps per race in this cup (0 = use track default).")]
+        [Tooltip("Laps in every race of the cup. 0 uses the default of each track.")]
         public int lapsOverride;
-        [Tooltip("Sort key in menus.")]
+        [Tooltip("Position in menus. Cups with lower numbers come first.")]
         public int order;
 
-        /// <summary>The variant key set for race <paramref name="index"/> (<see cref="variants"/>), "" when none is set.</summary>
+        /// <summary>The entry in <see cref="variants"/> for a race, or "" if there is none.</summary>
         public string VariantKeyAt(int index) => index >= 0 && index < variants.Count ? variants[index] ?? "" : "";
 
         /// <summary>
-        /// The variant race <paramref name="index"/> runs in: <see cref="VariantKeyAt"/> resolved on its track, else the
-        /// track's default (the key names an option the track does not offer, e.g. a mod with that option is missing). An
-        /// arena runs its circuit course (<see cref="TrackVariantSet.ForMode"/>). Null for a missing track or a track
-        /// without a variant set.
+        /// The variant a race runs in. Falls back to the track's default if the key names an option that isn't loaded.
+        /// Null if the track is missing.
         /// </summary>
         public TrackVariant VariantAt(int index)
         {

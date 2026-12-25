@@ -3,31 +3,27 @@ using UnityEngine;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// One-shot track sound on a fixed cycle of the <see cref="RaceClock"/> (TINcan's musket shot and lightning): plays
-    /// whenever the race time modulo <see cref="period"/> enters the window (<see cref="windowStart"/>,
-    /// <see cref="windowEnd"/>), in step with the track's <see cref="PropAnimator"/>s, which run on the same clock.
-    /// </summary>
+    /// <summary>Plays a sound at the same point of a repeating cycle. It follows the race clock, so it stays in step with Prop Animators.</summary>
+    [AddComponentMenu("MHK/Track/Track Event Sound")]
     public class TrackEventSound : MonoBehaviour
     {
-        [Tooltip("One-shot clip.")]
+        [Tooltip("Sound to play.")]
         public AudioClip clip;
-        [Tooltip("Optional event clock shared with this sound's prop.")]
+        [Tooltip("Track event that the cycle starts with. Put this component on an object the event switches on. If empty, the cycle starts with the race.")]
         public TrackEvent startEvent;
-        [Tooltip("Cycle length (s).")]
+        [Tooltip("Length of the cycle in seconds.")]
         [Min(0.01f)] public float period = 1f;
-        [Tooltip("The sound starts when the cycle time passes this (s).")]
+        [Tooltip("Seconds into the cycle at which the sound plays.")]
         public float windowStart;
-        [Tooltip("End of the trigger window within the cycle (s).")]
+        [Tooltip("Seconds into the cycle after which the sound no longer starts. Must be greater than Window Start.")]
         public float windowEnd = 0.1f;
-        [Tooltip("The sound's own level.")]
+        [Tooltip("Volume of the sound.")]
         [Range(0f, 1f)] public float volume = 1f;
         [Tooltip("How far the sound carries.")]
         public SoundRange range = new();
 
         bool inside;
 
-        // Loading inside the window does not fire: the shot belongs to the window's start.
         void OnEnable() => inside = true;
 
         void Update()

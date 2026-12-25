@@ -3,13 +3,12 @@ using System.Collections.Generic;
 
 namespace MHK.Modding
 {
-    /// <summary>
-    /// Mod load order, first = highest priority (its definitions replace those with the same id of the mods below). A
-    /// saved order (UserSettings.modOrder) keeps its mods' places, mods it does not list go by <see cref="ContentPack.loadOrder"/>.
-    /// </summary>
+    /// <summary>Works out the load order of mods. The first mod has the highest priority.</summary>
     public static class ModOrder
     {
-        /// <summary><paramref name="packs"/> in priority order following <paramref name="saved"/> (pack ids, first = highest).</summary>
+        /// <summary>
+        /// Sorts packs by the saved list of ids. Packs that aren't in it are placed by <see cref="ContentPack.loadOrder"/>.
+        /// </summary>
         public static List<ContentPack> Sort(IReadOnlyList<ContentPack> packs, IReadOnlyList<string> saved)
         {
             var result = new List<ContentPack>(packs.Count);
@@ -28,9 +27,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// The order to save after the player moved an entry: the shown ids <paramref name="shownIds"/> (already reordered),
-        /// then the ids of <paramref name="saved"/> not shown now (mods or asset packs not installed keep a place for when
-        /// they come back). Used for mods and asset packs alike.
+        /// The list to save after the player reorders mods or asset packs. Saved ids that aren't installed now are kept at
+        /// the end.
         /// </summary>
         public static List<string> ToSave(IReadOnlyList<string> shownIds, IReadOnlyList<string> saved)
         {
@@ -48,7 +46,6 @@ namespace MHK.Modding
             return false;
         }
 
-        // Higher loadOrder first, the pack id breaks ties so the order never depends on file names.
         static int ByDefaultOrder(ContentPack a, ContentPack b)
         {
             var c = b.loadOrder.CompareTo(a.loadOrder);

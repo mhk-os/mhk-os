@@ -13,9 +13,8 @@ namespace MHK.Editor.Tracks
         public static readonly Color RoadEdge = new(1f, 0.45f, 0f);
         public static readonly Color RoadFill = new(1f, 0.45f, 0f, 0.18f);
         public static readonly Color WidthHandle = new(1f, 0.45f, 0f);
-        /// <summary>Colour multiplier for whatever scene geometry hides: drawn darker and fainter instead of not at all.</summary>
+        /// <summary>Colour factor for parts of the line behind scene geometry.</summary>
         public static readonly Color Occluded = new(0.5f, 0.5f, 0.5f, 0.4f);
-        // Line widths in points (scaled to pixels on high-DPI screens).
         public const float OtherLineWidth = 2f;
         public const float LineWidth = 3f;
         public const float EdgeWidth = 4f;
@@ -27,7 +26,10 @@ namespace MHK.Editor.Tracks
         public const float SelectedLabelHeight = 2.5f;
         public const int IndexLabelStride = 10;
         public const float NodeSize = 0.06f;
-        /// <summary>Lines, fill and handles float this many handle sizes (a few pixels) above the road they lie on, so the depth test doesn't half-bury them.</summary>
+        /// <summary>
+        /// Height of the lines above the road relative to the handle size, which keeps them from sinking into the
+        /// surface.
+        /// </summary>
         public const float SurfaceLift = 0.06f;
         public const float WidthHandleSize = 0.12f;
         public const float InsertButtonSize = 0.05f;
@@ -36,7 +38,10 @@ namespace MHK.Editor.Tracks
         public const float SideTangentWindow = 3f;
     }
 
-    /// <summary>Scene-view tool for racing lines: select nodes, move them, drag the road width, insert and delete nodes.</summary>
+    /// <summary>
+    /// Scene view tool for editing a racing line. Click a node to select it, then drag it to move it or drag its side
+    /// handle to change the road width.
+    /// </summary>
     [EditorTool("Edit Racing Line", typeof(TrackPath))]
     sealed class TrackPathTool : EditorTool
     {
@@ -76,12 +81,10 @@ namespace MHK.Editor.Tracks
         static void InvalidateIfMoved(TrackPath path)
         {
             if (!path.transform.hasChanged) return;
-            // The track was moved, rotated or scaled: the baked world-space nodes are stale.
             TrackPathUndo.Invalidate(path);
             path.transform.hasChanged = false;
         }
 
-        // Everything twice: first the parts scene geometry hides, darkened, then the visible parts on top.
         void DrawTrack(TrackPath path)
         {
             CollectOtherLines(path);
@@ -102,20 +105,17 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        /// <summary>Sets the depth test of one drawing pass and returns its colour multiplier.</summary>
         static Color DepthPass(bool occluded)
         {
             Handles.zTest = occluded ? CompareFunction.Greater : CompareFunction.LessEqual;
             return occluded ? TrackPathHandleStyle.Occluded : Color.white;
         }
 
-        // A solid texture: the default anti-aliasing one fades out half the width and draws at 75 % alpha.
         static void PolyLine(float widthPoints, params Vector3[] points) =>
             Handles.DrawAAPolyLine(Texture2D.whiteTexture, widthPoints * EditorGUIUtility.pixelsPerPoint, points);
 
         /// <summary>
-        /// Repaint: draws the hidden part of an interactive handle's cap darkened. Then sets the depth test for the
-        /// visible part, which the handle itself draws.
+        /// Draws the hidden part of a handle in a darker colour. The handle draws its visible part itself.
         /// </summary>
         static void OccludedCap(Handles.CapFunction cap, Vector3 position, Quaternion rotation, float size)
         {
@@ -198,7 +198,6 @@ namespace MHK.Editor.Tracks
             var size = HandleUtility.GetHandleSize(p) * TrackPathHandleStyle.NodeSize;
             p = Lift(p);
             Handles.color = isSelected ? Color.red : flags != TrackNodeFlags.None ? Color.white : path.closed ? Color.yellow : Color.cyan;
-            // Nodes ignore depth: always visible and clickable, also behind scene geometry.
             Handles.zTest = CompareFunction.Always;
             return Handles.Button(p, Quaternion.identity, size, size * TrackPathHandleStyle.PickSizeFactor, Handles.DotHandleCap);
         }
@@ -209,7 +208,6 @@ namespace MHK.Editor.Tracks
             var node = path.Nodes[index];
             if (Event.current.type == EventType.Repaint)
                 Handles.Label(world + Vector3.up * TrackPathHandleStyle.SelectedLabelHeight, $"Node {index}  ({path.GetNodeDistance(index):0} m)");
-            // Move and width handles ignore depth: always visible and grabbable, also behind scene geometry.
             Handles.zTest = CompareFunction.Always;
             PositionHandle(path, index, world, node);
             WidthHandle(path, index, world, node);
@@ -234,7 +232,6 @@ namespace MHK.Editor.Tracks
             EditorGUI.BeginChangeCheck();
             var dragged = Handles.Slider(edge, side, size, Handles.CubeHandleCap, 0f);
             if (!EditorGUI.EndChangeCheck()) return;
-            // The lift is vertical, the side horizontal: it doesn't count towards the width.
             node.width = Mathf.Max(TrackPathHandleStyle.MinDraggedWidth, 2f * Mathf.Abs(Vector3.Dot(dragged - world, side)));
             TrackPathNodes.Edit(path, "Change road width", p => p.SetNode(index, node));
         }

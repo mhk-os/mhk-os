@@ -17,7 +17,6 @@ namespace MHK.UI
             notice.Show(icon, item.Icon != null ? item.Icon : unknownItemIcon, other.DisplayName);
         }
 
-        // A blast can catch several opponents in one tick. Give each a turn without delaying hits in the other direction.
         sealed class HitNotice
         {
             const float Duration = 2.5f, BurstDuration = 0.8f;

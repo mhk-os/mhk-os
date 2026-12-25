@@ -3,22 +3,18 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// MHK2 crash classification (work/mhk2/physics.md §10): the velocity change of a kart's collision in original m/s
-    /// against 10 / 5 / 7 / 5 m/s for front / left / back / right. Shared by the crash sound and the collide animations.
-    /// </summary>
+    /// <summary>How hard and on which side a kart was hit in a collision.</summary>
     public readonly struct KartImpact
     {
-        /// <summary>Seconds a kart ignores further impacts after one counted.</summary>
+        /// <summary>Seconds after an impact in which further ones are ignored.</summary>
         public const float CooldownSeconds = 0.2f;
         const float ScratchShare = 0.75f;
         const float FrontThreshold = 10f, BackThreshold = 7f, SideThreshold = 5f;
 
-        /// <summary>Velocity change of the hit in original MHK2 m/s.</summary>
+        /// <summary>Change of speed in metres per second, without the speed scale of the engine class.</summary>
         public readonly float deltaV;
-        /// <summary>Hit side: CollideFront, CollideBack, CollideLeft or CollideRight.</summary>
+        /// <summary>The collision animation for the side that was hit.</summary>
         public readonly CharacterAnimRole side;
-        /// <summary>The first contact of the collision.</summary>
         public readonly ContactPoint contact;
         readonly float threshold;
 
@@ -30,13 +26,10 @@ namespace MHK.Karts
             this.contact = contact;
         }
 
-        /// <summary>Between 0.75× and 1× of the side's threshold: a scratch (shake) instead of a crash.</summary>
+        /// <summary>A light hit that shakes the driver without counting as a crash.</summary>
         public bool IsScratch => deltaV < threshold;
 
-        /// <summary>
-        /// Classifies <paramref name="c"/> on <paramref name="kart"/>. False when it has no contact or is too soft to
-        /// count (below 0.75× of the hit side's threshold).
-        /// </summary>
+        /// <summary>Returns false when the hit is too soft to count.</summary>
         public static bool TryClassify(Kart kart, Collision c, out KartImpact impact)
         {
             impact = default;

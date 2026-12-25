@@ -3,15 +3,13 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// One way a track can vary (direction, time of day, weather): the axis that <see cref="TrackOptionDefinition"/>s choose
-    /// on. Which tracks offer which options comes from <see cref="TrackOverlayDefinition"/>s, so a mod adds a new modifier
-    /// with this definition, its options and overlays for the tracks it covers.
+    /// A setting that tracks can vary, such as the time of day. Add a Track Option for each choice and a Track Overlay for
+    /// each track that offers it.
     /// </summary>
     [CreateAssetMenu(menuName = "MHK/Content/Track Modifier", fileName = "TrackModifier")]
     public class TrackModifierDefinition : ContentDefinition
     {
-        [Tooltip("Sort key: menus list the modifiers in this order, variant keys name their options in it, and the overlays " +
-                 "of a variant apply in it (a weather overlay after a time-of-day one).")]
+        [Tooltip("Position in menus, lowest first. Overlay scenes are applied in the same order.")]
         public int order;
     }
 }

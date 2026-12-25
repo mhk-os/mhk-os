@@ -7,54 +7,53 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>One item box look: model, animation and placement (a <see cref="ContentPack.itemBoxLook"/> or a variant of <see cref="ItemBoxLook"/>).</summary>
+    /// <summary>The model of an item box and how it is placed and animated.</summary>
     [Serializable]
     public class ItemBoxAppearance
     {
-        [Tooltip("Model prefab: the box art, its glow and its light (centred on the box), placed like this game's track boxes relative to their root.")]
+        [Tooltip("Prefab with the box model and its glow or light.")]
         public GameObject model;
-        [Tooltip("Rotation around the world up axis (degrees per second). 0 = no animation.")]
+        [Tooltip("How fast the box spins, in degrees per second. 0 means it stands still.")]
         public float spinSpeed;
-        [Tooltip("Height of the box roots above the ground on this game's tracks. Boxes with a known heightAboveGround are moved to match.")]
+        [Tooltip("Height in metres above the ground at which item boxes are placed on this game's tracks.")]
         public float trackHeight;
-        [Tooltip("Size of the model (1 = as built). It scales around the ground below the box (trackHeight under the root), so the box stays clear of the ground and its gap to the ground scales with it.")]
+        [Tooltip("Size of the model. 1 is its normal size. The gap between the box and the ground scales with it.")]
         [Min(0.01f)] public float scale = 1f;
     }
 
     /// <summary>
-    /// Shows an item box model: the look of the current track's game (<see cref="ContentPack.itemBoxLook"/> of the pack
-    /// named by the track's source game), else one of the box's own <see cref="Variant"/>s. The model is a runtime child,
-    /// and the editor preview is never saved.
+    /// Shows the model of an item box to match the game the track comes from. Use it as the Visual of an
+    /// <see cref="ItemBox"/>, or on a fake item box.
     /// </summary>
     [ExecuteAlways]
+    [AddComponentMenu("MHK/Powerups/Item Box Look")]
     public partial class ItemBoxLook : MonoBehaviour
     {
+        /// <summary>A look for the tracks of certain packs.</summary>
         [Serializable]
         public class Variant : ItemBoxAppearance
         {
-            [Tooltip("Track source games (pack ids, e.g. tincan) that use this look when their pack has no item box look.")]
+            [Tooltip("Ids of the packs whose tracks use this look. A look set in the pack itself comes first if Use Pack Look is on.")]
             public string[] games = Array.Empty<string>();
         }
 
-        [Tooltip("Use the item box look of the current track's game when its pack has one. Off = always the box's own looks (e.g. special item boxes).")]
+        [Tooltip("Uses the item box look of the track's content pack if it has one. When off, only the Variants are used.")]
         [SerializeField] bool usePackLook = true;
-        [Tooltip("The box's own looks: the one listing the track's game, else the first one (the default look).")]
+        [Tooltip("Looks of this box. The one that lists the track's game is used, or the first one if none does.")]
         [SerializeField] Variant[] variants = Array.Empty<Variant>();
-        [Tooltip("Colour multiplied onto the model's materials (fake item boxes are slightly darker).")]
+        [Tooltip("Colour multiplied with the colours of the model. White leaves it unchanged.")]
         [SerializeField] Color tint = Color.white;
-        [Tooltip("Height of this object above the ground for boxes placed by code (fake item boxes), so they sit like the track's boxes. < 0 = track box, the model keeps its own height.")]
+        [Tooltip("Height in metres of this object above the ground. Set it on fake item boxes so that they float as high as " +
+                 "real ones. A negative value leaves the model where it is.")]
         [SerializeField] float heightAboveGround = -1f;
 
         static readonly int TintId = Shader.PropertyToID("_Tint");
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        // Shared tinted copies of the box materials: they keep the renderers SRP Batcher compatible (no property blocks).
+        /// <summary>Tinted copies shared by all boxes. Property blocks would break SRP batching.</summary>
         [NoAutoStaticsCleanup] static readonly Dictionary<(Material, Color), Material> tinted = new();
 
         GameObject instance;
         ItemBoxAppearance current;
-
-        /// <summary>The spawned model (null when no look has one).</summary>
-        public GameObject Model => instance;
 
         void OnEnable()
         {
@@ -63,7 +62,6 @@ namespace MHK.Powerups
 
         void OnDisable()
         {
-            // Collected boxes are hidden by deactivating this object: keep the model at runtime.
             if (!Application.isPlaying) Clear();
         }
 
@@ -143,7 +141,7 @@ namespace MHK.Powerups
             return copy;
         }
 
-        /// <summary>Destroys the shared tinted materials (content reload: no box uses them and their sources may be gone).</summary>
+        /// <summary>Destroys the shared tinted materials. Only call it when no box is left, as on a content reload.</summary>
         public static void ReleaseTints()
         {
             foreach (var copy in tinted.Values)
@@ -151,7 +149,7 @@ namespace MHK.Powerups
             tinted.Clear();
         }
 
-        /// <summary>The look shown on the current track: its game's pack look, else the matching or first variant (null without any).</summary>
+        /// <summary>The look for the current track. Null when neither the pack nor the box has one.</summary>
         public ItemBoxAppearance Resolve()
         {
             var game = TrackGame();
@@ -181,7 +179,6 @@ namespace MHK.Powerups
 #endif
         }
 
-        // Source game of the track being raced, or of the track whose scene holds this box.
         string TrackGame()
         {
             var race = Race.RaceManager.Current;

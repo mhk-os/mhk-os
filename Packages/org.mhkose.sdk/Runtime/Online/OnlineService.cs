@@ -7,23 +7,23 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>Where the control connection stands.</summary>
+    /// <summary>State of the connection to the server.</summary>
     public enum OnlineState
     {
-        /// <summary>No connection (never wanted, failed, or waiting to retry: <see cref="OnlineService.RetryIn"/>).</summary>
+        /// <summary>Not connected. A retry can be scheduled.</summary>
         Offline,
         Connecting,
-        /// <summary>Connected and greeted, no account logged in.</summary>
+        /// <summary>Connected, but no account is logged in.</summary>
         Connected,
         LoggedIn,
     }
 
-    /// <summary>Outcome of an account operation: the server's status and message, or no status when it never answered.</summary>
+    /// <summary>Outcome of an online operation.</summary>
     public readonly struct OnlineResult
     {
-        /// <summary>The server's answer, null when there was none (not connected, connection lost, timed out).</summary>
+        /// <summary>The server's status, null if it did not answer.</summary>
         public readonly Status? status;
-        /// <summary>For the player; empty on success.</summary>
+        /// <summary>Error message for the player, empty on success.</summary>
         public readonly string message;
 
         public OnlineResult(Status? status, string message)
@@ -38,7 +38,7 @@ namespace MHK.Online
         public static OnlineResult Failed(string message) => new(null, message);
     }
 
-    /// <summary>Outcome of an online operation with an answer: <see cref="value"/> is set when <see cref="Ok"/>.</summary>
+    /// <summary>Outcome of an online operation that returns a value. The value is only set on success.</summary>
     public readonly struct OnlineResult<T>
     {
         public readonly OnlineResult result;
@@ -56,28 +56,22 @@ namespace MHK.Online
     }
 
     /// <summary>
-    /// The game's link to the online server: the one place other code goes through. A component of <see cref="GameRoot"/>
-    /// with a static API (like the audio manager). It connects lazily (<see cref="Connect"/>: the Account screen, or a
-    /// stored session at start), greets the server, resumes the stored session of the endpoint, reconnects with backoff
-    /// (1, 2, 4, 8, 15, 30 s) and resumes again, and forgets a session the server revoked. Everything here runs on the
-    /// main thread; <see cref="Changed"/> fires on every visible change.
+    /// The game's connection to the online server. It logs in again with the stored session and reconnects by itself. Use it
+    /// only on the main thread.
     /// </summary>
     public sealed partial class OnlineService : MonoBehaviour
     {
         static readonly int[] BackoffSeconds = { 1, 2, 4, 8, 15, 30 };
         static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
-        /// <summary>Default wait for a response.</summary>
+        /// <summary>How long requests wait for a response by default.</summary>
         public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
         [AutoStaticsCleanup] static OnlineService instance;
 
-        /// <summary>State, account or connection message changed (main thread).</summary>
+        /// <summary>Raised when the state, the account or the last error changed.</summary>
         public static event Action Changed;
 
-        /// <summary>
-        /// A push other than Disconnect arrived (main thread): its type (<see cref="PushType"/>) and body. Handlers filter
-        /// by type and leave the reader of other types untouched.
-        /// </summary>
+        /// <summary>Raised with the type and body of a push. All handlers share the reader, so read only the types you handle.</summary>
         public static event Action<ushort, WireReader> PushReceived;
 
         OnlineConnection connection;
@@ -93,7 +87,6 @@ namespace MHK.Online
         string endpointError;
         StoredSessions store;
         int buildNumber;
-        // The player (Account screen) or a stored session wants a connection: lost ones are retried.
         bool wanted;
         int failures;
         float retryAt = -1f;
@@ -116,19 +109,16 @@ namespace MHK.Online
 
         public static OnlineState State => Instance != null ? instance.state : OnlineState.Offline;
 
-        /// <summary>Why the last connection or resume failed (for the player), null when nothing failed.</summary>
+        /// <summary>Message for the player about the last failed connection or login, null if nothing failed.</summary>
         public static string LastError => Instance != null ? instance.lastError : null;
 
-        /// <summary>The logged-in account, null otherwise.</summary>
+        /// <summary>The logged-in account, null when logged out.</summary>
         public static Account Account => Instance != null && instance.state == OnlineState.LoggedIn ? instance.account : null;
 
         public static bool IsLoggedIn => Account != null;
         public static bool IsModerator => Account?.IsModerator ?? false;
 
-        /// <summary>
-        /// The name the player is known by online: the logged-in account's, else that of the session stored for this
-        /// server (while it resumes or waits to reconnect), else null.
-        /// </summary>
+        /// <summary>Name of the logged-in account or of the stored session, null if there is neither.</summary>
         public static string Username
         {
             get
@@ -140,32 +130,22 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>Country the server detected from the registration IP, null while unknown (seen while the account used it).</summary>
+        /// <summary>Country the server detected from the registration IP address, null if it is not known here.</summary>
         public static string IpCountry => Instance != null ? instance.ipCountry : null;
 
-        /// <summary>The server in effect (command line, setting or built-in), canonical; the raw text when it does not parse.</summary>
+        /// <summary>Address of the server in use, or the text as entered if it is not valid.</summary>
         public static string EndpointText => Instance == null ? "" : instance.endpoint != null ? instance.endpoint.Text : instance.ConfiguredText;
         internal static OnlineEndpoint Endpoint => Instance != null ? instance.endpoint : null;
 
-        /// <summary>Why the configured server address is unusable, null when it parses.</summary>
+        /// <summary>Why the server address is not valid, null if it is.</summary>
         public static string EndpointError => Instance != null ? instance.endpointError : null;
 
-        /// <summary>Whether the open connection is encrypted (TLS).</summary>
         public static bool Encrypted => Instance != null && instance.connection != null && instance.connection.Tls;
 
-        /// <summary>Build label of the connected server, null when not connected.</summary>
-        public static string ServerVersion => Instance != null && instance.state >= OnlineState.Connected ? instance.serverVersion : null;
-
-        /// <summary>The server's realtime UDP port (0 = none), from its greeting.</summary>
-        public static int UdpPort => Instance != null && instance.state >= OnlineState.Connected ? instance.udpPort : 0;
-
-        /// <summary>Seconds until the next reconnect attempt, 0 when none is scheduled.</summary>
+        /// <summary>Seconds until the next attempt to reconnect, 0 if none is scheduled.</summary>
         public static float RetryIn => Instance != null && instance.retryAt >= 0f ? Mathf.Max(0f, instance.retryAt - Time.realtimeSinceStartup) : 0f;
 
-        /// <summary>
-        /// Wants a connection from now on and starts one unless it is open or on its way (a scheduled retry starts now).
-        /// Called when the Account screen opens.
-        /// </summary>
+        /// <summary>Connects if there is no connection, and reconnects from now on when it is lost.</summary>
         public static void Connect()
         {
             var s = Instance;
@@ -174,10 +154,7 @@ namespace MHK.Online
             if (s.state == OnlineState.Offline) s.StartAttempt();
         }
 
-        /// <summary>
-        /// Sets <see cref="UserSettings.onlineServer"/> (empty = built-in server), saves the settings and, when the server
-        /// in effect changes, drops the connection and connects to the new one.
-        /// </summary>
+        /// <summary>Saves another server address and connects to it. An empty one returns to the default server.</summary>
         public static void SetServer(string text)
         {
             var s = Instance;
@@ -189,15 +166,15 @@ namespace MHK.Online
             root.SaveSettings();
         }
 
-        /// <summary>Creates an account and logs it in (the session is stored for this server).</summary>
+        /// <summary>Creates an account, logs in and stores the session.</summary>
         public static Awaitable<OnlineResult> Register(string username, string password) =>
             SessionRequest(MessageType.Register, new CredentialsRequest { username = username, password = password }.Write);
 
-        /// <summary>Logs an account in (the session is stored for this server).</summary>
+        /// <summary>Logs in and stores the session.</summary>
         public static Awaitable<OnlineResult> Login(string username, string password) =>
             SessionRequest(MessageType.Login, new CredentialsRequest { username = username, password = password }.Write);
 
-        /// <summary>Ends the session on the server and forgets it here (also while offline). The connection stays.</summary>
+        /// <summary>Logs out and removes the stored session, even while offline. The connection stays open.</summary>
         public static async Awaitable<OnlineResult> Logout()
         {
             var s = Instance;
@@ -222,7 +199,7 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>Chooses the account's country (ISO 3166-1 alpha-2), empty = back to the one detected from the IP.</summary>
+        /// <summary>Sets the account's country. An empty code returns to the one detected from the IP address.</summary>
         public static async Awaitable<OnlineResult> SetCountry(string country)
         {
             var s = Instance;
@@ -244,11 +221,7 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>
-        /// Sends a request on the open connection (any type: later features build on this) and waits for its response,
-        /// at most <paramref name="timeout"/> (default <see cref="RequestTimeout"/>). Throws <see cref="OnlineException"/>
-        /// when not connected or without an answer. Continues on the main thread.
-        /// </summary>
+        /// <summary>Sends a request and waits for the response. Throws an <see cref="OnlineException"/> without a connection or an answer.</summary>
         public static Task<OnlineConnection.Response> RequestAsync(ushort type, Action<WireWriter> body, TimeSpan? timeout = null)
         {
             var s = Instance;
@@ -321,8 +294,6 @@ namespace MHK.Online
 
         string ConfiguredText => OnlineEndpoint.ConfiguredText(GameRoot.Instance != null ? GameRoot.Instance.Settings.onlineServer : "", buildNumber);
 
-        // Reads the server in effect. At start a stored session for it asks for a connection; later a different server
-        // replaces the connection.
         void UseConfiguredEndpoint(bool startup)
         {
             OnlineEndpoint.TryParse(ConfiguredText, out var next, out endpointError);
@@ -360,7 +331,6 @@ namespace MHK.Online
             closing = null;
         }
 
-        // Resolves once the current attempt (connect, greet, resume) is over: null when connected, else the reason.
         async Awaitable<string> EnsureConnectedAsync()
         {
             wanted = true;
@@ -477,7 +447,6 @@ namespace MHK.Online
             Changed?.Invoke();
         }
 
-        // The server no longer accepts the stored session: forget it and stop reconnecting on our own.
         void SessionRevoked(string message)
         {
             if (endpoint != null) store.Remove(endpoint.Text);
@@ -508,7 +477,6 @@ namespace MHK.Online
             Changed?.Invoke();
         }
 
-        // A newer view of the logged-in account (renamed here or on another connection); another account's is ignored.
         void UpdateAccount(Account next)
         {
             if (state != OnlineState.LoggedIn || account == null || account.id != next.id) return;
@@ -516,7 +484,6 @@ namespace MHK.Online
             SetAccount(next);
         }
 
-        // The attempt or connection failed: offline with the reason, and a retry after the next backoff step when wanted.
         void Fail(string reason, bool retry)
         {
             DropConnection();
@@ -536,7 +503,6 @@ namespace MHK.Online
             SetState(OnlineState.Offline);
         }
 
-        // Pushes and the end of the connection, from the connection's threads.
         void Pump()
         {
             while (connection != null && connection.TryDequeue(out var item))

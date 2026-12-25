@@ -4,24 +4,19 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>Ground and wall probes that measure how far the drivable road reaches beside a track line.</summary>
+    /// <summary>Measures how far the drivable road reaches beside a track line.</summary>
     internal static class AIRoadProbe
     {
         const float ProbeStep = 0.5f;
         const float ProbeAbove = 3f, ProbeDepth = 20f;
-        // Largest height step (m) between the centre ground and a probe point, plus this share of the lateral distance (banking).
         const float MaxStep = 0.6f, MaxBank = 0.35f;
         const float MinRayLength = 1e-3f;
 
-        // Wall rays from the centre to a probe point run at kerb and kart height.
         [NoAutoStaticsCleanup] static readonly float[] WallRayHeights = { 0.15f, 0.6f };
         [NoAutoStaticsCleanup] static readonly RaycastHit[] Hits = new RaycastHit[16];
         [NoAutoStaticsCleanup] static readonly RaycastHit[] GroundHits = new RaycastHit[16];
 
-        /// <summary>
-        /// How far (m, up to <paramref name="max"/>) the road reaches from centre point <paramref name="c"/> in direction
-        /// <paramref name="dir"/>: the last probe with drivable ground under it and no wall in between.
-        /// </summary>
+        /// <summary>Metres the road reaches from <paramref name="c"/>, at most <paramref name="max"/>.</summary>
         public static float Reach(Vector3 c, Vector3 dir, float max, int mask)
         {
             if (!Ground(c, c.y, mask, out var floor) || !Drivable(floor)) return 0f;
@@ -37,8 +32,8 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// The ground under <paramref name="p"/>: of everything a ray down from above meets, the surface nearest to
-        /// <paramref name="height"/> (a roof, arch or bridge over the road is not its ground, MHK3 Rome).
+        /// Finds the surface nearest to <paramref name="height"/>, so a bridge above the road doesn't count as its
+        /// ground.
         /// </summary>
         public static bool Ground(Vector3 p, float height, int mask, out RaycastHit ground)
         {
@@ -64,7 +59,6 @@ namespace MHK.AI
             return surface == null || (!surface.offroad && !surface.kind.IsUnsafeGround());
         }
 
-        // A wall or steep static scenery between two ground points (kerbs and low walls a kart catches its wheels on).
         static bool Blocked(Vector3 from, Vector3 to, int mask)
         {
             foreach (var height in WallRayHeights)

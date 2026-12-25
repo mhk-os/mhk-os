@@ -5,17 +5,10 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Where computer drivers may roam in a battle: drivable ground, offroad included, that is no wall, fall zone, deadly
-    /// surface or water, lies above the kill height and outside kill zones, without a drop on the way and within a leash
-    /// of the road edges of the main line or of an alternative route. The edges are the drivable road measured across the
-    /// line (<see cref="AIRacingLine.RoadEdges"/>), not the track line's width, which some tracks claim wider than their
-    /// road.
-    /// </summary>
+    /// <summary>Tells where computer drivers can safely leave the road in a battle.</summary>
     internal static partial class AIBattleArea
     {
         const float KillHeightMargin = 3f, LineFloorMargin = 1f, RouteBoundsMargin = 60f;
-        // Largest drop (m) between two ground samples a few metres apart: deeper is a ledge or a cliff.
         const float MaxDrop = 2.5f;
         const float MinLineWidth = 2f;
 
@@ -23,18 +16,15 @@ namespace MHK.AI
         [AutoStaticsCleanup] static float floor;
 
         /// <summary>
-        /// Ground under <paramref name="p"/> nearest to <paramref name="fromY"/> (the previous ground height) is safe to
-        /// drive onto. Offroad it must also be flatter than <paramref name="minNormalY"/> (hillsides karts cannot climb).
-        /// <paramref name="hints"/> speed up the projections onto the lines between calls.
+        /// Whether the ground under a point is safe to drive onto. <paramref name="fromY"/> is the previous ground
+        /// height.
         /// </summary>
         public static bool Safe(TrackRuntime track, Vector3 p, float fromY, float leash, float minNormalY, Hints hints, out float groundY) =>
             Safe(track, p, fromY, leash, leash, minNormalY, hints, out groundY, out _);
 
         /// <summary>
-        /// <see cref="Safe(TrackRuntime, Vector3, float, float, float, Hints, out float)"/>, where ground of a paved
-        /// <see cref="TrackSurface"/> (one that is not offroad, such as a square beside the line) may lie up to
-        /// <paramref name="pavedLeash"/> beyond the road edges. Also tells how far (m) the ground lies beyond them
-        /// (<see cref="BeyondRoad"/>; +infinity when there is no ground).
+        /// The ground may lie up to <paramref name="leash"/> metres beyond the road edges, or
+        /// <paramref name="pavedLeash"/> metres where it is paved.
         /// </summary>
         public static bool Safe(TrackRuntime track, Vector3 p, float fromY, float leash, float pavedLeash, float minNormalY, Hints hints,
             out float groundY, out float beyond)
@@ -54,13 +44,10 @@ namespace MHK.AI
             return beyond <= reach && (beyond <= 0f || hit.normal.y >= minNormalY);
         }
 
-        /// <summary>Lowest ground normal y offroad ground may have in a battle (<see cref="Core.GameConfig.aiBattleMaxSlope"/>).</summary>
+        /// <summary>Lowest ground normal y allowed offroad.</summary>
         public static float MinNormalY(Core.GameConfig cfg) => Mathf.Cos(cfg.aiBattleMaxSlope * Mathf.Deg2Rad);
 
-        /// <summary>
-        /// How far (m) <paramref name="p"/> lies beyond the road edges of the main line or the nearest alternative route
-        /// (negative on a road).
-        /// </summary>
+        /// <summary>Metres beyond the road edges of the nearest line, negative on a road.</summary>
         public static float BeyondRoad(TrackRuntime track, Vector3 p, Hints hints)
         {
             var beyond = BeyondLine(track, track.MainPath, p, ref hints.main, out _);
@@ -71,10 +58,7 @@ namespace MHK.AI
             return beyond;
         }
 
-        /// <summary>
-        /// Alternative route on whose road <paramref name="p"/> lies off the main line's road, -1 for none.
-        /// <paramref name="distance"/> is the distance along that route.
-        /// </summary>
+        /// <summary>Alternative route whose road the point is on. It is -1 on the main road or when there is none.</summary>
         public static int RouteAt(TrackRuntime track, Vector3 p, Hints hints, out float distance)
         {
             distance = 0f;
@@ -94,14 +78,12 @@ namespace MHK.AI
             return best;
         }
 
-        /// <summary>How far (m) <paramref name="p"/> lies beyond the road edges of alternative route <paramref name="route"/>.</summary>
         public static float BeyondRoute(TrackRuntime track, int route, Vector3 p, Hints hints, out float distance)
         {
             hints.Fit(track.Routes.Count);
             return BeyondRoute(track, track.Routes[route], p, ref hints.routes[route], out distance);
         }
 
-        // Beyond the nearer measured road edge, in metres across the line.
         static float BeyondLine(TrackRuntime track, TrackPath path, Vector3 p, ref int hint, out float distance)
         {
             distance = path.Project(p, ref hint, out _);
@@ -113,7 +95,6 @@ namespace MHK.AI
             return (Mathf.Abs(lane - mid) - half) * road.Width(distance);
         }
 
-        // Far from a route's nodes the route is skipped and its hint dropped, so a later nearby search starts afresh.
         static float BeyondRoute(TrackRuntime track, TrackPath route, Vector3 p, ref int hint, out float distance)
         {
             distance = 0f;
@@ -127,8 +108,6 @@ namespace MHK.AI
             return BeyondLine(track, route, p, ref hint, out distance);
         }
 
-        // Ground below this is too close to the kill height: KillHeightMargin above it, but never above the lowest racing line
-        // node less LineFloorMargin (tracks whose kill height lies just under the road). Cached per track.
         static float Floor(TrackRuntime track)
         {
             if (floorTrack == track) return floor;
@@ -149,20 +128,19 @@ namespace MHK.AI
             return false;
         }
 
-        /// <summary>Projection hints of one caller onto the main line and each alternative route.</summary>
+        /// <summary>Remembers where a caller's last projections onto the lines landed, which speeds up the next ones.</summary>
         public sealed class Hints
         {
             public int main = -1;
             public int[] routes = System.Array.Empty<int>();
 
-            /// <summary>Forgets all hints (the next projections search the whole lines).</summary>
+            /// <summary>The next projections search the whole lines.</summary>
             public void Reset()
             {
                 main = -1;
                 for (var i = 0; i < routes.Length; i++) routes[i] = -1;
             }
 
-            /// <summary>One route hint per alternative route (allocates only when the route count changes).</summary>
             public void Fit(int count)
             {
                 if (routes.Length == count) return;

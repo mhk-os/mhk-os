@@ -10,23 +10,13 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Settings of a private room (RoomSettings.uxml), creating one (from the Online page, starting from the last room's
-    /// settings) or the owner changing them while the room waits. Name, mode (segmented tabs for races, battles, Last Man
-    /// Standing on race tracks, and championships of a cup or of the owner's own track list, edited on the Track list
-    /// page), the mods as toggle cards (any set of the loaded content packs, third-party mods included, at least one must
-    /// bring tracks or arenas for the mode), and the rules as <see cref="RuleRows"/> in the look of the race settings.
-    /// Switches for end at the line, items and the ghosts' powerups, value pills for engine class, finish wait,
-    /// powerup selections limited to the room's packs, the track pick and
-    /// the championship's cup, number inputs for laps, players, AI (fills free places up to its count) and races per set.
-    /// Rows that do not apply to the mode are left out. A chip row sums the room up.
-    /// </summary>
+    /// <summary>Page to create a private room or change its settings. Shows only the rows that apply to the mode.</summary>
     public class RoomSettingsScreen : MenuScreen
     {
         [Header("Texts")]
         [SerializeField] string createTitle = "Create room", editTitle = "Room settings";
         [SerializeField] string createLabel = "Create room", saveLabel = "Save";
-        [SerializeField, Tooltip("Laps value when the room has no single track default.")] string autoLapsText = "Auto";
+        [SerializeField, Tooltip("Laps value when the tracks have different lap counts.")] string autoLapsText = "Auto";
         [SerializeField] string defaultOddsText = "All items";
         [SerializeField] string ownOddsText = "My selection";
         [SerializeField] string roomOddsText = "Room selection";
@@ -34,34 +24,29 @@ namespace MHK.UI
         [SerializeField] string noArenasText = "Choose at least one mod with arenas.";
         [SerializeField] string noCupText = "The chosen mods have no cup.";
         [SerializeField] string noTrackListText = "Choose the championship's tracks.";
-        [SerializeField, Tooltip("Title of the Track list page for the championship.")] string trackListTitle = "Championship tracks";
+        [SerializeField, Tooltip("Title of the Track list page when picking championship tracks.")] string trackListTitle = "Championship tracks";
         [SerializeField, Tooltip("Confirm button of the Track list page.")] string trackListDone = "Done";
-        [SerializeField, Tooltip("Range hint of the number inputs. {0} = min, {1} = max.")] string rangeFormat = "{0} to {1}";
-        [SerializeField, Tooltip("Range hint of the Laps input ({1} = most, 0 is every track's own count).")] string lapsRangeFormat = "1 to {1}";
-        [SerializeField, Tooltip("{0} = count.")] string tracksFormat = "{0} tracks", arenasFormat = "{0} arenas";
+        [SerializeField, Tooltip("Range of a number. {0} is the lowest and {1} the highest value.")] string rangeFormat = "{0} to {1}";
+        [SerializeField, Tooltip("Range of the laps. {1} is the most.")] string lapsRangeFormat = "1 to {1}";
+        [SerializeField, Tooltip("Number of tracks and of arenas in a mod. {0} is the count.")] string tracksFormat = "{0} tracks", arenasFormat = "{0} arenas";
 
-        // The mode tabs in their order on the page (the wire values differ).
         static readonly RoomMode[] Modes = { RoomMode.RaceSet, RoomMode.BattleSet, RoomMode.LastManStandingSet, RoomMode.Championship };
-        // Finish wait values (seconds) of its dropdown, within RoomSettings.MinFinishWait and MaxFinishWait.
+        /// <summary>Seconds. Has to stay within <c>RoomSettings.MinFinishWait</c> and <c>MaxFinishWait</c>.</summary>
         static readonly int[] FinishWaits = { 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300 };
 
         RoomSettings settings;
         bool editing;
-        // Null means all items. The host can keep the room selection or use their own switches.
         const string KeepRoomOdds = "\u0001room", OwnOdds = "\u0001own";
         string oddsChoice;
-        // The selection the room had when the screen opened (KeepRoomOdds).
         List<PowerupOdds> keptOdds = new();
         VisualElement modGrid, summary;
         RuleRows rules;
         Label statusLabel;
-        // Championship over the room's own track list (settings.trackIds) instead of a cup.
         bool ownTracks;
-        // The AI row: its input is bound again when the room size changes (its maximum is the size - 1).
         VisualElement aiRow;
         NumberInput lapsInput;
 
-        /// <summary>Opens the screen to create a room from the last room's settings.</summary>
+        /// <summary>Starts from the settings of the last room.</summary>
         public void Open()
         {
             editing = false;
@@ -70,7 +55,7 @@ namespace MHK.UI
             Flow.Show(this);
         }
 
-        /// <summary>Opens the screen on the settings of the player's room (owner, while it waits).</summary>
+        /// <summary>Does nothing unless the player owns the current room.</summary>
         public void OpenEdit()
         {
             var lobby = OnlineLobby.Current;
@@ -107,7 +92,6 @@ namespace MHK.UI
             summary = Q<VisualElement>("summary");
             statusLabel = Q<Label>("room-status-label");
             KeepFocusedInView(Q<ScrollView>("mod-scroll"), modGrid);
-            // The row of the focused control scrolls into view (the focus sits on the controls inside the rows).
             var ruleScroll = Q<ScrollView>("rule-scroll");
             rules.Container.RegisterCallback<FocusInEvent>(e =>
             {
@@ -144,8 +128,6 @@ namespace MHK.UI
             FocusTarget = Q<VisualElement>("mode-tabs").Q<Button>(className: "selected");
         }
 
-        // The wide name field goes down to the selected mode chip (not the one under its middle). Up / Down in the rule rows
-        // go row by row (RuleRows.Route), and Left from a row's first control goes to the mod card at its height.
         VisualElement Navigate(VisualElement from, NavigationMoveEvent.Direction d)
         {
             var name = Q<TextField>("room-name");
@@ -179,7 +161,6 @@ namespace MHK.UI
             Settings.RememberRoom(settings);
         }
 
-        // The mode or the mods changed: the controls that depend on them, the cards' counts and the summary.
         void Changed(bool keepFocus)
         {
             ShowModCounts();
@@ -197,7 +178,6 @@ namespace MHK.UI
 
         static ContentRegistry Registry => GameRoot.Instance.Content;
 
-        // Packs a room can use: every loaded pack with gameplay content except the game's own.
         static List<string> AvailablePacks()
         {
             var list = new List<string>();
@@ -206,8 +186,6 @@ namespace MHK.UI
             return list;
         }
 
-        // Keeps only loaded packs (the four games when none is left), a known mode, a cup of them and a valid range for
-        // every number.
         void Sanitize()
         {
             var available = AvailablePacks();
@@ -233,7 +211,6 @@ namespace MHK.UI
             FixCup();
         }
 
-        // The finish wait value nearest to seconds.
         static int FinishWaitIndex(int seconds)
         {
             var best = 0;
@@ -249,13 +226,10 @@ namespace MHK.UI
             if (!cups.Exists(c => c.Id == settings.cupId)) settings.cupId = cups.Count > 0 ? cups[0].Id : "";
         }
 
-        // Race tracks of the room's packs, raceable arenas included. A championship's own list may hold them.
         bool IsRoomTrack(TrackDefinition t) => t != null && t.HostsRaces && ContentManifests.IsLobbyContent(Registry, t, settings.packs);
 
-        // The own list without tracks the room's packs no longer have.
         List<string> RoomTrackIds() => settings.trackIds.FindAll(id => IsRoomTrack(Registry.Get<TrackDefinition>(id)));
 
-        // The Track list page on the championship's own list; Done takes it and comes back here.
         void EditTracks()
         {
             Flow.Get<TrackListScreen>().Open(RoomTrackIds(), IsRoomTrack, _ => Flow.Back(), ids =>
@@ -274,10 +248,8 @@ namespace MHK.UI
 
         bool HasPack(string id) => settings.packs.Exists(p => string.Equals(p, id, StringComparison.OrdinalIgnoreCase));
 
-        // The mode plays on the track (arenas in battles, race tracks and raceable arenas in the other modes).
         bool Fits(TrackDefinition t) => settings.mode == RoomMode.BattleSet ? t.HostsBattles : t.HostsRaces;
 
-        // Tracks (or arenas in battles) a pack brings itself.
         int TracksOf(string packId)
         {
             var n = 0;
@@ -286,7 +258,6 @@ namespace MHK.UI
             return n;
         }
 
-        // One toggle card per loaded pack: logo, name, how many tracks or arenas it brings.
         void FillMods()
         {
             modGrid.Clear();
@@ -348,7 +319,6 @@ namespace MHK.UI
             }
         }
 
-        // The rules as direct controls, rebuilt when the mode changes (some apply to some modes only).
         void FillRules(bool keepFocus)
         {
             if (rules == null) return;
@@ -409,7 +379,6 @@ namespace MHK.UI
             if (focusedIndex >= 0 && focusedIndex < rules.Container.childCount) FocusLater(RuleRows.FirstControl(rules.Container[focusedIndex]) ?? rules.Container[focusedIndex].Q<Button>());
         }
 
-        // A championship races a cup (its pill) or the owner's own list (opens the Track list page).
         void ChampionshipRows()
         {
             rules.Choice("emoji_events", "Tracks", "A cup, or your own list of up to 35 tracks in your order", () => 2, () => ownTracks ? 1 : 0,
@@ -439,7 +408,6 @@ namespace MHK.UI
                 });
         }
 
-        // The AI input, bound again whenever the room size changes its maximum.
         void BindAi()
         {
             if (aiRow == null) return;
@@ -471,7 +439,7 @@ namespace MHK.UI
             return odds;
         }
 
-        // Keep the switches in preferences even with items off. Never send an empty custom pool as defaults.
+        /// <summary>Turns items off when nothing is enabled, because an empty list means all items.</summary>
         static void ApplyItemRules(RoomSettings room)
         {
             if (room.itemOdds.Count > 0 && !ItemOdds.AnyEnabled(Registry, room.itemOdds, room.mode == RoomMode.BattleSet))
@@ -479,7 +447,6 @@ namespace MHK.UI
             if (!room.items) room.itemOdds.Clear();
         }
 
-        // What the room will be, as chips.
         void ShowSummary()
         {
             if (summary == null) return;
@@ -500,7 +467,6 @@ namespace MHK.UI
             InfoChips.Add(summary, "group", settings.maxPlayers.ToString(CultureInfo.InvariantCulture), "Players");
         }
 
-        // Why the room cannot be made: no mods with tracks (or arenas), no cup.
         string Problem()
         {
             var battle = settings.mode == RoomMode.BattleSet;
@@ -513,6 +479,10 @@ namespace MHK.UI
             return null;
         }
 
+        /// <summary>
+        /// Championships are sent without voting and with their track count in <c>racesPerSet</c>. The server counts a cup's
+        /// races by it.
+        /// </summary>
         async void Save()
         {
             if (Root == null) return;
@@ -525,9 +495,6 @@ namespace MHK.UI
             settings.name = LobbyWire.Clip(settings.name?.Trim(), LobbyLimits.RoomName);
             RememberRoom();
             GameRoot.Instance.SaveSettings();
-            // What goes to the server: a championship follows the cup or the own list, the owner starts each race on its
-            // next track (the server lets vote rooms vote only) and the set is its races (the server counts a cup by
-            // racesPerSet, a list by its length). The screen's own choices stay for the next room.
             var send = settings.Clone();
             ApplyItemRules(send);
             if (send.itemOdds.Count > LobbyLimits.ItemOdds)
@@ -557,14 +524,12 @@ namespace MHK.UI
                     if (cup != null) send.racesPerSet = Mathf.Clamp(cup.tracks.Count, 1, LobbyLimits.MaxRacesPerSet);
                 }
             }
-            // Battles have no laps, Last Man Standing races one lap per kart but one.
             if (!OnlineUi.RacesToLine(send.mode)) send.laps = 0;
             var save = Q<Button>("save");
             save.SetEnabled(false);
             var r = editing ? await OnlineLobby.UpdateRoom(send) : await OnlineLobby.CreateRoom(send);
             if (Root == null)
             {
-                // Left the page while the room was being created: nobody waits in it.
                 if (r.Ok && !editing) _ = OnlineLobby.Leave();
                 return;
             }

@@ -10,33 +10,31 @@ using Application = UnityEngine.Device.Application;
 namespace MHK.UI
 {
     /// <summary>
-    /// All graphics options (Graphics.uxml), applied immediately. A preset rewrites the other rows, changing a row that
-    /// presets write switches to Custom. VSync, screen size and display mode are hidden on mobile, ambient occlusion
-    /// when the pipeline lacks it.
+    /// Page with all graphics options. Changes apply at once, and changing an option of a preset switches to Custom.
     /// </summary>
     public class GraphicsScreen : MenuScreen
     {
         const long ScreenRefreshDelayMs = 300;
 
-        [SerializeField, Tooltip("Frame-rate value. {0} = frames per second.")]
+        [SerializeField, Tooltip("Frame rate value. {0} is the frames per second.")]
         string fpsFormat = "{0} fps";
-        [SerializeField, Tooltip("Frame-rate value without a cap.")]
+        [SerializeField, Tooltip("Frame rate value without a limit.")]
         string unlimitedText = "Unlimited";
-        [SerializeField, Tooltip("Render resolution value without a cap.")]
+        [SerializeField, Tooltip("Render resolution value without a limit.")]
         string nativeText = "Native";
-        [SerializeField, Tooltip("Render resolution value. {0} = vertical lines.")]
+        [SerializeField, Tooltip("Render resolution value. {0} is the number of vertical lines.")]
         string resolutionFormat = "{0}p";
-        [SerializeField, Tooltip("Render resolution value for Auto. {0} = vertical lines it renders at on this screen.")]
+        [SerializeField, Tooltip("Render resolution value for Auto. {0} is the number of vertical lines on this screen.")]
         string autoRenderFormat = "Auto ({0}p)";
-        [SerializeField, Tooltip("Screen size value. {0} = width, {1} = height in pixels.")]
+        [SerializeField, Tooltip("Screen size value. {0} is the width and {1} the height in pixels.")]
         string screenSizeFormat = "{0} x {1}";
-        [SerializeField, Tooltip("Screen size value for Auto. {0} = width, {1} = height in pixels.")]
+        [SerializeField, Tooltip("Screen size value for Auto. {0} is the width and {1} the height in pixels.")]
         string autoScreenFormat = "Auto ({0} x {1})";
-        [SerializeField, Tooltip("Display mode value: a borderless window covering the screen.")]
+        [SerializeField, Tooltip("Display mode value for a borderless window that covers the screen.")]
         string fullscreenText = "Fullscreen";
-        [SerializeField, Tooltip("Display mode value: a resizable window.")]
+        [SerializeField, Tooltip("Display mode value for a resizable window.")]
         string windowedText = "Windowed";
-        [SerializeField, Tooltip("Display mode value: exclusive fullscreen (Windows).")]
+        [SerializeField, Tooltip("Display mode value for exclusive fullscreen on Windows.")]
         string exclusiveText = "Exclusive fullscreen";
         [SerializeField, Tooltip("Anti-aliasing value for MSAA 2x.")]
         string msaa2Text = "MSAA 2x";
@@ -46,7 +44,7 @@ namespace MHK.UI
         string onText = "On";
         [SerializeField, Tooltip("Switch value when off.")]
         string offText = "Off";
-        [SerializeField, Tooltip("Tooltip of the preset value, in GraphicsPreset order (Low, Medium, High, Custom).")]
+        [SerializeField, Tooltip("Tooltips of the Low, Medium, High and Custom presets, in this order.")]
         string[] presetTips =
         {
             "For integrated graphics and entry-level phones. Aims for a steady 30 fps and saves battery.",
@@ -54,11 +52,11 @@ namespace MHK.UI
             "For recent devices. Full resolution, the best shadows and ambient occlusion.",
             "Your own choice of the settings below.",
         };
-        [SerializeField, Tooltip("Tooltip of the render resolution value Auto.")]
+        [SerializeField, Tooltip("Tooltip of the Auto render resolution.")]
         string autoRenderTip = "Auto renders at the resolution of the preset for this display.";
-        [SerializeField, Tooltip("Label of the render distance slider. {0} = percent of the track's own render distance.")]
+        [SerializeField, Tooltip("Label of the render distance slider. {0} is the percentage of the track's own render distance.")]
         string renderDistanceFormat = "Render distance ({0}%)";
-        [SerializeField, Tooltip("Tooltip of the screen size value Auto.")]
+        [SerializeField, Tooltip("Tooltip of the Auto screen size.")]
         string autoScreenTip = "Auto uses the size of the display.";
 
         readonly List<SettingChoice> choices = new();
@@ -102,7 +100,6 @@ namespace MHK.UI
             choices.Clear();
         }
 
-        // The running race follows while the slider moves. Nothing else has to be applied again.
         void BindRenderDistance(GraphicsOptions g)
         {
             renderDistance = Q<Slider>("render-distance");
@@ -129,7 +126,6 @@ namespace MHK.UI
             renderDistance.label = string.Format(CultureInfo.InvariantCulture, renderDistanceFormat, options.renderDistance);
         }
 
-        // Screen size and mode apply on a later frame, so their labels (and Auto's render height) refresh once more after it.
         void BindScreenRows(GraphicsOptions g)
         {
             if (!ScreenSetup.Available)
@@ -153,7 +149,6 @@ namespace MHK.UI
             Q<VisualElement>("page").schedule.Execute(RefreshLabels).ExecuteLater(ScreenRefreshDelayMs);
         }
 
-        // inPreset: presets write the option, so changing it by hand switches to Custom (which remembers it).
         void Row(string name, Func<int> count, Func<int> index, Func<int, string> text, Action<int> select, bool inPreset = true,
             Func<int, string> tip = null) =>
             choices.Add(BindChoice(name, count, index, text, i =>
@@ -203,7 +198,6 @@ namespace MHK.UI
             _ => string.Format(CultureInfo.InvariantCulture, resolutionFormat, GraphicsOptions.CapHeight(r)),
         };
 
-        // Value 0 is Auto, value i the size sizes[i - 1].
         int ScreenSizeIndex()
         {
             var size = ScreenSetup.Resolve(options, out var auto);

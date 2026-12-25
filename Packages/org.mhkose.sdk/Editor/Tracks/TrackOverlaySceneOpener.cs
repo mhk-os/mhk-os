@@ -8,11 +8,8 @@ using UnityEngine.SceneManagement;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// Opening an overlay scene on its own (a double click in the Project window) starts editing it in the Track Variants
-    /// window, with its track scene loaded behind it as the locked reference. On its own an overlay scene shows nothing of
-    /// the track, so nothing could be placed where it belongs. Scenes the window opens itself, batch runs and play mode
-    /// are left alone, and so is a scene that is no longer the only one open by the next editor update (a tool going
-    /// through scenes one by one).
+    /// Starts editing in the Track Variants window when an overlay scene is opened on its own, so the track is visible
+    /// behind it.
     /// </summary>
     [InitializeOnLoad]
     internal static class TrackOverlaySceneOpener

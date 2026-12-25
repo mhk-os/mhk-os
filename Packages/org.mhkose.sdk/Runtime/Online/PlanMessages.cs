@@ -60,7 +60,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Push 540. The wire indexes of boxes, bridges and effects are their positions in these tables.</summary>
+    /// <summary>The race every client has to agree on. Other messages refer to boxes, bridges and effects by their position in its lists.</summary>
     public sealed class RacePlan : IRacePush
     {
         public ushort Type => RaceProtocol.RacePlan;
@@ -88,7 +88,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Notify 541. An empty problem means all required objects resolved locally.</summary>
+    /// <summary>Answer to a <see cref="RacePlan"/>. An empty problem means this client accepts it.</summary>
     public sealed class PlanAck : IRaceNotify
     {
         public ushort Type => RaceProtocol.PlanAck;

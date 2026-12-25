@@ -4,27 +4,24 @@ using MHK.Race;
 namespace MHK.AI
 {
     /// <summary>
-    /// Per-driver state shared between the driving (<see cref="AIKartDriver"/>) and item use (<see cref="AIItemBrain"/>).
-    /// Each side writes its fields once per physics step and reads the other's from the previous step.
+    /// Shares state between the driving and the item use of one computer driver. Each side reads what the other wrote
+    /// in the previous step.
     /// </summary>
     internal sealed class AIBlackboard
     {
-        // Written by the driving, read by the item brain.
-        /// <summary>Alternative route the kart is currently following (null = main line).</summary>
+        /// <summary>Null on the main line.</summary>
         public TrackPath route;
-        /// <summary>1 while the kart drives along the track's direction, -1 against it (battles).</summary>
+        /// <summary>1 along the track's direction, -1 against it.</summary>
         public int direction = 1;
 
-        // Written by the item brain, read by the driving.
-        /// <summary>The item brain wants the kart lined up for a straight shot: steer towards <see cref="aimLaneU"/>.</summary>
+        /// <summary>The kart should line up with <see cref="aimLaneU"/> for a shot.</summary>
         public bool aimRequested;
-        /// <summary>Road lane that puts the shot on its target.</summary>
         public float aimLaneU = AILanes.Centre;
-        /// <summary>The kart the item brain wants to line up a shot at (null = none), chased in battles.</summary>
+        /// <summary>Null when no shot is being lined up.</summary>
         public Kart aimTarget;
-        /// <summary>The item brain wants the kart to brake and let a kart behind pass (missile yield).</summary>
+        /// <summary>The kart should brake and let <see cref="yieldTo"/> pass.</summary>
         public bool yieldRequested;
-        /// <summary>The kart behind that should pass while <see cref="yieldRequested"/> (null otherwise).</summary>
+        /// <summary>Null unless <see cref="yieldRequested"/> is true.</summary>
         public Kart yieldTo;
     }
 }

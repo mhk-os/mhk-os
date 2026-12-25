@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace MHK.Rendering
 {
-    /// <summary>Shader name, keywords and cached property ids of MHK/Lit and its global inputs.</summary>
+    /// <summary>Names and property ids of the MHK/Lit shader.</summary>
     public static class MHKLitIds
     {
         public const string ShaderName = "MHK/Lit";
@@ -11,8 +11,6 @@ namespace MHK.Rendering
         public const string FlipbookKeyword = "_FLIPBOOK";
         public const string VertexTintKeyword = "_VERTEX_TINT";
         public const string AlphaTestKeyword = "_ALPHATEST_ON";
-        public const string ReceiveShadowsOffKeyword = "_RECEIVE_SHADOWS_OFF";
-        public const string IgnoreSunShadowsKeyword = "_IGNORE_SUN_SHADOWS";
 
         public static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         public static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -56,15 +54,12 @@ namespace MHK.Rendering
         public static readonly int WetCoverRect = Shader.PropertyToID("_MHKWetCoverRect");
         public static readonly int WetCoverTexels = Shader.PropertyToID("_MHKWetCoverTexels");
         public static readonly int WetCoverHeight = Shader.PropertyToID("_MHKWetCoverHeight");
-        /// <summary>Lightning flash: rgb added to the light of every MHK/Lit surface and weather particle, 0 = none.</summary>
+        /// <summary>Colour of a lightning flash, added to the light on every surface and weather particle.</summary>
         public static readonly int Flash = Shader.PropertyToID("_MHKFlash");
-        /// <summary>Hard end of the fog (MHKViewFog.hlsl), x = start (m), y = 1 / length of the fade, 0 = off.</summary>
+        /// <summary>X is where the fog fade starts in metres. Y is 1 divided by the length of the fade, or 0 for no fade.</summary>
         public static readonly int ViewFog = Shader.PropertyToID("_MHKViewFog");
         public static readonly int ViewFogColor = Shader.PropertyToID("_MHKViewFogColor");
-        /// <summary>
-        /// Detail cut of the graphics tier (0 = full: High, 1 = Medium, 2 = Low) that MHK/Lit, MHK/Water and the lit particle
-        /// shaders branch on (MHKDetail.hlsl), set by <see cref="MHK.Core.GraphicsQuality"/>.
-        /// </summary>
+        /// <summary>How much detail the shaders leave out. 0 is High graphics, 1 is Medium and 2 is Low.</summary>
         public static readonly int DetailCut = Shader.PropertyToID("_MHKDetailCut");
     }
 }

@@ -1,4 +1,3 @@
-/* Results and the standings table shared with Pause. */
 .screen.hud-results { background-color: rgba(8, 20, 42, .65); }
 .hud-results .finish-spray {
     position: absolute;
@@ -120,7 +119,6 @@
 .pit-scorecard .hud-lapres-row.total .hud-res-cell.bad { color: #FF9090; }
 .pit-scorecard .hud-tt-note { font-size: 20px; color: var(--pit-blue); flex-shrink: 0; }
 
-/* The image fits a square transparent camera target, leaving room for the trophy on either side of a spin. */
 .hud-standings .hud-std-champion {
     width: 36%;
     align-self: stretch;

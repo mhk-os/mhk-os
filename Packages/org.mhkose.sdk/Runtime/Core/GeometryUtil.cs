@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>Small vector helpers shared by gameplay code. Callers pass their own epsilons so results stay bit-identical.</summary>
+    /// <summary>Vector helpers. The epsilons are parameters so that every caller keeps its exact results.</summary>
     public static class GeometryUtil
     {
         /// <summary>
-        /// Clamped parameter t of the point on segment a..a+ab closest to <paramref name="p"/>, or
-        /// <paramref name="degenerate"/> when <c>ab.sqrMagnitude</c> is not above <paramref name="epsilon"/>.
+        /// Position of the closest point on a segment from 0 to 1, or <paramref name="degenerate"/> when the segment
+        /// has no length.
         /// </summary>
         public static float SegmentT(Vector3 p, Vector3 a, Vector3 ab, float lengthSq, float epsilon, float degenerate = 0f) =>
             lengthSq > epsilon ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / lengthSq) : degenerate;
@@ -24,7 +24,7 @@ namespace MHK.Core
         public static float DistanceSqToSegment(Vector3 p, Vector3 a, Vector3 b, float epsilon, float degenerate = 0f) =>
             (p - ClosestOnSegment(p, a, b, epsilon, degenerate)).sqrMagnitude;
 
-        /// <summary><paramref name="v"/> with y = 0, normalized, or <paramref name="fallback"/> when its squared length is not above <paramref name="minSqr"/>.</summary>
+        /// <summary>Horizontal direction of a vector, or <paramref name="fallback"/> when it has none.</summary>
         public static Vector3 FlatNormalized(Vector3 v, Vector3 fallback, float minSqr = 1e-6f)
         {
             v.y = 0f;

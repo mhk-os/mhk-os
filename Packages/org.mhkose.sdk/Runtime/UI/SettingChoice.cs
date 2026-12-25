@@ -5,17 +5,13 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Value button of a setting row (Templates/SettingRow.uxml) choosing one of a few values. Up to three it cycles: the left
-    /// arrow and a right click step back, the rest of the button steps on. More values open a <see cref="ChoiceList"/>. Left
-    /// and Right navigation step in both looks.
+    /// Value button of a setting row. It cycles through a few values and opens a <see cref="ChoiceList"/> for more.
     /// </summary>
     public sealed class SettingChoice
     {
-        /// <summary>Most values a row cycles through, more open a dropdown list.</summary>
+        /// <summary>Rows with more values open a dropdown list.</summary>
         public const int MaxCycleValues = 3;
-        /// <summary>Row class of the dropdown look (value and a down arrow).</summary>
         public const string DropdownClass = "setting-dropdown";
-        /// <summary>Row class of a value that opens another screen (value and a right arrow).</summary>
         public const string LinkClass = "setting-link";
 
         const string ValueLabelName = "setting-value-label";
@@ -29,12 +25,10 @@ namespace MHK.UI
         readonly Action click;
         bool metadataShown;
 
-        /// <summary>The row's value button.</summary>
         public Button Button { get; }
 
         /// <summary>
-        /// Open a list even for a few values, and let Left / Right move the focus instead of stepping (choices whose number
-        /// varies, or compact dropdowns side by side such as leaderboard filters).
+        /// Opens a list even for a few values. Left and Right then move the focus and no longer change the value.
         /// </summary>
         public bool AlwaysList { get; set; }
 
@@ -43,9 +37,8 @@ namespace MHK.UI
         bool IsDropdown => AlwaysList || count() > MaxCycleValues;
 
         /// <summary>
-        /// Binds <paramref name="row"/> to the values 0 to <paramref name="count"/> - 1: <paramref name="index"/> is the current one,
-        /// <paramref name="text"/> and <paramref name="tip"/> (optional tooltip) describe a value, <paramref name="select"/> applies
-        /// one. <paramref name="host"/> (the screen root) holds the open list, <paramref name="click"/> plays the click sound.
+        /// <paramref name="host"/> is the screen root that holds the open list. <paramref name="click"/> plays the click
+        /// sound.
         /// </summary>
         public SettingChoice(VisualElement row, VisualElement host, Func<int> count, Func<int> index, Func<int, string> text,
             Action<int> select, Func<int, string> tip = null, Action click = null)
@@ -67,7 +60,7 @@ namespace MHK.UI
             Refresh();
         }
 
-        /// <summary>Shows the current value again (after something else changed it).</summary>
+        /// <summary>Call it after something else changed the value.</summary>
         public void Refresh()
         {
             row.EnableInClassList(DropdownClass, IsDropdown);
@@ -92,7 +85,7 @@ namespace MHK.UI
             if (tip != null) Button.tooltip = tip(i);
         }
 
-        /// <summary>Applies the value <paramref name="steps"/> after (or before) the current one, wrapping around.</summary>
+        /// <summary>Moves by <paramref name="steps"/> values and wraps around. Negative steps go back.</summary>
         public void Step(int steps)
         {
             var n = count();

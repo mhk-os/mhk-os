@@ -11,46 +11,28 @@ using Application = UnityEngine.Device.Application;
 namespace MHK.Karts
 {
     /// <summary>
-    /// Headlights of a kart visual, live kart or ghost: a glowing dot at each lamp and one realtime spot light lighting
-    /// the road ahead. The lamps sit on the nose of the kart model (measured from its renderer bounds, the driver left
-    /// out), so any model gets them, and ride the node carrying the chassis, so they follow its animations (power-start
-    /// wheelie, crash reactions) as well as spins and the body bob. Every lit kart shows its lamps, but only the few lit
-    /// karts nearest the race camera get their spot light (fewer on lower graphics tiers and mobile), so a full grid with
-    /// ghosts stays within the visible light limit. Lamps and light go out while the kart is hidden; the lamps also while
-    /// the kart model is not drawn (first-person view), where the light still shows the road. The object has no colliders.
+    /// Headlights of a kart. Every lit kart shows its lamps, but only the ones nearest the camera light up the road.
     /// </summary>
     public sealed partial class KartHeadlights : MonoBehaviour
     {
         const float LightRange = 60f;
-        // A wide, even beam: as bright across most of the cone, softening only at its edge, so it lights what the chase
-        // camera sees around the kart, not just a spot ahead.
         const float SpotAngle = 110f, InnerSpotAngle = 90f;
-        // MHK/Lit is saturated Lambert with inverse-square falloff. The range only sets where the light is cut off, so
-        // the beam fades out on its own and still reaches walls about 40 m ahead; brighter, the overlapping beams of a
-        // pack saturate everything around it and night is gone.
         const float LightIntensity = 350f;
-        // Down so that the cone's lower edge still meets the road just ahead of the nose; the road far ahead stays in the
-        // even inner cone and the upper cone reaches the horizon.
         const float LightPitchDegrees = 15f;
-        // The spot sits this high above the lamps and this far ahead of the model. On the road the light falls with the
-        // cube of the distance (inverse square times the grazing angle), so its height decides how far ahead the road
-        // is lit: from about 3 m up it reaches about 20 m, where walls and karts ahead keep their brightness. It never
-        // lights the kart's own front.
         const float LightRaise = 3f, LightAhead = 0.1f;
-        // Lamps: a third of the half width either side of the centre line, raised from the front wheel centres towards
-        // the model's middle and set back a little from its frontmost point, so they sit on the nose.
         const float LampHeightShare = 0.3f, LampRaiseShare = 0.3f, LampSpacingShare = 1f / 3f, LampBackShare = 0.02f;
         const float GlowSizeShare = 0.2f, MinGlowSize = 0.15f, MaxGlowSize = 0.5f;
         const int GlowTextureSize = 64;
         const float HiddenOpacity = 0.01f;
-        // A kart keeps its spot light until another lit kart is this much nearer, so lights do not flicker between karts.
+        /// <summary>
+        /// A kart keeps its light until another one is this much nearer, so lights do not flicker between karts.
+        /// </summary>
         const float KeepFactor = 1.2f;
         const int HighTierLights = 8, MediumTierLights = 6, LowTierLights = 2;
         const float MinPartScaleSq = 1e-6f;
 
         static readonly Color LightColour = new(1f, 0.94f, 0.82f);
         static readonly Color GlowColour = new(1f, 0.95f, 0.85f);
-        // Kart-space box measured when neither a model nor a physics profile is there.
         static readonly Bounds DefaultBounds = new(new Vector3(0f, 0.3f, 0f), new Vector3(1f, 0.5f, 1.6f));
 
         [AutoStaticsCleanup] static readonly List<KartHeadlights> lit = new();
@@ -62,7 +44,6 @@ namespace MHK.Karts
 
         KartVisual visual;
         IKartView view;
-        // The largest kart model renderer: the lamps show while it is drawn.
         Renderer modelRenderer;
         Light spot;
         MeshRenderer[] glows;
@@ -70,16 +51,10 @@ namespace MHK.Karts
         float shownOpacity = 1f;
         bool granted;
 
-        /// <summary>The headlights are switched on.</summary>
         public bool On { get; private set; }
 
         /// <summary>
-        /// Puts switched-off headlights (child "Headlights") on the nose of the kart model's mesh renderers below
-        /// <paramref name="body"/> other than the driver's (<paramref name="driver"/>, may be null), measured in the
-        /// model's pose as instantiated. Without a kart model the driver is the kart body (No kart), so its own renderers
-        /// place them and they ride its torso. Without either the chassis box of <paramref name="profile"/> places them.
-        /// Lamp height follows the front wheels of <paramref name="model"/> when it has some. They hang on the node
-        /// carrying the chassis (see <see cref="Chassis"/>), keeping that placement as it moves.
+        /// Places the lamps on the nose of the kart model, or of the driver without a kart. They start switched off.
         /// </summary>
         internal static KartHeadlights Build(KartVisual visual, IKartView view, Transform body, KartModel model, Transform driver,
             KartPhysicsProfile profile)
@@ -103,9 +78,6 @@ namespace MHK.Karts
             return h;
         }
 
-        // A driver standing in for the kart carries the lamps on its torso, so they lean and bob with its body but not
-        // with its hands. The torso is the bone most limb chains branch off (arms and neck, not the leaf bones of a head),
-        // the deeper one of a tie (the chest rather than the hips). A plain mesh carries them on its own transform.
         static Transform Torso(Transform driver, Renderer largest)
         {
             if (largest is not SkinnedMeshRenderer skinned) return largest != null ? largest.transform : driver;
@@ -135,7 +107,6 @@ namespace MHK.Karts
             return false;
         }
 
-        /// <summary>Switches the headlights on or off.</summary>
         public void SetOn(bool on)
         {
             if (on == On) return;
@@ -202,7 +173,6 @@ namespace MHK.Karts
 
         void OnDisable() => lit.Remove(this);
 
-        // The first lit headlights to update each frame hand out the spot lights for all of them.
         void LateUpdate()
         {
             if (Time.frameCount == refreshedFrame) return;
@@ -235,7 +205,7 @@ namespace MHK.Karts
             for (var i = 0; i < lit.Count; i++) lit[i].Show();
         }
 
-        /// <summary>Real spot lights at once: by graphics tier, halved on mobile (lower visible light limit).</summary>
+        /// <summary>Number of karts that can light up the road at once.</summary>
         static int LightBudget
         {
             get
@@ -262,7 +232,6 @@ namespace MHK.Karts
             for (var i = 0; i < glows.Length; i++) glows[i].enabled = lampsShown;
             if (!lampsShown || Mathf.Approximately(opacity, shownOpacity)) return;
             shownOpacity = opacity;
-            // Additive: a fading kart's lamps fade by their colour. At full opacity the shared material draws them.
             if (opacity >= 1f)
             {
                 for (var i = 0; i < glows.Length; i++) glows[i].SetPropertyBlock(null);
@@ -272,8 +241,6 @@ namespace MHK.Karts
             for (var i = 0; i < glows.Length; i++) glows[i].SetPropertyBlock(block);
         }
 
-        // Drawn mesh renderers of the model. Parts scaled to nothing (hidden item props in a TINcan model) do not count,
-        // and neither do worn cosmetics, so lamps sit in the same place with or without them.
         static List<Renderer> ModelRenderers(Transform body, Transform driver)
         {
             var found = new List<Renderer>();
@@ -284,7 +251,6 @@ namespace MHK.Karts
             return found;
         }
 
-        // Body-space box of the renderers' own bounds (tighter than their world boxes), else the chassis box.
         static Bounds Measure(Transform body, List<Renderer> renderers, KartPhysicsProfile profile)
         {
             var found = false;
@@ -308,7 +274,6 @@ namespace MHK.Karts
             return new Bounds(centre, halfExtents * 2f);
         }
 
-        // Front wheel centre height, else low on the model, never above the model's middle; then raised towards it.
         static float LampHeight(Transform body, KartModel model, Bounds b)
         {
             var sum = 0f;
@@ -324,12 +289,7 @@ namespace MHK.Karts
             return Mathf.Lerp(Mathf.Clamp(y, b.min.y, b.center.y), b.center.y, LampRaiseShare);
         }
 
-        /// <summary>
-        /// The node carrying the chassis, which kart animations and reactions move: the largest model renderer's own
-        /// transform for a plain mesh. For a skinned model the nearest common parent of the model's wheels (they hang on
-        /// the chassis) when it is one of its bones, else its bone nearest <paramref name="nose"/> (body space). The body
-        /// without a model renderer.
-        /// </summary>
+        /// <summary>The part of the model that carries the chassis, so the lamps move with its animations.</summary>
         static Transform Chassis(Transform body, KartModel model, Renderer largest, Vector3 nose)
         {
             if (largest is not SkinnedMeshRenderer skinned) return largest != null ? largest.transform : body;
@@ -350,7 +310,6 @@ namespace MHK.Karts
             return skinned.rootBone != null ? skinned.rootBone : skinned.transform;
         }
 
-        // Nearest common parent of the model's wheels, null with fewer than two.
         static Transform WheelParent(KartModel model)
         {
             if (model == null) return null;
@@ -381,8 +340,6 @@ namespace MHK.Karts
             return largest;
         }
 
-        // MHK/Lit as built with the game, additive, fully self-lit and unfogged (fog would add its colour to the black rim),
-        // with a soft dot. Null without the shader in the config.
         static Material GlowMaterial()
         {
             if (glowMaterial != null) return glowMaterial;
@@ -402,7 +359,6 @@ namespace MHK.Karts
             return glowMaterial;
         }
 
-        // Linear grey dot, bright in the middle and black at the rim (additive: black adds nothing).
         static Texture2D GlowTexture()
         {
             if (glowTexture != null) return glowTexture;

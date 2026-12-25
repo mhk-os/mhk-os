@@ -11,40 +11,33 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// The Version dropdown and the leaderboard of the track records page. Versions come from the track's boards of the
-    /// shown class, variant and laps and from the stored ghosts: one entry per rules and track version, Current (this
-    /// game's rules version and the variant's <see cref="TrackVariant.ContentVersion"/>) first. The chosen one filters both
-    /// lists. The leaderboard shows each player's best matching time or all runs in pages of
-    /// <see cref="pageSize"/> rows with the player's best pinned. Players can watch or pick ghosts and open
-    /// player cards. Moderators also see hidden runs and moderation actions. Browsing needs no login.
-    /// </summary>
+    /// <summary>The version list and online leaderboard of a track's records page.</summary>
     public partial class TrackRecordsScreen
     {
         [Header("Leaderboard")]
-        [SerializeField, Tooltip("Rows per leaderboard page (1-100).")]
+        [SerializeField, Tooltip("Rows per leaderboard page, from 1 to 100.")]
         int pageSize = 25;
-        [SerializeField, Tooltip("Current and older version labels ({0} = rules and track version, e.g. 1.3).")]
+        [SerializeField, Tooltip("Labels of the current and of older versions. {0} is the version, for example 1.3.")]
         string currentVersionLabel = "Current version", olderVersionLabel = "Version {0}";
-        [SerializeField, Tooltip("Version entry tooltip parts: one player, players ({0}), ghosts stored on this device only.")]
+        [SerializeField, Tooltip("Tooltip of a version with one player, with several players and with ghosts on this device only. {0} is the number of players.")]
         string onePlayerText = "1 player", playersFormat = "{0} players", localOnlyText = "Only on this device";
-        [SerializeField, Tooltip("Tooltips of the board chips: players, last upload.")]
+        [SerializeField, Tooltip("Tooltips of the number of players and the last upload.")]
         string playersTip = "Players on this board", lastUploadTip = "Last upload";
-        [SerializeField, Tooltip("Region filter: everywhere, the player's continent ({0}), the player's country ({0}).")]
+        [SerializeField, Tooltip("Region filter for the world, the player's continent and the player's country. {0} is the name.")]
         string worldText = "World", myContinentFormat = "My continent: {0}", myCountryFormat = "My country: {0}";
-        [SerializeField, Tooltip("Kart and driver filters without a choice.")]
+        [SerializeField, Tooltip("Kart and driver filters when nothing is picked.")]
         string anyKartText = "Any kart", anyDriverText = "Any driver";
-        [SerializeField, Tooltip("Placeholder of the player search.")]
+        [SerializeField, Tooltip("Hint in the search field.")]
         string searchHint = "Player";
-        [SerializeField, Tooltip("Leaderboard states: loading, no runs, no rows matching the filters, offline (the reason is the tooltip).")]
+        [SerializeField, Tooltip("Texts while loading, without runs, without matches and while offline.")]
         string stateLoading = "Loading", stateNoRuns = "No runs yet", stateNoMatch = "No matches", stateOffline = "Offline";
-        [SerializeField, Tooltip("Pager text ({0} = first row, {1} = last row, {2} = all rows).")]
+        [SerializeField, Tooltip("Page range. {0} is the first row, {1} the last row and {2} the number of rows.")]
         string pageRangeFormat = "{0}-{1} / {2}";
         [SerializeField, Tooltip("Leaderboard tabs. Only moderators see Hidden.")]
         string bestTab = "Personal bests", allTab = "All runs", hiddenTab = "Hidden";
-        [SerializeField, Tooltip("Hidden tab state without hidden runs on the board.")]
+        [SerializeField, Tooltip("Text of the Hidden tab when the leaderboard has no hidden runs.")]
         string stateNoHidden = "No hidden runs";
-        [SerializeField, Tooltip("Second line of a leaderboard row: when the run was submitted ({0} = date), the date format.")]
+        [SerializeField, Tooltip("Upload date of a run with {0} as the date, and the .NET date format.")]
         string submittedFormat = "Submitted {0}", submittedDateFormat = "d MMM yyyy";
 
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -53,23 +46,21 @@ namespace MHK.UI
             ("AF", "Africa"), ("AN", "Antarctica"), ("AS", "Asia"), ("EU", "Europe"), ("NA", "North America"), ("OC", "Oceania"), ("SA", "South America"),
         };
 
-        /// <summary>One entry of the Version dropdown: a rules and track version (one board of the shown class, variant and laps).</summary>
+        /// <summary>One entry of the version list.</summary>
         sealed class VersionEntry
         {
             public int rulesVersion, trackVersion;
-            /// <summary>The leaderboard, null when nobody uploaded.</summary>
+            /// <summary>Null when nobody has uploaded a run.</summary>
             public BoardInfo board;
             public DateTime last;
 
             public bool Matches(int rules, int track) => rulesVersion == rules && trackVersion == track;
         }
 
-        // Kept while the page is left for a race and back; reset per track and class.
         List<BoardInfo> boards;
         VersionEntry version;
         bool versionPicked;
         int offset;
-        // Filters, kept for the whole visit.
         string search = "", scopeContinent = "", scopeCountry = "", kartFilter = "", characterFilter = "";
         int request;
         enum BoardTab { Best, All, Hidden }
@@ -94,7 +85,7 @@ namespace MHK.UI
 
         long BoardId => version?.board?.boardId ?? 0;
 
-        /// <summary>Opens the player's runs on the selected run's board, including archived versions.</summary>
+        /// <summary>Shows the player's runs on the leaderboard this run belongs to, also for older versions.</summary>
         public void OpenSearched(RunEntry run)
         {
             SetSlot(run.trackId, ClassOf(run.engineClass), run.variant, run.laps == 1);
@@ -198,10 +189,6 @@ namespace MHK.UI
             request++;
         }
 
-        // ---- Versions ----
-
-        // Rebuilds the entries from the boards of the shown laps (when loaded) and the stored ghosts; keeps the chosen
-        // entry, else picks Current.
         void RefreshVersions()
         {
             var kept = version;
@@ -239,7 +226,6 @@ namespace MHK.UI
             ShowBoardChips();
         }
 
-        // Content version of the shown variant, 0 while the track is not installed.
         int CurrentTrackVersion => Track is { } t && TrackVariants.Resolve(t, variantKey) is { } v ? v.ContentVersion : 0;
 
         bool IsCurrent(VersionEntry v) => v.rulesVersion == RulesVersion.Current && v.trackVersion == CurrentTrackVersion;
@@ -264,7 +250,6 @@ namespace MHK.UI
             return parts.ToArray();
         }
 
-        // Players (or that only this device has ghosts of it) and the last activity, as the entry's tooltip.
         string VersionTip(int i)
         {
             if (i >= versions.Count) return "";
@@ -276,7 +261,6 @@ namespace MHK.UI
             return string.Join("\n", parts);
         }
 
-        // A stored ghost shows when it belongs to the chosen version.
         bool InSelectedVersion(GhostEntry e) => version == null || version.Matches(e.header.rulesVersion, e.header.trackVersion);
 
         void ShowBoardChips()
@@ -289,8 +273,6 @@ namespace MHK.UI
             if (b.lastUpload != default)
                 InfoChips.Add(boardChips, "history", b.lastUpload.ToLocalTime().ToString("d MMM", Invariant), lastUploadTip);
         }
-
-        // ---- Filters ----
 
         void BindFilters()
         {
@@ -316,7 +298,6 @@ namespace MHK.UI
                     FilterChanged();
                 });
             scopeChoice.AlwaysList = kartChoice.AlwaysList = characterChoice.AlwaysList = true;
-            // Down from the filters goes to the first row (spatial navigation prefers the footer below the wide rows).
             Q<VisualElement>("lb-filters").RegisterCallback<NavigationMoveEvent>(DownToRows);
             lbSearch = Q<TextField>("lb-search");
             lbSearch.SetValueWithoutNotify(search);
@@ -344,7 +325,6 @@ namespace MHK.UI
             from.focusController?.IgnoreEvent(e);
         }
 
-        // Karts and drivers by name; packs reuse names (every game has a "Red Kart"), so those get their game added.
         static void FillChoices<T>(IEnumerable<T> all, List<T> items, List<string> names) where T : ContentDefinition
         {
             items.Clear();
@@ -355,7 +335,6 @@ namespace MHK.UI
                 names.Add(counts[d.DisplayName] > 1 ? $"{d.DisplayName} ({UiText.GameName(d.SourceGame)})" : d.DisplayName);
         }
 
-        // World, the player's continent and country (account, else the IP's), then every continent and country.
         void BuildScopes()
         {
             scopes.Clear();
@@ -408,8 +387,6 @@ namespace MHK.UI
             allRuns = tab == BoardTab.All,
         };
 
-        // ---- Loading ----
-
         void Reload()
         {
             if (boards == null) LoadBoards();
@@ -431,7 +408,6 @@ namespace MHK.UI
             boards = r.value ?? new List<BoardInfo>();
             var before = version;
             RefreshVersions();
-            // The default may move to a board that just arrived; the shown ghosts follow it.
             if (before == null || !version.Matches(before.rulesVersion, before.trackVersion)) FillLocal();
             await LoadPageAsync(id);
         }
@@ -500,7 +476,6 @@ namespace MHK.UI
             lbPager.SetVisible(false);
         }
 
-        // No answer: offline with the reason as tooltip; a refusal shows the server's message.
         void ShowOffline(OnlineResult result)
         {
             if (result.status == null) ShowState("cloud_off", stateOffline, true, result.message);
@@ -560,7 +535,6 @@ namespace MHK.UI
             hide.clicked += () =>
             {
                 Click();
-                // Hiding an own run also changes the uploaded mark of its stored ghost.
                 var own = OnlineService.Account is { } me && (long)me.id == run.accountId;
                 ModerationPrompts.ToggleHidden(hide, run, Report, () =>
                 {
@@ -586,15 +560,12 @@ namespace MHK.UI
             foreach (var (run, row) in globalRows) row.EnableInClassList("selected", pickOrder.Contains(run.ghostId));
         }
 
-        // After an upload: its board may be new (reload the list) or the shown one (reload the page).
         void ReloadBoardsAfterUpload(long uploadedBoard)
         {
             if (boards == null || !boards.Exists(b => b.boardId == uploadedBoard)) LoadBoards();
             else if (uploadedBoard == BoardId) LoadPage();
         }
 
-        // Login, logout and the role change the own row, hidden runs and the moderator buttons; a returning
-        // connection retries a board that could not load.
         void OnOnlineChanged()
         {
             if (lbList == null) return;

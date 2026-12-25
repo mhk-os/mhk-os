@@ -5,7 +5,6 @@ namespace MHK.Karts
 {
     public partial class KartPhysics
     {
-        /// <summary>Lower clamp of <see cref="SpeedScale"/> wherever speeds convert to original units.</summary>
         public const float MinSpeedScale = 0.05f;
         const float MaxSpeedScale = 4f;
         const float MinClassFactor = 0.1f;
@@ -13,13 +12,9 @@ namespace MHK.Karts
         const float RadPerSecToRpm = 9.5493f;
         const float FallbackMaxSpeed = 30f, FallbackMaxRpm = 6000f;
         const int BisectionSteps = 40;
-        /// <summary>RW body linear damping (force = −d·m·v, solver default 0x4d5960).</summary>
         const float LinearDamping = 0.01f;
 
-        /// <summary>
-        /// Speed scale of the current session's engine class (<see cref="GameConfig.SpeedScale"/>), 100cc without a
-        /// session, 1 outside play mode. For code without a kart at hand: every kart takes it on spawn.
-        /// </summary>
+        /// <summary>Speed scale of the current engine class. 1 outside play mode.</summary>
         public static float GlobalSpeedScale
         {
             get
@@ -46,9 +41,6 @@ namespace MHK.Karts
         static float ClampSpeedScale(float speedScale) => Mathf.Clamp(speedScale, MinSpeedScale, MaxSpeedScale);
         static float DiffRatio(KartPhysicsProfile p, float classFactor, float speedScale) => p.diffRatio / (classFactor * speedScale);
 
-        // t·T(x)·torqueScale − (1−t)·E(x), T scaled by class factor and mass, E by mass (0x440110), split into its two
-        // terms: the drive pushes the way the gear turns the wheels, engine braking holds back the way they roll
-        // (EngineBraking). torqueScale (GameConfig.driveTorqueScale, remake) only scales the drive torque.
         static float DriveTorque(KartPhysicsProfile p, float rpm, float throttle, float classFactor, float torqueScale)
         {
             p.EvaluateTorque(rpm, out var t, out _);
@@ -61,14 +53,13 @@ namespace MHK.Karts
             return (1f - Mathf.Clamp01(throttle)) * e * p.mass;
         }
 
-        /// <summary>Theoretical top speed (m/s) in top gear at the end of the torque curve (section 7).</summary>
+        /// <summary>Speed in metres per second in top gear at the end of the torque curve.</summary>
         public float MaxSpeed() => RedlineSpeed(effects != null ? effects.MaxSpeedMultiplier : 1f);
 
         float RedlineSpeed(float maxSpeedMultiplier) => RedlineSpeed(profile, ClassFactor, SpeedScale, maxSpeedMultiplier);
 
         /// <summary>
-        /// Speed (m/s) in top gear at the end of the torque curve × <paramref name="maxSpeedMultiplier"/> (<see cref="MaxSpeed"/>
-        /// of a kart with <paramref name="p"/>, engine class factor and speed scale): what speed pads raise a kart to.
+        /// Speed in metres per second in top gear at the end of the torque curve. Speed pads raise a kart to it.
         /// </summary>
         public static float RedlineSpeed(KartPhysicsProfile p, float classFactor, float speedScale, float maxSpeedMultiplier = 1f)
         {
@@ -80,8 +71,7 @@ namespace MHK.Karts
         }
 
         /// <summary>
-        /// Largest forward acceleration (m/s²) the engine can give at full throttle without effects: the strongest gear at
-        /// the peak of the torque curve, before traction limits, drag and slopes.
+        /// Strongest acceleration in metres per second squared the engine can give, before grip, drag and slopes.
         /// </summary>
         public static float MaxDriveAcceleration(KartPhysicsProfile p, float classFactor, float speedScale, float torqueScale)
         {
@@ -98,9 +88,6 @@ namespace MHK.Karts
             return gear * diff * peak * (s * s) * Mathf.Abs(wheelForce) / p.mass;
         }
 
-        // Remake: above MaxSpeed the original engine gives no force at full throttle, so a boost's excess speed only fades
-        // through linear damping. After a speed boost the speed above MaxSpeed (at least the unmodified one, hits that
-        // lower the top speed brake nothing extra) decays at the profile's rate. Overspeed without a boost stays untouched.
         void ApplyBoostOverspeed(ref StepFrame s)
         {
             if (s.fx.speedBoost) boostOverspeed = true;
@@ -115,10 +102,7 @@ namespace MHK.Karts
         }
 
         /// <summary>
-        /// Top speed (m/s) of <paramref name="p"/> at full throttle on flat ground without effects: the highest speed at
-        /// which the drive force of the gear the box settles in balances linear damping, air drag and the ground's
-        /// <paramref name="resistance"/> (0 = road, <see cref="GameConfig.offroadResistance"/> offroad), the equilibrium
-        /// <see cref="Step"/> converges to.
+        /// Speed in metres per second a kart settles at on flat ground at full throttle. Resistance is 0 on road.
         /// </summary>
         public static float FlatTopSpeed(KartPhysicsProfile p, float classFactor, float speedScale, float torqueScale, float resistance = 0f)
         {
@@ -133,11 +117,7 @@ namespace MHK.Karts
             }
         }
 
-        /// <summary>
-        /// Speed scale at which <paramref name="reference"/> reaches <paramref name="topSpeed"/> m/s
-        /// (<see cref="FlatTopSpeed"/>) in engine class <paramref name="classFactor"/> with drive torque ×
-        /// <paramref name="torqueScale"/>.
-        /// </summary>
+        /// <summary>Finds the speed scale at which the kart reaches the given top speed in metres per second.</summary>
         public static float SpeedScaleFor(KartPhysicsProfile reference, float classFactor, float topSpeed, float torqueScale)
         {
             float lo = MinSpeedScale, hi = MaxSpeedScale;
@@ -170,7 +150,6 @@ namespace MHK.Karts
                 drag = Mathf.Abs(p.dragCoefficient) + Mathf.Max(0f, resistance) / s;
             }
 
-            /// <summary>Post-step rpm at <paramref name="v"/>: |ratio · diff · (spin RL + spin RR) · 0.08333|, spin = v / r · Rad2Deg.</summary>
             public float Rpm(int gear, float v) => Mathf.Abs(p.gears[gear] * diff * 2f * v / Mathf.Max(0.01f, p.wheelsRadiusRear) * Mathf.Rad2Deg * RpmPerWheelSpin);
 
             float Net(int gear, float v)
@@ -179,7 +158,7 @@ namespace MHK.Karts
                 return drive - (LinearDamping * p.mass * v + drag * v * v);
             }
 
-            /// <summary>Highest balance point: step down from above to the first speed with spare drive force, then bisect.</summary>
+            /// <summary>Highest speed at which the engine still balances the resistance.</summary>
             public float Equilibrium(int gear)
             {
                 var hi = 1f;

@@ -6,9 +6,6 @@ namespace MHK.UI
 {
     public partial class MusicScreen
     {
-        // Fixed moves between the two lists and down to the player bar, instead of the geometric pick (which may land
-        // on the seek slider). Right leaves the library from its add button (or a row whose add is disabled), Left
-        // leaves the playlist from its drag handle on the left, Down leaves either list from its last row.
         void OnListNavigate(NavigationMoveEvent e, bool library)
         {
             if (e.target is not VisualElement from) return;
@@ -28,7 +25,6 @@ namespace MHK.UI
             from.focusController?.IgnoreEvent(e);
         }
 
-        // Up from the player bar returns to the list element focused last.
         void OnPlayerNavigate(NavigationMoveEvent e)
         {
             if (e.direction != NavigationMoveEvent.Direction.Up || e.target is not VisualElement from) return;
@@ -45,7 +41,6 @@ namespace MHK.UI
             if (songList.Contains(v)) lastLibraryFocus = v;
         }
 
-        // Left from the playlist goes back to where the library was left, the row nearest in height when that is gone.
         VisualElement LastLibraryFocus() =>
             lastLibraryFocus != null && lastLibraryFocus.panel != null && lastLibraryFocus.enabledInHierarchy ? lastLibraryFocus : null;
 
@@ -69,8 +64,6 @@ namespace MHK.UI
             return false;
         }
 
-        // The focusable button named buttonName of the row in list closest in height to from (a disabled add button
-        // falls back to the row's play button).
         static Button Nearest(VisualElement list, VisualElement from, string buttonName)
         {
             var y = from.worldBound.center.y;

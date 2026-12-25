@@ -10,10 +10,7 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Content
 {
-    /// <summary>
-    /// Object references in the project's text-serialized assets (scenes, prefabs, materials, ScriptableObjects):
-    /// finds them and rewrites them without loading the files.
-    /// </summary>
+    /// <summary>Finds and rewrites object references in the project's text assets without loading them.</summary>
     public static class AssetReferences
     {
         static readonly string[] TextExtensions = { ".unity", ".prefab", ".mat", ".asset", ".controller", ".anim", ".lighting" };
@@ -21,16 +18,19 @@ namespace MHK.Editor.Content
         static readonly Regex DocumentHeader = new(@"^--- !u!(\d+) &", RegexOptions.Compiled | RegexOptions.Multiline);
         const string YamlHeader = "%YAML";
 
-        /// <summary>Unity class ids whose mesh references need the mesh's CPU copy at runtime.</summary>
+        /// <summary>
+        /// Class ids of MeshCollider, SkinnedMeshRenderer, ParticleSystem and ParticleSystemRenderer, which read mesh
+        /// data on the CPU.
+        /// </summary>
         static readonly HashSet<int> CpuMeshUsers = new()
         {
-            64,  // MeshCollider
-            137, // SkinnedMeshRenderer (non-readable meshes take another skinning path with slightly different vertices)
-            198, // ParticleSystem (shape module)
-            199, // ParticleSystemRenderer (mesh particles)
+            64,
+            137,
+            198,
+            199,
         };
 
-        /// <summary>An object as text assets reference it: asset GUID plus local file id.</summary>
+        /// <summary>A reference as text assets store it, made of the asset's GUID and the object's local file id.</summary>
         public readonly struct Ref : IEquatable<Ref>
         {
             public readonly string guid;
@@ -42,7 +42,7 @@ namespace MHK.Editor.Content
                 this.fileId = fileId;
             }
 
-            /// <summary>Reference of a persistent object, false for scene or transient objects.</summary>
+            /// <summary>False for objects that are not saved in an asset.</summary>
             public static bool TryOf(Object obj, out Ref reference)
             {
                 reference = default;
@@ -57,7 +57,7 @@ namespace MHK.Editor.Content
             public override string ToString() => $"{guid}:{fileId}";
         }
 
-        /// <summary>Paths of the text YAML assets under <paramref name="root"/> (binary assets are skipped).</summary>
+        /// <summary>Paths of the text assets under the root. Binary assets are skipped.</summary>
         public static IEnumerable<string> TextAssetPaths(string root = "Assets") =>
             Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
                 .Where(f => TextExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
@@ -65,9 +65,8 @@ namespace MHK.Editor.Content
                 .Where(IsYaml);
 
         /// <summary>
-        /// Replaces every reference listed in <paramref name="map"/> by its value in the text assets under
-        /// <paramref name="root"/>, then reimports the changed files. Refuses (returns false, changes nothing) when a
-        /// changed file is a scene that is open in the editor. <paramref name="changed"/> lists the rewritten files.
+        /// Replaces every reference in the map and reimports the changed files. Returns false and changes nothing when
+        /// an open scene would be rewritten.
         /// </summary>
         public static bool Repoint(IReadOnlyDictionary<Ref, Ref> map, out List<string> changed, string root = "Assets")
         {
@@ -97,9 +96,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Meshes referenced by components that need mesh data on the CPU at runtime (MeshCollider, SkinnedMeshRenderer,
-        /// ParticleSystem, ParticleSystemRenderer) in the scenes and prefabs under <paramref name="root"/>. Prefab overrides of a
-        /// "m_Mesh" property count too.
+        /// Meshes used by components that read mesh data on the CPU while the game runs, including meshes set by prefab
+        /// overrides.
         /// </summary>
         public static HashSet<Ref> CpuMeshReferences(string root = "Assets")
         {

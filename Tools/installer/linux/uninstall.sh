@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Removes the Moorhuhn Kart OSE install this script belongs to: the build's entries listed in entries.txt, the menu
-# entry with its mhkos:// link handler and the folder when nothing else is left in it. The player's data in ~/.config/unity3d stays. Option: --yes.
+# Removes the install this script belongs to and keeps the player's data. Option --yes skips the question.
 set -euo pipefail
 
 dir="$(cd "$(dirname "$0")" && pwd)"
@@ -17,7 +16,6 @@ rm -f "$dir/MoorhuhnKart.png" "$dir/entries.txt" "$dir/uninstall.sh"
 desktop="${XDG_DATA_HOME:-$HOME/.local/share}/applications/org.mhkose.moorhuhnkart.desktop"
 if [ -f "$desktop" ] && grep -qxF "Path=$dir" "$desktop"; then
   rm -f "$desktop"
-  # The default handler entry of the scheme points at the removed menu entry: drop it.
   mimeapps="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
   if [ -f "$mimeapps" ]; then sed -i '/^x-scheme-handler\/mhkos=org\.mhkose\.moorhuhnkart\.desktop;\?$/d' "$mimeapps"; fi
   apps="$(dirname "$desktop")"

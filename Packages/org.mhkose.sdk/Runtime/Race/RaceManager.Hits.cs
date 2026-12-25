@@ -7,7 +7,6 @@ namespace MHK.Race
 {
     public partial class RaceManager
     {
-        // Keep the original item even after the attacker has picked up another or the projectile has despawned.
         sealed class PowerupUse
         {
             public Kart owner;
@@ -18,7 +17,7 @@ namespace MHK.Race
 
         readonly Dictionary<int, PowerupUse> powerupUses = new();
 
-        /// <summary>The other kart, the item and whether the local player took the hit. Once per victim per use.</summary>
+        /// <summary>Gives the other kart, the item and whether the local player took the hit. Raised once per victim and use.</summary>
         internal event Action<Kart, PowerupDefinition, bool> PowerupHit;
 
         internal static void ItemUsed(Kart owner, PowerupDefinition item, int usage)
@@ -53,7 +52,6 @@ namespace MHK.Race
                     race.PowerupHit?.Invoke(source, item, true);
                 }
             }
-            // Ordinary run-overs count towards hit streaks but have no item to show.
             Achievements.RaceAchievements.KartHit(victim, source, usage, item, victimCount);
         }
     }

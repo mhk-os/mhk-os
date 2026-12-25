@@ -12,9 +12,7 @@ namespace MHK.UI
     public partial class RaceHud
     {
         /// <summary>
-        /// Online races (MHKHud.uss, online section): name tags over the other racers (name, country, ping bars), racer
-        /// chips while the race waits for everybody to load and after the player's finish (who is done), a connection
-        /// trouble icon, and in a solo race someone wants to join, a toast with End race. Explanations are tooltips.
+        /// HUD parts of online races, with name tags, loading and finish states of the racers and connection trouble.
         /// </summary>
         sealed class OnlineView
         {
@@ -33,15 +31,12 @@ namespace MHK.UI
                 public int shownPing = -1;
             }
 
-            /// <summary>What the racer chips show: nothing, who has loaded, who has finished.</summary>
             enum ChipMode { None, Loading, Finishing }
 
             readonly RaceHud hud;
             readonly List<Tag> tags = new();
             readonly List<VisualElement> chips = new();
-            // Grid slot of each chip (human racers only: AI karts load and finish on every client).
             readonly List<int> chipSlots = new();
-            // Per chip: -1 not shown yet in this mode, 0 waiting, 1 done.
             readonly List<int> chipDone = new();
             VisualElement container, layer, chipRow, trouble, toast;
             Label toastName, toastButtonLabel;
@@ -51,7 +46,6 @@ namespace MHK.UI
             bool shownTrouble, toastShown, toastEnding;
             string shownToast;
             float troublePulse;
-            // The finish countdown after the first finish of a race (RaceSetup.finishWait) and the seconds it shows.
             VisualElement finishChip;
             Label finishLabel;
             int shownFinishSeconds;
@@ -65,7 +59,6 @@ namespace MHK.UI
                 bound = null;
                 layer?.RemoveFromHierarchy();
                 layer = null;
-                // Tags follow this frame's camera: placed after the camera's LateUpdate.
                 if (!hud.TryGetComponent<HudLatePass>(out var late)) late = hud.gameObject.AddComponent<HudLatePass>();
                 late.Pass = PlaceTags;
             }
@@ -125,7 +118,6 @@ namespace MHK.UI
                 shownFinishSeconds = -1;
             }
 
-            // One chip per human racer of the grid (the player's own outlined), the state icon says loaded / finished.
             void BuildChips(OnlineRace online)
             {
                 var column = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -169,8 +161,10 @@ namespace MHK.UI
                 layer.Add(trouble);
             }
 
-            // Not focusable from the race (driving keys would move UI focus): keyboard and gamepad reach End race
-            // through the pause menu, which offers it while the toast shows.
+            /// <summary>
+            /// The button takes no focus because the driving keys would move it. Keyboard and gamepad players end the race
+            /// from the pause menu.
+            /// </summary>
             void BuildToast()
             {
                 var anchor = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -240,7 +234,6 @@ namespace MHK.UI
                 }
             }
 
-            // After the first finish of a race the rest of the finish wait counts down (races only, not knockout modes).
             void UpdateFinishWait(RaceManager race, OnlineRace online)
             {
                 var left = race.Phase == RacePhase.Racing && online.AnyFinished ? online.FinishWaitSecondsLeft : double.PositiveInfinity;
@@ -302,7 +295,6 @@ namespace MHK.UI
                 for (var i = 0; i < karts.Count; i++)
                 {
                     var k = karts[i];
-                    // Player tags only: AI karts another client hosts are stand-ins too.
                     if (k == null || !k.IsRemote || online.IsAiKart(k) || HasTag(k)) continue;
                     AddTag(k, online.SlotOf(k));
                 }
@@ -372,7 +364,6 @@ namespace MHK.UI
                     country.AddToClassList("hud-net-country");
                     plate.Add(country);
                 }
-                // The racer's device (desktop or phone), nothing when unknown.
                 var platform = OnlineUi.PlatformIcon(setup != null ? setup.platform : 0);
                 if (platform.icon != null)
                 {

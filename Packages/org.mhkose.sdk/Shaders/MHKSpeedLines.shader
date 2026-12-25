@@ -1,5 +1,3 @@
-// Screen-edge speed effect of MHK.Effects.SpeedLines: an elliptical edge mask zoom-blurs the picture towards the centre
-// and lays outward-moving streak dashes over it. Pixels outside the mask return the source with no further reads.
 Shader "Hidden/MHK/SpeedLines"
 {
     SubShader
@@ -27,10 +25,6 @@ Shader "Hidden/MHK/SpeedLines"
             #define DASH_FADE_IN 0.25
             #define DASH_FADE_OUT 0.6
 
-            // Set by SpeedLines.UploadParameters. Intensity: 0 off, 1 full, more while boosting.
-            // Mask x inner, y outer radius (1 = left / right edge), z top / bottom weight, w aspect. Blur x length, y samples.
-            // Streaks x lanes, y share drawn, z half-width (share of a lane), w dash length. Motion x dashes per screen
-            // height, y phase, z phase period. Color rgb, a opacity at full strength.
             float _SpeedIntensity;
             float4 _SpeedMask;
             float4 _SpeedBlur;
@@ -89,7 +83,6 @@ Shader "Hidden/MHK/SpeedLines"
                 float2 uv = input.texcoord;
                 half3 color = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, uv, 0).rgb;
                 float2 c = uv - 0.5;
-                // One pixel in screen-height units, taken before the branch (derivatives are undefined inside it).
                 float pixel = fwidth(uv.y);
                 float k = SpeedEdgeMask(c) * _SpeedIntensity;
                 UNITY_BRANCH

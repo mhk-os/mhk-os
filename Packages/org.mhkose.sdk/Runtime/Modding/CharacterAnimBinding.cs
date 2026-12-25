@@ -3,43 +3,39 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
-    /// <summary>How a role's clip is played (see <see cref="CharacterAnimBinding.Playback"/>).</summary>
+    /// <summary>How an animation clip is played.</summary>
     public enum CharacterAnimPlayback
     {
-        [Tooltip("The role's default (MHK2's animation logic, FUN_0042d6c0).")] Auto,
-        [Tooltip("Repeat from the start.")] Loop,
-        [Tooltip("Play forwards and backwards alternately (LightWave 'oscillate' envelopes, e.g. MHK3 'Fahren').")] PingPong,
-        [Tooltip("Play once and hold the last frame (as an action: return to driving when done).")] Once,
-        [Tooltip("Play once and hold the last frame while the role stays active, then play backwards to the start " +
-                 "before the next role starts (MHK2 'backward': turning round to look / reverse).")] HoldReverse,
-        [Tooltip("The pose follows the commanded steering: straight = first frame, full lock = last frame (MHK2 turnleft/turnright).")] SteerScrub,
+        [Tooltip("The usual way for the role.")] Auto,
+        [Tooltip("Repeats from the start.")] Loop,
+        [Tooltip("Plays forwards, then backwards, and repeats.")] PingPong,
+        [Tooltip("Plays once and stays on the last frame.")] Once,
+        [Tooltip("Plays once and stays on the last frame. Plays backwards before the next animation starts.")] HoldReverse,
+        [Tooltip("Follows the steering. The first frame is straight ahead and the last frame is fully turned.")] SteerScrub,
     }
 
-    /// <summary>A character's clip for one animation role, with its playback mode and speed.</summary>
+    /// <summary>The animation clip a driver or kart plays for one role.</summary>
     [Serializable]
     public struct CharacterAnimBinding
     {
+        [Tooltip("When the clip plays.")]
         public CharacterAnimRole role;
+        [Tooltip("The animation clip.")]
         public AnimationClip clip;
-        [Tooltip("How the clip plays. Auto = the role's default.")]
+        [Tooltip("How the clip plays. Auto is right for most clips.")]
         public CharacterAnimPlayback playback;
-        [Tooltip("Playback speed. 0 = the role's default (MHK2: accelerate/shake/backward ×2, collisions/landing/shouts ×1.5, " +
-                 "drop/respawn ×1.25, driving speeds up with the kart).")]
+        [Tooltip("Playback speed, where 1 is the speed of the clip. 0 uses the usual speed for the role.")]
         [Min(0f)] public float speed;
 
         const float MinSpeed = 0.01f;
 
         public CharacterAnimPlayback Playback => playback != CharacterAnimPlayback.Auto ? playback : DefaultPlayback(role);
         public float Speed => speed > 0f ? speed : DefaultSpeed(role);
-        /// <summary>
-        /// MHK2 drive: the loop runs at 0.2 + 2·min(|v|·0.02, 1) × real time, a quarter of that in the remake (only with
-        /// the default speed). Such a drive loop also bobs additively over the turn poses.
-        /// </summary>
+        /// <summary>The driving loop plays faster as the kart speeds up, unless the binding sets a speed.</summary>
         public bool SpeedFollowsKart => speed <= 0f && role == CharacterAnimRole.Drive;
-        /// <summary>Real-time length of one play-through.</summary>
+        /// <summary>Seconds one play-through takes at <see cref="Speed"/>.</summary>
         public float Duration => clip != null ? clip.length / Mathf.Max(MinSpeed, Speed) : 0f;
 
-        /// <summary>MHK2 per-animation playback (car anim logic FUN_0042d6c0, see work/mhk2/gameplay.md §4.11).</summary>
         public static CharacterAnimPlayback DefaultPlayback(CharacterAnimRole role) => role switch
         {
             CharacterAnimRole.Drive or CharacterAnimRole.Win or CharacterAnimRole.EngineOnly => CharacterAnimPlayback.Loop,

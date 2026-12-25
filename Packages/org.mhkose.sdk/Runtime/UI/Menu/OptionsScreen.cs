@@ -4,18 +4,14 @@ using Application = UnityEngine.Device.Application;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Options (Options.uxml): volumes, race camera, touch controls, auto-accelerate. The UI layout row opens the
-    /// <see cref="UiLayoutScreen"/>, the graphics row the <see cref="GraphicsScreen"/>, the controls row (desktop only) the <see cref="ControlsScreen"/>.
-    /// The race's pause menu opens the same screens in an overlay <see cref="MenuFlow"/> (<see cref="PauseMenu"/>).
-    /// </summary>
+    /// <summary>Page with the sound, camera and control options. The pause menu opens it too.</summary>
     public partial class OptionsScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Camera row values, in CameraMode order (Close, Far, POV).")]
+        [SerializeField, Tooltip("Names of the Close, Far and POV cameras, in this order.")]
         string[] cameraModeNames = { "Close", "Far", "POV" };
-        [SerializeField, Tooltip("Keyboard keys and UI layout row value while they are the defaults.")]
+        [SerializeField, Tooltip("Value of the keyboard and UI layout rows while they are unchanged.")]
         string defaultKeysText = "Default";
-        [SerializeField, Tooltip("Keyboard keys and UI layout row value after the player changed them.")]
+        [SerializeField, Tooltip("Value of the keyboard and UI layout rows after the player changed them.")]
         string customKeysText = "Custom";
 
         protected override void Bind()

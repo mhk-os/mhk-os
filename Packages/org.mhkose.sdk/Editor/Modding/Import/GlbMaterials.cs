@@ -10,22 +10,18 @@ using UnityEngine.Rendering;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>How imported materials are lit (MHK/Lit settings that the glTF material cannot express).</summary>
+    /// <summary>How imported materials are lit, which glTF itself cannot describe.</summary>
     public enum GlbLightingStyle
     {
-        /// <summary>Static world geometry: fully luminous LightWave surfaces and glowing additive effects stay self-lit.</summary>
+        /// <summary>Track geometry. Fully luminous surfaces and glowing effects are not lit by the scene.</summary>
         World,
-        /// <summary>Dynamic objects (karts, characters, items): always lit.</summary>
+        /// <summary>Karts, characters and items, which are always lit by the scene.</summary>
         Object,
-        /// <summary>Sky base: self-lit, no culling or shadows. TrackEnvironmentBuilder enables world-dome depth.</summary>
+        /// <summary>Sky that is not lit and casts no shadows.</summary>
         Sky,
     }
 
-    /// <summary>
-    /// Builds MHK/Lit material assets from glTF materials (alpha mode, double-sided, vertex tint, lighting style and the
-    /// LightWave extras luminosity, additive, uvScroll) and extracts their textures. A looping extras.animatedTexture
-    /// (PNG frames relative to the export root) becomes a Texture2DArray flipbook sheet played by MHK/Lit.
-    /// </summary>
+    /// <summary>Builds materials and textures from the glTF materials of a model.</summary>
     sealed class GlbMaterials
     {
         const int MaxTextureSize = 2048;
@@ -42,12 +38,11 @@ namespace MHK.Editor.Modding.Import
         readonly Shader shader;
         readonly Dictionary<string, Material> cache = new();
         readonly Dictionary<int, Texture2D> textures = new();
-        // Lowest alpha of each base texture of a GlbLightingStyle.Object import (see ApplyAlphaMode).
         readonly Dictionary<Texture2D, byte> minAlpha = new();
         readonly Dictionary<string, Texture2DArray> flipbooks = new();
         readonly string fileName;
 
-        /// <summary>First material created per glTF material index (-1: primitives without material).</summary>
+        /// <summary>The first material made for each glTF index. -1 is for meshes without a material.</summary>
         public readonly Dictionary<int, Material> byIndex = new();
 
         public GlbMaterials(GlbReader doc, GlbImportOptions o, string prefix)
@@ -65,8 +60,8 @@ namespace MHK.Editor.Modding.Import
         }
 
         /// <summary>
-        /// The MHK/Lit material for glTF material <paramref name="index"/> (-1: default material). <paramref name="vertexTint"/>:
-        /// the primitive carries COLOR_0 (converters keep vertex colours only where they tint effect geometry).
+        /// Material for the glTF index, or a default material for -1. Turn on the vertex tint when the mesh has vertex
+        /// colours.
         /// </summary>
         public Material Get(int index, bool vertexTint)
         {
@@ -99,8 +94,6 @@ namespace MHK.Editor.Modding.Import
             return (JObject)mats[index];
         }
 
-        // Models of one import that give one material name different content get name_2, name_3, … (else the last one
-        // would overwrite the others' material).
         static Material Store(Material built, string folder, string name)
         {
             var scope = PackImportScope.Current;
@@ -118,8 +111,10 @@ namespace MHK.Editor.Modding.Import
             return mat;
         }
 
-        // The asset at <path> is updated in place when it differs (keeping its GUID, dropping properties and keywords of
-        // older versions). Without one, an equal material the pack already has is reused before a new asset is made.
+        /// <summary>
+        /// Updates an existing material in place, so references to it stay valid. If the pack already has an equal
+        /// material, that one is used.
+        /// </summary>
         static Material Persist(Material built, string path)
         {
             var stored = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -157,8 +152,6 @@ namespace MHK.Editor.Modding.Import
             mat.SetColor(MHKLitIds.Color, color);
         }
 
-        // Fully luminous surfaces are self-lit (portals, lava, speed pads), additive effects with LightWave diffuse 0 (torch
-        // flames) glow too. Plain diffuse-0 world surfaces relied on the original lightmaps and stay lit.
         void ApplyEmission(Material mat, JObject extras)
         {
             var lum = GlbReader.F(extras?["luminosity"], GlbReader.F(extras?["lwLuminosity"], -1f));
@@ -169,7 +162,6 @@ namespace MHK.Editor.Modding.Import
 
         void ApplyAnimation(Material mat, JObject extras)
         {
-            // extras.uvScroll is in glTF texture space (v down), Unity's uv.y = 1 - v runs the other way.
             mat.SetVector(MHKLitIds.UVScroll, extras?["uvScroll"] is JArray scroll && scroll.Count >= 2
                 ? new Vector4((float)scroll[0], -(float)scroll[1], 0, 0)
                 : Vector4.zero);
@@ -180,13 +172,14 @@ namespace MHK.Editor.Modding.Import
             SetKeyword(mat, MHKLitIds.FlipbookKeyword, flipbook != null);
         }
 
+        /// <summary>
+        /// Opaque materials of karts, characters and items are cut out where their texture is transparent, because the
+        /// converters mark such surfaces as opaque.
+        /// </summary>
         void ApplyAlphaMode(Material mat, JObject json, bool additive)
         {
             var alphaMode = GlbReader.Str(json?["alphaMode"], "OPAQUE");
             var cutoff = GlbReader.F(json?["alphaCutoff"], 0.5f);
-            // Converters export surfaces of dynamic models (karts, items) OPAQUE although they rely on their texture's
-            // transparent texels being cut out (MHK Extra's steering wheels are cut-out quads on the opaque kart atlas):
-            // drawn opaque, those show the colour hidden under alpha 0. Opaque texels look the same either way.
             if (alphaMode == "OPAQUE" && mat.GetTexture(MHKLitIds.BaseMap) is Texture2D tex && minAlpha.TryGetValue(tex, out var min) &&
                 min < cutoff * byte.MaxValue)
                 alphaMode = "MASK";
@@ -200,7 +193,6 @@ namespace MHK.Editor.Modding.Import
             mat.SetFloat(MHKLitIds.Cutoff, cutoff);
             SetKeyword(mat, MHKLitIds.AlphaTestKeyword, clip);
             if (o.lighting != GlbLightingStyle.Sky) return;
-            // Sky domes draw first without depth so the world (which extends past the dome) always covers them.
             mat.SetFloat(MHKLitIds.ZWrite, 0f);
             mat.renderQueue = (int)RenderQueue.Geometry - 100;
         }
@@ -288,8 +280,6 @@ namespace MHK.Editor.Modding.Import
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        // The image in <folder> under its name (or name_hash when another image has it), else an equal one elsewhere in the
-        // pack that <reusable> accepts, else written to <folder>.
         static string FindOrWriteImage(string folder, string name, string ext, byte[] bytes, System.Func<string, bool> reusable, out bool written)
         {
             written = false;
@@ -405,7 +395,6 @@ namespace MHK.Editor.Modding.Import
             var path = $"{dir}/{seq}_{files.Length}.png";
             array = AssetDatabase.LoadAssetAtPath<Texture2DArray>(path);
             if (array != null && AssetImporter.GetAtPath(path) is TextureImporter ti && ti.userData == signature) return flipbooks[signature] = array;
-            // Without a sheet here, one the pack keeps elsewhere from the same frames will do.
             var existing = array == null
                 ? PackImportScope.Current?.FindFile(".png", p => AssetImporter.GetAtPath(p) is TextureImporter other && other.userData == signature)
                 : null;
@@ -423,7 +412,6 @@ namespace MHK.Editor.Modding.Import
             var hasAlpha = PackSheet(files, path, out var cols, out var rows);
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
             if (AssetImporter.GetAtPath(path) is not TextureImporter ti) return;
-            // The sheet already fits FlipbookMaxSize: a smaller Android limit would rescale it to non-integer slices.
             ConfigureColourTexture(ti, hasAlpha, FlipbookMaxSize, FlipbookMaxSize);
             ti.wrapMode = TextureWrapMode.Repeat;
             var settings = new TextureImporterSettings();

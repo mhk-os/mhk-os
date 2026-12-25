@@ -7,13 +7,12 @@ using UnityEngine.Playables;
 namespace MHK.Karts
 {
     /// <summary>
-    /// Plays a character's clips by role through a PlayableGraph: per-frame locomotion plus prioritised action overlays,
-    /// with MHK2 playback modes and rest-pose restore for partially animated rigs. A kart-following drive loop (MHK2
-    /// bob) keeps running on an additive layer over the steering poses, on one clock with the drive clip itself.
+    /// Plays the animation clips of a character or kart model by role. Driving clips run underneath and actions such
+    /// as hits play on top.
     /// </summary>
     public class CharacterAnimator : MonoBehaviour
     {
-        [Tooltip("Cross-fade between roles (MHK2: 0.2 s). Reactions (collisions, landing, shake) cut in instantly.")]
+        [Tooltip("Seconds to blend from one clip to the next. Reactions such as collisions and landings start at once.")]
         [SerializeField] private float fadeTime = 0.2f;
 
         const float EndEpsilon = 1e-4f;
@@ -64,16 +63,11 @@ namespace MHK.Karts
         Quaternion[] restRotation;
         bool restorePending;
 
-        /// <summary>Role of the playing locomotion clip (None while an action plays).</summary>
         public CharacterAnimRole LocomotionRole => current.IsValid && !current.action ? current.role : None;
-        /// <summary>True while an action overrides the locomotion.</summary>
         public bool ActionActive => actionActive;
-        /// <summary>Role of the playing action (None without one).</summary>
         public CharacterAnimRole ActionRole => actionActive ? actionRole : None;
-        /// <summary>Not evaluated (<see cref="SetDormant"/>).</summary>
         public bool Dormant { get; private set; }
 
-        /// <summary>Starts the graph on <paramref name="animator"/> playing clips from <paramref name="clips"/> by role.</summary>
         public void Setup(IReadOnlyList<CharacterAnimBinding> clips, Animator animator)
         {
             animations = clips;
@@ -91,8 +85,6 @@ namespace MHK.Karts
             UpdateBob(0f);
         }
 
-        // The drive clip, when its speed follows the kart, also plays additively (offset from its first frame) over the
-        // turn poses, so the bob carries on while steering. Other drive clips (MHK3 'Fahren', TINcan) stay as they are.
         bool CreateBobLayer()
         {
             if (!CharacterDefinition.TryResolve(animations, CharacterAnimRole.Drive, out var drive) || !drive.SpeedFollowsKart
@@ -112,9 +104,8 @@ namespace MHK.Karts
         }
 
         /// <summary>
-        /// Stops evaluating the graph (the pose freezes, clips do not advance) and culls the animator, for a model too far
-        /// away to watch (many time-trial ghosts). Waking resumes where it stopped; <see cref="Snap"/> and
-        /// <see cref="PlayAction"/> bring it up to date.
+        /// Freezes the pose and stops the animation for models too far away to watch. Waking it up continues from the
+        /// same place.
         /// </summary>
         public void SetDormant(bool dormant)
         {
@@ -131,11 +122,7 @@ namespace MHK.Karts
             graph.Play();
         }
 
-        /// <summary>
-        /// Cuts straight to the locomotion clip in the rig's rest pose: ends any action and drops the outgoing pose without
-        /// a cross-fade. For discontinuities such as a respawn, where blending out of the last pose (fallen into a chasm,
-        /// shot down) would show it for the fade time (an MHK3 fall pose lies metres below the kart).
-        /// </summary>
+        /// <summary>Ends any action and cuts to the driving clip without a cross-fade, for example after a respawn.</summary>
         public void Snap()
         {
             if (!graph.IsValid()) return;
@@ -183,9 +170,8 @@ namespace MHK.Karts
         }
 
         /// <summary>
-        /// The locomotion role wanted this frame. <paramref name="steerScrub"/> (0..1) poses
-        /// <see cref="CharacterAnimPlayback.SteerScrub"/> clips, <paramref name="kartRate"/> scales clips whose speed
-        /// follows the kart (MHK2 drive), <paramref name="restart"/> replays the role from its first frame (MHK2 idle).
+        /// Sets the driving clip for this frame. The steer value from 0 to 1 poses steering clips and the kart rate
+        /// speeds up clips that follow the kart's speed.
         /// </summary>
         public void SetLocomotion(CharacterAnimRole role, float steerScrub = 0f, float kartRate = 1f, bool restart = false)
         {
@@ -196,9 +182,8 @@ namespace MHK.Karts
         }
 
         /// <summary>
-        /// Plays an action over the locomotion. Returns false when the character has no clip for it (or only the plain
-        /// driving clip), while paused, or when a more important action is playing (see <see cref="Priority"/>).
-        /// A held action keeps its last frame (or loops) until <see cref="ReleaseAction"/>.
+        /// Returns false when there is no clip for the role, while paused, or while a more important action plays. A
+        /// held action stays on its last frame or loops until it is released.
         /// </summary>
         public bool PlayAction(CharacterAnimRole role, bool hold = false)
         {
@@ -211,16 +196,16 @@ namespace MHK.Karts
             return true;
         }
 
-        /// <summary>Lets a held action of <paramref name="role"/> finish (HoldReverse plays back first).</summary>
+        /// <summary>Lets a held action finish.</summary>
         public void ReleaseAction(CharacterAnimRole role)
         {
             if (actionActive && actionRole == role) actionHeld = false;
         }
 
-        /// <summary>Real-time length of <paramref name="role"/> as an action (0 when this character has no clip for it).</summary>
+        /// <summary>Length in seconds at the playback speed of the clip, 0 without a clip.</summary>
         public float ActionDuration(CharacterAnimRole role) => Resolve(role, true, out var b) ? b.Duration : 0f;
 
-        /// <summary>Moves the playing action <paramref name="seconds"/> on at once and ends a running cross-fade (replay seeking).</summary>
+        /// <summary>Jumps ahead in the current action, for seeking in replays.</summary>
         public void SkipAction(float seconds)
         {
             if (!graph.IsValid() || !actionActive || !current.IsValid || !current.action) return;
@@ -233,9 +218,8 @@ namespace MHK.Karts
         }
 
         /// <summary>
-        /// Interrupt order: fidgets (glances, shouts) 0 &lt; reactions (collisions, landing, shake, dizzy, shocked) 1 &lt;
-        /// race start 2 &lt; hit / burning / crushed / fall / respawn 3 &lt; finish 4. Equal priorities from 2 up replace
-        /// each other, so a landing or a collision can never cut off a fall or a shot-down animation.
+        /// A higher number interrupts a lower one. From 2 up, an action also replaces another one of the same
+        /// priority.
         /// </summary>
         public static int Priority(CharacterAnimRole role) => role switch
         {
@@ -254,10 +238,7 @@ namespace MHK.Karts
             return n > a || (n == a && n >= 2);
         }
 
-        /// <summary>
-        /// Freezes the current pose (MHK2 x-field: the driver stops moving). While paused, clip time and cross-fades
-        /// stand still and actions are refused. <c>SetPaused(false)</c> resumes where it stopped.
-        /// </summary>
+        /// <summary>Freezes the pose. New actions are refused while paused.</summary>
         public void SetPaused(bool value) => paused = value;
 
         bool Resolve(CharacterAnimRole role, bool action, out CharacterAnimBinding binding)
@@ -270,6 +251,7 @@ namespace MHK.Karts
             role != CharacterAnimRole.Drive
             && CharacterDefinition.TryResolve(animations, CharacterAnimRole.Drive, out var drive) && drive.clip == binding.clip;
 
+        /// <summary>The rest pose has to be restored here, before Unity evaluates the animation of this frame.</summary>
         void Update()
         {
             if (!graph.IsValid() || paused || Dormant) return;
@@ -295,7 +277,6 @@ namespace MHK.Karts
             else UpdateLocomotion();
             ApplyTimes();
             UpdateBob(dt);
-            // Runs before this frame's animation evaluation, which then poses everything the playing clips animate.
             if (restorePending) RestoreRestPose();
         }
 
@@ -344,8 +325,6 @@ namespace MHK.Karts
 
         bool ContinueTurnRound(CharacterAnimRole target, CharacterAnimBinding binding)
         {
-            // MHK2 'backward' to steering backwards: finish turning round first, then cut over.
-            // Anything else: play the turn-round back to the start before the next role (FUN_0042c190).
             if (IsReverseFamily(target))
             {
                 current.reversing = false;
@@ -413,7 +392,6 @@ namespace MHK.Karts
 
             var playable = AnimationClipPlayable.Create(graph, binding.clip);
             playable.SetApplyFootIK(false);
-            // Time is set explicitly every frame, the graph must not advance it.
             playable.SetSpeed(0);
             graph.Connect(playable, 0, mixer, 0);
             current = new Layer
@@ -422,7 +400,6 @@ namespace MHK.Karts
                 time = Mathf.Clamp(startTime, 0f, Mathf.Max(0f, binding.clip.length - EndEpsilon)), played = startTime,
             };
             if (current.Mode == CharacterAnimPlayback.SteerScrub) current.time = scrub * Mathf.Max(0f, binding.clip.length - EndEpsilon);
-            // The drive clip picks up the bob's clock, so the bob runs on without a jump between straight and steering.
             if (!action && bob.IsValid && binding.clip == bob.binding.clip && current.Mode == bob.Mode)
             {
                 current.time = bob.time;
@@ -446,11 +423,9 @@ namespace MHK.Karts
 
         void ApplyTimes()
         {
-            // The outgoing clip stays frozen on the pose it had: the cross-fade blends from that pose, like MHK2.
             if (current.IsValid) current.playable.SetTime(current.time);
         }
 
-        // The bob fades in and out with the cross-fade into or out of a steering pose; it is off during actions.
         void UpdateBob(float dt)
         {
             if (!bob.IsValid) return;

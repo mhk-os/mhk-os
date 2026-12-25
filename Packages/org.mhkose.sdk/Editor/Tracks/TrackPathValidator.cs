@@ -12,7 +12,7 @@ namespace MHK.Editor.Tracks
         Error,
     }
 
-    /// <summary>One validation finding. <see cref="ToString"/> gives "Error: ...", "Warning: ..." or "Info: ...".</summary>
+    /// <summary>A problem found in a racing line.</summary>
     public readonly struct TrackIssue
     {
         public TrackIssueSeverity Severity { get; }
@@ -31,7 +31,7 @@ namespace MHK.Editor.Tracks
         public override string ToString() => $"{Severity}: {Message}";
     }
 
-    /// <summary>Checks a track's racing lines for broken lap counting, progress and suspicious data.</summary>
+    /// <summary>Checks the racing lines of a track for mistakes that break lap counting or progress.</summary>
     internal static class TrackPathValidator
     {
         const float NarrowWidthMetres = 1f;
@@ -40,7 +40,6 @@ namespace MHK.Editor.Tracks
         const float CheckpointFinishMetres = 10f;
         const float GridPastFinishMetres = 0.5f;
 
-        /// <summary>Validation findings of <paramref name="runtime"/> in a fixed order.</summary>
         public static List<TrackIssue> Validate(TrackRuntime runtime)
         {
             var issues = new List<TrackIssue>();

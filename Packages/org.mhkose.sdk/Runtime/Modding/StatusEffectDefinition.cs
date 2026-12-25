@@ -4,98 +4,90 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// Data-driven effect on a kart: buffs (turbo, blue light, shield), hits (shot down, fell in a hole), field effects
-    /// (x-field slide, freeze, shrink, flash). Hits usually start from a shared reaction (core.reaction.*) and override
-    /// only what their game does differently. Powerups apply these. They never contain code.
+    /// Something that happens to a kart for a while, such as a boost, a shield or a hit. Powerups and track hazards apply it.
     /// </summary>
     [CreateAssetMenu(menuName = "MHK/Content/Status Effect", fileName = "StatusEffect")]
     public class StatusEffectDefinition : ContentDefinition
     {
         [Header("Reaction")]
-        [Tooltip("Shared reaction this effect is based on (core.reaction.blast, flatten, spinout, stun, freeze, slide, " +
-                 "slip, fall, vanish). In the editor every value not listed in overrides is copied from it, so an effect " +
-                 "picks a reaction and changes only what its game does differently. Empty = a standalone effect.")]
+        [Tooltip("Effect this one is based on, usually one of the shared core.reaction effects. Every value you don't " +
+                 "change here is copied from it. Leave it empty for a standalone effect.")]
         public StatusEffectDefinition reaction;
-        [Tooltip("Fields this effect sets itself instead of taking them from reaction. The inspector keeps this list: " +
-                 "editing a field overrides it, right-click a field to revert it to the reaction's value.")]
+        [Tooltip("Fields that keep their value here when the reaction changes. The Inspector fills this list as you edit. " +
+                 "Right-click a field to go back to the reaction's value.")]
         public List<string> overrides = new();
 
         [Header("Timing")]
+        [Tooltip("How long the effect lasts, in seconds.")]
         public float duration = 2f;
-        [Tooltip("Use the length of the victim's character animation (e.g. MHK2 'shotdown') as duration when available.")]
+        [Tooltip("Lasts as long as the driver's Character Animation. Duration is used when the driver has no clip for it.")]
         public bool durationFromAnimation;
-        [Tooltip("Re-applying refreshes the timer instead of stacking a second instance.")]
+        [Tooltip("Applying the effect again restarts its timer. When off, a second copy runs alongside the first.")]
         public bool refreshOnReapply = true;
-        [Tooltip("Exclusive buff: applying it ends any other exclusive buff (MHK2: one active effect at a time).")]
+        [Tooltip("Only one exclusive buff can run on a kart. A new one ends the one before it.")]
         public bool exclusiveBuff;
 
-        [Header("Driving modifiers (multiplicative)")]
-        [Tooltip("Drive torque multiplier (MHK2 'accel factor').")]
+        [Header("Driving modifiers")]
+        [Tooltip("Multiplies the engine's pull. 1 changes nothing.")]
         public float accelerationMultiplier = 1f;
-        [Tooltip("Engine rpm is divided by this before the torque lookup (MHK2 'max. speed factor').")]
+        [Tooltip("Multiplies the kart's top speed. 1 changes nothing.")]
         public float maxSpeedMultiplier = 1f;
-        [Tooltip("Modifiers only apply while forward speed is above this (original MHK2 m/s, compared ÷ KartPhysics.SpeedScale, turbo can: 15).")]
+        [Tooltip("Acceleration Multiplier and Max Speed Multiplier only work above this forward speed in m/s. " +
+                 "It grows with the speed of the engine class.")]
         public float modifiersMinSpeed;
+        [Tooltip("Multiplies how far the wheels turn. 1 changes nothing.")]
         public float steeringMultiplier = 1f;
+        [Tooltip("Multiplies tyre grip. 1 changes nothing, lower values make the kart slide.")]
         public float gripMultiplier = 1f;
-        [Tooltip("Fishtail on the ground: the nose swings left and right while the kart slides the other way, even " +
-                 "without steering. 0 = off, 1 = full oil slick.")]
+        [Tooltip("How strongly the kart's tail swings from side to side on the ground, even without steering. 0 turns it off.")]
         [Range(0f, 1f)] public float fishtail;
-        [Tooltip("Velocity change applied once along the kart's forward axis (original m/s, × KartPhysics.SpeedScale).")]
+        [Tooltip("Forward speed in m/s added once when the effect starts. It grows with the speed of the engine class.")]
         public float forwardImpulse;
-        [Tooltip("Minimum sideways speed in m/s away from the attacking kart's path on impact.")]
+        [Tooltip("Pushes the kart sideways out of the attacker's path at this speed in m/s or faster. 0 turns it off.")]
         [Min(0f)] public float sideKnockSpeed;
-        [Tooltip("Multiply current velocity once on apply (0 = full stop, 1 = unchanged).")]
+        [Tooltip("Share of the kart's horizontal speed that is left when the effect starts. 0 stops it, 1 changes nothing.")]
         public float velocityRetain = 1f;
-        [Tooltip("Continuous velocity damping while active (1/s), e.g. x-field slide.")]
+        [Tooltip("How quickly the kart loses horizontal speed while the effect runs, per second. 0 turns it off.")]
         public float velocityDamping;
-        [Tooltip("On apply the kart's forward speed jumps straight to its current top speed (KartPhysics.MaxSpeed, " +
-                 "including this effect's maxSpeedMultiplier) unless it is already faster. Sideways and vertical " +
-                 "velocity are kept (TINcan turbo oil, leapfrog landing).")]
+        [Tooltip("Brings the kart to its top speed at once when the effect starts. A kart that is already faster keeps its speed.")]
         public bool snapToTopSpeed;
 
         [Header("Control")]
+        [Tooltip("The driver can't control the kart while the effect runs.")]
         public bool lockControls;
-        [Tooltip("Throttle is held fully open (MHK2 power start).")]
+        [Tooltip("Keeps the throttle fully open.")]
         public bool forceThrottle;
-        [Tooltip("Throttle input is ignored, steering still works (MHK3 flash).")]
+        [Tooltip("Ignores the throttle. Steering still works.")]
         public bool blockThrottle;
-        [Tooltip("The kart cannot use items while affected (MHK3 shrinker).")]
+        [Tooltip("The driver can't use items while the effect runs.")]
         public bool blocksItemUse;
+        [Tooltip("Swaps left and right steering.")]
         public bool invertSteering;
-        [Tooltip("Kart is held in place (velocities zeroed every tick) while active. A knock-out characterAnimation " +
-                 "(ShotDown, Burning, Crushed, Drop) holds the kart as well, whatever this says.")]
+        [Tooltip("Holds the kart in place while the effect runs. The Shot Down, Burning, Crushed and Drop animations " +
+                 "always do this.")]
         public bool freezeKart;
-        [Tooltip("A held kart that was hit in the air drops straight down until it stands on its wheels (melting). " +
-                 "Off = it hangs where it was hit (ice, black hole).")]
+        [Tooltip("A held kart that was hit in the air falls to the ground. When off, it hangs where it was hit.")]
         public bool fallsWhileHeld;
         /// <summary>
-        /// The kart is held in place while this effect runs. Either <see cref="freezeKart"/> is set, or the effect plays a
-        /// knock-out animation (<see cref="CharacterAnimRoles.IsKnockout"/>), since a driver shown shot down, burning,
-        /// crushed or falling never drives on. Physics and visuals read this instead of <see cref="freezeKart"/>.
+        /// The kart is held in place, either by <see cref="freezeKart"/> or because the animation is a knock-out. Read this
+        /// one in physics and visuals, since <see cref="freezeKart"/> misses the knock-outs.
         /// </summary>
         public bool HoldsKart => freezeKart || (useCharacterAnimation && characterAnimation.IsKnockout());
-        [Tooltip("Above 0: spin the kart model at full speed for the effect's duration, including refreshes, then " +
-                 "snap back to its heading. Visual only: lockControls and the driving modifiers decide the control loss.")]
+        [Tooltip("Any value above 0 spins the kart model until the effect ends. This is only visual, so add Lock Controls " +
+                 "if the driver should lose control too.")]
         public float spinTurns;
-        /// <summary>The effect spins the kart model out (<see cref="spinTurns"/> above 0).</summary>
         public bool Spins => spinTurns > 0f;
-        [Tooltip("Full turns per second while spinning. 0 uses GameConfig.spinTurnsPerSecond.")]
+        [Tooltip("Full turns per second while the kart model spins. 0 uses the game's default speed.")]
         [Min(0f)] public float spinTurnsPerSecond;
-        [Tooltip("Launch upwards (m/s) e.g. for explosions.")]
+        [Tooltip("Upward speed in m/s added once when the effect starts.")]
         public float upwardImpulse;
-        [Tooltip("Respawn the kart on the track when the effect ends (MHK2 hits).")]
+        [Tooltip("Puts the kart back on the track when the effect runs out.")]
         public bool respawnOnEnd;
-        [Tooltip("Respawn this far behind the last safe point (m).")]
+        [Tooltip("How far behind its last safe point the kart comes back, in metres. Used with Respawn On End.")]
         public float respawnBackDistance = 15f;
-        /// <summary>
-        /// The fall reaction (<see cref="Karts.KartReactions.Fall"/>) or the drop into a hole
-        /// (<see cref="Core.GameConfig.dropEffect"/>). Instead of <see cref="applySound"/> it plays the fall sound of the
-        /// kart's game, else the driver's (<see cref="ContentPack.fallSound"/>), when one of them has one. An item's effect based on the fall,
-        /// such as the black hole, keeps its own sound.
-        /// </summary>
+        /// <summary>The shared fall reaction or the game's drop effect. It plays <see cref="ContentPack.fallSound"/> when a pack has one.</summary>
         public bool IsFall => Id == Karts.KartReactions.Fall || (Core.GameRoot.Instance != null && Core.GameRoot.Instance.Config.dropEffect == this);
-        /// <summary>The slip reaction (<see cref="Karts.KartReactions.Slip"/>) or an effect based on it, such as oil and soap.</summary>
+        /// <summary>The shared slip reaction or an effect based on it.</summary>
         public bool IsSlip
         {
             get
@@ -105,129 +97,112 @@ namespace MHK.Modding
                 return false;
             }
         }
-        [Tooltip("Any respawn of the kart ends this effect, also a hit that otherwise runs on with its time left after a " +
-                 "respawn (MHK3 shrunk: a squashed shrunk kart comes back at full size).")]
+        [Tooltip("Ends the effect whenever the kart respawns. Without this, a hostile effect keeps running after a respawn.")]
         public bool endOnRespawn;
-        [Tooltip("Gravity on the kart is multiplied by this while active (wings: 0.5 = floats longer through jumps).")]
+        [Tooltip("Multiplies gravity on the kart. 1 changes nothing, lower values make jumps longer.")]
         public float gravityMultiplier = 1f;
-        [Tooltip("Applied when the kart lands after at least 0.3 s in the air while this effect is active (spring: the " +
-                 "landing boost).")]
+        [Tooltip("Effect the kart gets when it lands from a jump while this one runs. Small hops don't count.")]
         public StatusEffectDefinition landingEffect;
-        [Tooltip("This effect ends as soon as the kart lands (after at least 0.3 s in the air).")]
+        [Tooltip("Ends the effect when the kart lands from a jump. Small hops don't count.")]
         public bool endOnLanding;
 
         [Header("Protection")]
-        [Tooltip("Shield: incoming hostile effects are blocked while active.")]
+        [Tooltip("Works as a shield. Hostile effects can't start on the kart while this one runs.")]
         public bool blocksHostileEffects;
-        [Tooltip("This effect is hostile (can be blocked by shields).")]
+        [Tooltip("Marks the effect as a hit. Shields block it and it costs health in battles.")]
         public bool hostile = true;
-        [Tooltip("Removes the victim's held powerup.")]
+        [Tooltip("Takes away the item the kart is holding.")]
         public bool dropsHeldItem;
-        [Tooltip("Ends the victim's active buffs (shield, turbo...).")]
+        [Tooltip("Ends the kart's buffs, such as a boost or a shield. Only works on hostile effects.")]
         public bool cancelsBuffs;
-        [Tooltip("Buff that hits do not cancel. Only expiry or a respawn ends it (Thunder quad damage, hammer).")]
+        [Tooltip("Hits with Cancels Buffs don't end this buff.")]
         public bool survivesHits;
-        [Tooltip("Ghost: the kart is intangible. It passes through other karts, movable props, track hazards and dropped " +
-                 "items, and powerups and hazards neither hit nor target it. Track geometry still carries it.")]
+        [Tooltip("The kart passes through other karts, loose props, hazards and dropped items, and nothing can hit or target " +
+                 "it. It still drives on the track.")]
         public bool ghost;
-        [Tooltip("Can be run over: other karts drive through this kart as if it were not there (no kart-to-kart collision, " +
-                 "their wheels do not rest on it), e.g. flattened karts. Track, items and hazards still treat it normally.")]
+        [Tooltip("Other karts drive through this kart, for example while it is flattened. Items and hazards can still hit it.")]
         public bool runOver;
-        [Tooltip("Vanish: the kart is intangible while active (as ghost) and is not drawn from hideDelay on, e.g. blown to " +
-                 "dust before a respawn. Combine with freezeKart and respawnOnEnd (core.reaction.vanish).")]
+        [Tooltip("Makes the kart invisible after Hide Delay. It can't be hit from the start of the effect, as with Ghost.")]
         public bool hideKart;
-        [Tooltip("Seconds after the effect starts before hideKart hides the kart (MHK Extra rocket: 0.5).")]
+        [Tooltip("Seconds until Hide Kart makes the kart invisible.")]
         public float hideDelay;
 
         [Header("Health (used in battles)")]
-        [Tooltip("Damage when another kart inflicts this hostile effect, -1 = GameConfig.defaultHitDamage (Thunder: 10).")]
+        [Tooltip("Health the kart loses when another kart or a track hazard hits it with this effect. -1 uses the game's default.")]
         public int damage = -1;
-        [Tooltip("Health restored when applied (Thunder health pickup: +10, the game's battle health pack: +25).")]
+        [Tooltip("Health the kart gets back when the effect starts.")]
         public int heal;
-        [Tooltip("Damage this kart deals is multiplied while active (Thunder quad damage 4, hammer 2).")]
+        [Tooltip("Multiplies the damage this kart deals to others. 1 changes nothing.")]
         public float damageDealtMultiplier = 1f;
-        [Tooltip("Damage this kart takes is multiplied while active (Thunder hammer 0.5).")]
+        [Tooltip("Multiplies the damage this kart takes. 1 changes nothing.")]
         public float damageTakenMultiplier = 1f;
 
         [Header("Size")]
+        [Tooltip("Multiplies the size of the kart. 1 changes nothing.")]
         public float scaleMultiplier = 1f;
-        [Tooltip("Extra vertical squash of the visual (flattened by a hammer / weight).")]
+        [Tooltip("Multiplies the height of the kart model. Anything below 1 counts as squashed and plays the squash sound.")]
         public float verticalScale = 1f;
         /// <summary>
-        /// The effect squashes the kart flat (<see cref="verticalScale"/> below 1), such as the flatten reaction
-        /// (<see cref="Karts.KartReactions.Flatten"/>) and every effect based on it. Instead of <see cref="applySound"/>
-        /// it plays the squash sound of the driver's game (<see cref="ContentPack.squashSound"/>), unless
-        /// <see cref="ownSquashSound"/> is set.
+        /// The effect flattens the kart. It plays <see cref="ContentPack.squashSound"/> unless <see cref="ownSquashSound"/> is set.
         /// </summary>
         public bool Squashes => verticalScale < 1f;
 
         [Header("Aura")]
-        [Tooltip("Applied every tick to other karts within auraRadius (Thunder Kröt panzer ram).")]
+        [Tooltip("Effect given to every other kart that comes within Aura Radius. Leave it empty for no aura.")]
         public StatusEffectDefinition auraEffect;
+        [Tooltip("Reach of the Aura Effect in metres.")]
         public float auraRadius = 2f;
-        [Tooltip("Plough: other karts pass through the kart and props in its way fly off (as knocksProps). " +
-                 "Use blocksHostileEffects for items and hazardBurst for track machines.")]
+        [Tooltip("The kart drives through other karts and knocks loose props away. Items and hazards still hit it unless " +
+                 "Blocks Hostile Effects or Hazard Burst is set too.")]
         public bool ploughsThrough;
-        [Tooltip("Knock loose props aside at propKnockSpeed without changing collisions with other karts.")]
+        [Tooltip("The kart knocks loose props out of its way. It still bumps into other karts.")]
         public bool knocksProps;
-        [Tooltip("Speed (m/s) a knocked prop flies off with, away from the kart and a little upwards, on top of the " +
-                 "kart's own velocity.")]
+        [Tooltip("Speed in m/s at which knocked props fly off, on top of the kart's speed.")]
         public float propKnockSpeed = 8f;
-        [Tooltip("While set, the kart drives through moving hazards and stompers, playing this burst on contact. " +
-                 "Ordinary walls remain solid.")]
+        [Tooltip("Lets the kart drive through moving hazards such as stompers, and spawns this prefab where it hits one. " +
+                 "Leave it empty to keep hazards solid.")]
         public GameObject hazardBurst;
 
         [Header("Presentation")]
+        [Tooltip("Prefab attached to the kart while the effect runs.")]
         public GameObject attachedVfxPrefab;
-        [Tooltip("Attach attachedVfxPrefab to the kart's visual (follows its tilt, spins and squash, e.g. wings on the " +
-                 "driver) instead of the kart root.")]
+        [Tooltip("Attaches the prefab to the kart model, so it tilts, spins and squashes with it. When off, it only follows the kart.")]
         public bool attachToVisual;
-        [Tooltip("Where attachedVfxPrefab sits on the kart: Origin = the prefab's own offset from the kart's origin. " +
-                 "Front / Top / Back = that edge of the kart's chassis box (plus the prefab's offset), so one visual fits " +
-                 "karts of every size (e.g. a ram in front of the kart).")]
+        [Tooltip("Side of the kart the Attached Vfx Prefab sits on. The prefab's position is added to it.")]
         public HeldMount attachMount = HeldMount.Origin;
-        [Tooltip("Kart and driver are drawn with this opacity while active (ghost: 0.5), 1 = opaque.")]
+        [Tooltip("Opacity of the kart and driver while the effect runs. 1 is solid.")]
         [Range(0f, 1f)] public float opacity = 1f;
+        [Tooltip("Plays the Character Animation when the effect starts.")]
         public bool useCharacterAnimation = true;
-        [Tooltip("Driver / kart animation role played when the effect starts (held while it freezes or locks the kart). " +
-                 "Reaction roles such as Dizzy, Shocked, Burning fall back to Shake / ShotDown for characters without them.")]
+        [Tooltip("Animation of the driver and kart. It is held until the effect ends if the kart is held or its controls are locked.")]
         public CharacterAnimRole characterAnimation = CharacterAnimRole.ShotDown;
-        [Tooltip("One-shot at the kart when the effect starts (MHK2 PPS_activate), not when a running effect is refreshed " +
-                 "(fields re-apply every frame). Active loops: an EffectLoopSound on attachedVfxPrefab. A fall effect plays " +
-                 "the fall sound of the kart's game and a squash the squash sound of the driver's game instead, and this only when no game has one.")]
+        [Tooltip("Sound played once when the effect starts. Falls and squashes play the sound from the content pack if there is one.")]
         public AudioClip applySound;
-        [Tooltip("A squashing effect (verticalScale below 1) plays applySound instead of the squash sound of the driver's " +
-                 "game (MHK Extra wooden hammer).")]
+        [Tooltip("Plays Apply Sound when the effect squashes the kart, even if the content pack has a squash sound.")]
         public bool ownSquashSound;
-        [Tooltip("One-shot at the kart expiringSoundLead seconds before the effect runs out on its own (MHK2 shield PPS_end, " +
-                 "3 s before the end).")]
+        [Tooltip("Warning sound played shortly before the effect runs out. Expiring Sound Lead sets how early.")]
         public AudioClip expiringSound;
-        [Tooltip("Seconds before the natural end at which expiringSound plays.")]
+        [Tooltip("How many seconds before the end the Expiring Sound plays.")]
         public float expiringSoundLead = 3f;
-        [Tooltip("One-shot at the kart when the effect runs out on its own, not when it is cancelled (MHK2 PPS_dissolve).")]
+        [Tooltip("Sound played when the effect runs out. It stays silent when the effect is cancelled early.")]
         public AudioClip endSound;
-        [Tooltip("Tints the victim's screen (Flash effect), alpha 0 = none.")]
+        [Tooltip("Colour laid over the screen of the affected player. It fades out towards the end. Alpha 0 turns it off.")]
         public Color screenOverlay = new(1, 1, 1, 0);
-        [Tooltip("Makes the kart model burn/blacken (MHK2 shot-down look).")]
+        [Tooltip("Makes the kart model look burnt.")]
         public bool burnVisual;
-        [Tooltip("Tints kart and driver while active, multiplied onto their colours (MHK2 slime ball: green). Alpha is " +
-                 "the strength, 0 = none. Fades in and out like the burnt look, and burnVisual wins over it.")]
+        [Tooltip("Colour the kart and driver are tinted with. Alpha sets the strength and 0 turns it off. Burn Visual hides the tint.")]
         public Color modelTint = new(1, 1, 1, 0);
-        [Tooltip("The kart model's wheels are not drawn while active (MHK2 x-field: the tyres are gone and the rims " +
-                 "scrape along). Driving physics are unchanged.")]
+        [Tooltip("Hides the wheels of the kart model. The kart drives as before.")]
         public bool hideWheels;
-        [Tooltip("The kart model glitches like a jammed TV picture while active. In short bursts it tears into sideways " +
-                 "shifted bands with static, and stripes of static flash around it. The driver keeps its look (TINcan " +
-                 "jamming signal).")]
+        [Tooltip("The kart model flickers and tears like a broken TV picture. The driver looks normal.")]
         public bool glitchVisual;
-        [Tooltip("Kart and driver flash through the colours of the rainbow while active (TINcan star).")]
+        [Tooltip("Kart and driver flash in rainbow colours.")]
         public bool starVisual;
-        [Tooltip("The kart body bobs while active, visual only (MHK Extra spike strip: flat tyres). Height 0 = none.")]
+        [Tooltip("Makes the kart body bob up and down. This is only visual.")]
         public BodyBob bodyBob = new();
-        [Tooltip("Spawned at the kart when the effect runs out on its own (Thunder snowball: snow bursts off the kart).")]
+        [Tooltip("Prefab spawned at the kart when the effect runs out. Nothing spawns when the effect is cancelled early.")]
         public GameObject endVfxPrefab;
-        [Tooltip("Speed rush: the chase camera widens its horizontal field of view by up to this many degrees while " +
-                 "the effect is active, scaled by the kart's speed as a fraction of its normal top speed (boosts).")]
+        [Tooltip("Widens the camera's view by up to this many degrees. The full amount is reached at the kart's normal top speed.")]
         public float cameraFovBoost;
     }
 }

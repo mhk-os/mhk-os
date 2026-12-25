@@ -4,13 +4,10 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// The ground a <see cref="MolehillPowerup"/> digs along: the steered heading, the head pose, the checked ground
-    /// ahead (probe) and the checked ground passed (trail).
-    /// </summary>
+    /// <summary>The path of a <see cref="MolehillPowerup"/> along the ground.</summary>
     sealed class MoleTunnel
     {
-        /// <summary>Ground check settings, copied from the powerup's serialized fields.</summary>
+        /// <summary>Copied from the fields of <see cref="MolehillPowerup"/>.</summary>
         public struct Settings
         {
             public int groundMask;
@@ -40,7 +37,7 @@ namespace MHK.Powerups
 
         public MoleTunnel(Settings settings) => this.settings = settings;
 
-        /// <summary>Starts at the ground under <paramref name="kart"/>. False when there is no ground in reach.</summary>
+        /// <summary>Starts at the ground under the kart. False when there is none in reach.</summary>
         public bool TryBegin(Transform kart, out RaycastHit hit)
         {
             var up = kart.up;
@@ -53,10 +50,8 @@ namespace MHK.Powerups
             return true;
         }
 
-        /// <summary>Turns the heading around the vertical by <paramref name="degrees"/>.</summary>
         public void Turn(float degrees) => Heading = (Quaternion.AngleAxis(degrees, Vector3.up) * Heading).normalized;
 
-        /// <summary>Moves the head to <paramref name="pose"/>.</summary>
         public void SetHead(Pose pose) => SetHead(pose.position, pose.rotation * Vector3.up, pose.rotation * Vector3.forward);
 
         void SetHead(Vector3 ground, Vector3 normal, Vector3 forward)
@@ -72,10 +67,7 @@ namespace MHK.Powerups
             return f.sqrMagnitude > 1e-6f ? f.normalized : Heading;
         }
 
-        /// <summary>
-        /// Checks the ground from the head along the heading, step by step, up to <paramref name="reach"/> metres, and
-        /// returns how far it is solid, drivable and reachable.
-        /// </summary>
+        /// <summary>Checks the ground ahead and returns how many metres of it can be dug, up to <paramref name="reach"/>.</summary>
         public float Probe(float reach)
         {
             probe.Clear();
@@ -103,7 +95,6 @@ namespace MHK.Powerups
                     || !Diggable(hit, sweep.From, n)) return (i - 1) * step;
                 p = hit.point;
                 n = Vector3.Slerp(n, hit.normal, 0.5f).normalized;
-                // Keep probe interpolation in the starting frame until the head actually crosses.
                 var inverse = Quaternion.Inverse(frame);
                 local += Heading * step + inverse * (p - sweep.To);
                 var normal = inverse * n;
@@ -112,7 +103,6 @@ namespace MHK.Powerups
             return reach;
         }
 
-        // Not too steep, above the kill height, a drivable surface and no wall between the last step and this one.
         bool Diggable(RaycastHit hit, Vector3 from, Vector3 fromNormal)
         {
             if (hit.normal.y < Mathf.Cos(settings.maxSlope * Mathf.Deg2Rad) || TrackRuntime.IsBelowKillHeight(hit.point)) return false;
@@ -134,7 +124,7 @@ namespace MHK.Powerups
             trail.Add(pose);
         }
 
-        /// <summary>Pose <paramref name="move"/> metres along the checked probe (interpolated). The probe poses passed join the trail.</summary>
+        /// <summary>Returns the pose after moving along the ground checked by the last <see cref="Probe"/>.</summary>
         public Pose Advance(float move)
         {
             var k = move / Mathf.Max(1e-4f, probeSpacing);
@@ -147,12 +137,7 @@ namespace MHK.Powerups
             return new Pose(Vector3.Lerp(a.position, b.position, t), Quaternion.Slerp(a.rotation, b.rotation, t));
         }
 
-        /// <summary>
-        /// Ground points of the area the dig can reach next: a fan of <paramref name="rays"/> paths from full left to
-        /// full right steering (<paramref name="turnRate"/> degrees per second at <paramref name="speed"/>), over
-        /// <paramref name="length"/> metres but within <paramref name="reach"/> ahead and across. Each point stays within
-        /// climbing range of the previous, so roofs and bridges above are never taken.
-        /// </summary>
+        /// <summary>Ground points the dig can reach next, along paths from full left to full right steering.</summary>
         public List<Vector3> CaptureArea(float length, float reach, float turnRate, float speed, int rays)
         {
             var area = new List<Vector3> { Ground };
@@ -186,7 +171,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>The furthest pose up to <paramref name="head"/> where the chassis <paramref name="box"/> fits (never inside geometry).</summary>
+        /// <summary>The furthest pose along the dig where the chassis fits without touching a wall.</summary>
         public Pose SurfacePose(Pose head, BoxCollider box, float rideHeight)
         {
             if (ChassisFits(head, box, rideHeight)) return head;

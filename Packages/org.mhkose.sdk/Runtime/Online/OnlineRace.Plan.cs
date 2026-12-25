@@ -11,10 +11,10 @@ namespace MHK.Online
     {
         [AutoStaticsCleanup] static string planProblem;
 
-        /// <summary>Zero until this client has resolved the server's complete mapping.</summary>
+        /// <summary>Revision of the race plan this client accepted, 0 before that.</summary>
         public uint PlanRevision { get; private set; }
 
-        /// <summary>The lobby displays a canceled start's reason once, even if the race scene never loaded.</summary>
+        /// <summary>Returns why the last race could not start and clears it, so the lobby shows it once.</summary>
         public static string TakePlanProblem()
         {
             var problem = planProblem;
@@ -53,7 +53,6 @@ namespace MHK.Online
         {
             var declaration = plan.declaration;
             if (LocalLeft || declaration.revision == 0 || declaration.revision != Setup.revision) return;
-            // A rejoin may repeat the push if the connection broke before the ACK reached the server.
             var problem = PlanRevision == declaration.revision ? null : ResolvePlan(plan);
             if (problem == null && PlanRevision == 0)
             {

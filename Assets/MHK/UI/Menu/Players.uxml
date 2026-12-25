@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Players. Toolbar (pl-toolbar): the tabs (pl-tabs: Ranking / All players), the sort chips of All players (pl-sort: Newest / A-Z) and the name search (pl-search). Ranking (.pl-ranking on page): the score ranking with the player's own row pinned (pl-mine, when it is not on the shown page); All players (.pl-all): every listed account. Rows: Templates/PlayerRow.uxml in pl-list, or pl-state (loading, none, offline with pl-retry), and the pager. status: the last moderator action's result. Footer: Back, Refresh. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="Chip" src="/Assets/MHK/UI/Menu/Templates/Chip.uxml" />
     <ui:Template name="PlayerRow" src="/Assets/MHK/UI/Menu/Templates/PlayerRow.uxml" />

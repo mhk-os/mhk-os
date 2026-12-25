@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Startup script of the self-extracting Linux installer (makeself runs it in the extracted folder). Asks for the
-# install folder, copies the game, adds a menu entry (also the handler of mhkos:// room links) and uninstall.sh. Options
-# after "--": --dir <folder>, --yes.
+# Startup script of the Linux installer. Options after "--" are --dir <folder> and --yes.
 set -euo pipefail
 
 name="Moorhuhn Kart OSE"
@@ -25,7 +23,6 @@ case "$dir" in \~) dir="$HOME" ;; \~/*) dir="$HOME/${dir#\~/}" ;; esac
 mkdir -p "$dir"
 dir="$(cd "$dir" && pwd)"
 
-# A folder holding other files is only accepted when it is an earlier install: its uninstaller removes the old build.
 if [ -x "$dir/uninstall.sh" ]; then
   "$dir/uninstall.sh" --yes > /dev/null
   mkdir -p "$dir"
@@ -56,7 +53,6 @@ Categories=Game;
 MimeType=x-scheme-handler/mhkos;
 EOF
 if command -v update-desktop-database > /dev/null; then update-desktop-database "$apps" > /dev/null 2>&1 || true; fi
-# Room links (mhkos://join/CODE) start the game with the link; a running game takes it over.
 if command -v xdg-mime > /dev/null; then xdg-mime default org.mhkose.moorhuhnkart.desktop x-scheme-handler/mhkos > /dev/null 2>&1 || true; fi
 
 echo "Done. $name is in your application menu. Uninstall with: \"$dir/uninstall.sh\""

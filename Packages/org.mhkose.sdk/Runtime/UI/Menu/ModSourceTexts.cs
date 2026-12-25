@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>Texts and icons that describe a mod source (<see cref="ModSources.Source"/>): its state, commits and download size.</summary>
+    /// <summary>Texts and icons for the state and download of a mod source.</summary>
     [Serializable]
     public sealed class ModSourceTexts
     {
@@ -38,20 +38,20 @@ namespace MHK.UI
         public string offlineTip = "GitHub could not be reached. Check the internet connection.";
         [Tooltip("State text after a failed check or download (the tooltip shows the error).")]
         public string error = "Error";
-        [Tooltip("Installed commit. {0} = commit.")]
+        [Tooltip("Installed commit. {0} is the commit.")]
         public string installedFormat = "Installed {0}";
-        [Tooltip("Commit of the newest compatible release. {0} = commit.")]
+        [Tooltip("Commit of the newest compatible release. {0} is the commit.")]
         public string latestFormat = "Latest {0}";
-        [Tooltip("Download size in megabytes. {0} = size.")]
+        [Tooltip("Download size in megabytes. {0} is the size.")]
         public string megabytesFormat = "{0} MB";
-        [Tooltip("Download size below one megabyte, in kilobytes. {0} = size.")]
+        [Tooltip("Download size below one megabyte, in kilobytes. {0} is the size.")]
         public string kilobytesFormat = "{0} KB";
-        [Tooltip("Tooltips of the download bar's button: pause a running download, continue a paused one.")]
+        [Tooltip("Tooltips of the download bar's button while downloading and while paused.")]
         public string pauseTip = "Pause", resumeTip = "Resume";
 
         static readonly string[] StateClasses = { "src-muted", "src-good", "src-accent", "src-bad" };
 
-        /// <summary>Material Symbols icon name of <paramref name="state"/>.</summary>
+        /// <summary>Name of the Material Symbols icon.</summary>
         public static string Icon(ModSources.State state) => state switch
         {
             ModSources.State.NotInstalled => "cloud_download",
@@ -72,7 +72,7 @@ namespace MHK.UI
             _ => "src-muted"
         };
 
-        /// <summary>One-line state text of <paramref name="source"/>. Empty while it downloads (the download bar shows it).</summary>
+        /// <summary>Empty while the source has a download bar, which shows the progress.</summary>
         public string State(ModSources.Source source) => source.state switch
         {
             ModSources.State.Checking => checking,
@@ -88,7 +88,7 @@ namespace MHK.UI
             _ => unknown
         };
 
-        /// <summary>Tooltip of the state of <paramref name="source"/>, null when the text says it all.</summary>
+        /// <summary>Null if the state text needs no explanation.</summary>
         public string StateTip(ModSources.Source source) => source.state switch
         {
             ModSources.State.NeedsNewerGame => needsNewerGameTip,
@@ -99,7 +99,6 @@ namespace MHK.UI
             _ => null
         };
 
-        /// <summary>The repository, installed and latest commit of <paramref name="source"/> as one line.</summary>
         public string Details(ModSources.Source source)
         {
             var line = source.repo;
@@ -109,7 +108,7 @@ namespace MHK.UI
             return line;
         }
 
-        /// <summary>Download size (KB below 1 MB, 1 decimal below 10 MB), null when unknown.</summary>
+        /// <summary>Null if the size is unknown.</summary>
         public string Size(long bytes)
         {
             if (bytes <= 0) return null;
@@ -118,18 +117,18 @@ namespace MHK.UI
             return string.Format(megabytesFormat, mb.ToString(mb < 10.0 ? "0.0" : "0", CultureInfo.InvariantCulture));
         }
 
-        /// <summary>Download progress 0..1 of <paramref name="source"/> (0 while the size is unknown).</summary>
+        /// <summary>From 0 to 1. Stays 0 while the size is unknown.</summary>
         public static float Progress(ModSources.Source source) =>
             source.downloadBytes > 0 ? Mathf.Clamp01((float)((double)source.downloadedBytes / source.downloadBytes)) : 0f;
 
-        /// <summary>True while <paramref name="source"/> downloads or installs.</summary>
+        /// <summary>True while downloading or installing. A paused download doesn't count.</summary>
         public static bool Busy(ModSources.Source source) =>
             source.state is ModSources.State.Downloading or ModSources.State.Installing;
 
-        /// <summary>True while <paramref name="source"/> downloads, installs or waits paused (its download bar shows).</summary>
+        /// <summary>Like <see cref="Busy"/>, but also true for a paused download.</summary>
         public static bool InProgress(ModSources.Source source) => Busy(source) || source.state == ModSources.State.Paused;
 
-        /// <summary>Sets the state icon, text, colour class and tooltip of <paramref name="source"/> on a state element (icon + label).</summary>
+        /// <summary>Hides the element while the download bar is shown.</summary>
         public void ShowState(VisualElement stateElement, ModSources.Source source)
         {
             if (stateElement == null) return;
@@ -142,8 +141,8 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// Shows the download bar (<c>src-progress</c>: pause button <c>src-pause</c>, percent <c>src-percent</c>, bar with
-        /// <c>src-bar-fill</c>) while <paramref name="source"/> downloads, installs or is paused, else hides it.
+        /// Hides the download bar if there is no download. It finds the parts of the bar by the classes <c>src-percent</c>,
+        /// <c>src-bar-fill</c> and <c>src-pause</c>.
         /// </summary>
         public void ShowProgress(VisualElement progress, ModSources.Source source)
         {
@@ -165,7 +164,6 @@ namespace MHK.UI
             pause.SetEnabled(source.state != ModSources.State.Installing);
         }
 
-        /// <summary>The download bar's button of <paramref name="repo"/> pauses a running download and resumes a paused one.</summary>
         public static void BindPause(VisualElement progress, string repo, Action click)
         {
             var pause = progress?.Q<Button>(className: "src-pause");

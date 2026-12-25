@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Achievements of the enabled mods. ach-count: unlocked / shown. ach-sync (class synced while the account mirror is loaded): the sync state (not logged in, syncing, synced with the account) with ach-login (logged out only: opens the Account page). ach-list: one AchievementCard per achievement in the mods' order; ach-state instead when no enabled mod has achievements. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="AchievementCard" src="/Assets/MHK/UI/Menu/Templates/AchievementCard.uxml" />
     <ui:VisualElement name="page" class="menu-page">

@@ -5,11 +5,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// The menu's confirmation prompt: a message on a glass panel over a dimmed screen with Cancel (focused first) and the
-    /// red confirm button. Left and Right walk the buttons, Back, Escape or a tap outside cancel. Closing gives the focus
-    /// back to the element that opened it (when it is still shown), then runs the choice.
-    /// </summary>
+    /// <summary>Asks the player to confirm something over a dimmed screen.</summary>
     public sealed class ConfirmPrompt
     {
         const string OverlayClass = "confirm-overlay";
@@ -18,7 +14,6 @@ namespace MHK.UI
         const string ButtonsClass = "confirm-buttons";
         const string ShownClass = "shown";
 
-        /// <summary>Text of the cancel button.</summary>
         public static string CancelText { get; set; } = "Cancel";
 
         readonly VisualElement from, host, overlay, panel;
@@ -26,13 +21,11 @@ namespace MHK.UI
         readonly Action onCancel;
         bool closed;
 
-        /// <summary>The red confirm button (for a tooltip).</summary>
         public Button ConfirmButton { get; }
 
         /// <summary>
-        /// Asks <paramref name="message"/> over the screen of <paramref name="from"/>. <paramref name="confirmLabel"/> is the
-        /// red button's text (Delete, Reset, ...), <paramref name="onConfirm"/> runs when it is chosen, <paramref name="onCancel"/>
-        /// on Cancel, Back or a tap outside. Null when <paramref name="from"/> is not shown.
+        /// Returns null when <paramref name="from"/> is not on screen. Back or a tap outside also run
+        /// <paramref name="onCancel"/>.
         /// </summary>
         public static ConfirmPrompt Show(VisualElement from, string message, string confirmLabel, Action onConfirm, Action onCancel = null,
             string[] metadata = null)
@@ -76,7 +69,6 @@ namespace MHK.UI
             });
         }
 
-        // The screen root the overlay covers: the topmost element below the panel's root.
         static VisualElement ScreenOf(VisualElement from)
         {
             var top = from?.panel?.visualTree;
@@ -103,7 +95,6 @@ namespace MHK.UI
         {
             overlay.RegisterCallback<PointerDownEvent>(OnOverlayPointerDown);
             overlay.RegisterCallback<DetachFromPanelEvent>(OnDetach);
-            // On the screen root, so the prompt keeps navigation, submit and cancel wherever the focus is while it is open.
             host.RegisterCallback<NavigationMoveEvent>(OnNavigate, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationCancelEvent>(OnCancel, TrickleDown.TrickleDown);
             host.RegisterCallback<NavigationSubmitEvent>(OnSubmit, TrickleDown.TrickleDown);

@@ -9,21 +9,19 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Tooltips of hidden runs that say why they are hidden (<see cref="OnlineTimeTrials.HiddenReason"/>): asked for when
-    /// the tooltip's element is hovered or its row focused, once per run (answers are kept until a moderation action).
-    /// Until the answer, and when it cannot be had, the element keeps its fallback text.
+    /// Tooltips that explain why a run is hidden. The reason is asked from the server on hover or focus and kept until
+    /// <see cref="Clear"/>.
     /// </summary>
     public static partial class HiddenReasons
     {
         public static string ModeratorFormat { get; set; } = "Hidden by {0}: {1}";
         public static string ModeratorNoReasonFormat { get; set; } = "Hidden by {0}";
-        /// <summary>Hidden from the server's command line (no moderator name).</summary>
+        /// <summary>Used when the run was hidden from the server's command line and has no moderator name.</summary>
         public static string ReasonFormat { get; set; } = "Hidden: {0}";
         public static string DeletedText { get; set; } = "Deleted by the player";
         public static string DisabledFormat { get; set; } = "Account disabled: {0}";
         public static string DisabledText { get; set; } = "Account disabled";
 
-        // The run an element's tooltip explains (0 = none since Detach); callbacks are registered once per element.
         sealed class Binding
         {
             public long runId;
@@ -32,14 +30,12 @@ namespace MHK.UI
         [AutoStaticsCleanup] static readonly ConditionalWeakTable<VisualElement, Binding> bindings = new();
         [AutoStaticsCleanup] static Dictionary<long, string> texts;
         [AutoStaticsCleanup] static Dictionary<long, Task<OnlineResult<RunHiddenInfo>>> pending;
-        // Bumped by Clear: answers asked for before it are dropped.
+        /// <summary>Counts up in <see cref="Clear"/> so answers to earlier requests are dropped.</summary>
         [AutoStaticsCleanup] static int generation;
 
         /// <summary>
-        /// Sets <paramref name="target"/>'s tooltip to the known reason of <paramref name="runId"/>, else
-        /// <paramref name="fallback"/>, and asks for it when <paramref name="target"/> is hovered or something in
-        /// <paramref name="focusArea"/> (default: the target) takes the focus. Attaching the same element again switches it
-        /// to the new run.
+        /// Shows <paramref name="fallback"/> until the reason is known. Attaching the same element again switches it to the
+        /// new run.
         /// </summary>
         public static void Attach(VisualElement target, long runId, string fallback, VisualElement focusArea = null)
         {
@@ -55,13 +51,13 @@ namespace MHK.UI
             (focusArea ?? target).RegisterCallback<FocusInEvent>(_ => Load(target, binding.runId));
         }
 
-        /// <summary>Stops explaining <paramref name="target"/> (its run is no longer hidden); its tooltip is the caller's again.</summary>
+        /// <summary>Leaves the tooltip to the caller again. Call it when the run is no longer hidden.</summary>
         public static void Detach(VisualElement target)
         {
             if (bindings.TryGetValue(target, out var binding)) binding.runId = 0;
         }
 
-        /// <summary>Forgets every known reason (after a moderator hid, showed, disabled or enabled something).</summary>
+        /// <summary>Call it after a moderator changed a run or an account.</summary>
         public static void Clear()
         {
             texts?.Clear();
@@ -69,7 +65,7 @@ namespace MHK.UI
             generation++;
         }
 
-        /// <summary>The tooltip text of <paramref name="info"/>, null when the run is not hidden.</summary>
+        /// <summary>Null when the run is not hidden.</summary>
         public static string Text(RunHiddenInfo info)
         {
             if (info == null || !info.Hidden) return null;
@@ -97,7 +93,6 @@ namespace MHK.UI
             pending ??= new Dictionary<long, Task<OnlineResult<RunHiddenInfo>>>();
             if (!pending.TryGetValue(runId, out var task)) pending[runId] = task = OnlineTimeTrials.HiddenReason(runId);
             var r = await task;
-            // Failures are asked again on the next hover.
             if (pending.TryGetValue(runId, out var current) && current == task) pending.Remove(runId);
             if (!r.Ok || asked != generation) return;
             var text = Text(r.value);

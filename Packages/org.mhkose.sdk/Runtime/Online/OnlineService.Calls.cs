@@ -9,10 +9,8 @@ namespace MHK.Online
         const string NotLoggedInMessage = "Log in on the Account screen first.";
 
         /// <summary>
-        /// One request of the phase-2 APIs: connects (and resumes the stored session) when needed, sends, reads the answer
-        /// with <paramref name="read"/> and turns every failure into a result, so callers never catch. A request that
-        /// <paramref name="needsLogin"/> fails locally with <see cref="Status.NotLoggedIn"/> when no account is logged in.
-        /// Continues on the main thread.
+        /// Sends a request and reads the answer, and connects first if needed. Failures come back as a result and are never
+        /// thrown.
         /// </summary>
         internal static async Task<OnlineResult<T>> Call<T>(ushort type, Action<WireWriter> body, Func<WireReader, T> read, bool needsLogin,
             TimeSpan? timeout = null)
@@ -39,23 +37,19 @@ namespace MHK.Online
             }
             catch (ArgumentException e)
             {
-                // A field over its protocol limit: a bug of the caller, reported but not thrown at the UI.
                 Debug.LogException(e);
                 return OnlineResult.Failed(e.Message);
             }
         }
 
-        /// <summary><see cref="Call{T}"/> of a request whose answer is empty.</summary>
+        /// <summary>Sends a request whose answer is empty.</summary>
         internal static async Task<OnlineResult> Call(ushort type, Action<WireWriter> body, bool needsLogin)
         {
             var r = await Call(type, body, _ => true, needsLogin);
             return r.result;
         }
 
-        /// <summary>
-        /// Connects and resumes the stored session when an account is being logged in (as <see cref="Call{T}"/> does with
-        /// needsLogin), so callers that need <see cref="Account"/> before their first request can wait for it.
-        /// </summary>
+        /// <summary>Waits until the stored session is logged in, for callers that need <see cref="Account"/> before their first request.</summary>
         internal static async Task<OnlineResult> EnsureLoggedIn()
         {
             var s = Instance;
@@ -66,14 +60,14 @@ namespace MHK.Online
             return s.state == OnlineState.LoggedIn ? OnlineResult.Success : new OnlineResult(Status.NotLoggedIn, NotLoggedInMessage);
         }
 
-        /// <summary>The server ended the session itself (account deleted): forgets it here; the connection stays, logged out.</summary>
+        /// <summary>Removes the session here after the server ended it. The connection stays open.</summary>
         internal static void ForgetSession()
         {
             var s = Instance;
             if (s != null) s.SessionRevoked(null);
         }
 
-        /// <summary>A request answered with the logged-in account changed (renamed): the account, its stored session and the UI follow.</summary>
+        /// <summary>Updates the logged-in account and its stored name. Ignores other accounts.</summary>
         internal static void ApplyAccount(Account account)
         {
             var s = Instance;

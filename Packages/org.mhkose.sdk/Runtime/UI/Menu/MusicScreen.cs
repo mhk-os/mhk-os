@@ -9,20 +9,16 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Music (Music.uxml): every song by game with a player (play, pause, seek, previous, next), and the editors of the
-    /// main menu playlist and of each track's playlist (add, remove, drag to reorder, shuffle, back to the default). An
-    /// emptied playlist plays nothing. Leaving the page continues the main menu playlist.
-    /// </summary>
+    /// <summary>Page to play songs and edit the playlists of the main menu and the tracks.</summary>
     public partial class MusicScreen : MenuScreen
     {
         const string LibraryKey = "library";
 
-        [SerializeField, Tooltip("Song row (Templates/SongRow.uxml).")]
+        [SerializeField, Tooltip("Row of a song (Templates/SongRow.uxml).")]
         VisualTreeAsset songRowTemplate;
-        [SerializeField, Tooltip("Playlist tab (Templates/Chip.uxml).")]
+        [SerializeField, Tooltip("Tab of a playlist (Templates/Chip.uxml).")]
         VisualTreeAsset chipTemplate;
-        [SerializeField, Tooltip("Card of the track strip (Templates/TrackCard.uxml).")]
+        [SerializeField, Tooltip("Card in the row of tracks (Templates/TrackCard.uxml).")]
         VisualTreeAsset trackCardTemplate;
 
         [Header("Texts")]
@@ -30,11 +26,11 @@ namespace MHK.UI
         string menuTitle = "Main Menu";
         [SerializeField, Tooltip("Tab of the track playlists.")]
         string tracksTitle = "Tracks";
-        [SerializeField, Tooltip("Tooltip of a library song's add button. {0} = playlist title.")]
+        [SerializeField, Tooltip("Tooltip of the add button. {0} is the playlist's title.")]
         string addTipFormat = "Add to {0}";
-        [SerializeField, Tooltip("Tooltip of the add button of a song that is already in the playlist. {0} = playlist title.")]
+        [SerializeField, Tooltip("Tooltip of the add button for a song that is already in the playlist. {0} is the playlist's title.")]
         string alreadyAddedFormat = "Already in {0}";
-        [SerializeField, Tooltip("Question before a song leaves the playlist. {0} = song title, {1} = playlist title.")]
+        [SerializeField, Tooltip("Question before a song is removed. {0} is the song and {1} the playlist's title.")]
         string removePromptFormat = "Remove {0} from {1}?";
         [SerializeField, Tooltip("Confirm button of the remove question.")]
         string removeConfirm = "Remove";
@@ -42,11 +38,11 @@ namespace MHK.UI
         string shuffleOnTip = "Shuffle: on";
         [SerializeField, Tooltip("Tooltip of the shuffle button while it is off.")]
         string shuffleOffTip = "Shuffle: off";
-        [SerializeField, Tooltip("Tooltip of the reset button of an own playlist.")]
+        [SerializeField, Tooltip("Tooltip of the reset button when the player has changed the playlist.")]
         string resetTip = "Back to the default playlist";
         [SerializeField, Tooltip("Tooltip of the reset button while the playlist is the default one.")]
         string isDefaultTip = "This is the default playlist.";
-        [SerializeField, Tooltip("Question before the reset button replaces the player's playlist. {0} = playlist title.")]
+        [SerializeField, Tooltip("Question before the playlist is reset. {0} is its title.")]
         string resetPromptFormat = "Reset {0} to the default playlist?";
         [SerializeField, Tooltip("Confirm button of the reset question.")]
         string resetConfirm = "Reset";
@@ -117,7 +113,6 @@ namespace MHK.UI
             seek = null;
         }
 
-        // The focused button sits inside a row: scroll to the row, the direct child of the list.
         static void KeepRowsInView(ScrollView scroll, VisualElement list) =>
             list.RegisterCallback<FocusInEvent>(e =>
             {
@@ -176,7 +171,6 @@ namespace MHK.UI
             else label.text = "";
         }
 
-        // Lengths are measured one song at a time while the page is open, each once per content load.
         async void ProbeLengths(CancellationToken ct)
         {
             var all = new List<MusicLibrary.Song>(MusicLibrary.Songs);

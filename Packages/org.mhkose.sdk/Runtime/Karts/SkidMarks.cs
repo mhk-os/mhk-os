@@ -5,15 +5,10 @@ using UnityEngine.Rendering;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Scene-wide pool of tyre mark quads shared by all karts: one dynamic ring-buffer mesh (one draw call) where each new
-    /// segment overwrites the oldest once full. The material samples its texture's middle row, vertex colours tint it.
-    /// </summary>
+    /// <summary>Draws the skid marks of all karts. New marks replace the oldest ones when it is full.</summary>
     public sealed partial class SkidMarks : MonoBehaviour
     {
-        /// <summary>
-        /// Segments in the pool (about 5 km of mark at 0.3 m segments). 16384 × 4 vertices fill the 16-bit index range.
-        /// </summary>
+        /// <summary>Limit set by the 16-bit index buffer.</summary>
         public const int Capacity = 16384;
         const float WorldBoundsSize = 100000f;
 
@@ -33,7 +28,7 @@ namespace MHK.Karts
         int dirtyMin = int.MaxValue, dirtyMax = -1;
         bool linear;
 
-        /// <summary>The scene's mark pool, created on first use with <paramref name="material"/>.</summary>
+        /// <summary>Created on first use. The material only counts then.</summary>
         public static SkidMarks Get(Material material)
         {
             if (instance != null) return instance;
@@ -79,7 +74,7 @@ namespace MHK.Karts
             r.reflectionProbeUsage = ReflectionProbeUsage.Off;
         }
 
-        /// <summary>Adds one quad from the edge (l0, r0) to (l1, r1) with start / end colours (rgb + opacity).</summary>
+        /// <summary>Adds a piece from one left and right edge to the next.</summary>
         public void Add(Vector3 l0, Vector3 r0, Vector3 l1, Vector3 r1, Color c0, Color c1)
         {
             var s = head;

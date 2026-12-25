@@ -3,47 +3,34 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>Combined modifiers of a kart's active status effects, as <see cref="KartEffects"/> last aggregated them.</summary>
+    /// <summary>What all active status effects of a kart change together.</summary>
     public struct StatusModifiers
     {
-        /// <summary>Speed and acceleration multipliers always apply during the first 2 % of an effect.</summary>
         const float ModifierGraceProgress = 0.02f;
-        /// <summary>Screen overlays fade out over this last share of their effect.</summary>
         const float OverlayFadeShare = 0.4f;
 
         public float acceleration, maxSpeed, steering, grip, scale, gravity, opacity, verticalScale, damageDealt, damageTaken;
-        /// <summary>Signed oil slick strength. Positive swings the nose right and the rear left.</summary>
+        /// <summary>Strength of an oil slick. Positive swings the nose to the right.</summary>
         public float fishtail;
-        /// <summary>Fastest active visual spin, in degrees per second.</summary>
+        /// <summary>Degrees per second.</summary>
         public float spinSpeed;
         public bool controlsLocked, steeringInverted, shielded, burned, frozen, forceThrottle, throttleBlocked, itemUseBlocked;
         public bool ghost, runOver, hidden, wheelsHidden, glitched, starred;
-        /// <summary>An effect holds the kart in the air too (<see cref="StatusEffectDefinition.fallsWhileHeld"/> is off).</summary>
+        /// <summary>An effect also holds the kart in the air.</summary>
         public bool hangs;
-        /// <summary>
-        /// A powerup hit is running (spun out, shot down, frozen, shrunk...). The owner's buffs (shield, blue light) and
-        /// slipping on oil or soap (<see cref="StatusEffectDefinition.IsSlip"/>) do not count.
-        /// </summary>
+        /// <summary>A hit is running. Buffs and slipping on oil or soap do not count.</summary>
         public bool affectedByPowerup;
-        /// <summary>An effect ploughs through karts (<see cref="StatusEffectDefinition.ploughsThrough"/>).</summary>
         public bool plough;
-        /// <summary>
-        /// Highest <see cref="StatusEffectDefinition.propKnockSpeed"/> of the effects that knock props
-        /// (<see cref="StatusEffectDefinition.knocksProps"/> or ploughsThrough) in m/s, 0 when none does.
-        /// </summary>
+        /// <summary>Speed in metres per second at which props are knocked away, 0 when no effect does that.</summary>
         public float propKnockSpeed;
-        /// <summary>Contact burst of the active effect that drives through track machinery, null when none does.</summary>
+        /// <summary>Burst shown when the kart drives through a hazard. Null when no effect allows that.</summary>
         public GameObject hazardBurst;
         public Color screenOverlay;
-        /// <summary>Strongest <see cref="StatusEffectDefinition.modelTint"/> of the active effects, alpha 0 = none.</summary>
+        /// <summary>Alpha is the strength of the tint, 0 without one.</summary>
         public Color modelTint;
-        /// <summary>
-        /// An effect speeds the kart up (max speed or acceleration multiplier above 1, or a forward impulse), whatever its
-        /// speed gate. Arms <see cref="KartPhysicsProfile.boostOverspeedDecay"/>.
-        /// </summary>
+        /// <summary>An effect speeds the kart up, even if the kart is still too slow for it to act.</summary>
         public bool speedBoost;
 
-        /// <summary>No effect active: every multiplier 1, every flag off, no overlay.</summary>
         public static StatusModifiers Identity => new()
         {
             acceleration = 1f, maxSpeed = 1f, steering = 1f, grip = 1f, scale = 1f, gravity = 1f, opacity = 1f,
@@ -51,10 +38,7 @@ namespace MHK.Karts
             modelTint = new Color(1, 1, 1, 0),
         };
 
-        /// <summary>
-        /// Adds one active effect. <paramref name="forwardSpeedOriginal"/> (original m/s) gates the speed multipliers by
-        /// <see cref="StatusEffectDefinition.modifiersMinSpeed"/>.
-        /// </summary>
+        /// <summary>Takes the speed without the speed scale of the engine class.</summary>
         public void Accumulate(KartEffects.ActiveEffect e, float forwardSpeedOriginal)
         {
             var d = e.Definition;
@@ -68,7 +52,6 @@ namespace MHK.Karts
             grip *= d.gripMultiplier;
             if (d.fishtail > 0f)
             {
-                // One cycle per second, starting with a kick even on a short patch of oil.
                 var swing = d.fishtail * Mathf.Cos(2f * Mathf.PI * e.Elapsed);
                 if (Mathf.Abs(swing) > Mathf.Abs(fishtail)) fishtail = swing;
             }

@@ -13,29 +13,19 @@ namespace MHK.Karts
             Throttle = BrakeAmount = 0f;
         }
 
-        // A stand-in is deliberately drawn behind its owner. The victim can also be touched along the short
-        // part of the owner's path already received but not drawn yet (never across a cut).
         internal Vector3 RemoteContactPosition(Vector3 point)
         {
             var start = Body.position;
             return start + remoteContactTravel * Core.GeometryUtil.SegmentT(point, start, remoteContactTravel, 1e-8f);
         }
 
-        /// <summary>
-        /// One tick of a remote racer's kinematic stand-in (<see cref="Kart.IsRemote"/>): moves the body to the
-        /// interpolated pose and sets the state the visuals, sounds, the camera and item targeting read, derived from the
-        /// received state instead of simulated. <paramref name="intangible"/> is the sender's pass-through state, so local
-        /// karts drive through it exactly while it is a ghost there. A ghost kart (<see cref="Kart.IsGhost"/>) stays
-        /// intangible whatever the state says.
-        /// </summary>
+        /// <summary>Moves a remote kart to its received pose and sets what the visuals, sounds and camera read.</summary>
         internal void StepRemote(Vector3 position, Quaternion rotation, Vector3 velocity, float steer01, bool throttle, bool brake, bool airborne,
             bool intangible, bool snap, float h, Vector3 contactEnd)
         {
             physicsScene = gameObject.scene.GetPhysicsScene();
             remoteContactTravel = snap ? Vector3.zero : contactEnd - Body.position;
             UpdateIntangible(intangible || GhostKart, h);
-            // A solid kinematic copy would shove its victim ahead of a ram, or stop a bigger kart at a
-            // shrunk opponent's delayed pose before that opponent could see the contact.
             UpdateRunOver(effects != null && (effects.RunOverActive || effects.PloughActive ||
                 Powerups.CrushOnKartContact.IsCrushable(kart)), h);
             if (snap)
@@ -60,10 +50,8 @@ namespace MHK.Karts
             Throttle = throttle ? 1f : 0f;
             BrakeAmount = brake ? 1f : 0f;
             Reversing = ForwardSpeed < -0.1f;
-            // Engine sound: one gear's worth of rpm over the speed range.
             var top = profile != null ? RedlineSpeed(1f) : FallbackMaxSpeed;
             Rpm = profile != null ? Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / Mathf.Max(1f, top)) * profile.changeUpRpm : 0f;
-            // Tyre marks and dust: wheels on the ground under their rest positions, slipping by the sideways speed.
             var up = rotation * Vector3.up;
             var lateral = Mathf.Abs(Vector3.Dot(velocity, rotation * Vector3.right));
             LateralSlip = airborne ? 0f : lateral * 2f;

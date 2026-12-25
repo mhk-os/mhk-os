@@ -3,33 +3,34 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Put on a falling visual (e.g. the 16-ton weight of <see cref="TargetEffectPowerup"/>): when its effect lands on the
-    /// kart under it (<see cref="Impact"/>), karts around it shake visually (<see cref="KartQuake"/>), and the camera of the
-    /// kart it lands on shakes while that kart stays pinned under it. A visual whose effect failed never shakes anything.
+    /// Shakes the karts around a falling model when it hits its target. Put it on the Target Vfx prefab of a
+    /// <see cref="TargetEffectPowerup"/>.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Impact Quake")]
     public class ImpactQuake : MonoBehaviour
     {
-        [Tooltip("Karts within this distance of the impact shake (m).")]
+        [Tooltip("Distance in metres from the impact within which karts shake.")]
         [SerializeField] float radius = 30f;
+        [Tooltip("Seconds the shaking lasts.")]
         [SerializeField] float duration = 1.6f;
-        [Tooltip("Peak hop height at the impact point (m).")]
+        [Tooltip("Height in metres of the first hop of a kart right at the impact.")]
         [SerializeField] float amplitude = 0.35f;
-        [Tooltip("Hops per second (duration × frequency = number of hops).")]
+        [Tooltip("Number of hops per second.")]
         [SerializeField] float frequency = 7f;
-        [Tooltip("The quake spreads outwards at this speed (m/s, 0 = everywhere at once).")]
+        [Tooltip("Speed in m/s at which the shaking spreads outwards. With 0 all karts shake at once.")]
         [SerializeField] float waveSpeed = 60f;
-        [Tooltip("Share of the hop height lost by the end of the quake.")]
+        [Tooltip("Share of the hop height lost by the end of the shaking.")]
         [SerializeField, Range(0f, 1f)] float decay = 0.5f;
-        [Tooltip("Share of the peak hop height over the distance from the impact divided by the radius (x 0 = impact, " +
-                 "x 1 = radius). Empty = linear fade to 30 % at the radius.")]
+        [Tooltip("How the hop height changes with distance. The curve runs from the impact at 0 to the Radius at 1. " +
+                 "An empty curve fades to 30 % at the Radius.")]
         [SerializeField] AnimationCurve falloff = AnimationCurve.Linear(0f, 1f, 1f, 0f);
-        [Tooltip("Karts closer than this to the impact sit under the falling visual: they do not hop, only their camera " +
-                 "shakes (m, 0 = all hop).")]
+        [Tooltip("Distance in metres within which a kart counts as being under the model. It stays still and only its camera " +
+                 "shakes. With 0 every kart hops.")]
         [SerializeField] float pinnedRadius;
 
         bool struck;
 
-        /// <summary>Shakes the karts around this object's position, once.</summary>
+        /// <summary>Shakes the karts around this object. Only the first call does anything.</summary>
         public void Impact()
         {
             if (struck) return;
@@ -37,7 +38,7 @@ namespace MHK.Powerups
             KartQuake.Shake(transform.position, radius, duration, amplitude, frequency, waveSpeed, decay, falloff, pinnedRadius);
         }
 
-        /// <summary>The <see cref="Impact"/> of the quake on <paramref name="visual"/> or below it, if it has one.</summary>
+        /// <summary>Sets off the quake on an object or one of its children, if there is one.</summary>
         public static void Strike(GameObject visual)
         {
             if (visual == null) return;

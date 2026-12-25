@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- One song (Music page). song-main plays it (the current song: pause and continue). Code sets the texts, .current on the song that plays (.paused while paused: play icon instead of the note), .alt every second row. The library list (.song-list-library) shows song-add, a playlist (.song-list-playlist) shows the song-drag handle on the left (a plain focusable icon, DragReorder), the game and song-remove. Samples add sample-current / sample-alt on their Instance. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="song-row">
         <ui:VisualElement name="song-drag" focusable="true" tooltip="Drag to move" class="drag-handle song-drag song-edit">

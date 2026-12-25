@@ -9,43 +9,39 @@ using UnityEngine.Rendering.Universal;
 namespace MHK.UI
 {
     /// <summary>
-    /// 3D stage of the main menu: a neutral background, the background race (the menu camera stacks on its camera) or
-    /// its still picture, faded through a full-view quad, and the turntable that spins the driver and kart on show. A
-    /// drag across the turntable's area turns it, and a released turntable eases from its throw back into the spin.
-    /// The showcase has its own lighting over every background: the menu light (the race's lights skip the Menu layer)
-    /// and, while the menu camera renders, its own flat ambient instead of the scene's ambient, bake and fog.
+    /// The 3D stage of the main menu with its background, the background race and the turntable for the driver and kart.
     /// </summary>
     public class MenuStage : MonoBehaviour
     {
-        [SerializeField, Tooltip("Menu camera. Draws the Menu layer (showcase, fade quad) over the neutral background, or over the race camera's picture while a race shows.")]
+        [SerializeField, Tooltip("Menu camera. Draws the driver on the kart over the neutral background or the race.")]
         Camera targetCamera;
-        [SerializeField, Tooltip("Colour behind the menu while no race or picture shows.")]
+        [SerializeField, Tooltip("Background colour while no race or picture shows.")]
         Color neutralColor = new(0.118f, 0.329f, 0.478f);
-        [SerializeField, Tooltip("Colour behind the menu when no content can show a race (ShowEmpty), with the showcase light off.")]
+        [SerializeField, Tooltip("Background colour when no loaded mod can show a race. The menu light is off then.")]
         Color emptyColor = new(0.1f, 0.28f, 0.434f);
-        [SerializeField, Tooltip("Unlit transparent material (URP Unlit) of the full-view fade quad. Colour and texture are set per frame.")]
+        [SerializeField, Tooltip("Unlit transparent material of the quad that fades the background. Its colour and texture are set while playing.")]
         Material fadeMaterial;
-        [SerializeField, Tooltip("Distance of the fade quad in front of the menu camera (m): behind the showcase, inside the far clip plane.")]
+        [SerializeField, Tooltip("Distance in metres from the menu camera to the fade quad. Must be behind the turntable and within the far clip plane.")]
         float fadeDistance = 60f;
-        [SerializeField, Tooltip("Light of the showcase over every background (only the Menu layer: the race's lights never reach the showcase). Off on the empty background.")]
+        [SerializeField, Tooltip("Light of the driver and kart in the menu. It lights only the menu layer and is off on the empty background.")]
         Light menuLight;
-        [SerializeField, Tooltip("Flat ambient light of the showcase over every background (the menu camera's MHK/Lit ambient, no bake, no fog).")]
+        [SerializeField, Tooltip("Ambient light of the driver and kart in the menu.")]
         Color showcaseAmbient = new(0.86f, 0.74f, 0.66f);
-        [SerializeField, Tooltip("Share of the neutral colour laid over the race while the showcase shows, so the driver and kart stand out.")]
+        [SerializeField, Tooltip("How strongly the neutral colour covers the race while the driver and kart show, so they stand out.")]
         [Range(0f, 1f)] float showcaseVeil = 0.24f;
-        [Tooltip("Spun around its up axis (the showcase with the podium top).")]
+        [Tooltip("Object that spins around its up axis. Holds the top of the podium with the driver on the kart.")]
         public Transform turntable;
-        [Tooltip("Turntable spin while playing, degrees per second.")]
+        [Tooltip("Spin of the turntable in degrees per second.")]
         public float spinDegreesPerSecond = 14f;
-        [SerializeField, Tooltip("Degrees the turntable turns per point a drag moves across the page.")]
+        [SerializeField, Tooltip("Degrees the turntable turns per point of a drag.")]
         float dragDegreesPerPoint = 0.45f;
-        [SerializeField, Tooltip("How quickly (1/s) a released turntable eases from the speed it was thrown at back to the spin.")]
+        [SerializeField, Tooltip("How quickly a released turntable returns to its normal spin. Higher values are faster.")]
         float throwEase = 2.5f;
-        [SerializeField, Tooltip("Fastest throw (degrees per second).")]
+        [SerializeField, Tooltip("Fastest speed of a released turntable in degrees per second.")]
         float maxThrowSpeed = 720f;
-        [SerializeField, Tooltip("Front bottom edge of the podium relative to the turntable (m, z along the camera's flat view direction). A framed turntable stands with this point on the bottom centre of its area.")]
+        [SerializeField, Tooltip("Front bottom edge of the podium relative to the turntable in metres. The page places this point at the bottom centre of the turntable's area.")]
         Vector3 turntableBase = new(0f, -0.55f, -1.15f);
-        [SerializeField, Tooltip("Width and height (m) the podium with driver and kart needs. A framing area too small for it moves the turntable away from the camera, never closer than its place in the scene.")]
+        [SerializeField, Tooltip("Width and height in metres that the podium with driver and kart needs. In a smaller area the turntable moves away from the camera.")]
         Vector2 turntableExtent = new(3.2f, 2.4f);
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -78,7 +74,6 @@ namespace MHK.UI
             targetCamera.clearFlags = CameraClearFlags.SolidColor;
             targetCamera.backgroundColor = neutralColor;
             targetCamera.cullingMask = GameLayers.MenuMask;
-            // A light meets a camera only where their culling masks overlap: the menu light lights the showcase alone.
             if (menuLight != null) menuLight.cullingMask = GameLayers.MenuMask;
             var ambient = (Vector4)showcaseAmbient.linear;
             for (var i = 0; i < showcaseCube.Length; i++) showcaseCube[i] = ambient;
@@ -111,9 +106,8 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// Puts the menu camera on top of <paramref name="race"/> with the neutral background still covering it: the race
-        /// renders unseen (<see cref="Attract.RenderWarmUp"/>) until <see cref="ShowRace"/>. The race's lights (every light
-        /// but the menu light) stop lighting the Menu layer.
+        /// Loads the race behind the neutral background so it can warm up unseen until <see cref="ShowRace"/>. Its lights
+        /// stop lighting the menu layer.
         /// </summary>
         public void CoverRace(Camera race)
         {
@@ -130,14 +124,14 @@ namespace MHK.UI
             FadeTo(0f, 0f);
         }
 
-        /// <summary>Fades from the neutral background to <paramref name="race"/>, covering it first unless <see cref="CoverRace"/> did.</summary>
+        /// <summary>Fades from the neutral background to the race.</summary>
         public void ShowRace(Camera race, float seconds)
         {
             if (raceCamera != race) CoverRace(race);
             FadeTo(1f, seconds);
         }
 
-        /// <summary>Fades from the neutral background to <paramref name="still"/> (a picture of the race).</summary>
+        /// <summary>Fades from the neutral background to a picture of the race.</summary>
         public void ShowPicture(Texture still, float seconds)
         {
             ShowNeutral();
@@ -147,7 +141,7 @@ namespace MHK.UI
             FadeTo(1f, seconds);
         }
 
-        /// <summary>No content to show a race: a dark background without the showcase light, until a race or picture shows.</summary>
+        /// <summary>Shows a dark background without the menu light. Used when no content can show a race.</summary>
         public void ShowEmpty()
         {
             targetCamera.backgroundColor = emptyColor;
@@ -161,25 +155,28 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// Stands the turntable on the bottom centre of <paramref name="viewportArea"/> (viewport units, y up), far enough
-        /// away to fit into it. Null puts it back on its place in the scene.
+        /// Fits the turntable into an area given in viewport units with y pointing up. Null puts it back to its place in the
+        /// scene.
         /// </summary>
         public void FrameTurntable(Rect? viewportArea) => frame = viewportArea;
 
-        /// <summary>Starts (true) or ends a drag of the turntable. Ending it throws the turntable at the drag's speed.</summary>
+        /// <summary>
+        /// Pass true to start a drag and false to end it. The turntable keeps the speed of the drag and slows down to its
+        /// normal spin.
+        /// </summary>
         public void DragTurntable(bool held)
         {
             dragging = held;
             dragged = 0f;
         }
 
-        /// <summary>Turns the dragged turntable for a drag of <paramref name="points"/> to the right across the page.</summary>
+        /// <summary>Positive <paramref name="points"/> mean a drag to the right.</summary>
         public void DragTurntableBy(float points)
         {
             if (dragging) dragged -= points * dragDegreesPerPoint;
         }
 
-        /// <summary>Fades back to the neutral background, then takes the menu camera off the race camera.</summary>
+        /// <summary>Fades back to the neutral background and then takes the menu camera off the race camera.</summary>
         public async Awaitable HideAsync(float seconds, CancellationToken ct)
         {
             FadeTo(0f, seconds);
@@ -224,7 +221,6 @@ namespace MHK.UI
             var racing = raceCamera != null;
             var showcase = turntable != null && turntable.gameObject.activeInHierarchy;
             veil = Mathf.MoveTowards(veil, showcase ? showcaseVeil : 0f, VeilRate * dt);
-            // The quad covers the race with the neutral colour (fade, veil), or shows the picture over it.
             var alpha = racing ? Mathf.Max(1f - shown, veil) : picture != null ? shown : 0f;
             quadRenderer.enabled = alpha > 0f && fadeMaterial != null;
             block.SetColor(BaseColorId, racing ? WithAlpha(neutralColor, alpha) : new Color(1f, 1f, 1f, alpha));
@@ -235,7 +231,6 @@ namespace MHK.UI
 
         static Color WithAlpha(Color c, float a) => new(c.r, c.g, c.b, a);
 
-        // A dragged turntable follows the pointer and keeps its speed for the throw. Otherwise its speed eases to the spin.
         void Turn(float dt)
         {
             if (turntable == null || dt <= 0f) return;
@@ -250,8 +245,6 @@ namespace MHK.UI
             turntable.Rotate(0f, turnSpeed * dt, 0f, Space.Self);
         }
 
-        // Lights the showcase and fits right before rendering: the camera may render to a target with another aspect
-        // (resize, captures).
         void BeforeRender(ScriptableRenderContext context, Camera cam)
         {
             if (cam != targetCamera || quad == null) return;
@@ -269,8 +262,7 @@ namespace MHK.UI
             if (cam == targetCamera) RestoreSceneLighting();
         }
 
-        // MHK/Lit's ambient cube path with the showcase colour for the menu camera's draws only (it submits between its
-        // begin and end callbacks): the race's ambient probe, bake, baked probes and fog stay off the showcase.
+        /// <summary>Changes the ambient light only for what the menu camera draws. The race keeps its own.</summary>
         void UseShowcaseLighting()
         {
             sceneBakedIndirect = Shader.GetGlobalVector(MHKLitIds.BakedIndirect);
@@ -284,7 +276,6 @@ namespace MHK.UI
             showcaseLit = true;
         }
 
-        // An ambient cube never uploaded yet comes with AmbientCube's first upload.
         void RestoreSceneLighting()
         {
             if (!showcaseLit) return;
@@ -295,7 +286,6 @@ namespace MHK.UI
             RenderSettings.fog = sceneFog;
         }
 
-        // The podium's front edge stands on the area's bottom, its axis (the pivot) on the area's centre line.
         Vector3 FramedPosition(Rect area)
         {
             var cam = targetCamera.transform;

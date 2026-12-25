@@ -12,26 +12,23 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Results layer (Results.uxml) with the result table or time-trial lap table, the record plate and the next-step
-    /// buttons. Championships have two steps. The race's result table comes first with Next, then the standings page
-    /// (<see cref="StandingsTable"/>) takes its place, and its Next race button (Menu and the champion plate after the
-    /// last race) goes on. Online set races keep the Standings button beside Back to lobby. Results or Cancel go back to
-    /// the table.
+    /// Results screen of races and time trials. After a cup race it leads on to the standings, and online set races have a
+    /// button for them.
     /// </summary>
     public class RaceResults : RaceLayer
     {
         [SerializeField, Range(0f, 1f), Tooltip("Music volume on the final championship standings page.")]
         float finaleMusicVolume = 0.7f;
         MusicPlayer.Resume raceMusic;
-        [SerializeField, Tooltip("One result table row (Race/Templates/ResultRow.uxml).")]
+        [SerializeField, Tooltip("Row of the result table (Race/Templates/ResultRow.uxml).")]
         VisualTreeAsset resultRowTemplate;
-        [SerializeField, Tooltip("One time-trial lap row (Race/Templates/LapRow.uxml).")]
+        [SerializeField, Tooltip("Row of the time trial lap table (Race/Templates/LapRow.uxml).")]
         VisualTreeAsset lapRowTemplate;
-        [SerializeField, Tooltip("The standings page after a cup race or an online set race (row template, texts, timing).")]
+        [SerializeField, Tooltip("Standings page after a cup race or an online set race.")]
         StandingsTable standings = new();
 
         [Header("Texts")]
-        [SerializeField, Tooltip("Info line in championships ({0} = race number, {1} = races in the cup). The cup name is appended.")]
+        [SerializeField, Tooltip("Info line in championships. {0} is the race number and {1} the number of races in the cup. The cup name is added after it.")]
         string raceOfCupFormat = "Race {0} of {1}";
         [SerializeField, FormerlySerializedAs("battleSubtitle"), Tooltip("Info line in battles.")]
         string battleInfo = "Battle";
@@ -43,73 +40,73 @@ namespace MHK.UI
         string survivorText = "Survivor";
         [SerializeField, Tooltip("Status of a racer knocked out of a battle or Last Man Standing.")]
         string outText = "Out";
-        [SerializeField, Tooltip("Time column of a racer that finished one lap behind the winner (end at the line).")]
+        [SerializeField, Tooltip("Time column of a racer that finished one lap behind the winner.")]
         string lapDownText = "+1 lap";
-        [SerializeField, Tooltip("Time column of a racer that finished laps behind the winner ({0} = laps).")]
+        [SerializeField, Tooltip("Time column of a racer that finished several laps behind the winner. {0} is the number of laps.")]
         string lapsDownFormat = "+{0} laps";
 
         [Header("Time trial texts")]
-        [SerializeField, Tooltip("Info line of a time trial ({0} = engine class, with the track variant and laps when not the track's usual race).")]
+        [SerializeField, Tooltip("Info line of a time trial. {0} is the engine class, with the track variant and laps when they are not the usual ones.")]
         string timeTrialInfoFormat = "Time Trial | {0}";
-        [SerializeField, Tooltip("Info line of a replay ({0} = player name, {1} = engine class, with the track variant and laps when not the track's usual race).")]
+        [SerializeField, Tooltip("Info line of a replay. {0} is the player name and {1} the engine class, with the track variant and laps when they are not the usual ones.")]
         string replayInfoFormat = "Replay | {0} | {1}";
-        [SerializeField, Tooltip("Laps of a time trial that are not the track's, in the info line ({0} = laps).")]
+        [SerializeField, Tooltip("Laps in the info line when a time trial does not use the track's own count. {0} is the number of laps.")]
         string timeTrialLapsFormat = "{0} laps";
         [SerializeField, Tooltip("Race again button in time trials.")]
         string retryText = "Retry";
         [SerializeField, Tooltip("Race again button in replays.")]
         string watchAgainText = "Watch again";
-        [SerializeField, Tooltip("Lap row caption ({0} = lap number).")]
+        [SerializeField, Tooltip("Caption of a lap row. {0} is the lap number.")]
         string lapFormat = "Lap {0}";
         [SerializeField, Tooltip("Caption of the finish row.")]
         string totalText = "Total";
-        [SerializeField, Tooltip("Delta column header against the personal best.")]
+        [SerializeField, Tooltip("Header of the time difference column against your best run.")]
         string vsBestText = "vs Your best";
-        [SerializeField, Tooltip("Delta column header against another ghost ({0} = its player).")]
+        [SerializeField, Tooltip("Header of the time difference column against another ghost. {0} is its player.")]
         string vsGhostFormat = "vs {0}";
-        [SerializeField, Tooltip("Plate of a new personal best without an earlier one.")]
+        [SerializeField, Tooltip("Plate for the first personal best on a track.")]
         string newRecordText = "New record!";
-        [SerializeField, Tooltip("Plate of a new personal best ({0} = time gained, e.g. -1.24).")]
+        [SerializeField, Tooltip("Plate for a new personal best. {0} is the time gained, for example -1.24.")]
         string newRecordFormat = "New record!  {0}";
-        [SerializeField, Tooltip("Note when the run is the new personal best ({0} = track, {1} = engine class).")]
+        [SerializeField, Tooltip("Note when the run is the new personal best. {0} is the track and {1} the engine class.")]
         string savedBestFormat = "Saved as your best on {0} ({1}).";
-        [SerializeField, Tooltip("Note when the run missed the personal best ({0} = the best time, {1} = this run's gap to it).")]
+        [SerializeField, Tooltip("Note when the run missed the personal best. {0} is the best time and {1} the gap of this run.")]
         string savedLastFormat = "Your best stays {0} ({1}). This run is kept as your last run.";
         [SerializeField, Tooltip("Note when the run could not be stored.")]
         string notSavedText = "This run could not be saved.";
-        [SerializeField, Tooltip("Note in a replay ({0} = date, {1} = version and commit it was recorded with).")]
+        [SerializeField, Tooltip("Note in a replay. {0} is the date and {1} the version and commit it was recorded with.")]
         string recordedNoteFormat = "Recorded {0} | build {1}";
-        [SerializeField, Tooltip("Appended to the replay note for a ghost recorded with a different version.")]
+        [SerializeField, Tooltip("Added to the replay note for a ghost recorded with a different version.")]
         string otherVersionNote = " | Other version";
         [SerializeField, Tooltip("Explains why a ghost from another version cannot set records.")]
         string otherVersionTip = "Recorded with another version. It can be raced but never counts as a record.";
-        [SerializeField, Tooltip("Note after exporting ({0} = file).")]
+        [SerializeField, Tooltip("Note after exporting. {0} is the file.")]
         string exportedFormat = "Exported: {0}";
         [SerializeField, Tooltip("Note when exporting failed.")]
         string exportFailedText = "Export failed (see the log).";
         [SerializeField, Tooltip("Upload line while a new record uploads to the leaderboards.")]
         string uploadingText = "Uploading your record...";
-        [SerializeField, Tooltip("Upload line once uploaded ({0} = rank on the online leaderboard).")]
+        [SerializeField, Tooltip("Upload line after an upload. {0} is the rank on the online leaderboard.")]
         string uploadedFormat = "Uploaded: rank #{0} online.";
-        [SerializeField, Tooltip("Upload line once uploaded when the run is not ranked (hidden by a moderator).")]
+        [SerializeField, Tooltip("Upload line after an upload that is not ranked because a moderator hid the run.")]
         string uploadedText = "Uploaded to the online leaderboard.";
-        [SerializeField, Tooltip("Upload line when the upload failed ({0} = reason).")]
+        [SerializeField, Tooltip("Upload line when the upload failed. {0} is the reason.")]
         string uploadFailedFormat = "Upload failed: {0}";
         [SerializeField, Tooltip("Upload line of a new record while no account is logged in.")]
         string loginHintText = "Log in on the Account screen to post your records online.";
-        [SerializeField, Tooltip("Label and tooltip for the button that returns to the track's records.")]
+        [SerializeField, Tooltip("Text and tooltip of the button that returns to the track's records.")]
         string leaderboardText = "Leaderboard", leaderboardTip = "This track's records and the online leaderboard";
 
         [Header("Online texts")]
-        [SerializeField, Tooltip("Mode chips of the online results: race and battle.")]
+        [SerializeField, Tooltip("Mode chips of the online results for a race and a battle.")]
         string onlineRaceText = "Online race", onlineBattleText = "Online battle";
         [SerializeField, Tooltip("Mode chip of an online Last Man Standing race.")]
         string onlineLastManStandingText = "Online Last Man Standing";
-        [SerializeField, Tooltip("Race chip of an online race in a set ({0} = race number, {1} = races in the set).")]
+        [SerializeField, Tooltip("Race chip of an online race in a set. {0} is the race number and {1} the number of races in the set.")]
         string onlineSetFormat = "Race {0}/{1}";
-        [SerializeField, Tooltip("Chip of an online race outside a set (no points).")]
+        [SerializeField, Tooltip("Chip of an online race outside a set, which gives no points.")]
         string soloChipText = "vs AI";
-        [SerializeField, Tooltip("Tooltip of the solo chip.")]
+        [SerializeField, Tooltip("Tooltip of the chip for races outside a set.")]
         string soloChipTip = "A race outside the set: no points.";
         [SerializeField, Tooltip("Tooltip of the computer icon after an online AI racer's name.")]
         string aiDriverTip = "Computer driver";
@@ -117,11 +114,11 @@ namespace MHK.UI
         string backToLobbyText = "Back to lobby";
         [SerializeField, Tooltip("Tooltip of the countdown on the lobby button.")]
         string autoReturnTip = "Back to the lobby by itself when the countdown ends.";
-        [SerializeField, Tooltip("Info line while the server's result has not come (the player left the race or lost it).")]
+        [SerializeField, Tooltip("Info line while there is no result from the server, for example after the player left the race.")]
         string noResultText = "No result";
-        [SerializeField, Tooltip("Outcome badges of the online results: DNF, left, removed by a moderator, desync.")]
+        [SerializeField, Tooltip("Badges for racers who did not finish in time, left, were removed by a moderator or had different game data.")]
         string dnfText = "DNF", leftText = "Left", removedText = "Removed", desyncText = "Desync";
-        [SerializeField, Tooltip("Outcome tooltips, in the same order.")]
+        [SerializeField, Tooltip("Tooltips of these badges in the same order.")]
         string dnfTip = "Did not finish in time.", leftTip = "Left the race.",
             removedTip = "Removed by a moderator.", desyncTip = "This racer's game data differed from the others'.";
 
@@ -130,9 +127,9 @@ namespace MHK.UI
         float rowsFirstDelay = 0.26f;
         [SerializeField, Tooltip("Delay between two result rows.")]
         float rowsStep = 0.11f;
-        [SerializeField, Tooltip("Points gain pop, after its row started entering.")]
+        [SerializeField, Tooltip("Delay between a row entering and its points popping in.")]
         float pointsPopDelay = 0.28f;
-        [SerializeField, Tooltip("Buttons, after the last row started entering.")]
+        [SerializeField, Tooltip("Delay between the last row entering and the buttons.")]
         float buttonsDelay = 0.2f;
         [SerializeField, Min(1), Tooltip("Number of rows that enter in sequence. The rest enter with the last one.")]
         int staggeredRows = 10;
@@ -149,10 +146,9 @@ namespace MHK.UI
         VisualElement info, trackInfo, standingsInfo;
         string trackTitle, standingsTitle;
         bool standingsOpen, cupSteps;
-        // Bumped on every unbind, so an upload finishing later leaves a closed screen alone.
+        /// <summary>Changes on every unbind so an upload that ends later leaves a closed screen alone.</summary>
         int bindVersion;
 
-        // Keep the table readable even if the lobby already moved on. A solo race can go straight back to waiting.
         bool onlineReturnArmed;
         float onlineReturnAfter;
         Label returnCountdown;
@@ -166,7 +162,6 @@ namespace MHK.UI
             var champ = session.mode == GameMode.Championship;
             var online = race.IsOnline;
             var solo = online && race.Online != null && !race.Online.InSet;
-            // Knockout modes (battle, Last Man Standing) show who survived instead of the best lap.
             var knockout = race.Battle != null || race.LastManStanding != null;
             var screen = Q<VisualElement>("results");
             screen.EnableInClassList("online", online);
@@ -186,14 +181,12 @@ namespace MHK.UI
             shownCountdown = -1;
         }
 
-        // Entry delay of row <paramref name="index"/> (or, for the row count, of what follows the rows).
         long RowDelay(int index) => UiAnim.Ms(rowsFirstDelay) + UiAnim.Ms(rowsStep) * Mathf.Min(index, staggeredRows);
 
         void Update()
         {
             celebration?.Tick();
             if (!onlineReturnArmed || Race == null || SceneFlow.Busy) return;
-            // A new race loads by itself.
             if (OnlineRace.Current != null && OnlineRace.Current != Race.Online)
             {
                 onlineReturnArmed = false;
@@ -237,10 +230,6 @@ namespace MHK.UI
 
         protected override void AfterBind() => UiAnim.Stagger(staggered, rowsStep, rowsFirstDelay, "from-left", staggeredRows);
 
-        // Championships and online set races have the standings page, shown in place of the result table. After a cup
-        // race it is the second step. Next opens it, and its Next race or Menu button goes on. An online set race keeps
-        // the Standings button beside Back to lobby, whose countdown runs on both pages. Results and Cancel go back to
-        // the table. An online race without the server's rows has no set points to show.
         void BindStandings(RaceManager race, GameSession session, bool cup, bool set, int rowCount)
         {
             resultsPanel = Q<VisualElement>("panel");
@@ -269,7 +258,6 @@ namespace MHK.UI
             Root.RegisterCallback<NavigationCancelEvent>(OnCancel);
         }
 
-        // The button of the result table that opens the standings.
         Button OpenButton => cupSteps ? nextButton : standingsButton;
 
         void ShowStandings(bool show)
@@ -296,7 +284,6 @@ namespace MHK.UI
             standingsPage.SetVisible(show);
             resultsButton.SetVisible(show);
             OpenButton.SetVisible(!show);
-            // After a cup race Next race (or Menu) belongs to the standings. Online, Back to lobby stays on both pages.
             if (cupSteps) continueButton.SetVisible(show);
             title.text = show ? standingsTitle : trackTitle;
             title.tooltip = title.text;
@@ -310,7 +297,6 @@ namespace MHK.UI
                 standings.Show(standingsPage);
             }
             else UiAnim.AnimateIn(resultsPanel, 0, "pop");
-            // A button shown just now takes the focus in the next frame, once its style applies.
             var focus = show ? continueButton : OpenButton;
             Root.schedule.Execute(() => focus.Focus());
         }
@@ -383,7 +369,6 @@ namespace MHK.UI
         {
             rows.Clear();
             var index = 0;
-            // Gaps are to the winner's time. The table is in finishing order.
             var leaderTime = race.Results.Count > 0 ? race.Results[0].time : 0f;
             VisualElement me = null;
             foreach (var r in race.Results)
@@ -402,7 +387,6 @@ namespace MHK.UI
         {
             row.EnableInClassList("me", r.isHuman);
             var outcome = OutcomeBadge(r.outcome, battle);
-            // Medals and the winner's burst only for racers who finished (online a leaver can be ranked 2nd of 3).
             var finished = outcome.icon == null;
             StandingsTable.SetRank(row, r.position, finished ? r.position : 0, finished && r.position == 1);
             row.SetText("name", r.name);
@@ -410,14 +394,12 @@ namespace MHK.UI
             AddPlatform(row, r);
             var timeLabel = row.Q<Label>("time");
             timeLabel.text = r.lapsDown > 0 ? LapsDownText(r.lapsDown) : r.time > 0f || !r.online ? UiText.Clock(r.time) : "-";
-            // The gap to the winner under the time, for racers who finished on the winner's lap (not in knockout modes).
             var gap = row.Q<Label>("gap");
             var showGap = !battle && outcome.icon == null && r.lapsDown == 0 && r.position > 1 && leaderTime > 0f && r.time > leaderTime;
             gap.text = showGap ? UiText.SignedSeconds(r.time - leaderTime) : "";
             gap.SetVisible(showGap);
             if (outcome.icon != null)
             {
-                // The outcome replaces the time for a racer who did not finish.
                 var cell = new VisualElement { pickingMode = PickingMode.Position };
                 cell.AddToClassList("hud-res-outcome");
                 InfoChips.Add(cell, outcome.icon, outcome.text, outcome.tip, InfoChipState.Bad);
@@ -431,16 +413,13 @@ namespace MHK.UI
             row.Q<VisualElement>("points").SetVisible(champ);
             if (!champ) return;
             var gain = row.Q<Label>("gain");
-            // Online, a racer who gained nothing shows no points.
             gain.text = r.online && r.pointsGained == 0 ? "" : "+" + r.pointsGained.ToString(CultureInfo.InvariantCulture);
             gain.SetVisible(gain.text.Length > 0);
             if (r.pointsGained > 0) gain.schedule.Execute(() => UiAnim.Pop(gain, GainPopScale, GainPopMs)).ExecuteLater(gainPopMs);
         }
 
-        // A racer that finished at the line laps behind the winner (end at the line) shows the laps instead of a time.
         string LapsDownText(int laps) => laps == 1 ? lapDownText : string.Format(CultureInfo.InvariantCulture, lapsDownFormat, laps);
 
-        // Online racers with an unknown device get no icon.
         void AddPlatform(VisualElement row, RaceResult r)
         {
             if (!r.online) return;
@@ -454,7 +433,6 @@ namespace MHK.UI
             name.parent.Insert(name.parent.IndexOf(name) + 1, device);
         }
 
-        // Outcome badge of an online row (icon, label, tooltip), no icon for a finish.
         (string icon, string text, string tip) OutcomeBadge(Online.RaceOutcome? outcome, bool battle) => outcome switch
         {
             Online.RaceOutcome.Dnf when !battle => ("flag", dnfText, dnfTip),
@@ -469,10 +447,7 @@ namespace MHK.UI
             var raceAgain = Q<Button>("race-again");
             var next = Q<Button>("next-race");
             var menu = Q<Button>("menu");
-            // After a cup race the table only has Next (to the standings). The standings show Next race, or Menu after
-            // the last race.
             continueButton = champ && hasNext ? next : menu;
-            // After the last cup race Menu is the standings' way on, so it gets the primary look of Next race.
             menu.EnableInClassList("go", champ && !hasNext);
             raceAgain.SetVisible(!champ);
             next.SetVisible(false);
@@ -485,7 +460,6 @@ namespace MHK.UI
             Root.schedule.Execute(() => focus.Focus());
         }
 
-        // Returns the lap table (staggered in), or null outside time trials.
         VisualElement BindTimeTrial(TimeTrialRun tt)
         {
             var watch = Q<Button>("watch-replay");
@@ -496,7 +470,6 @@ namespace MHK.UI
             if (tt == null) return null;
             Q<VisualElement>("head").SetVisible(false);
             Q<VisualElement>("rows-scroll").SetVisible(false);
-            // The menu reopens this track's records page after a time trial (MenuFlow), so the button says where it goes.
             var menu = Q<Button>("menu");
             menu.Q<VisualElement>(className: "icon")?.SetIcon("leaderboard");
             var label = menu.Q<Label>(className: "button-label");
@@ -509,7 +482,6 @@ namespace MHK.UI
             var entry = replay ? tt.Spectated != null ? tt.Spectated.Entry : null : saved != null ? saved.entry : null;
             var classLabel = GameRoot.Instance.Config.GetDifficulty(Race.Session.difficulty).label;
             BindTimeTrialHeader(replay, run, classLabel);
-            // Deltas against the ghost raced (the personal best first), none in replays.
             var reference = !replay && tt.Reference != null ? tt.Reference.Data.header : null;
             BindDeltaHeader(tt, reference);
             var laps = FillLapRows(run, reference);
@@ -552,7 +524,7 @@ namespace MHK.UI
             deltaHead.text = tt.Reference.Entry != null && tt.Reference.Entry.kind == GhostKind.Best ? vsBestText : string.Format(vsGhostFormat, PlayerName(reference));
         }
 
-        // Use the uploader's account name because the name inside the downloaded file is not trusted.
+        /// <summary>Uses the account name for downloaded ghosts because the name in the file cannot be trusted.</summary>
         static string PlayerName(GhostHeader h) => OnlineGhostCache.TryGet(h.id, out var online) ? online.username : h.playerName;
 
         VisualElement FillLapRows(GhostHeader run, GhostHeader reference)
@@ -582,7 +554,6 @@ namespace MHK.UI
                 : newRecordText;
         }
 
-        // Status of the automatic upload of a new record, followed until it ends.
         void BindUpload(bool replay, GhostSaveResult saved)
         {
             var label = Q<Label>("tt-upload");

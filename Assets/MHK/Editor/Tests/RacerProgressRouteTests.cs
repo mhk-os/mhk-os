@@ -7,12 +7,11 @@ using UnityEngine;
 
 namespace MHK.Tests
 {
-    /// <summary>Lap progress through alternative routes, driven step by step along given lines.</summary>
+    /// <summary>Checks lap progress on alternative routes by driving a kart along fixed lines.</summary>
     public class RacerProgressRouteTests
     {
         const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         const float Speed = 25f;
-        // Projections weight heights: isolate the fixture by height from anything else in the test scene.
         static readonly Vector3 Origin = new(0f, 1000f, 0f);
         static readonly FieldInfo LapDistance = typeof(RacerProgress).GetField("lapDistance", PrivateInstance);
         static readonly FieldInfo LineSide = typeof(RacerProgress).GetField("lineSide", PrivateInstance);
@@ -23,7 +22,6 @@ namespace MHK.Tests
         Kart kart;
         Vector3 at;
 
-        // A 920 m lap with the finish at node 0 and one key checkpoint at 500 m on the east side.
         [SetUp]
         public void SetUp()
         {
@@ -47,12 +45,9 @@ namespace MHK.Tests
         [Test]
         public void CuttingIntoAShortcutThatForksWithAnotherRouteFollowsTheShortcut()
         {
-            // Like Ventilation's Routes 1 and 5: both fork at about 100 m and cross each other right after. The detour
-            // rejoins at 180 m, the shortcut only at 450 m.
             Path("Detour", Node(0, 100), Node(15, 110), Node(25, 140), Node(15, 170), Node(0, 180));
             var shortcut = Path("Shortcut", Node(0, 107), Node(10, 112), Node(40, 130), Node(100, 140), Node(160, 150), Node(200, 150));
             Begin(new Vector3(0, 0, 40));
-            // Cutting the corner leaves the main road closer to the detour's fork than to the shortcut's.
             Drive(new Vector3(0, 0, 95), new Vector3(40, 0, 130), new Vector3(100, 0, 140));
             Assert.AreSame(shortcut, kart.Progress.CurrentBranch, "The kart is on the shortcut, not the detour it passed at the fork.");
             Drive(new Vector3(160, 0, 150), new Vector3(200, 0, 150), new Vector3(200, 0, 60));
@@ -69,7 +64,6 @@ namespace MHK.Tests
             Begin(new Vector3(0, 0, 60));
             Drive(new Vector3(0, 0, 100), new Vector3(15, 0, 110), new Vector3(25, 0, 140));
             Assert.AreSame(detour, kart.Progress.CurrentBranch);
-            // Straight across open ground to the far side of the lap, nowhere near another racing line on the way.
             Drive(new Vector3(200, 0, 140), new Vector3(200, 0, 100));
             Assert.IsNull(kart.Progress.CurrentBranch);
             Assert.AreEqual(500f, kart.Progress.PathDistance, 5f);
@@ -78,7 +72,6 @@ namespace MHK.Tests
         [Test]
         public void LapValidationCountsTheSameShortcutLap()
         {
-            // The validator replays RacerProgress's lap logic over observed states: it must count the lap the race counted.
             Path("Detour", Node(0, 100), Node(15, 110), Node(25, 140), Node(15, 170), Node(0, 180));
             Path("Shortcut", Node(0, 107), Node(10, 112), Node(40, 130), Node(100, 140), Node(160, 150), Node(200, 150));
             var replay = new Validation.LapReplay(track, 3, 3f);
@@ -108,7 +101,6 @@ namespace MHK.Tests
         static TrackPath.Node Node(float x, float z, TrackNodeFlags flags = TrackNodeFlags.None) =>
             new() { position = new Vector3(x, 0f, z), width = 8f, flags = flags };
 
-        // The first path is the closed main line, every later one an open alternative route.
         TrackPath Path(string name, params TrackPath.Node[] nodes)
         {
             var go = new GameObject(name);
@@ -135,7 +127,6 @@ namespace MHK.Tests
             kart.Progress.Begin(track, 3);
         }
 
-        // Drives straight lines through the waypoints at Speed, one progress update per physics step.
         void Drive(params Vector3[] waypoints)
         {
             var step = Speed * Time.fixedDeltaTime;
@@ -149,7 +140,6 @@ namespace MHK.Tests
                     Place(Vector3.Lerp(from, target, (float)i / steps), heading);
                     var prevLap = (float)LapDistance.GetValue(kart.Progress);
                     var prevSide = (float)LineSide.GetValue(kart.Progress);
-                    // FixedUpdate without its wrong-way and respawn parts, which need the game's config.
                     Locate.Invoke(kart.Progress, new object[] { false });
                     UpdateLap.Invoke(kart.Progress, new object[] { prevLap, prevSide, Time.fixedDeltaTime });
                 }

@@ -6,19 +6,13 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding
 {
-    /// <summary>
-    /// Writes the loose files of a desktop build: each replaceable asset's source file to &lt;folder&gt;/&lt;virtual path&gt;.
-    /// A texture file whose pixels differ from the imported texture is written re-encoded as the build imports it.
-    /// </summary>
+    /// <summary>Writes the textures and sounds of a desktop build as separate files.</summary>
     public static class LooseAssetExport
     {
         const int JpgQuality = 95;
         const byte Opaque = 255;
 
-        /// <summary>
-        /// Writes <paramref name="items"/> into <paramref name="assetsFolder"/> (cleared first with <paramref name="clear"/>)
-        /// as imported for <paramref name="target"/>. Returns the number of bytes written.
-        /// </summary>
+        /// <summary>Returns the number of bytes written.</summary>
         public static long Export(IReadOnlyList<PackAssetPaths.Item> items, BuildTarget target, string assetsFolder, bool clear = true)
         {
             if (clear && Directory.Exists(assetsFolder)) Directory.Delete(assetsFolder, true);
@@ -45,13 +39,12 @@ namespace MHK.Editor.Modding
             return bytes;
         }
 
-        // The runtime loads the file as it is into the texture, so the file must hold the imported pixels. Sizes clamped by
-        // maxTextureSize are resampled (area average, keeping the aspect). Alpha the importer ignores is dropped, alpha
-        // from gray is baked. Linear vs sRGB, mipmaps, filtering and wrapping stay on the bundled placeholder texture,
-        // NPOT scaling is left out (sampling by UV looks the same). Null: the source file is right as it is.
+        /// <summary>
+        /// The game loads the file directly into the texture, so the file must hold the pixels as Unity imports them.
+        /// Returns null when the source file already does.
+        /// </summary>
         static byte[] Reencoded(TextureImporter t, string assetPath, string platform)
         {
-            // A collected loose texture may still be awaiting its first import, especially on a cold CI Library.
             AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceSynchronousImport);
             t = (TextureImporter)AssetImporter.GetAtPath(assetPath);
             t.GetSourceTextureWidthAndHeight(out var width, out var height);

@@ -1,8 +1,4 @@
-; Windows installer of one desktop build, made by Tools/installer/package.sh (makensis defines SOURCE, OUTFILE, ICON,
-; ARCH x64 or arm64, BUILD, SHA7, ENTRIES). Installs per user without admin rights, so players can edit the loose
-; files in Mods\<id>\Assets. Registers the mhkos:// URL scheme (room links mhkos://join/CODE) for the current user. The
-; uninstaller removes the build's files, the scheme and the folder when nothing else is left in it, never the player's data
-; in AppData\LocalLow.
+; Windows installer. package.sh passes SOURCE, OUTFILE, ICON, ARCH, BUILD, SHA7 and ENTRIES.
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel user
@@ -62,7 +58,6 @@ Function DesktopShortcut
 FunctionEnd
 
 Section "Install"
-  ; An update first runs the installed uninstaller in place, so files the new build no longer has do not linger.
   ${If} ${FileExists} "$INSTDIR\${UNINSTALLER}"
     ExecWait '"$INSTDIR\${UNINSTALLER}" /S _?=$INSTDIR'
   ${EndIf}
@@ -82,7 +77,6 @@ Section "Install"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\${UNINSTALLER}" /S'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
-  ; Room links: Windows starts the game with the link as its argument (a running game takes it over, JoinLinkForwarder).
   WriteRegStr HKCU "${SCHEME_KEY}" "" "URL:Moorhuhn Kart OSE room link"
   WriteRegStr HKCU "${SCHEME_KEY}" "URL Protocol" ""
   WriteRegStr HKCU "${SCHEME_KEY}\DefaultIcon" "" '"$INSTDIR\${ICONFILE}"'
@@ -92,7 +86,6 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
-  ; RMDir /r and Delete lines for the build's top-level entries and Mods\<id> folders, written by package.sh.
   !include "${ENTRIES}"
   Delete "$INSTDIR\${ICONFILE}"
   Delete "$INSTDIR\${UNINSTALLER}"
@@ -101,7 +94,6 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
-  ; Only the scheme this install registered: another install may have taken it over since.
   ReadRegStr $0 HKCU "${SCHEME_KEY}\shell\open\command" ""
   ${If} $0 == '"$INSTDIR\${EXE}" "%1"'
     DeleteRegKey HKCU "${SCHEME_KEY}"

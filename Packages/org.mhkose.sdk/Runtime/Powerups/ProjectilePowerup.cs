@@ -5,15 +5,11 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// Ground-following projectile (missiles, rockets, thrown balls). Optionally follows the racing line and homes in on
-    /// a target once it is close enough (MHK2 homing missile model: activation and lock distances). A homing shot waits
-    /// for a respawning target (falling or respawn-protected) behind it on the racing line and strikes when the protection
-    /// ends, so a respawn never dodges it (like <see cref="TrackHomingMissile"/>).
-    /// </summary>
+    /// <summary>Fires a shot that skims the ground and hits the first kart it meets. It can follow the racing line and home in on a target.</summary>
+    [AddComponentMenu("MHK/Powerups/Projectile Powerup")]
     public class ProjectilePowerup : ProjectileBehaviour, INetProjectile
     {
-        /// <summary>A shot inheriting the owner's speed flies at least this much faster than the owner (m/s).</summary>
+        /// <summary>A shot flies at least this many m/s faster than its owner, unless <see cref="ignoreOwnerSpeed"/> is set.</summary>
         public const float OwnerSpeedMargin = 5f;
         const float SweepRadius = 0.25f;
         const float SweepSkin = 0.3f;
@@ -28,51 +24,53 @@ namespace MHK.Powerups
         const float PathTangentSmoothing = 3f;
 
         [Header("Flight")]
-        [Tooltip("Do not add the shooter's speed to the launch speed.")]
+        [Tooltip("Always launches at Speed. When off, the shot is launched faster if needed to outrun the kart that fired it.")]
         public bool ignoreOwnerSpeed;
-        [Tooltip("Allow the look-back input to launch this projectile backwards.")]
+        [Tooltip("Fires the shot backwards when the driver looks back. A shot fired backwards does not home in.")]
         public bool allowBackwards = true;
-        [Tooltip("Seconds during which the owner cannot be hit by its own projectile.")]
+        [Tooltip("Seconds after the launch during which the shot cannot hit the kart that fired it.")]
         [SerializeField] float ownerImmunity = 0.6f;
+        [Tooltip("Keeps the shot at Hover Height above the ground. When off, it flies level.")]
         [SerializeField] bool followGround = true;
+        [Tooltip("Height in metres at which the shot starts and follows the ground.")]
         [SerializeField] float hoverHeight = 0.45f;
-        [Tooltip("Wall bounces before exploding (0 = explode on first wall).")]
+        [Tooltip("Number of times the shot bounces off walls before it explodes on one. With 0 it explodes on the first wall.")]
         [SerializeField] int wallBounces;
-        [Tooltip("Explode on any movable physics prop it touches (dynamic rigidbodies such as crates), whatever the slope " +
-                 "of the touched face. Walls and steep terrain always stop it.")]
+        [Tooltip("Makes loose props such as crates stop the shot like a wall, whatever side it touches.")]
         [SerializeField] bool explodeOnProps = true;
-        [Tooltip("Steer along the track's racing line while no target is acquired, in the direction it was launched " +
-                 "(against the track's direction when fired backwards or from a kart facing the wrong way).")]
+        [Tooltip("Steers the shot along the racing line in the direction it was fired, until it goes for a target.")]
         public bool followTrackPath;
-        [Tooltip("With followTrackPath: aim at the racing line this far (m) ahead of the projectile.")]
+        [Tooltip("Distance in metres ahead of the shot at which it aims for the racing line.")]
         [SerializeField] float pathLookAhead = 8f;
 
         [Header("Homing")]
+        [Tooltip("Makes the shot steer towards a target.")]
         public bool homing;
+        [Tooltip("Which kart the shot goes for. It is chosen when the shot is fired.")]
         public TargetSelection targetSelection = TargetSelection.NextAhead;
-        [Tooltip("Seconds before the projectile starts seeking.")]
+        [Tooltip("Seconds after the launch before the shot starts to home in.")]
         [SerializeField] float homingArmDelay;
-        [Tooltip("Start steering towards the target within this distance.")]
+        [Tooltip("Distance to the target in metres within which the shot steers towards it.")]
         public float activationDistance = 100f;
-        [Tooltip("Within this distance the projectile locks on and switches to lockedSpeed.")]
+        [Tooltip("Distance to the target in metres within which the shot locks on and changes to Locked Speed.")]
         [SerializeField] float lockDistance = 20f;
+        [Tooltip("Speed in m/s once the shot has locked on.")]
         [SerializeField] float lockedSpeed = 50f;
+        [Tooltip("How fast the shot can turn, in degrees per second. Also used when it follows the racing line.")]
         [SerializeField] float turnRateDegrees = 240f;
-        [Tooltip("Distance (m) behind a respawning target (falling or respawn-protected) on the racing line where the " +
-                 "projectile waits until the target can be hit. It does not hit anything and its lifetime does not run while " +
-                 "it waits.")]
+        [Tooltip("Distance in metres behind a respawning target at which the shot waits until the target can be hit again. " +
+                 "Its lifetime stops while it waits.")]
         [SerializeField] float respawnWaitDistance = 6f;
 
         [Header("Impact")]
-        [Tooltip("Spawned wherever the projectile ends (kart hit, wall, lifetime).")]
+        [Tooltip("Effect prefab spawned wherever the shot ends.")]
         [SerializeField] GameObject impactVfx;
-        [Tooltip("One-shot where it bounces off a wall and keeps flying (wallBounces).")]
+        [Tooltip("Played where the shot bounces off a wall.")]
         [SerializeField] AudioClip bounceSound;
 
         Vector3 direction;
         Kart target;
         bool locked;
-        // Parked behind a respawning target (no motion this step).
         bool holding;
         int bounces;
         int pathSegment = -1;
@@ -114,7 +112,6 @@ namespace MHK.Powerups
             if (homing && !backwards) target = Context.targetGiven ? Context.target : PowerupTargeting.First(Owner, targetSelection, includeGhosts: true);
             if (followTrackPath && TrackRuntime.TryGetMainPath(out _)) pathDirection = PathDirectionAlong(t.position, direction);
             ChosenTarget = target;
-            // Original world speeds (not scaled with the karts), plus the owner's speed so its own shot never falls behind.
             if (!ignoreOwnerSpeed) speed = Mathf.Max(speed, OwnerSpeedAlong(direction) + OwnerSpeedMargin);
             MapRelease(t.position);
             PlayLaunch();
@@ -182,12 +179,9 @@ namespace MHK.Powerups
             } while (true);
         }
 
-        // The homing target is falling back or respawn-protected: a hit now would be wasted on it.
         bool TargetRespawning => homing && target != null && target.isActiveAndEnabled && !target.Eliminated
                                  && (target.Effects.HasRespawnPending || target.Effects.RespawnProtected);
 
-        // Holds still while the target falls back; once it is on the track again the projectile moves along the racing
-        // line to respawnWaitDistance behind it and stays there until the protection ends.
         void WaitForTarget(float dt)
         {
             holding = true;
@@ -240,7 +234,6 @@ namespace MHK.Powerups
             return true;
         }
 
-        // +1 to follow the racing line in the track's direction, -1 against it: the way the shot leaves.
         float PathDirectionAlong(Vector3 position, Vector3 launch)
         {
             var path = TrackRuntime.Current.MainPath;
@@ -249,16 +242,12 @@ namespace MHK.Powerups
             return Vector3.Dot(forward, launch) < 0f ? -1f : 1f;
         }
 
-        // Along the path travelled this step, so fast shots cannot skip past a kart between steps.
         bool CheckHits(Vector3 from, Vector3 to)
         {
             var karts = Kart.All;
             for (var i = 0; i < karts.Count; i++)
             {
                 var k = karts[i];
-                // Homing rockets contact ghosts/diggers logically even while their colliders pass through things.
-                // HitKart keeps their protection intact; the rocket is still consumed, just as against a shield.
-                // Ghost karts (Kart.IsGhost) are out of play, so shots pass through them, homing ones too.
                 if ((k == Owner && Age < ownerImmunity) || k.IsGhost || (!homing && k.Effects.Ghost)) continue;
                 if (GeometryUtil.DistanceSqToSegment(k.transform.position, from, to, SegmentEpsilon, 1f) >= hitRadius * hitRadius) continue;
                 HitKart(k, hitEffect);

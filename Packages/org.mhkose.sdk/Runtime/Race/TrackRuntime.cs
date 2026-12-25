@@ -6,39 +6,35 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// Gameplay root of a track scene: racing lines, start grid, kill height and race camera settings. The racing lines
-    /// are the <see cref="TrackPath"/>s below this object: the closed one is the main line, every open one an
-    /// alternative route. Looked up through <see cref="Current"/>.
+    /// Root object of a track scene with its start grid, kill height and camera settings. The closed Track Path below it
+    /// is the main racing line, and open ones are alternative routes.
     /// </summary>
+    [AddComponentMenu("MHK/Track/Track Runtime")]
     public partial class TrackRuntime : MonoBehaviour
     {
-        /// <summary>Least share of the lap an alternative route bypasses.</summary>
+        /// <summary>Smallest share of the lap an alternative route may bypass.</summary>
         public const float MinBypassLapFraction = 0.01f;
-        /// <summary>Largest share of the lap an alternative route bypasses.</summary>
+        /// <summary>Largest share of the lap an alternative route may bypass.</summary>
         public const float MaxBypassLapFraction = 0.5f;
 
-        [Tooltip("Start slots, pole position first. Forward (+Z) = driving direction.")]
+        [Tooltip("Start positions, beginning with the pole. The forward axis of each points in driving direction.")]
         public List<Transform> startGrid = new();
-        [Tooltip("A kart in the air with no ground within this distance (m) below it falls (GameConfig.dropEffect), as " +
-                 "on drop geometry. For tracks whose original respawned karts that left the ground. 0 = off.")]
+        [Tooltip("A kart in the air falls off the track when there is no ground within this many metres below it. Zero turns this off.")]
         [Min(0f)] public float fallDepth;
-        [Tooltip("With fallDepth: minimum time (s) in the air before a kart can fall (bumps and kerbs never count).")]
-        [Min(0f)] public float fallMinAirTime = 0.1f;
-        [Tooltip("Karts below this world height are respawned.")]
+        [Tooltip("Karts below this world height in metres are respawned.")]
         public float killHeight = -30f;
-        [Tooltip("Layers considered ground when placing respawned karts and for the fallDepth test.")]
+        [Tooltip("Layers that count as ground when karts are placed and for Fall Depth.")]
         public LayerMask groundMask = ~0;
 
         [Header("Race camera")]
-        [Tooltip("Far clip plane (m) of the race camera.")]
+        [Tooltip("Distance in metres beyond which the race camera draws nothing.")]
         public float farClip = 1000f;
-        [Tooltip("The fog closes completely at this distance (m) and objects on the Scenery layer beyond it are not drawn, " +
-                 "to save work on a large track. 0 = the far clip plane. The player's render distance setting scales it.")]
+        [Tooltip("Distance in metres at which fog hides everything. Objects on the Scenery layer are not drawn beyond it. Zero uses Far Clip. The player's render distance setting scales it.")]
         [Min(0f)] public float renderDistance;
-        [Tooltip("Background colour where nothing is drawn (used when the scene's lighting settings have no skybox).")]
+        [Tooltip("Background colour where nothing is drawn. Used when the scene has no skybox.")]
         public Color backgroundColor = new(0.5f, 0.67f, 0.85f);
 
-        /// <summary>The sky covers everything from <see cref="renderDistance"/> on (<see cref="WorldSkyDome.FadesToSky"/>).</summary>
+        /// <summary>The sky itself hides everything beyond <see cref="renderDistance"/>, so no fog is needed.</summary>
         internal bool SkyHidesDistance { get; set; }
 
         /// <summary>Name of the child group holding the render geometry.</summary>
@@ -50,17 +46,14 @@ namespace MHK.Race
 
         [AutoStaticsCleanup] static readonly List<TrackPath> scratchPaths = new();
 
-        // The racing lines below this object, found on first use (again in the editor after hierarchy and path edits).
         TrackPath mainPath;
         readonly List<TrackPath> routes = new();
         bool linesFound;
-        // Fork distance and bypassed main-line length of every alternative route (projection of its end nodes).
         float[] joinStart;
         float[] joinSpan;
 
         TrackZone[] portals;
 
-        /// <summary>Directed gate pairs authored under this track, in hierarchy order. Each zone maps into its own exit frame.</summary>
         public IReadOnlyList<TrackZone> Portals
         {
             get
@@ -72,7 +65,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>First forward crossing of a gate during a world-space movement. Fraction measures the part before the gate.</summary>
+        /// <summary>Finds the first portal crossed on the way. The fraction is the share of the way before it.</summary>
         public bool TryCrossPortal(Vector3 from, Vector3 to, out TrackZone gate, out float fraction)
         {
             gate = null;
@@ -96,21 +89,20 @@ namespace MHK.Race
         }
 
 #if UNITY_EDITOR
-        // Bumped by hierarchy and racing-line edits outside play mode: every track finds its racing lines again.
         static int editorLinesVersion;
         int foundLinesVersion = -1;
 
         [UnityEditor.InitializeOnLoadMethod]
         static void WatchHierarchy() => UnityEditor.EditorApplication.hierarchyChanged += MarkLinesEdited;
 
-        /// <summary>Editor: a racing line or the hierarchy changed, every track finds its racing lines again (not in play mode).</summary>
+        /// <summary>Makes every track look for its racing lines again. Does nothing in play mode.</summary>
         public static void MarkLinesEdited()
         {
             if (!Application.isPlaying) editorLinesVersion++;
         }
 #endif
 
-        /// <summary>The main racing line: the first closed <see cref="TrackPath"/> below this object (node 0 on the start/finish line).</summary>
+        /// <summary>The first enabled closed path below this object, null when there is none.</summary>
         public TrackPath MainPath
         {
             get
@@ -120,10 +112,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>
-        /// Alternative routes (shortcuts, branches): every open <see cref="TrackPath"/> below this object in hierarchy
-        /// order whose first node forks off the main line and whose last node rejoins it (<see cref="RouteProblem"/>).
-        /// </summary>
+        /// <summary>The enabled open paths below this object that pass <see cref="RouteProblem"/>.</summary>
         public IReadOnlyList<TrackPath> Routes
         {
             get
@@ -133,14 +122,13 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>Index of <paramref name="route"/> in <see cref="Routes"/>, -1 when it is none.</summary>
+        /// <summary>Index in <see cref="Routes"/>, or -1.</summary>
         public int RouteIndex(TrackPath route)
         {
             FindLines();
             return route != null ? routes.IndexOf(route) : -1;
         }
 
-        /// <summary>The loaded track's main racing line when it has at least one segment.</summary>
         public static bool TryGetMainPath(out TrackPath mainPath)
         {
             var track = Current;
@@ -148,40 +136,35 @@ namespace MHK.Race
             return mainPath != null;
         }
 
-        /// <summary>The main racing line exists and has at least one segment.</summary>
         public bool HasMainPath => MainPath != null && MainPath.Count > 1;
 
-        /// <summary>True when a track is loaded and <paramref name="position"/> lies below its kill height.</summary>
         public static bool IsBelowKillHeight(Vector3 position)
         {
             var track = Current;
             return track != null && position.y < track.killHeight;
         }
 
-        /// <summary><see cref="groundMask"/> without karts and items: static geometry that blocks driving and sight.</summary>
+        /// <summary>The ground layers without karts and items.</summary>
         public int ObstacleMask => groundMask & ~GameLayers.KartAndItemMask;
 
-        /// <summary>Main-line distance (from the finish line) where alternative route <paramref name="index"/> forks off.</summary>
+        /// <summary>Main-line distance in metres where the route leaves the main line.</summary>
         public float BranchJoinStart(int index)
         {
             BakeJoins();
             return joinStart[index];
         }
 
-        /// <summary>Main-line distance between the fork and the merge of alternative route <paramref name="index"/>.</summary>
+        /// <summary>Metres of the main line that the route bypasses.</summary>
         public float BranchSpan(int index)
         {
             BakeJoins();
             return joinSpan[index];
         }
 
-        /// <summary>Main-line distance where alternative route <paramref name="index"/> rejoins the main line.</summary>
+        /// <summary>Main-line distance in metres where the route rejoins the main line.</summary>
         public float BranchJoinEnd(int index) => MainPath.WrapDistance(BranchJoinStart(index) + BranchSpan(index));
 
-        /// <summary>
-        /// Main-line distance equivalent of <paramref name="branchDistance"/> on alternative route
-        /// <paramref name="index"/>: the route length is mapped linearly onto the main-line interval it bypasses.
-        /// </summary>
+        /// <summary>Converts a distance along a route to the matching distance on the main line.</summary>
         public float MapToMain(int index, float branchDistance)
         {
             BakeJoins();
@@ -190,15 +173,11 @@ namespace MHK.Race
             return mainPath.WrapDistance(joinStart[index] + joinSpan[index] * t);
         }
 
-        /// <summary>
-        /// Alternative route <paramref name="index"/> is cut at or beyond <paramref name="fromDistance"/> (route metres):
-        /// a <see cref="CollapsingBridge"/> on it has been set off. Computer drivers do not take it, respawns that would
-        /// have to cross it go to the main line.
-        /// </summary>
+        /// <summary>Whether a collapsing bridge that was set off lies on the route at or after the given distance.</summary>
         public bool IsRouteCut(int index, float fromDistance = 0f) =>
             index >= 0 && index < Routes.Count && CollapsingBridge.CutsRoute(routes[index], fromDistance);
 
-        /// <summary>Finds the racing lines again and drops the route junctions (after editing paths in the editor).</summary>
+        /// <summary>Call this after changing paths, so the racing lines are looked up again.</summary>
         public void InvalidateLines()
         {
             linesFound = false;
@@ -206,8 +185,6 @@ namespace MHK.Race
             portals = null;
         }
 
-        // The first closed path is the main line; open paths that cannot be routes are left out (logged in races).
-        // Inactive objects and disabled paths (routes a reverse variant cannot drive) hold no racing lines.
         void FindLines()
         {
 #if UNITY_EDITOR
@@ -249,14 +226,9 @@ namespace MHK.Race
             for (var i = 0; i < n; i++) ComputeJoin(mainPath, routes[i], out joinStart[i], out joinSpan[i]);
         }
 
-        /// <summary><see cref="RouteProblem"/> of a route whose nodes run against the driving direction.</summary>
         public const string ReversedRouteProblem = "it is drawn against the driving direction";
 
-        /// <summary>
-        /// Why the open <paramref name="route"/> cannot be an alternative route of <paramref name="main"/>, null when it
-        /// can: it needs two nodes and must bypass <see cref="MinBypassLapFraction"/> to <see cref="MaxBypassLapFraction"/>
-        /// of the lap in driving direction.
-        /// </summary>
+        /// <summary>Why an open path cannot be an alternative route, or null when it can.</summary>
         public static string RouteProblem(TrackPath main, TrackPath route)
         {
             if (main == null || main.Count < 2) return "the track has no closed main racing line";
@@ -270,10 +242,7 @@ namespace MHK.Race
                    $"{MinBypassLapFraction:P0} to {MaxBypassLapFraction:P0} of the lap in driving direction";
         }
 
-        /// <summary>
-        /// Fork distance on <paramref name="main"/> (projection of the route's first node) and the main-line length
-        /// the route bypasses (up to the projection of its last node, in driving direction).
-        /// </summary>
+        /// <summary>Measures where a route leaves the main line and how many metres of it the route bypasses.</summary>
         public static void ComputeJoin(TrackPath main, TrackPath branch, out float start, out float span)
         {
             start = 0f;

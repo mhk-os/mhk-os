@@ -4,16 +4,14 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Places the powerup object in the world: thrown in a ballistic arc, forwards (<see cref="throwForward"/>) or with look
-    /// back backwards (<see cref="throwBackwards"/>), or dropped behind the kart and stuck straight onto the solid ground
-    /// below (MHK2: no fall). With no ground it is lost.
-    /// Combine with <see cref="HazardTrap"/>, <see cref="AreaEffectPowerup"/> or <see cref="MagnetPowerup"/>.
+    /// Drops the item behind the kart or throws it. Add a <see cref="HazardTrap"/>, <see cref="AreaEffectPowerup"/> or
+    /// <see cref="MagnetPowerup"/> to give it an effect.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Placement Powerup")]
     public class PlacementPowerup : PowerupBehaviour, ILandingPowerup, INetProjectile
     {
-        /// <summary>Throw origin ahead of the kart, behind it for backward throws (m).</summary>
+        /// <summary>Metres ahead of the kart where a throw starts, or behind it for a backward throw.</summary>
         public const float ThrowOriginForward = 1.5f;
-        /// <summary>Throw origin above the kart (m).</summary>
         public const float ThrowOriginUp = 0.5f;
         const float DiscardSlopeLimit = 45f;
         const float WallRestitution = 0.3f;
@@ -22,46 +20,46 @@ namespace MHK.Powerups
         const float ContactDrop = 0.1f;
         const float MaxFlightProbeUp = 1f;
         const float MaxFlightProbeDown = 29f;
+        const float DropGap = 0.1f;
+        const float DropProbeUp = 1f;
+        const float DropProbeDown = 14f;
 
-        [Tooltip("Dropped items: distance (m) from the placing kart's centre to the item's (MHK2 / MHK3 data), unless " +
-                 "dropClearOfChassis.")]
+        [Tooltip("Distance in metres from the kart's centre to the dropped item. Not used with Drop Clear Of Chassis.")]
         [SerializeField] float dropDistance = 2.2f;
-        [Tooltip("Dropped items are placed just clear of the placing kart instead: their meshes start dropGap behind the " +
-                 "back of its chassis, whatever the kart's size, so a kart right behind drives into them (x-field plate).")]
+        [Tooltip("Drops the item right behind the kart's chassis, whatever the size of the kart and the item.")]
         [SerializeField] bool dropClearOfChassis;
-        [Tooltip("Gap (m) between the placing kart's chassis and the dropped item's meshes (dropClearOfChassis).")]
-        [SerializeField, Min(0f)] float dropGap = 0.1f;
-        [Tooltip("When fired forwards, throw instead of dropping behind.")]
+        [Tooltip("Throws the item ahead when it is used without looking back. Off drops it behind the kart.")]
         public bool throwForward = true;
-        [Tooltip("When fired with look back, throw backwards in the same arc instead of dropping behind (Pumpkin's " +
-                 "grenade). The kart's speed is not added: it lands its throw distance behind the throw point.")]
+        [Tooltip("Throws the item backwards when it is used while looking back. Off drops it behind the kart.")]
         public bool throwBackwards;
+        [Tooltip("Horizontal speed of a throw in m/s.")]
         public float throwSpeed = 25f;
+        [Tooltip("Upward speed of a throw in m/s.")]
         public float throwUpSpeed = 6f;
-        [Tooltip("Share of the kart's velocity added to a forward throw (MHK2 projectiles: 0).")]
+        [Tooltip("Share of the kart's velocity added to a forward throw. 0 adds none and 1 adds all of it.")]
         [SerializeField] float inheritVelocity = 0.8f;
+        [Tooltip("Height in metres above the ground at which the item comes to rest.")]
         [SerializeField] float groundOffset = 0.05f;
+        [Tooltip("Layers the item can hit and land on.")]
         [SerializeField] LayerMask groundMask = ~0;
+        [Tooltip("Downward acceleration of a thrown item in m/s².")]
         public float gravity = 20f;
-        [Tooltip("Landing on ground steeper than this discards the item (MHK2 black hole: normal.y < 0.85).")]
+        [Tooltip("Steepest ground in degrees that the item can land on. On steeper ground it is lost when this is below 45. " +
+                 "From 45 up a thrown item bounces off.")]
         [SerializeField] float maxGroundSlope = 60f;
-        [Tooltip("Thrown items open where they are after this flight time (MHK2 black hole 'throwingTimer').")]
+        [Tooltip("Seconds after which a thrown item stops flying and lands on the ground below it.")]
         public float maxFlightTime = 5f;
-        [Tooltip("Orient to the ground normal when landing.")]
+        [Tooltip("Tilts the item to match the slope it lands on.")]
         [SerializeField] bool alignToGround = true;
-        [Tooltip("Dropped items: the ground is searched from this far above the drop point...")]
-        [SerializeField] float dropProbeUp = 1f;
-        [Tooltip("...down to this far below it (MHK2: 14).")]
-        [SerializeField] float dropProbeDown = 14f;
 
         [Header("Sounds")]
-        [Tooltip("Loop that follows a thrown item while it flies (stops when it lands).")]
+        [Tooltip("Loop that follows a thrown item until it lands.")]
         [SerializeField] Audio.LoopSound flightLoop = new();
-        [Tooltip("One-shot when a thrown item glances off a wall and keeps flying.")]
+        [Tooltip("Played when a thrown item bounces off a wall.")]
         [SerializeField] AudioClip bounceSound;
-        [Tooltip("One-shot when a thrown item lands (items dropped behind stick at once and stay silent: use the definition's useSound).")]
+        [Tooltip("Played when a thrown item lands. Dropped items don't play it, so give those a Use Sound in the powerup definition.")]
         [SerializeField] AudioClip landSound;
-        [Tooltip("One-shot where the item is lost: dropped or thrown over a chasm, or onto ground too steep to hold it.")]
+        [Tooltip("Played when the item is lost because there is no ground below it or the ground is too steep.")]
         [SerializeField] AudioClip failSound;
 
         Vector3 velocity;
@@ -80,7 +78,6 @@ namespace MHK.Powerups
         {
             if (!flying)
             {
-                // A newer airborne report supersedes a predicted landing. Return the attached trap to flight.
                 Landed = false;
                 flying = true;
                 transform.position = position;
@@ -112,11 +109,11 @@ namespace MHK.Powerups
         void Drop()
         {
             var back = transform.rotation * Vector3.back;
-            var distance = dropClearOfChassis ? Mathf.Max(0f, OwnerChassisReach(back)) + dropGap + MeshReach(-back) : dropDistance;
+            var distance = dropClearOfChassis ? Mathf.Max(0f, OwnerChassisReach(back)) + DropGap + MeshReach(-back) : dropDistance;
             var origin = Owner.transform.position;
             var point = ItemSweep.Map(origin, origin + back * distance, out var turn);
             transform.rotation = turn * transform.rotation;
-            if (!ItemPhysics.TryGroundBelow(point, dropProbeUp, dropProbeDown, out var hit, groundMask)
+            if (!ItemPhysics.TryGroundBelow(point, DropProbeUp, DropProbeDown, out var hit, groundMask)
                 || (Vector3.Angle(hit.normal, Vector3.up) > maxGroundSlope && DiscardsOnSteepGround))
             {
                 Lose();
@@ -129,7 +126,6 @@ namespace MHK.Powerups
         {
             var t = Owner.transform;
             var dir = backwards ? -t.forward : t.forward;
-            // Landing distance as in the original: the kart velocity share is taken in original units (÷ SpeedScale).
             var kartVel = backwards ? Vector3.zero : OwnerVelocity * (inheritVelocity / SpeedScale);
             if (backwards) transform.rotation = Quaternion.Euler(0, t.eulerAngles.y + 180f, 0);
             transform.position = t.position + dir * ThrowOriginForward + Vector3.up * ThrowOriginUp;
@@ -141,7 +137,6 @@ namespace MHK.Powerups
             InterpolatePose();
         }
 
-        // Corners of each mesh's local bounds, so a rotated plate is not oversized like a world AABB.
         float MeshReach(Vector3 direction)
         {
             var origin = transform.position;
@@ -182,7 +177,6 @@ namespace MHK.Powerups
             if (flightTime > maxFlightTime) LandAfterMaxFlight();
         }
 
-        // Fall zones are not solid for items (ItemPhysics): a trap thrown over a chasm falls into it.
         bool TryResolveContact(Vector3 next)
         {
             var from = transform.position;
@@ -195,7 +189,6 @@ namespace MHK.Powerups
             return true;
         }
 
-        // A grazing item can touch the same wall on consecutive frames: one bounce sound per interval.
         void Bounce(RaycastHit hit)
         {
             velocity = Vector3.Reflect(velocity, hit.normal) * WallRestitution;

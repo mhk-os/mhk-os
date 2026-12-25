@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MHK.Ghosts
 {
-    /// <summary>Status effects by id for ghost playback: the content's, the race config's, else any loaded definition.</summary>
+    /// <summary>Finds the status effects of a ghost by id, first in the loaded content and then in the race config.</summary>
     static partial class GhostEffectLookup
     {
         [AutoStaticsCleanup] static readonly Dictionary<string, StatusEffectDefinition> Cache = new();
@@ -30,7 +30,6 @@ namespace MHK.Ghosts
             return def;
         }
 
-        // Mods enabled or disabled in the menu change the registry: cached hits and misses no longer apply.
         static void ForgetOnContentChange(ContentRegistry content)
         {
             if (content == cachedContent && content.Version == cachedVersion) return;

@@ -5,14 +5,9 @@ using UnityEngine;
 
 namespace MHK.Achievements
 {
-    /// <summary>
-    /// An achievement as menus show it (<see cref="Achievements.Visible"/>), with its texts, icon, unlock and progress. A
-    /// secret one shows its title without the description, locked or not. Updated in place, <see cref="Achievements.Changed"/>
-    /// tells when.
-    /// </summary>
+    /// <summary>An achievement as the menus show it. It is updated in place, so listen to <see cref="Achievements.Changed"/>.</summary>
     public sealed class AchievementView
     {
-        /// <summary>Icon of achievements that name none.</summary>
         public const string DefaultIconName = "emoji_events";
 
         internal AchievementView(AchievementDefinition definition, HashSet<string> items)
@@ -22,29 +17,28 @@ namespace MHK.Achievements
         }
 
         internal AchievementDefinition Definition { get; }
-        /// <summary>Collection achievements: the item ids to collect, null for the other kinds.</summary>
+        /// <summary>Null unless the achievement is a Collection.</summary>
         internal HashSet<string> Items { get; }
 
         public string Id => Definition.Id;
         public string Title => Definition.DisplayName;
-        /// <summary>How to unlock it, empty for a secret one.</summary>
+        /// <summary>Empty for a secret achievement.</summary>
         public string Description => Secret ? "" : Definition.description;
-        /// <summary>The icon picture, null = use <see cref="IconName"/>.</summary>
+        /// <summary>When null, <see cref="IconName"/> is shown.</summary>
         public Texture2D Icon => Definition.Icon;
-        /// <summary>Material icon name (the UI icon font's i-&lt;name&gt; class).</summary>
         public string IconName => string.IsNullOrEmpty(Definition.iconName) ? DefaultIconName : Definition.iconName;
         public bool Secret => Definition.secret;
         public bool Unlocked { get; private set; }
-        /// <summary>Local time of the unlock, default while locked.</summary>
+        /// <summary>Local time. Only valid once unlocked.</summary>
         public DateTime UnlockedAt { get; private set; }
-        /// <summary>Progress towards <see cref="Target"/>, at most the target (the target once unlocked).</summary>
+        /// <summary>Never higher than the target.</summary>
         public long Current { get; private set; }
         public long Target { get; private set; }
-        /// <summary><see cref="Current"/> / <see cref="Target"/>, 0..1.</summary>
+        /// <summary>0 to 1.</summary>
         public float Progress { get; private set; }
-        /// <summary>"23 / 50", "12.4 / 100 km", "31 / 58 tracks".</summary>
+        /// <summary>For example "12.4 / 100 km".</summary>
         public string ProgressText { get; private set; } = "";
-        /// <summary>Share of the online players who unlocked it (0..1), null while unknown (<see cref="Achievements.RefreshShares"/>).</summary>
+        /// <summary>Share of online players who unlocked it from 0 to 1. Null when unknown.</summary>
         public float? PlayerShare { get; private set; }
 
         internal void Set(long current, long target, long unlockedAtMs, float? share)
@@ -61,7 +55,7 @@ namespace MHK.Achievements
 
         internal void SetShare(float? share) => PlayerShare = share;
 
-        // Scaled values show one decimal, rounded down so the goal never shows as reached early.
+        /// <summary>Rounds down so that the goal never shows as reached too early.</summary>
         string Format(long value)
         {
             var scale = Definition.displayScale;

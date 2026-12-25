@@ -9,9 +9,8 @@ using UnityEngine;
 namespace MHK.Editor.UI
 {
     /// <summary>
-    /// Sets UI Builder's canvas of every UXML under Assets/MHK/UI to its in-game size and background picture, for
-    /// untouched canvases on load and for all from MHK ▸ UI ▸ Reset UI Builder Canvases. Uses UI Builder internals by
-    /// reflection and only logs a warning when a Unity version renames them.
+    /// Gives new layouts in UI Builder the size and background they have in the game. It uses internals of UI Builder
+    /// and only logs a warning when a Unity version changes them.
     /// </summary>
     [InitializeOnLoad]
     static class UiBuilderCanvasSetup
@@ -20,7 +19,7 @@ namespace MHK.Editor.UI
         const string PreviewFolder = "Assets/MHK/Editor/UI/Preview/";
         const int Width = 1920, Height = 1080;
         const int TemplateWidth = 960, TemplateHeight = 540;
-        // UI Builder's size for a canvas nobody has set.
+        /// <summary>Size that UI Builder gives a canvas nobody has changed.</summary>
         const int DefaultWidth = 350, DefaultHeight = 450;
         const float ZoomPage = 0.5f, ZoomTemplate = 1f;
         static readonly Vector2 PanOffset = new(20f, 20f);
@@ -35,6 +34,9 @@ namespace MHK.Editor.UI
 
         static UiBuilderCanvasSetup() => EditorApplication.delayCall += () => Apply(false);
 
+        /// <summary>
+        /// Resets the UI Builder canvas of every game layout to the size and background it has in the game.
+        /// </summary>
         [MenuItem("MHK/UI/Reset UI Builder Canvases")]
         static void ResetAll() => Apply(true);
 
@@ -52,7 +54,7 @@ namespace MHK.Editor.UI
                 var api = ResolveSettingsApi();
                 if (api == null)
                 {
-                    Debug.LogWarning("UI Builder canvas setup: this Unity version's UI Builder settings are not recognised; set the canvases by hand (1920x1080, Canvas Background ▸ Image).");
+                    Debug.LogWarning("UI Builder canvas setup: this Unity version's UI Builder settings are not recognised; set the canvases by hand (1920x1080, Canvas Background > Image).");
                     return;
                 }
                 var changed = EditorAssets.FindPaths("t:VisualTreeAsset", LayoutRoot).Count(path => ConfigureCanvas(api, path, force));

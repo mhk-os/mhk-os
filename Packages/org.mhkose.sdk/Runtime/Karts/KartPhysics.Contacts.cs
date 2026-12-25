@@ -8,45 +8,39 @@ namespace MHK.Karts
         const float ProbeAbove = 0.35f;
         const float ProbeSkin = 0.001f;
         const int ProbePasses = 3;
-        // Share of the weather's outdoor grip loss that also loosens braking and traction (all of it acts sideways).
         const float WetRollGripShare = 0.5f;
 
-        /// <summary>Contact sphere of one wheel. Fields, not properties: the step works on it through <c>ref wheels[i]</c>.</summary>
+        /// <summary>Uses fields because the physics step works on it by reference.</summary>
         struct Wheel
         {
-            /// <summary>Sphere centre in kart space.</summary>
+            /// <summary>Centre of the wheel in the kart's space.</summary>
             public Vector3 local;
             public float radius;
             public bool front;
-            /// <summary>Ground within the contact margin (speculative contact).</summary>
+            /// <summary>The ground is within the contact margin.</summary>
             public bool contact;
-            /// <summary>Actually penetrating at detection time.</summary>
+            /// <summary>The wheel reaches into the ground.</summary>
             public bool touching;
             public Vector3 point, normal;
             public float depth;
             public TrackSurface surface;
             public Collider collider;
-            /// <summary>Last wall collider the contact ray passed (cached surface lookup).</summary>
             public Collider wallCollider;
-            /// <summary>Side friction of the contact: the surface's (1 without one) × the weather's outdoor grip there.</summary>
             public float lateralFriction;
-            /// <summary>Roll friction of the contact: the surface's (1 without one) × part of the weather's outdoor grip.</summary>
             public float rollFriction;
-            /// <summary>TrackSurface.SlipAngleScaleFor of <see cref="lateralFriction"/> (MHK2 road without a surface).</summary>
             public float slipScale;
-            /// <summary>Normal load from the previous step.</summary>
+            /// <summary>Load carried in the previous step.</summary>
             public float loadNewtons;
             public float spinDegPerSec;
             public float lambdaN, lambdaLat, lambdaLon;
             public Vector3 dirLat, dirLon;
             public float latLimit, lonLimit, restitutionTarget;
-            /// <summary>Lateral slip compliance (impulse space), 0 = rigid.</summary>
+            /// <summary>How far the tyre gives way sideways, 0 for a rigid tyre.</summary>
             public float lateralCompliance;
-            /// <summary>Carried load or penetrated in the last step.</summary>
             public bool onGround;
-            /// <summary>|Lateral slip speed| at the contact (m/s).</summary>
+            /// <summary>Metres per second.</summary>
             public float lateralSlipSpeed;
-            /// <summary>|Lateral force| / lateral limit of the last step (0..1).</summary>
+            /// <summary>Share of the sideways grip in use, from 0 to 1.</summary>
             public float gripUse;
         }
 
@@ -57,8 +51,7 @@ namespace MHK.Karts
             for (var i = 0; i < WheelCount; i++) ProbeWheel(ref wheels[i], origin, rot, up);
         }
 
-        // The ray continues through wall geometry, which never carries a wheel (MHK2 skips wheel contacts with
-        // collision_objects), so karts can neither climb walls nor hang on their edges.
+        /// <summary>Walls never carry a wheel, so karts cannot climb them or hang on their edges.</summary>
         void ProbeWheel(ref Wheel wh, Vector3 origin, Quaternion rot, Vector3 up)
         {
             wh.contact = false;
@@ -106,11 +99,9 @@ namespace MHK.Karts
             wh.depth = ProbeAbove + wh.radius - (travelled + hit.distance);
             wh.touching = wh.depth >= 0f;
             SetContactFriction(ref wh);
-            // Last non-road wheel wins.
             if (wh.surface != null && wh.surface.kind != SurfaceKind.Road) Surface = wh.surface.kind;
         }
 
-        // Wet weather loosens uncovered ground (TrackWeather: deterministic, from the baked cover map), once per contact.
         static void SetContactFriction(ref Wheel wh)
         {
             var grip = TrackWeather.OutdoorGrip(wh.point);

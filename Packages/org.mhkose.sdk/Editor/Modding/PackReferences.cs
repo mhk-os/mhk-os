@@ -12,17 +12,15 @@ using Object = UnityEngine.Object;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// Reference packages in the SDK (<see cref="FolderName"/>, never imported by the game): one stub per definition of a
-    /// mod with the real asset's GUID and fileID, so other mod projects can refer to its content. org.mhkose.sdk.corerefs
-    /// holds the game's core, org.mhkose.sdk.refs.&lt;pack id&gt; each base mod (exported from the mod's own project).
+    /// Writes packages with placeholders for the definitions of a mod, so other mod projects can refer to its content.
+    /// The game replaces the placeholders with the real content when it loads the mods.
     /// </summary>
     public static class PackReferences
     {
-        /// <summary>Folder of the reference packages inside the SDK.</summary>
+        /// <summary>Folder in the SDK that holds these packages. Unity does not import it.</summary>
         public const string FolderName = "CoreRefs~";
-        /// <summary>Package name prefix of a mod's reference package.</summary>
         public const string ModPackagePrefix = "org.mhkose.sdk.refs.";
-        /// <summary>Index of a mod's reference package (<see cref="CoreIndex"/> format), merged by <see cref="CoreIndex.Load"/>.</summary>
+        /// <summary>List of the definitions in a package, read by <see cref="CoreIndex.Load"/>.</summary>
         public const string IndexFile = "index.json";
         const string MenuPath = "MHK/Modding/Export References of Selected Packs";
         const long MainObjectFileId = 11400000;
@@ -33,12 +31,13 @@ namespace MHK.Editor.Modding
             public string name;
         }
 
-        /// <summary>Folder of the SDK's reference packages on disk.</summary>
         public static string Root => Path.Combine(SdkPaths.ResolvedRoot, FolderName);
 
-        /// <summary>Package name of the reference package of the mod <paramref name="packId"/>.</summary>
         public static string PackageName(string packId) => ModPackagePrefix + packId;
 
+        /// <summary>
+        /// Writes placeholders for the content of the selected packs into the SDK, so other mods can refer to it.
+        /// </summary>
         [MenuItem(MenuPath, priority = 30)]
         static void ExportMenu()
         {
@@ -48,10 +47,7 @@ namespace MHK.Editor.Modding
         [MenuItem(MenuPath, true)]
         static bool ExportValidate() => Selection.GetFiltered<ContentPack>(SelectionMode.Assets).Length > 0;
 
-        /// <summary>
-        /// Writes the reference package of the mod <paramref name="root"/> (its definitions and those of the packs it
-        /// includes) into the SDK, replacing an earlier export. Returns false when a definition got no stub.
-        /// </summary>
+        /// <summary>Replaces an earlier export of the pack. Returns false when a definition could not be written.</summary>
         public static bool Export(ContentPack root)
         {
             var name = PackageName(root.packId);
@@ -78,7 +74,10 @@ namespace MHK.Editor.Modding
             return written == count;
         }
 
-        /// <summary>Empties <paramref name="folder"/> when it holds the package <paramref name="name"/>, refuses other non-empty folders and folders this project imports.</summary>
+        /// <summary>
+        /// Empties the folder if it holds the same package. Refuses other folders with files in them and folders that
+        /// this project imports.
+        /// </summary>
         public static bool PrepareFolder(string folder, string name)
         {
             folder = Path.GetFullPath(folder);
@@ -104,7 +103,7 @@ namespace MHK.Editor.Modding
             return true;
         }
 
-        /// <summary>Writes the stub of <paramref name="def"/> into the subfolder of its pack, with a copy of the real asset's meta.</summary>
+        /// <summary>The placeholder has the same GUID and file id as the real asset.</summary>
         public static bool WriteStub(string folder, ContentPack pack, ContentDefinition def)
         {
             if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(def, out var guid, out long fileId) || fileId != MainObjectFileId)
@@ -126,7 +125,6 @@ namespace MHK.Editor.Modding
             }
             InternalEditorUtility.SaveToSerializedFileAndForget(new Object[] { stub }, path, true);
             Object.DestroyImmediate(stub);
-            // The serializer numbers the object 1, references to the real definition use the main object id.
             var yaml = File.ReadAllText(path);
             var header = yaml.IndexOf(" &1\n", StringComparison.Ordinal);
             if (header < 0) throw new IOException($"Unexpected stub layout in {path}");
@@ -135,7 +133,6 @@ namespace MHK.Editor.Modding
             return true;
         }
 
-        /// <summary>Writes package.json and the metas of the pack subfolders of the reference package in <paramref name="folder"/>.</summary>
         public static void WritePackage(string folder, string name, string displayName, string description)
         {
             foreach (var dir in Directory.GetDirectories(folder))
@@ -156,7 +153,7 @@ namespace MHK.Editor.Modding
             File.WriteAllText(path + ".meta", Meta(folder, path, importer));
         }
 
-        // Metas of generated folders and files get a GUID derived from the package and the path, so every export writes the same one.
+        /// <summary>The GUID is made from the package name and path, so every export writes the same one.</summary>
         static string Meta(string root, string path, string importer)
         {
             var key = Path.GetFileName(root) + "/" + Path.GetRelativePath(root, path).Replace('\\', '/');

@@ -9,21 +9,16 @@ using UnityEngine;
 
 namespace MHK.Audio
 {
-    /// <summary>
-    /// Every music file of the loaded packs and asset packs (<see cref="GameAssets.Paths"/> under Music/), grouped by
-    /// pack, and the player's playlists resolved against it: missing files are skipped, an empty result is the default
-    /// unless the player emptied the playlist (then nothing plays).
-    /// </summary>
+    /// <summary>Lists the music of all loaded packs and works out which songs a playlist plays.</summary>
     public static partial class MusicLibrary
     {
-        /// <summary>Folder of every pack's music, relative to the pack.</summary>
+        /// <summary>Relative to the pack.</summary>
         public const string Folder = "Music/";
 
-        /// <summary>One music file.</summary>
         public sealed class Song
         {
             public string path, title, packId;
-            /// <summary>Seconds, negative until <see cref="DurationAsync"/> measured it.</summary>
+            /// <summary>Seconds, negative until it has been measured.</summary>
             public float duration = -1f;
         }
 
@@ -36,7 +31,7 @@ namespace MHK.Audio
         static ContentRegistry Content => GameRoot.Instance.Content;
         static UserSettings Settings => GameRoot.Instance.Settings;
 
-        /// <summary>Every song, grouped by pack in content order, by title inside a pack.</summary>
+        /// <summary>Sorted by pack and then by title.</summary>
         public static IReadOnlyList<Song> Songs
         {
             get
@@ -46,14 +41,14 @@ namespace MHK.Audio
             }
         }
 
-        /// <summary>The song at <paramref name="path"/> (any letter case), null when no loaded pack or asset pack has it.</summary>
+        /// <summary>Ignores upper and lower case. Returns null when no loaded pack has the song.</summary>
         public static Song Find(string path)
         {
             Refresh();
             return path != null && byPath.TryGetValue(path, out var song) ? song : null;
         }
 
-        /// <summary>Song length in seconds, measured once per song and content load (cheap, the clip is not kept).</summary>
+        /// <summary>Measured once and then remembered.</summary>
         public static async Awaitable<float> DurationAsync(Song song, CancellationToken ct)
         {
             if (song.duration < 0f) song.duration = await GameAssets.DurationAsync(song.path, ct);
@@ -97,7 +92,6 @@ namespace MHK.Audio
             return byId != 0 ? byId : string.Compare(a.title, b.title, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Content order of the pack, packs that are not loaded (music an asset pack adds to them) last.
         static int PackRank(string packId)
         {
             var packs = Content.Packs;
@@ -106,7 +100,7 @@ namespace MHK.Audio
             return int.MaxValue;
         }
 
-        /// <summary>Default main menu playlist: the menu music of every loaded pack in content order, then the menuMusic of every enabled asset pack in priority order.</summary>
+        /// <summary>The menu music of all loaded packs, then of all enabled asset packs.</summary>
         public static List<string> DefaultMenu()
         {
             var list = new List<string>();
@@ -118,7 +112,6 @@ namespace MHK.Audio
             return list;
         }
 
-        /// <summary>Default playlist of <paramref name="track"/>: its own music.</summary>
         public static List<string> DefaultFor(TrackDefinition track)
         {
             var list = new List<string>();
@@ -132,17 +125,17 @@ namespace MHK.Audio
             if (song != null && !list.Contains(song.path)) list.Add(song.path);
         }
 
-        /// <summary>The main menu playlist to play: the player's songs that exist, none when the player emptied it, else <see cref="DefaultMenu"/>.</summary>
+        /// <summary>The player's menu playlist, or the default one. Empty when the player emptied it.</summary>
         public static List<string> MenuSongs() => Resolve(Settings.menuMusic, Settings.menuMusicEmpty, DefaultMenu);
 
-        /// <summary>The playlist of <paramref name="track"/> to play: the player's songs that exist, none when the player emptied it, else its own music.</summary>
+        /// <summary>The player's playlist for the track, or the track's own music. Empty when the player emptied it.</summary>
         public static List<string> TrackSongs(TrackDefinition track)
         {
             var own = track != null ? TrackSettings(track.Id, false) : null;
             return Resolve(own?.songs, own != null && own.empty, () => DefaultFor(track));
         }
 
-        /// <summary>The player's playlist entry of the track <paramref name="trackId"/>, created when <paramref name="create"/> is set.</summary>
+        /// <summary>Returns null when there is no entry and none should be created.</summary>
         public static TrackMusic TrackSettings(string trackId, bool create)
         {
             var all = Settings.trackMusic;
@@ -154,10 +147,9 @@ namespace MHK.Audio
             return entry;
         }
 
-        /// <summary>Drops track entries that equal the default (keeps the settings file short).</summary>
+        /// <summary>Removes entries that match the default.</summary>
         public static void PruneTrackSettings() => Settings.trackMusic.RemoveAll(t => t == null || t.IsDefault);
 
-        /// <summary>The two playlists hold the same songs in the same order (paths compared ignoring case).</summary>
         public static bool SameSongs(IReadOnlyList<string> a, IReadOnlyList<string> b)
         {
             if (a.Count != b.Count) return false;
@@ -166,7 +158,6 @@ namespace MHK.Audio
             return true;
         }
 
-        // An emptied playlist stays empty. A stored one whose songs are all gone (their pack was removed) plays the default.
         static List<string> Resolve(List<string> own, bool emptied, Func<List<string>> fallback)
         {
             var list = new List<string>();

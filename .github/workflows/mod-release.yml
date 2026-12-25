@@ -1,0 +1,302 @@
+name: Mod release
+
+on:
+  workflow_call:
+    inputs:
+      force:
+        description: Build even when a release of this mod commit has the same SDK
+        type: boolean
+        default: false
+    secrets:
+      UNITY_LICENSE:
+        required: true
+      UNITY_EMAIL:
+        required: true
+      UNITY_PASSWORD:
+        required: true
+      UNITY_SERIAL:
+        required: false
+
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GAME_REPO: ${{ vars.GAME_REPO || 'mhk-os/mhk-os' }}
+  GAME_REF: ${{ vars.GAME_REF || 'main' }}
+
+jobs:
+  resolve:
+    name: Mod commit and SDK
+    runs-on: ubuntu-latest
+    outputs:
+      sdk-commit: ${{ steps.sdk.outputs.commit }}
+      sdk7: ${{ steps.sdk.outputs.sha7 }}
+      sdk-build: ${{ steps.sdk.outputs.build }}
+      sdk-api: ${{ steps.sdk.outputs.api }}
+      sha7: ${{ steps.meta.outputs.sha7 }}
+      tag: ${{ steps.meta.outputs.tag }}
+      title: ${{ steps.meta.outputs.title }}
+      skip: ${{ steps.skip.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: mod
+          fetch-depth: 0
+          lfs: false
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.GAME_REPO }}
+          ref: ${{ env.GAME_REF }}
+          path: mhk-os
+          fetch-depth: 0
+          sparse-checkout: Packages/org.mhkose.sdk/Runtime/Modding/ModSdk.cs
+          sparse-checkout-cone-mode: false
+          lfs: false
+
+      - id: sdk
+        working-directory: mhk-os
+        run: |
+          commit=$(git rev-parse HEAD)
+          api=$(sed -nE 's/.*const int ApiLevel = ([0-9]+);.*/\1/p' Packages/org.mhkose.sdk/Runtime/Modding/ModSdk.cs)
+          if [ -z "$api" ]; then echo "::error::No ApiLevel in Packages/org.mhkose.sdk/Runtime/Modding/ModSdk.cs of $commit"; exit 1; fi
+          {
+            echo "commit=$commit"
+            echo "sha7=${commit::7}"
+            echo "build=$(git rev-list --count HEAD)"
+            echo "api=$api"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: meta
+        working-directory: mod
+        env:
+          SDK_BUILD: ${{ steps.sdk.outputs.build }}
+        run: |
+          sha7="${GITHUB_SHA::7}"
+          {
+            echo "sha7=$sha7"
+            echo "tag=build-$sha7-sdk$SDK_BUILD"
+            echo "title=Build $(git rev-list --count HEAD) | $sha7 | SDK $SDK_BUILD"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: skip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA7: ${{ steps.meta.outputs.sha7 }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft \
+            --jq ".[] | select(.isDraft | not) | .tagName | select(startswith(\"build-$SHA7-sdk\"))" | head -1)
+          skip=false
+          if [ -n "$previous" ] && [ "$FORCE" != true ]; then
+            sdk=$(gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern mod.json --output - | jq -r .sdkCommit) || sdk=""
+            if [ -n "$sdk" ] && git -C mhk-os diff --quiet "$sdk" HEAD -- Packages/org.mhkose.sdk 2> /dev/null; then
+              echo "::notice::$previous was built from this mod commit with the same SDK folder (game $sdk), nothing to build"
+              skip=true
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+  prepare:
+    name: Pack, LFS cache and draft release
+    needs: resolve
+    if: needs.resolve.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      lfs-key: ${{ steps.lfs.outputs.key }}
+      packs: ${{ steps.packs.outputs.packs }}
+      pack: ${{ steps.packs.outputs.pack }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: mod
+          lfs: false
+
+      - id: packs
+        working-directory: mod
+        run: |
+          mapfile -t packs < <(grep -rlx --include='*.asset' '  m_EditorClassIdentifier: MHK.Runtime::MHK.Modding.ContentPack' Packages | sort)
+          if [ "${#packs[@]}" -ne 1 ]; then echo "::error::Expected one ContentPack asset under Packages/, found ${#packs[@]}"; exit 1; fi
+          pack=$(yq -o=json -I0 '.MonoBehaviour | {"packId": (.packId | tostring | downcase), "title": (.title // "" | tostring), "description": (.description // "" | tostring)}' "${packs[0]}")
+          echo "packs=${packs[0]}" >> "$GITHUB_OUTPUT"
+          echo "pack=$pack" >> "$GITHUB_OUTPUT"
+          echo "$pack"
+
+      - id: lfs
+        working-directory: mod
+        run: echo "key=lfs-$(git lfs ls-files --long | cut -d' ' -f1 | sort | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - id: lfs-exact
+        uses: actions/cache/restore@v6
+        with:
+          path: mod/.git/lfs/objects
+          key: ${{ steps.lfs.outputs.key }}
+          lookup-only: true
+
+      - if: steps.lfs-exact.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: mod/.git/lfs/objects
+          key: ${{ steps.lfs.outputs.key }}
+          restore-keys: lfs-
+
+      - if: steps.lfs-exact.outputs.cache-hit != 'true'
+        working-directory: mod
+        run: |
+          git lfs fetch
+          git lfs prune || echo "::warning::git lfs prune failed, the LFS cache keeps older objects"
+
+      - if: steps.lfs-exact.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: mod/.git/lfs/objects
+          key: ${{ steps.lfs.outputs.key }}
+
+      - name: Draft release
+        working-directory: mod
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          TITLE: ${{ needs.resolve.outputs.title }}
+          PACK: ${{ steps.packs.outputs.pack }}
+          SDK_COMMIT: ${{ needs.resolve.outputs.sdk-commit }}
+          SDK_BUILD: ${{ needs.resolve.outputs.sdk-build }}
+          SDK_API: ${{ needs.resolve.outputs.sdk-api }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then exit 0; fi
+          notes="$RUNNER_TEMP/notes.txt"
+          {
+            echo "$(jq -r .title <<< "$PACK"), commit $GITHUB_SHA"
+            echo "Built with the SDK of $GAME_REPO $SDK_COMMIT (game build $SDK_BUILD, mod API level $SDK_API), for games with that API level."
+            echo
+            git log -1 --format=%B
+          } > "$notes"
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$notes"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: [resolve, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [StandaloneOSX, StandaloneLinux64, StandaloneWindows64, Android]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: mod
+          lfs: false
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: mod/.git/lfs/objects
+          key: ${{ needs.prepare.outputs.lfs-key }}
+          fail-on-cache-miss: true
+
+      - working-directory: mod
+        run: git lfs checkout
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.GAME_REPO }}
+          ref: ${{ needs.resolve.outputs.sdk-commit }}
+          path: mhk-os
+          sparse-checkout: Packages/org.mhkose.sdk
+          sparse-checkout-cone-mode: true
+          lfs: false
+
+      - working-directory: mhk-os
+        run: git lfs pull --include "Packages/org.mhkose.sdk/**"
+
+      - if: vars.LIBRARY_CACHE != 'false'
+        uses: actions/cache@v6
+        with:
+          path: mod/Library
+          key: Library-${{ matrix.target }}-${{ hashFiles('mod/ProjectSettings/ProjectVersion.txt', 'mod/Packages/packages-lock.json') }}
+          restore-keys: Library-${{ matrix.target }}-
+
+      - name: Remove cached process ids, which can match running processes that Unity would kill
+        run: rm -f mod/Library/*.pid
+
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: mod
+          targetPlatform: ${{ matrix.target }}
+          buildMethod: MHK.Editor.Modding.ModBuildCli.Build
+          customParameters: -mhkPacks ${{ needs.prepare.outputs.packs }} -mhkOut Builds/Mods -mhkCommit ${{ github.sha }} -mhkSdkCommit ${{ needs.resolve.outputs.sdk-commit }}
+          versioning: None
+          allowDirtyBuild: true
+
+      - name: Package
+        env:
+          TARGET: ${{ matrix.target }}
+          ID: ${{ fromJSON(needs.prepare.outputs.pack).packId }}
+          SHA7: ${{ needs.resolve.outputs.sha7 }}
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" mod/Builds
+          cd "mod/Builds/Mods/$TARGET"
+          if [ ! -f "$ID/$ID.mhkmod" ]; then echo "::error::$ID.mhkmod was not built for $TARGET"; exit 1; fi
+          zip -r -X -q "$RUNNER_TEMP/$ID-$TARGET-$SHA7.zip" "$ID"
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          SHA7: ${{ needs.resolve.outputs.sha7 }}
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$RUNNER_TEMP"/*-"$SHA7".zip --clobber
+
+  publish:
+    name: Publish release
+    needs: [resolve, prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - name: mod.json
+        env:
+          PACK: ${{ needs.prepare.outputs.pack }}
+          SHA7: ${{ needs.resolve.outputs.sha7 }}
+          SDK7: ${{ needs.resolve.outputs.sdk7 }}
+          SDK_BUILD: ${{ needs.resolve.outputs.sdk-build }}
+          SDK_API: ${{ needs.resolve.outputs.sdk-api }}
+          TARGETS: StandaloneOSX StandaloneWindows64 StandaloneLinux64 Android
+        run: |
+          json="$RUNNER_TEMP/mod.json"
+          jq -n --argjson pack "$PACK" --arg commit "$SHA7" --arg sdkCommit "$SDK7" --argjson sdkBuild "$SDK_BUILD" \
+            --argjson sdkApi "$SDK_API" --arg targets "$TARGETS" \
+            '$pack + {commit: $commit, sdkCommit: $sdkCommit, sdkBuild: $sdkBuild, sdkApi: $sdkApi,
+              targets: ($targets | split(" ") | map({key: ., value: "\($pack.packId)-\(.)-\($commit).zip"}) | from_entries)}' > "$json"
+          cat "$json"
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for zip in $(jq -r '.targets[]' "$json"); do
+            if ! grep -qxF "$zip" <<< "$assets"; then echo "::error::$zip is missing in $TAG"; exit 1; fi
+          done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$json" --clobber
+
+      - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+      - name: Remove superseded caches
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --limit 1000 --json id,key,createdAt,lastAccessedAt |
+            jq -r 'map(select(.key | test("-[0-9a-f]{64}$"))) | group_by(.key | sub("-[0-9a-f]{64}$"; ""))
+              | map(sort_by(.createdAt) | .[:-1][]) | .[]
+              | select((.lastAccessedAt | sub("\\.[0-9]+"; "") | fromdateiso8601) < (now - 10800)) | .id' |
+            while read -r id; do gh cache delete --repo "$GITHUB_REPOSITORY" "$id"; done

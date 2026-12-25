@@ -6,7 +6,6 @@ namespace MHK.Race
 {
     public partial class PropAnimator
     {
-        // The picture races ahead, then the clock catches up without the clip jumping or running backwards.
         struct Rush
         {
             const double Duration = 1.2;
@@ -38,15 +37,13 @@ namespace MHK.Race
         List<Collider> movingWalls;
         bool started;
 
-        // By Start all the other animators have placed their bodies at the same clock time.
+        /// <summary>Walls are registered here because by now all other animators have placed their bodies.</summary>
         void Start()
         {
             started = true;
             if (PhysicsDriven && current != null) RegisterMovingWalls();
         }
 
-        // Imported stompers may have a separate, solid moving wall driven by its own copy of the motion.
-        // Ordinary track surfaces, including animated ones, need an explicit TrackHazard to participate.
         void RegisterMovingWalls()
         {
             foreach (var b in bodies)
@@ -86,8 +83,6 @@ namespace MHK.Race
                 return;
             }
 
-            // Some imports keep only the collision mesh on the hazard. Find its visible counterpart where it was
-            // struck, not by clip or object name (several presses can share both).
             var props = owner.transform.parent;
             if (props == null) return;
             PropAnimator closest = null;
@@ -115,8 +110,10 @@ namespace MHK.Race
             else closest.cosmeticRush.Start(RaceClock.RenderSeconds);
         }
 
-        // Sample only the struck branch on a render-only hierarchy. Sampling the live group, even briefly,
-        // would write into interpolated rigidbodies and the other machines in the same clip.
+        /// <summary>
+        /// Copy of a machine's meshes for showing it ahead of its physics. Sampling the clip on the real objects would move
+        /// their rigidbodies.
+        /// </summary>
         sealed class Preview
         {
             public readonly Rigidbody body;

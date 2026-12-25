@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- UI Layout editor. Code scales ul-screen (the race screen: a track picture, the HUD with sample values, the touch controls when they are on) to fit ul-frame, draws the picked element's frame, handles and snap guides on ul-gizmo, fills ul-add-list with every element that is not on the screen and shows the picked element's settings (Width and Height: HUD elements, Size: touch controls, Dead zone: joystick and wheel). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement name="page" class="menu-page">
         <ui:VisualElement class="header anim pop">

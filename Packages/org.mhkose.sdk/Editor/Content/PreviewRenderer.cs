@@ -10,8 +10,8 @@ using Object = UnityEngine.Object;
 namespace MHK.Editor.Content
 {
     /// <summary>
-    /// Renders menu art for content without any: character portraits, kart and powerup icons. Track previews are
-    /// taken in game by <see cref="TrackPreviewCapture"/> (queued from here). Output PNGs live next to the definitions.
+    /// Renders missing character portraits and icons and saves them next to the definitions. Track previews are taken
+    /// by <see cref="TrackPreviewCapture"/>.
     /// </summary>
     public static class PreviewRenderer
     {
@@ -45,19 +45,26 @@ namespace MHK.Editor.Content
         static readonly StudioShot PortraitShot = new(new Vector3(8f, 28f, 0f), 2.2f, 0f, 28f, PortraitSize * 2);
         static readonly StudioShot KartIcon = new(new Vector3(-22f, 35f, 0f), 3.2f, 0.3f, 32f, 256);
         static readonly StudioShot PowerupIcon = new(new Vector3(25f, 145f, 0f), 3f, 0.3f, 30f, 128);
-        // Hats from the front, body items from behind, both a little from above.
         static readonly StudioShot HatIcon = new(new Vector3(-20f, 30f, 0f), 3.6f, 0.1f, 30f, 256);
         static readonly StudioShot BodyIcon = new(new Vector3(-15f, 150f, 0f), 3.6f, 0.1f, 30f, 256);
 
+        /// <summary>
+        /// Renders the portraits and icons that are missing from the project's packs. The game project also captures the
+        /// missing track previews in play mode.
+        /// </summary>
         [MenuItem("MHK/Content/Render Missing Previews, Portraits && Icons")]
         public static void RenderMissing() => RenderAll(false);
 
+        /// <summary>
+        /// Renders portraits and icons again. The game project also captures all track previews in play mode. Portraits and
+        /// cosmetic icons made by hand and existing powerup icons are kept.
+        /// </summary>
         [MenuItem("MHK/Content/Re-render All Previews")]
         public static void RenderAllForced() => RenderAll(true);
 
         /// <summary>
-        /// Renders the missing portraits and icons (all generated ones when <paramref name="force"/>) of the built-in
-        /// and project mod packs, then queues the tracks without a preview (all when forced) for the in-game capture.
+        /// Renders the missing pictures, or all generated ones when forced. Powerup icons are only rendered when
+        /// missing, because the existing ones are made by hand.
         /// </summary>
         public static void RenderAll(bool force)
         {
@@ -66,8 +73,6 @@ namespace MHK.Editor.Content
             {
                 foreach (var c in pack.GetAll<CharacterDefinition>())
                     if (force || c.portrait == null) RenderCharacter(c);
-                // Built-in powerup icons are curated slot pictures (gen_powerup_icons.py): renders only fill in icons
-                // of mod powerups that ship without one, even when forced.
                 foreach (var p in pack.GetAll<PowerupDefinition>())
                     if (p.Icon == null) RenderPowerup(p);
                 foreach (var k in pack.GetAll<KartDefinition>())
@@ -77,16 +82,13 @@ namespace MHK.Editor.Content
                 tracks.AddRange(pack.GetAll<TrackDefinition>().Where(t => force || t.previewImage == null).Select(t => t.Id));
             }
             AssetDatabase.SaveAssets();
-            if (tracks.Count > 0) TrackPreviewCapture.Capture(tracks.Distinct().ToArray());
+            if (tracks.Count > 0 && SdkPaths.IsGameProject) TrackPreviewCapture.Capture(tracks.Distinct().ToArray());
         }
 
         internal static string OutputPath(ContentDefinition def, string suffix) =>
             $"{AssetPaths.DirectoryOf(def)}/{AssetPaths.SafeFileName(def.Id)}_{suffix}.png";
 
-        /// <summary>
-        /// Renders a cosmetic's icon in its default colour, a cape in its rest shape. An icon that is not one of these
-        /// renders (hand-made art) is kept.
-        /// </summary>
+        /// <summary>Renders the icon in the item's default colour. An icon made by hand is kept.</summary>
         public static void RenderCosmetic(CosmeticDefinition c)
         {
             if (c.prefab == null) return;
@@ -107,7 +109,6 @@ namespace MHK.Editor.Content
             }
         }
 
-        // Builds cloth meshes and tints copies of the materials as the game wears it (CosmeticItem).
         static void DressForIcon(GameObject go, CosmeticDefinition c, List<Object> temporary)
         {
             foreach (var cloth in go.GetComponentsInChildren<Cosmetics.CosmeticCloth>())
@@ -135,10 +136,7 @@ namespace MHK.Editor.Content
             }
         }
 
-        /// <summary>
-        /// Renders a front three-quarter driver bust as the character's portrait on a transparent background.
-        /// A portrait that is not one of these renders (hand-made art) is kept.
-        /// </summary>
+        /// <summary>Renders the driver on a transparent background. A portrait made by hand is kept.</summary>
         public static void RenderCharacter(CharacterDefinition c)
         {
             if (c.driverPrefab == null) return;
@@ -237,10 +235,12 @@ namespace MHK.Editor.Content
             lights[1].intensity = 0f;
         }
 
+        /// <summary>
+        /// Overrides the lighting settings, because the shaders would otherwise use the ambient light of the scene that
+        /// is open.
+        /// </summary>
         static Texture2D RenderWithStudioAmbient(Camera cam, int size)
         {
-            // Direct camera renders bypass the utility's lighting override: without one the shaders' ambient (SH)
-            // would come from whichever scene is open (e.g. the warm main menu).
             Unsupported.SetOverrideLightingSettings(cam.scene);
             try
             {

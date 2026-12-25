@@ -8,16 +8,16 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
-    /// <summary>Why an installed mod of <see cref="ModLoader.AvailablePacks"/> is not loaded this session.</summary>
+    /// <summary>Why an installed mod isn't loaded.</summary>
     public enum ModProblem
     {
-        /// <summary>Loaded, or disabled by the player.</summary>
+        /// <summary>It is loaded, or the player disabled it.</summary>
         None,
-        /// <summary>Built for an older mod API level (<see cref="ModSdk.ApiLevel"/>): its author has to release an update.</summary>
+        /// <summary>It was built with an older SDK and its author has to update it.</summary>
         NeedsModUpdate,
-        /// <summary>Built for a newer mod API level: it needs a newer game.</summary>
+        /// <summary>It was built with a newer SDK than this game supports.</summary>
         NeedsNewerGame,
-        /// <summary>Its files or content failed to load or register (<see cref="ModLoader.ProblemDetail"/> tells why).</summary>
+        /// <summary>Something went wrong while loading it. <see cref="ModLoader.ProblemDetail"/> has the reason.</summary>
         LoadFailed,
     }
 
@@ -37,16 +37,14 @@ namespace MHK.Modding
             public ModLoadException(string message) : base(message) { }
         }
 
-        /// <summary>Why the mod <paramref name="pack"/> of <see cref="AvailablePacks"/> is not loaded, <see cref="ModProblem.None"/> when it is or the player disabled it.</summary>
         public static ModProblem ProblemOf(ContentPack pack) =>
             pack != null && pack.packId != null && problems.TryGetValue(pack.packId, out var p) ? p.problem : ModProblem.None;
 
-        /// <summary>One-line reason of a <see cref="ModProblem.LoadFailed"/> mod, null otherwise.</summary>
+        /// <summary>One line on why the mod failed to load, null for any other problem.</summary>
         public static string ProblemDetail(ContentPack pack) =>
             pack != null && pack.packId != null && problems.TryGetValue(pack.packId, out var p) ? p.detail : null;
 
-        // Only the API level decides (an unstamped bundle has the first level). Definitions whose script this game lacks
-        // load as empty entries.
+        /// <summary>Definitions whose script is missing from this game load as null entries, which fails the mod.</summary>
         static bool CheckBuild(ContentPack pack, string file)
         {
             if (!ModSdk.IsCompatible(pack.sdkApi))
@@ -85,8 +83,9 @@ namespace MHK.Modding
             return line.Length > MaxDetailLength ? line.Substring(0, MaxDetailLength) : line;
         }
 
-        // A mod that throws while it registers or resolves is dropped and the others register again from the start, so
-        // nothing keeps pointing at its content. Logged once, after the last pass.
+        /// <summary>
+        /// Starts over without the failing mod whenever one throws, so that nothing keeps pointing at its content.
+        /// </summary>
         static void RegisterMods(ContentRegistry registry, ICollection<string> disabledPackIds)
         {
             var failed = new List<ContentPack>();
@@ -134,8 +133,6 @@ namespace MHK.Modding
                 var dropped = new List<string>();
                 try
                 {
-                    // Bundle content is resolved in place (it goes with its bundle). The game's own and project packs are
-                    // shared assets: their changes are recorded and undone before the next load and when play mode ends.
                     resolved.Add((p.packId, ContentReferenceResolver.Resolve(registry, p, !folderOf.ContainsKey(root), dropped), dropped));
                 }
                 catch (Exception e)
@@ -171,7 +168,6 @@ namespace MHK.Modding
             }
         }
 
-        // A failed bundle mod becomes a stand-in and its bundles unload. A project pack (editor) stays listed as it is.
         static void Drop(ContentPack pack)
         {
             if (!bundleOf.Remove(pack, out var bundle)) return;
@@ -201,8 +197,10 @@ namespace MHK.Modding
             }
         }
 
-        // Unity logs errors for a file that is no AssetBundle at all, such a file fails here without them. A file inside
-        // the Android APK cannot be read here, only Unity can tell.
+        /// <summary>
+        /// Checks the file header, because Unity logs errors for files that aren't bundles. Files inside an Android APK can't be
+        /// read here and count as bundles.
+        /// </summary>
         static bool LooksLikeBundle(string file)
         {
             if (!File.Exists(file)) return true;

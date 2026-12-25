@@ -6,49 +6,39 @@ using UnityEngine;
 
 namespace MHK.Race
 {
+    /// <summary>How a track hazard hits karts.</summary>
     public enum HazardKind
     {
-        /// <summary>Any contact squashes the kart (rolling cannonballs, tumbling boulders).</summary>
+        /// <summary>Hits on any contact. Its colliders become triggers.</summary>
         Touch,
-        /// <summary>Squashes only a kart it comes down on from above. Its sides are a solid (moving) wall.</summary>
+        /// <summary>Hits a kart only when it comes down on its roof. From the side it is a solid wall.</summary>
         Stomp,
-        /// <summary>Moving obstacle that can be driven through with protection but never squashes a kart.</summary>
+        /// <summary>Blocks karts without costing health. Protected karts can drive through it.</summary>
         Solid,
     }
 
-    /// <summary>
-    /// Moving kinematic hazard (MHK3 and TINcan crushers) that applies <see cref="effectId"/> to karts it hits, costing
-    /// them health (<see cref="KartReactions.ApplyHazard"/>). Touch hazards are triggers, Stomp hazards stay solid and
-    /// only fire when coming down on a kart's roof. Moved by a
-    /// <see cref="PropAnimator"/> on the <see cref="RaceClock"/>; execution order 10 so the step's start pose is read
-    /// after the animator placed its bodies (it teleports them on the first step after GO and on replay seeks).
-    /// </summary>
+    /// <summary>Moving obstacle that applies a status effect to karts it hits. Move it with a Prop Animator.</summary>
+    /// <remarks>Must run after the Prop Animator in each physics step.</remarks>
     [RequireComponent(typeof(Rigidbody))]
     [DefaultExecutionOrder(10)]
+    [AddComponentMenu("MHK/Track/Track Hazard")]
     public partial class TrackHazard : MonoBehaviour
     {
-        [Tooltip("Touch: any contact hits. Stomp: only coming down on a kart's roof hits. Solid: blocks without damage.")]
+        [Tooltip("When the hazard hits a kart.")]
         public HazardKind kind = HazardKind.Touch;
-        [Tooltip("Reaction on contact. Leave empty for a bumper that only pushes.")]
+        [Tooltip("ID of the status effect for karts that are hit. Leave it empty on a Solid hazard that only pushes.")]
         public string effectId = KartReactions.Flatten;
-        [Tooltip("Solid: minimum outgoing speed along the wall normal (m/s). Zero makes an ordinary moving wall.")]
+        [Tooltip("Speed in metres per second at which a Solid hazard throws karts back. Zero makes it a plain moving wall.")]
         [Min(0f)] public float knockback;
-        [Tooltip("Stomp: minimum downward speed of the hazard relative to the kart at the contact (m/s).")]
-        public float minDownSpeed = 0.3f;
-        [Tooltip("Stomp: the contact normal must be at least this vertical (|dot(normal, kart up)|).")]
-        [Range(0f, 1f)] public float minVerticalNormal = 0.6f;
-        [Tooltip("Stomp: contact height above the kart's centre of mass as a fraction of the kart collider's half height.")]
-        [Range(0f, 1f)] public float minRoofHeight = 0.3f;
-        [Tooltip("Computer drivers steer out of its way while it comes towards them along the road (a train on the line).")]
+        [Tooltip("Computer drivers steer out of its way when it comes towards them along the road.")]
         public bool aiAvoids;
 
         [NoAutoStaticsCleanup] static readonly ContactPoint[] Contacts = new ContactPoint[16];
         [AutoStaticsCleanup] static readonly List<TrackHazard> avoided = new();
-        // Pair exclusions must already be in place before the first contact, including newly activated event props.
         [AutoStaticsCleanup] internal static readonly Dictionary<Collider, Rigidbody> Machines = new();
         [AutoStaticsCleanup] internal static int Revision;
-        // A pose change faster than this between steps is a teleport (GO, a replay seek), not motion.
         const float MaxSpeed = 80f;
+        const float StompMinDownSpeed = 0.3f, StompMinVerticalNormal = 0.6f, StompMinRoofHeight = 0.3f;
 
         Rigidbody body;
         Collider shape;
@@ -58,16 +48,14 @@ namespace MHK.Race
         Vector3 stepStartPos;
         Quaternion stepStartRot = Quaternion.identity;
 
-        /// <summary>The enabled hazards with <see cref="aiAvoids"/> set.</summary>
         public static IReadOnlyList<TrackHazard> Avoided => avoided;
 
-        /// <summary>Centre of the hazard's collider.</summary>
         public Vector3 Position => shape != null ? shape.bounds.center : body.position;
 
-        /// <summary>Half its width across the way it moves (m), from a box collider's x size or else its bounds.</summary>
+        /// <summary>Half the width in metres, from the x size of a box collider or else from the bounds.</summary>
         public float HalfWidth { get; private set; }
 
-        /// <summary>Velocity (m/s) over the last physics step.</summary>
+        /// <summary>Velocity in m/s over the last physics step. Teleports are left out.</summary>
         public Vector3 Velocity { get; private set; }
 
         void Awake()
@@ -112,7 +100,6 @@ namespace MHK.Race
             Revision++;
         }
 
-        // Pose at the start of the physics step. Collision callbacks run after the step and compare against it.
         void FixedUpdate()
         {
             var velocity = (body.position - stepStartPos) / Time.fixedDeltaTime;
@@ -140,7 +127,6 @@ namespace MHK.Race
             else Hit(c);
         }
 
-        // A sustained contact must not retrigger the kick or extend a spin.
         void Rebound(Collider other, Vector3 away)
         {
             var kart = LocalKart(other);
@@ -174,7 +160,6 @@ namespace MHK.Race
         Kart LocalKart(Collider other)
         {
             var kart = Kart.FromCollider(other);
-            // A remote racer is hit by hazards on its own client. Trains keep running past parked finishers.
             return kart == null || kart.IsRemote || kart.Eliminated || kart.Progress.Finished || kart.Effects.Ghost
                 || kart.Effects.HasRespawnPending || kart.Effects.Modifiers.hazardBurst != null || kart.Physics.PassingHazard(body)
                 ? null : kart;
@@ -198,13 +183,12 @@ namespace MHK.Race
             for (var i = 0; i < n; i++)
             {
                 var cp = Contacts[i];
-                if (Mathf.Abs(Vector3.Dot(cp.normal, up)) < minVerticalNormal) continue;
-                if (Vector3.Dot(cp.point - centre, up) < minRoofHeight * halfHeight) continue;
-                // Velocity of the hazard's surface at the contact over the last step (kinematic: from its poses).
+                if (Mathf.Abs(Vector3.Dot(cp.normal, up)) < StompMinVerticalNormal) continue;
+                if (Vector3.Dot(cp.point - centre, up) < StompMinRoofHeight * halfHeight) continue;
                 var local = Quaternion.Inverse(body.rotation) * (cp.point - body.position);
                 var before = stepStartPos + stepStartRot * local;
                 var hazardVel = (cp.point - before) / dt;
-                if (Vector3.Dot(hazardVel - kartBody.GetPointVelocity(cp.point), up) <= -minDownSpeed) return true;
+                if (Vector3.Dot(hazardVel - kartBody.GetPointVelocity(cp.point), up) <= -StompMinDownSpeed) return true;
             }
             return false;
         }

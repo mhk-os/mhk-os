@@ -3,25 +3,23 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
-    /// <summary>
-    /// A scene asset referenced from content. The editor keeps the asset (so moves and renames are followed, see
-    /// <c>TrackSceneSync</c>) and stores its path, which players use to load the scene from the build's scene list or
-    /// from a mod's scene bundle.
-    /// </summary>
+    /// <summary>A scene chosen in the Inspector. The path is stored with it, so the game can load the scene without the asset.</summary>
     [Serializable]
     public class SceneReference
     {
 #if UNITY_EDITOR
+        [Tooltip("The scene file.")]
         [SerializeField] UnityEditor.SceneAsset asset;
 #endif
+        [Tooltip("Project path of the scene. It is filled in from the scene file.")]
         [SerializeField] string path = "";
 
-        /// <summary>Project path of the scene ("Assets/.../name.unity"), empty when unset.</summary>
+        /// <summary>Project path of the scene, empty when none is set.</summary>
         public string Path => path;
         public bool IsSet => !string.IsNullOrEmpty(path);
 
 #if UNITY_EDITOR
-        /// <summary>Updates <see cref="Path"/> from the asset, true when it changed.</summary>
+        /// <summary>Updates <see cref="Path"/> from the asset. Returns true if it changed.</summary>
         public bool Sync()
         {
             var p = asset != null ? UnityEditor.AssetDatabase.GetAssetPath(asset) : "";

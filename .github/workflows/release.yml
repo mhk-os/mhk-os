@@ -1,16 +1,3 @@
-# Release: every push to main builds the game for all release targets and publishes the GitHub release build-<sha7>
-# with an installer per desktop target (Windows setup .exe, Linux self-extracting .run, macOS .dmg) and the Android APK.
-# They ship the core content only, the game downloads the base mods from their repositories' releases. Every mod
-# repository releases on its own, built against the SDK of main, and the game loads only mods built for its mod API
-# level (ModSdk.ApiLevel).
-# Secrets: UNITY_LICENSE (contents of a Unity Personal .ulf file), UNITY_EMAIL, UNITY_PASSWORD, UNITY_SERIAL (Pro only).
-# Variables (optional): LIBRARY_CACHE (false turns the Library cache off).
-# Every Unity run uses a GameCI docker image on ubuntu: desktop players use Mono, Android IL2CPP ARM64 (Player
-# Settings). Unity 6.6 has no desktop Linux Arm64 player, so there is no linux-arm64 build. Tools/installer/package.sh
-# makes the installers, the macOS builds travel as workflow artifacts kept for one day to the disk image job on a Mac,
-# installers go straight into a draft release and the publish job publishes it and removes caches superseded by a
-# newer key for at least three hours. Identity: the commit only (-mhkCommit, no version number). Build number: the
-# number of commits on main (release title "Build <n> | <sha7>", Android versionCode, macOS build number, BuildInfo).
 name: Release
 
 on:
@@ -51,8 +38,6 @@ jobs:
             echo "number=$(git rev-list --count HEAD)"
           } >> "$GITHUB_OUTPUT"
 
-      # LFS objects are downloaded once per set of binaries (key: the object list of this commit) and shared by all
-      # builds through the cache. A miss starts from the newest older set, so only changed files use LFS bandwidth.
       - id: lfs
         run: echo "key=lfs-game-$(git lfs ls-files --long | cut -d' ' -f1 | sort | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
@@ -144,8 +129,7 @@ jobs:
           key: Library-${{ matrix.platform }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt', 'Packages/packages-lock.json') }}
           restore-keys: Library-${{ matrix.platform }}-
 
-      # Library/*.pid hold the Burst and ILPP process ids of the run that saved the cache. Container process ids
-      # repeat, and Unity kills the process with that id at startup, sometimes the editor itself (exit code 137).
+      # Cached process ids can match running ones, and Unity kills those at startup.
       - run: rm -f Library/*.pid
 
       - uses: game-ci/unity-builder@v4
@@ -160,7 +144,6 @@ jobs:
           customParameters: -mhkTarget ${{ matrix.target }} -mhkOut build/${{ matrix.target }} -mhkCommit ${{ github.sha }} -mhkBuildCode ${{ needs.prepare.outputs.number }}
           versioning: None
           allowDirtyBuild: true
-          # Android installs updates only when they are signed with the same key (AndroidSigning).
           androidKeystoreName: release.keystore
           androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
@@ -187,8 +170,7 @@ jobs:
           fi
           echo "FILE=$file" >> "$GITHUB_ENV"
 
-      # Every release APK must carry the release certificate (vars.ANDROID_CERT_SHA256), or installed games refuse it as an
-      # update.
+      # Installed games refuse an update signed with another certificate.
       - name: Check the APK signature
         if: matrix.target == 'android'
         env:
@@ -288,7 +270,6 @@ jobs:
           name: ${{ env.SETUP }}
           path: ${{ runner.temp }}
 
-      # Silent install, an update over it, then the uninstaller in place (_?=), which leaves itself and foreign files.
       - shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -337,3 +318,12 @@ jobs:
               | map(sort_by(.createdAt) | .[:-1][]) | .[]
               | select((.lastAccessedAt | sub("\\.[0-9]+"; "") | fromdateiso8601) < (now - 10800)) | .id' |
             while read -r id; do gh cache delete --repo "$GITHUB_REPOSITORY" "$id"; done
+
+  docs:
+    name: Documentation (the workflow token's tag doesn't start docs.yml)
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

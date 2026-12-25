@@ -7,10 +7,13 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Optimization
 {
-    /// <summary>Removes chunked source meshes from their model libraries once no scene or prefab file references them.</summary>
+    /// <summary>Removes chunked source meshes from their model libraries once no scene or prefab uses them.</summary>
     internal static class UnreferencedSubAssets
     {
-        /// <summary>Checks and removes the source meshes of <paramref name="reports"/>, updating each entry's removal state and note.</summary>
+        /// <summary>
+        /// Updates the removal state and note of each entry in the reports. Binary files cannot be searched and count
+        /// as using the mesh.
+        /// </summary>
         public static void RemoveSourceMeshes(IEnumerable<MeshChunkReport> reports)
         {
             var entries = reports.SelectMany(r => r.chunked).Where(e => !e.sourceMeshRemoved && e.sourceMesh != null).ToList();
@@ -47,7 +50,6 @@ namespace MHK.Editor.Optimization
                 note = "kept: not a persistent asset";
                 return null;
             }
-            // Binary files cannot be searched and count as references.
             var key = $"fileID: {localId}, guid: {guid}";
             var refs = files.Where(f => !f.text.StartsWith("%YAML") || f.text.Contains(key)).Select(f => f.path).ToList();
             if (refs.Count > 0)

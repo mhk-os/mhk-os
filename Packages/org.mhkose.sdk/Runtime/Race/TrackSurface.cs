@@ -4,77 +4,67 @@ using UnityEngine;
 
 namespace MHK.Race
 {
+    /// <summary>
+    /// Kind of ground. Karts respawn when they touch Deadly and fall on Drop. Wall is never used as ground, and the other
+    /// kinds are for driving on.
+    /// </summary>
     public enum SurfaceKind { Road, Grass, Sand, Dirt, Ice, Water, Mud, Snow, Wall, Deadly, Drop, Boost }
 
-    /// <summary>Kind groups shared by physics, AI, items and respawn.</summary>
     public static class SurfaceKindExtensions
     {
         public static bool IsWall(this SurfaceKind kind) => kind == SurfaceKind.Wall;
 
-        /// <summary>Drop or Deadly: karts fall or die there.</summary>
         public static bool IsFall(this SurfaceKind kind) => kind is SurfaceKind.Drop or SurfaceKind.Deadly;
 
-        /// <summary>Wall, Drop or Deadly: never a place to put a kart or an item.</summary>
+        /// <summary>Whether karts and items must never be placed on this ground.</summary>
         public static bool IsUnsafeGround(this SurfaceKind kind) => kind is SurfaceKind.Wall or SurfaceKind.Drop or SurfaceKind.Deadly;
     }
 
-    /// <summary>
-    /// Driving surface of a collider with MHK2 material semantics (grip, skid, dust, sound).
-    /// Colliders without one behave like MHK2 road.
-    /// </summary>
+    /// <summary>Sets the grip, dust, skid marks and sound of the colliders on this object and below it. Colliders without one are plain road.</summary>
+    [AddComponentMenu("MHK/Track/Track Surface")]
     public partial class TrackSurface : MonoBehaviour
     {
-        [Tooltip("Surface class: walls, fall zones and water change respawn, AI and item behaviour.")]
+        [Tooltip("Kind of ground. Walls, drops, deadly ground and water also affect respawns, computer drivers and items.")]
         public SurfaceKind kind = SurfaceKind.Road;
-        [Tooltip("'lat dir friction': multiplies the wheels' lateral grip.")]
+        [Tooltip("Multiplies the sideways grip of the tyres. Lower values make karts drift more.")]
         public float lateralFriction = 1f;
-        [Tooltip("'roll dir friction': multiplies brake friction and drive traction.")]
+        [Tooltip("Multiplies the grip for braking and accelerating.")]
         public float rollFriction = 1f;
-        [Tooltip("Offroad ground beside the road (grass, deep sand, mud, snow fields): slows karts by " +
-                 "GameConfig.offroadResistance, the same in every game, and without its own surfaceSound plays the kart " +
-                 "pack's offroad loop. Ground the road itself is made of (MHK2 Winter snow, Moorhuhn X gravel, a sand " +
-                 "arena) is not offroad, whatever its grip.")]
+        [Tooltip("Slows karts down and plays the offroad sound if Surface Sound is empty. Leave it off where the road itself is made of this ground.")]
         public bool offroad;
-        [Tooltip("Tint of the dust thrown by tyres and digging items.")]
+        [Tooltip("Colour of the dust that tyres and digging items throw up.")]
         public Color dustColor = new(0.6f, 0.5f, 0.35f, 0.6f);
 
-        [Header("Skid marks / dust (cosmetic)")]
-        [Tooltip("'skidmark color' (rgb + opacity).")]
+        [Header("Skid marks and dust")]
+        [Tooltip("Colour and opacity of skid marks.")]
         public Color skidColor = new(0f, 0f, 0f, 0.5f);
-        [Tooltip("'min. skid energy': summed lateral slip speed of the wheels (m/s, original speed units) where skid marks " +
-                 "and the kart's skid sound start.")]
+        [Tooltip("Sideways slip of all wheels added up, in metres per second, at which skid marks and the skid sound start. Scales with the engine class.")]
         public float minSkidEnergy = 10f;
-        [Tooltip("'max. skid energy': summed lateral slip speed at full skid mark opacity / skid sound volume.")]
+        [Tooltip("Sideways slip of all wheels added up, in metres per second, at which skid marks and the skid sound are strongest. Scales with the engine class.")]
         public float maxSkidEnergy = 20f;
-        [Tooltip("Tyres throw dust/smoke particles on this surface (MHK2 'particleEffect' 1).")]
+        [Tooltip("Tyres throw up dust on this surface.")]
         public bool dust;
-        [Tooltip("'particleBaseEmitterFreq': particles/s per rear wheel while rolling.")]
+        [Tooltip("Dust particles per second from each rear wheel while the kart moves.")]
         public float dustBaseRate;
-        [Tooltip("'particleSpeedEmitterFreq': extra particles/s at 'particleMaxSpeed'.")]
+        [Tooltip("Extra dust particles per second at the upper speed of Dust Speed Range.")]
         public float dustSpeedRate = 20f;
-        [Tooltip("'particleMinSpeed' / 'particleMaxSpeed' (m/s, original speed units).")]
+        [Tooltip("Speeds in metres per second between which Dust Speed Rate goes from none to full. They scale with the engine class.")]
         public Vector2 dustSpeedRange = new(5f, 40f);
-        [Tooltip("'particleSkidEmitterFreq': extra particles/s at full skid energy.")]
+        [Tooltip("Extra dust particles per second while the kart slides hard.")]
         public float dustSkidRate = 35f;
-        [Tooltip("'particleMinSkidEnergy' / 'particleMaxSkidEnergy'.")]
-        public Vector2 dustSkidRange = new(10f, 20f);
-        [Tooltip("'particleCarVelocityFactor': share of the kart velocity a particle starts with.")]
+        [Tooltip("Share of the kart's speed that dust starts with, from 0 to 1.")]
         public float dustVelocityFactor = 0.7f;
 
         [Header("Surface sound")]
-        [Tooltip("Loop played while driving on it, louder with speed (MHK2: the material's 'sound effect' UG sample, " +
-                 "volume = speed / 30 m/s in original units).")]
+        [Tooltip("Sound looped while a kart drives on this surface. It gets louder with speed.")]
         public AudioClip surfaceSound;
-        [Tooltip("Volume of surfaceSound (MHK2 AudioEvent volume).")]
+        [Tooltip("Volume of Surface Sound.")]
         [Range(0f, 1f)] public float surfaceSoundVolume = 1f;
 
         [AutoStaticsCleanup] static readonly Dictionary<Collider, TrackSurface> ByCollider = new();
         [AutoStaticsCleanup] static TrackRuntime cacheTrack;
 
-        /// <summary>
-        /// Surface of <paramref name="collider"/> or its parents, null for plain road. Cached per collider while a
-        /// track is loaded.
-        /// </summary>
+        /// <summary>Surface of a collider or its parents, null for plain road. Results are kept while the track is loaded.</summary>
         public static TrackSurface Of(Collider collider)
         {
             if (collider == null) return null;
@@ -93,30 +83,21 @@ namespace MHK.Race
             return surface;
         }
 
-        /// <summary>
-        /// Tyre slip angle scale from the lateral friction: (lat / 0.5)^−1.2 within [0.35, 2.5]. The less grip, the more
-        /// the kart drifts: hard ground (1.0) ≈ 0.44 (almost no drift, sharp turns, no skidding), gravel 0.5 = 1,
-        /// sand 0.4 ≈ 1.3, snow 0.3 ≈ 1.85.
-        /// </summary>
+        /// <summary>Scale of the tyres' slip angle. It grows as the grip falls, so karts drift more.</summary>
         public static float SlipAngleScaleFor(float lateralFriction) =>
             Mathf.Clamp(Mathf.Pow(Mathf.Max(lateralFriction, 0.01f) / 0.5f, -1.2f), 0.35f, 2.5f);
 
-        /// <summary>
-        /// Editor helper: MHK2-like friction, dust switch and offroad flag for <see cref="kind"/> (dust rates keep the
-        /// MHK2 sand/gravel field defaults). Snow is the most slippery driving surface (MHK2 winter 'snow' 0.3), ice a
-        /// bit less (MHK3 ice keeps traction: 'slide ×3' only). Untick <see cref="offroad"/> again when the road itself is
-        /// made of this ground.
-        /// </summary>
+        /// <summary>Sets friction, dust and offroad to defaults for the kind.</summary>
         [ContextMenu("Apply defaults for kind")]
         public void ApplyDefaults()
         {
             (lateralFriction, rollFriction) = kind switch
             {
-                SurfaceKind.Grass => (0.2f, 0.2f),   // MHK2 "Gras"
+                SurfaceKind.Grass => (0.2f, 0.2f),
                 SurfaceKind.Sand => (0.5f, 0.5f),
-                SurfaceKind.Dirt => (0.5f, 0.5f),    // MHK2 "Schotter"
+                SurfaceKind.Dirt => (0.5f, 0.5f),
                 SurfaceKind.Mud => (0.3f, 0.3f),
-                SurfaceKind.Snow => (0.3f, 0.35f),   // MHK2 "snow" + MHK3 slow floor
+                SurfaceKind.Snow => (0.3f, 0.35f),
                 SurfaceKind.Ice => (0.35f, 0.5f),
                 SurfaceKind.Water => (0.3f, 0.3f),
                 _ => (1f, 1f),

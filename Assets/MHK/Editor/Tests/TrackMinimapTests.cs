@@ -24,7 +24,6 @@ namespace MHK.Tests
         [TestCase(true)]
         public void TransfersCutBothSidesOfTheLoopWithoutSplittingTheGrid(bool reverse)
         {
-            // One transfer contains a node. The other lies entirely on the closing edge.
             var nodes = new[] { Node(50, 0), Node(0, 0), Node(0, 60), Node(0, 160), Node(50, 160) };
             if (reverse) System.Array.Reverse(nodes, 1, nodes.Length - 1);
             path.SetNodes(nodes);

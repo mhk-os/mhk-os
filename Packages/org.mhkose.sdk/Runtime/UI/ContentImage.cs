@@ -3,10 +3,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// A content picture (portrait, kart icon, track preview, logo) drawn as the element's background. Its <c>image</c>
-    /// attribute is the UI Builder sample, overridden per template instance with <c>AttributeOverrides</c>.
-    /// </summary>
+    /// <summary>Shows a picture of a driver, kart, track or logo as the element's background.</summary>
     [UxmlElement]
     public partial class ContentImage : VisualElement
     {

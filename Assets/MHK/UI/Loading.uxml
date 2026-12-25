@@ -1,9 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Loading screen (LoadingScreen, a child of the GameRoot, shown by SceneFlow while scenes load). Sample: before a single race on Island, 62 % loaded.
-         Code fills the backdrop and the framed preview (the track picture), track, game and variant chips, the mode chips, the progress bar
-         (bar-fill width, percent), tip and the logo (generic variant), and scrolls the stripes (strip) in the bar. Code sets square-art on page for square
-         pictures (cropped past an MHK2-style black border, only mod tracks with square art get it because the bundled previews are 16:9) and menu-variant for the generic variant.
-         Preview class on page: preview-menu (generic variant while the menu loads: the flat menu gray and the logo instead of the race parts). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement name="page" class="loading-page">
         <ui:VisualElement name="backdrop" class="loading-backdrop anim" style="background-image: url(&quot;/Assets/MHK/UI/Samples/mhk2_island_preview.png&quot;);" />

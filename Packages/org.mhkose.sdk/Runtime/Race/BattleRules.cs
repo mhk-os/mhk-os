@@ -8,17 +8,14 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// Battle rules (MHK Thunder mode 3, Last Man Standing there): karts lose health only to powerups and stage hazards
-    /// (<see cref="KartReactions.ApplyHazard"/>), never by running into each other; karts at 0 health are eliminated, the
-    /// round ends when all humans are out or one kart is left. Online each racer's client decides its own health and
-    /// elimination (<see cref="OnlineItems"/>): other racers are eliminated when the server says so.
+    /// Rules of a battle. Karts without health are out, and the round ends when one kart is left or all humans are out.
+    /// Online each player's game decides when its own kart is out.
     /// </summary>
     public class BattleRules : MonoBehaviour, IComparer<Kart>
     {
         RaceManager race;
         float roundEndTimer = -1f;
 
-        /// <summary>Karts not eliminated yet.</summary>
         public int AliveCount
         {
             get
@@ -43,7 +40,6 @@ namespace MHK.Race
             for (var i = 0; i < karts.Count; i++)
             {
                 var k = karts[i];
-                // Remote racers and mirrored AI karts are out when the server says so (Eliminated).
                 if (k.Eliminated || k.Health >= 1 || k.IsRemote || OnlineItems.IsMirror(k)) continue;
                 Eliminate(k);
                 OnlineItems.SendEliminatedSelf(k);
@@ -64,21 +60,19 @@ namespace MHK.Race
         void Eliminate(Kart k)
         {
             k.Eliminate();
-            // Online an eliminated racer drives on as a ghost until the battle ends.
             if (race.IsOnline) k.IsGhost = true;
             k.Progress.ForceFinish(k.Progress.RaceClock);
             KartEliminated?.Invoke(k);
         }
 
-        /// <summary>Online: the server says <paramref name="k"/> is out (its client reported it, or the server decided).</summary>
+        /// <summary>Eliminates a kart because the server said so.</summary>
         public void EliminateShared(Kart k)
         {
             if (k != null && !k.Eliminated) Eliminate(k);
         }
 
         /// <summary>
-        /// Runs the elimination grace once the round is over. Returns true when it has elapsed and the survivors are
-        /// finished, so the race can end.
+        /// Counts down the pause after the round is over. Returns true once it has ended and the survivors have been finished.
         /// </summary>
         public bool TickRoundEnd(float dt)
         {
@@ -90,14 +84,13 @@ namespace MHK.Race
             return true;
         }
 
-        // Thunder 0x485f20: survivors finish one second after the round ends.
         void FinishRound()
         {
             foreach (var k in race.Karts)
                 if (!k.Eliminated) k.Progress.ForceFinish(k.Progress.RaceClock + 1f);
         }
 
-        /// <summary>Survivors first (most health first), then the eliminated in reverse order of elimination.</summary>
+        /// <summary>Survivors come first, by health. Behind them come the eliminated karts, the last one out first.</summary>
         public int Compare(Kart a, Kart b)
         {
             if (a.Eliminated != b.Eliminated) return a.Eliminated ? 1 : -1;

@@ -10,25 +10,22 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Replay controls (Replay.uxml), open while a time-trial replay runs: seekbar with lap marks, play and pause, playback
-    /// speeds, slow motion while held (its button or the fire key) and the camera view. They fade out without input.
-    /// </summary>
+    /// <summary>Controls shown while a time trial replay runs. They fade out without input.</summary>
     public class ReplayControls : RaceLayer
     {
-        [SerializeField, Tooltip("Playback speeds of the speed buttons, in their order (1 = real time).")]
+        [SerializeField, Tooltip("Speeds of the speed buttons in their order. 1 is real time.")]
         float[] speeds = { 0.25f, 0.5f, 1f, 2f, 4f };
-        [SerializeField, Tooltip("Index in speeds a replay starts with.")]
+        [SerializeField, Tooltip("Position in Speeds that a replay starts with. The first one is 0.")]
         int startSpeed = 2;
-        [SerializeField, Tooltip("Playback speed while slow motion is held (its button, or the fire key or button).")]
+        [SerializeField, Tooltip("Playback speed while the slow motion button or the fire key is held.")]
         [Range(0.05f, 1f)] float slowMotionSpeed = 0.25f;
         [SerializeField, Tooltip("Seconds without input before the controls fade out.")]
         [Min(0.5f)] float hideDelay = 3f;
-        [SerializeField, Tooltip("Replay seconds a full steering input moves per real second (seeking with keys or a gamepad).")]
+        [SerializeField, Tooltip("Seconds of the replay that full steering input moves per real second.")]
         [Min(0f)] float scrubRate = 10f;
-        [SerializeField, Tooltip("Steering input below this share does not seek.")]
+        [SerializeField, Tooltip("Steering input below this share does not move the replay.")]
         [Range(0f, 1f)] float scrubDeadZone = 0.3f;
-        [SerializeField, Tooltip("Text of a speed button ({0} = speed).")]
+        [SerializeField, Tooltip("Text of a speed button. {0} is the speed.")]
         string speedFormat = "{0}x";
         [SerializeField, Tooltip("Tooltip of the play button while the replay runs.")]
         string pauseTooltip = "Pause";
@@ -49,7 +46,7 @@ namespace MHK.UI
         bool playing, dragging, hovered, hidden, fireHeld, shownPlaying;
         float idle, pendingSeek, shownFraction;
 
-        /// <summary>Speed the replay runs at now: 0 while paused or dragging the seekbar, the slow motion speed while held.</summary>
+        /// <summary>0 while the replay is paused or the seekbar is dragged.</summary>
         public float EffectiveSpeed
         {
             get
@@ -83,7 +80,7 @@ namespace MHK.UI
             Race.PlaybackSpeed = EffectiveSpeed;
         }
 
-        /// <summary>Touch controls were switched mid-replay (the pause menu's options): the touch sizing follows without a rebind.</summary>
+        /// <summary>Applies the touch layout after the setting changed during the replay.</summary>
         public void RefreshTouchMode()
         {
             if (IsBound) root.EnableInClassList("touch", Settings.TouchControlsActive);
@@ -200,7 +197,6 @@ namespace MHK.UI
             if (slowPointers.Count == 0) slow.RemoveFromClassList("pressed");
         }
 
-        // Total time and a mark at the end of each lap (the last one is the finish line, the recording runs on after it).
         void BindRecording(TimeTrialRun tt)
         {
             var length = tt.ReplayLength;
@@ -237,7 +233,6 @@ namespace MHK.UI
             TickHide(dt);
         }
 
-        // The viewer's own keys: fire held is slow motion, steering seeks.
         void PollViewer(TimeTrialRun tt, float dt)
         {
             var viewer = Race.ChaseCamera != null ? Race.ChaseCamera.Viewer : null;
@@ -293,7 +288,6 @@ namespace MHK.UI
 
         void Wake() => idle = 0f;
 
-        // Faded out the bar takes no pointer input, so a tap that brings it back presses nothing.
         void SetHidden(bool value)
         {
             if (value == hidden) return;
