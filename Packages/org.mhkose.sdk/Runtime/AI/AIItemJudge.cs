@@ -6,10 +6,7 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Aimed item use of a computer driver: whether firing the held item now pays off, by what the item does. Ranged
-    /// items fire only at a kart in their line of fire and ask the driving to line one up otherwise.
-    /// </summary>
+    /// <summary>Judges whether a computer driver's item would pay off right now.</summary>
     internal sealed class AIItemJudge
     {
         const float HomingFireAnywayTime = 12f, HomingShotMinRange = 30f, HomingShotReachShare = 1.5f;
@@ -23,13 +20,8 @@ namespace MHK.AI
         const float LeaderHoldTime = 30f, BoostHoldTime = 20f, BoostThreatDistance = 25f;
         const float RamRange = 20f, RamHalfWidth = 6f, ShieldRadius = 15f, ShieldHoldTime = 15f;
         const float MinDigCheck = 5f, DigCheckShare = 0.5f, DigSampleStep = 2f;
-        // Dig: an opponent is gone for while the head catches it within this share of the dig, from DigMinGap ahead, and
-        // lies within DigSwingSlope (lateral m per m caught up) of the kart's own spot across the road.
         const float DigChaseShare = 0.85f, DigMinGap = 3f, DigSwingSlope = 0.3f, MinDigClosing = 1f, MinRoadWidth = 1f;
-        // Dig without a kart to launch: the bends over this share of it turn no more than DigTurnShare of the dig's
-        // turn rate allows at its speed (checked over DigBendWindow), or it would plough into the outer wall and pop out.
         const float DigFollowShare = 0.7f, DigBendWindow = 10f, DigTurnShare = 0.85f;
-        // Dig: waits this long for a kart to launch before it digs as a shortcut; after DigFallbackTime only gaps stop it.
         const float DigTargetWait = 8f, DigFallbackTime = 25f;
 
         readonly DifficultySettings difficulty;
@@ -47,7 +39,6 @@ namespace MHK.AI
 
         public void ClearAim() => aimTarget = null;
 
-        /// <summary>Tells the driving whether and where to line the kart up for a shot.</summary>
         public void PublishAim()
         {
             board.aimRequested = aimTarget != null;
@@ -55,7 +46,7 @@ namespace MHK.AI
             board.aimTarget = aimTarget;
         }
 
-        /// <summary>Firing <paramref name="item"/> now pays off. May ask the driving to line up a shot.</summary>
+        /// <summary>May also ask the driving to line up a shot.</summary>
         public bool WorthFiring(Kart kart, AIItemProfile item, float heldTime, float steer) => item.Kind switch
         {
             AIItemKind.HomingMissile => HomingMissileWorth(kart, heldTime),
@@ -68,7 +59,6 @@ namespace MHK.AI
                 ? AIKartQueries.CountAhead(kart, item.Reach * MeleeReachShare, item.Reach * Mathf.Tan(item.ConeAngle * 0.5f * Mathf.Deg2Rad)) > 0
                 : AIKartQueries.CountAround(kart, item.Reach * MeleeReachShare) > 0,
             AIItemKind.Targeted => TargetedWorth(kart, item),
-            // Dropped behind after a look back. Throwable traps also go in front of a kart ahead.
             AIItemKind.Trap => item.ForwardThrowRange > 0f && ThrowLandsBeforeKart(kart, item),
             AIItemKind.Self => SelfWorth(kart, item, heldTime, steer),
             AIItemKind.Dig => DigWorth(kart, item, heldTime),
@@ -81,7 +71,6 @@ namespace MHK.AI
         static bool LeaderChaserWorth(Kart kart, float heldTime)
         {
             var leader = PowerupTargeting.RaceLeader();
-            // Never deliberately fire an item that hunts ourselves. Routes make direct line of sight irrelevant.
             return leader != null && leader != kart
                 && (heldTime > HomingFireAnywayTime || !leader.Effects.IsProtected);
         }
@@ -104,7 +93,6 @@ namespace MHK.AI
             if (lined != null && (!los || AIKartQueries.LineOfSight(kart, lined))) return true;
             if (candidate == null || (los && !AIKartQueries.LineOfSight(kart, candidate))) return false;
             RequestLineUp(kart, candidate);
-            // Held for long without a clean shot: fire at it anyway (the originals fire blind).
             return heldTime > ShotFallbackTime && candidateAlong < AimTargetAfterFallback;
         }
 
@@ -146,13 +134,13 @@ namespace MHK.AI
             aimLane = AIKartQueries.RoadLaneOf(candidate);
         }
 
+        /// <summary>Must match the direction StraightProjectile.AimDirection gives the shot.</summary>
         static Vector3 ShotDirection(Kart kart, AIItemProfile item, out float climb)
         {
             var dir = kart.transform.forward;
             if (item.AlongTrack)
             {
                 var tangent = kart.Progress.LineTangent(ShotTangentSmoothing);
-                // Shots fly along the followed line the way the kart faces (StraightProjectile.AimDirection).
                 if (tangent.sqrMagnitude > MinShotTangentSqr) dir = Vector3.Dot(tangent, kart.transform.forward) < 0f ? -tangent : tangent;
             }
             var flat = Mathf.Sqrt(dir.x * dir.x + dir.z * dir.z);
@@ -171,8 +159,6 @@ namespace MHK.AI
             return distance / speed;
         }
 
-        // The puddle stays: an unprotected kart ahead (in the kart's direction along the track) must still be short of it
-        // when it lands, and drive into it.
         static bool LobWillLand(Kart kart, AIItemProfile item, int direction)
         {
             var path = AIKartQueries.MainPath();
@@ -194,8 +180,6 @@ namespace MHK.AI
             return false;
         }
 
-        // A thrown trap lands just in front of a kart ahead. A thrown charge goes off on contact or landing, so any kart in
-        // the line of throw up to the landing spot counts, within its blast radius.
         static bool ThrowLandsBeforeKart(Kart kart, AIItemProfile item)
         {
             var tf = kart.transform;
@@ -239,15 +223,12 @@ namespace MHK.AI
         bool ProtectionWorth(Kart kart, AIItemProfile item, bool leading, float heldTime, float steer)
         {
             if (kart.Effects.IsProtected) return false;
-            // Kept for the homing missile (used when it is imminent), which always goes for the leader.
             if (difficulty.aiDefendMissile && (missile.Incoming != null || (leading && heldTime < LeaderHoldTime))) return false;
             if (item.Rams) return AIKartQueries.CountAhead(kart, RamRange, RamHalfWidth) > 0;
             if (item.Boosts) return AIKartQueries.OnStraight(kart, steer, board.direction);
             return AIKartQueries.CountAround(kart, ShieldRadius) > 0 || heldTime > ShieldHoldTime;
         }
 
-        // Under an opponent the mound launches (on a stretch it can follow up to there), else as a shortcut where the
-        // track ahead is gentle enough to tunnel through.
         bool DigWorth(Kart kart, AIItemProfile item, float heldTime)
         {
             if (!DigClear(kart, item, board.direction)) return false;
@@ -259,10 +240,8 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// Nearest unprotected opponent ahead (in <paramref name="direction"/> along the main line) that the head of a dig
-        /// at <paramref name="digSpeed"/> catches within <paramref name="reach"/> metres and can swing over to on the way:
-        /// the mound launches karts it passes under. <paramref name="caught"/>: metres the head digs until it gets there.
-        /// Null for none (also off the main line).
+        /// Nearest opponent the dig can reach and launch, or null. <paramref name="caught"/> is how many metres the
+        /// head digs to get there.
         /// </summary>
         public static Kart DigTarget(Kart kart, float reach, float digSpeed, int direction, out float caught)
         {
@@ -294,8 +273,6 @@ namespace MHK.AI
             return best;
         }
 
-        // The main line's bends over the first <length> metres (in <direction>), and the kart's heading onto it, turn no
-        // more within DigBendWindow than the dig at <speed> can. True off the main line (no line to judge by).
         static bool DigFollows(Kart kart, AIItemProfile item, float speed, float length, int direction)
         {
             var path = AIKartQueries.MainPath();
@@ -312,7 +289,7 @@ namespace MHK.AI
             return true;
         }
 
-        /// <summary>The kart is grounded and the first part of the dig ahead (in <paramref name="direction"/> along the track) crosses no gap.</summary>
+        /// <summary>False in the air or when a gap lies on the first part of the dig.</summary>
         public static bool DigClear(Kart kart, AIItemProfile item, int direction)
         {
             if (!kart.Physics.IsGrounded) return false;

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>One track import: its track.json, target folder, model library and the models loaded so far.</summary>
+    /// <summary>Data that the steps of one track import share.</summary>
     public sealed class TrackImportContext
     {
         readonly Dictionary<(string file, GlbLightingStyle style), GlbModel> models = new();
@@ -16,7 +16,7 @@ namespace MHK.Editor.Modding.Import
         public string Dir { get; }
         public string Id { get; }
         public string ShortName { get; }
-        /// <summary>Pack id + short name: the scene, definition and library file name.</summary>
+        /// <summary>File name of the scene, which its definition and library also use.</summary>
         public string BaseName { get; }
         public string Folder { get; }
         public float Scale { get; }
@@ -39,7 +39,7 @@ namespace MHK.Editor.Modding.Import
             Library = ModelLibraryWriter.Open($"{Folder}/{BaseName}_models.asset");
         }
 
-        /// <summary>The model <paramref name="file"/> (relative to the track folder), imported once per style. Null when missing.</summary>
+        /// <summary>Loads each model once per lighting style. Null when the file is missing.</summary>
         public GlbModel Model(string file, GlbLightingStyle style)
         {
             if (string.IsNullOrEmpty(file)) return null;
@@ -66,7 +66,7 @@ namespace MHK.Editor.Modding.Import
             return m;
         }
 
-        /// <summary>A fresh active copy of <paramref name="m"/>'s hierarchy sharing its assets.</summary>
+        /// <summary>The copy shares its meshes and materials with the model.</summary>
         public GameObject Instance(GlbModel m, Transform parent, string name)
         {
             var go = Object.Instantiate(m.root, parent, false);
@@ -75,7 +75,7 @@ namespace MHK.Editor.Modding.Import
             return go;
         }
 
-        /// <summary>Destroys the loaded model hierarchies (they must not be saved with the scene).</summary>
+        /// <summary>Call this before the scene is saved, or the loaded models end up in it.</summary>
         public void DestroyModels()
         {
             foreach (var go in scratch)

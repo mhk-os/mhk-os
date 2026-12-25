@@ -3,11 +3,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Race HUD item loading timer: a Painter2D pie over the grayed item icon while a battle item loads. The loaded part
-    /// grows clockwise from 12 o'clock over a faint disc. <see cref="SetProgress"/> only repaints when the shown slice
-    /// changes by a whole step.
-    /// </summary>
+    /// <summary>Pie timer over the item icon while a battle item loads.</summary>
     [UxmlElement]
     public partial class HudItemLoading : VisualElement
     {
@@ -35,7 +31,7 @@ namespace MHK.UI
             MarkDirtyRepaint();
         }
 
-        /// <summary>Shown loading progress (0 to 1), set through <see cref="SetProgress"/>.</summary>
+        /// <summary>From 0 to 1.</summary>
         [UxmlAttribute]
         public float Progress
         {
@@ -43,7 +39,6 @@ namespace MHK.UI
             set => SetProgress(value);
         }
 
-        /// <summary>Shows <paramref name="fraction"/> (0 to 1) loaded, no-op while the slice stays on the same step.</summary>
         public void SetProgress(float fraction)
         {
             var step = Mathf.RoundToInt(Mathf.Clamp01(fraction) * Steps);

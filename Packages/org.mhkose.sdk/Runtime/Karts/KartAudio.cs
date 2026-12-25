@@ -7,12 +7,7 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Kart sounds following the MHK2 Car update rules. The engine pitch follows the rpm, loops play while the kart skids
-    /// or drives on loose ground, and one-shots mark crashes and landings. Wind rushes past a kart in another one's
-    /// slipstream (<see cref="KartSlipstream"/>). Respawns and falls sound like the kart's game, squashes like the
-    /// driver's. The horn plays a voice line of the character.
-    /// </summary>
+    /// <summary>Plays the sounds of a kart, such as engine, skids, crashes, respawns and horn.</summary>
     [RequireComponent(typeof(Kart))]
     public class KartAudio : MonoBehaviour
     {
@@ -22,57 +17,57 @@ namespace MHK.Karts
         [SerializeField] private AudioClip crashSound;
         [SerializeField] private AudioClip scratchSound;
         [SerializeField] private AudioClip landSound;
-        [Tooltip("Wind loop of a kart that follows in another one's slipstream.")]
+        [Tooltip("Wind heard while the kart follows in another kart's slipstream.")]
         [SerializeField] private AudioClip slipstreamLoop;
-        [Tooltip("Whoosh of the burst a full slipstream gives.")]
+        [Tooltip("Sound of the burst at the end of a full slipstream.")]
         [SerializeField] private AudioClip slipstreamBurst;
-        [Tooltip("Played when the kart is put back on the track. Empty = the respawn sound of the kart's game, then the driver's (ContentPack.respawnSound).")]
+        [Tooltip("Played when the kart is put back on the track. Leave empty to use the sound of the kart's or driver's game.")]
         [SerializeField] private AudioClip respawnSound;
-        [Tooltip("Played when a fall effect starts, in place of its own sound. Empty = the fall sound of the kart's game, then the driver's (ContentPack.fallSound).")]
+        [Tooltip("Played when the kart falls. Leave empty to use the sound of the kart's or driver's game.")]
         [SerializeField] private AudioClip fallSound;
-        [Tooltip("Played when a squashing effect starts, in place of its own sound. Empty = the squash sound of the driver's game, then the kart's (ContentPack.squashSound).")]
+        [Tooltip("Played when the kart is squashed. Leave empty to use the sound of the driver's or kart's game.")]
         [SerializeField] private AudioClip squashSound;
-        [Tooltip("Engine loop volume at full throttle.")]
+        [Tooltip("Engine volume at full throttle.")]
         [SerializeField] private float engineVolume = 0.5f;
-        [Tooltip("Skid loop volume at full skid intensity.")]
+        [Tooltip("Skid volume at full strength.")]
         [SerializeField] private float skidVolume = 0.5f;
-        [Tooltip("Surface loop volume at full speed (× the surface's own sound volume).")]
+        [Tooltip("Volume of the ground sound at full speed. The surface's own volume is applied on top.")]
         [SerializeField] private float surfaceVolume = 1f;
-        [Tooltip("Slipstream wind volume during the burst.")]
+        [Tooltip("Wind volume during the slipstream burst.")]
         [SerializeField] private float slipstreamVolume = 0.8f;
-        [Tooltip("Slipstream wind pitch, from the first breath of the charge (x) to the burst (y).")]
+        [Tooltip("Pitch of the wind at the start of the slipstream and during the burst.")]
         [SerializeField] private Vector2 slipstreamPitch = new(0.8f, 1.25f);
-        [Tooltip("How fast the slipstream wind swells and dies down (1/s).")]
+        [Tooltip("How quickly the wind gets louder and quieter. Higher values are faster.")]
         [SerializeField] private float slipstreamFadeRate = 3f;
-        [Tooltip("Slipstream wind: silent beyond this distance (m).")]
+        [Tooltip("Distance in metres at which the wind is silent.")]
         [SerializeField] private float slipstreamMaxDistance = 20f;
-        [Tooltip("Speed (original m/s) at which the surface loop reaches full volume (MHK2: 30).")]
+        [Tooltip("Speed in metres per second at which the ground sound reaches full volume, before the speed scale of the engine class.")]
         [SerializeField] private float surfaceFullSpeed = 30f;
-        [Tooltip("Engine loop: full volume within this distance (m).")]
+        [Tooltip("Distance in metres up to which the engine plays at full volume.")]
         [SerializeField] private float engineMinDistance = 3f;
-        [Tooltip("Engine loop: silent beyond this distance (m).")]
+        [Tooltip("Distance in metres at which the engine is silent.")]
         [SerializeField] private float engineMaxDistance = 60f;
-        [Tooltip("Skid and surface loops: silent beyond this distance (m).")]
+        [Tooltip("Distance in metres at which skid and ground sounds are silent.")]
         [SerializeField] private float loopMaxDistance = 40f;
-        [Tooltip("Contacts whose normal points up more than this are landings, not crashes (normal y).")]
+        [Tooltip("How much a contact has to face up to count as a landing. 1 is flat ground and 0 is a vertical wall.")]
         [SerializeField] private float landingNormalY = 0.7f;
-        [Tooltip("Engine pitch peaks at the profile's change-up rpm × this.")]
+        [Tooltip("Engine speed at which the pitch peaks, as a multiple of the kart's Change Up Rpm.")]
         [SerializeField] private float pitchRpmHeadroom = 1.3f;
-        [Tooltip("Rpm of the pitch peak for karts without a physics profile.")]
+        [Tooltip("Engine speed in rpm at which the pitch peaks for karts without a physics profile.")]
         [SerializeField] private float fallbackPitchRpm = 5000f;
         [Tooltip("Pitch added at full throttle.")]
         [SerializeField] private float throttlePitch = 0.1f;
-        [Tooltip("How fast the pitch follows the rpm (1/s).")]
+        [Tooltip("How quickly the pitch follows the engine speed. Higher values are faster.")]
         [SerializeField] private float pitchFollowRate = 8f;
-        [Tooltip("Share of the engine volume at zero throttle.")]
+        [Tooltip("Share of the engine volume heard without throttle.")]
         [SerializeField] private float engineIdleVolumeShare = 0.6f;
         [Tooltip("Share of the engine volume added at full throttle.")]
         [SerializeField] private float engineThrottleVolumeShare = 0.4f;
         [Tooltip("Volume of the landing sound.")]
         [SerializeField] private float landVolume = 0.7f;
-        [Tooltip("Seconds between two horn voice lines.")]
+        [Tooltip("Seconds between two horn sounds.")]
         [SerializeField] private float hornCooldownSeconds = 1.2f;
-        [Tooltip("Loops stop below this intensity.")]
+        [Tooltip("Loops stop below this strength.")]
         [SerializeField] private float loopMinIntensity = 0.05f;
 
         const float LoopMinDistance = 1f;
@@ -109,8 +104,6 @@ namespace MHK.Karts
         {
             var packs = GameRoot.Instance.Content.Packs;
             var characterOwner = kart.Character != null ? kart.Character.OwnerPack : null;
-            // The kart's own game sets its sounds, so a Thunder kart sounds like Thunder on any track. A driver racing
-            // without a kart (a TINcan robot on the No kart) is its own vehicle, and the character's game stands in for the kart's.
             var kartOwner = kart.KartDef != null && !kart.KartDef.IsNoKart ? kart.KartDef.OwnerPack : characterOwner;
             defaultEngineLoop = Fallback(defaultEngineLoop, packs, p => p.engineLoop, kartOwner);
             skidLoop = Fallback(skidLoop, packs, p => p.skidLoop, kartOwner);
@@ -118,8 +111,6 @@ namespace MHK.Karts
             crashSound = Fallback(crashSound, packs, p => p.crashSound, kartOwner);
             scratchSound = Fallback(scratchSound, packs, p => p.scratchSound, kartOwner);
             landSound = Fallback(landSound, packs, p => p.landSound, kartOwner);
-            // Respawns and falls are the kart's too, so a driver on an MHK Extra kart respawns with the MHK Extra sound.
-            // A squash flattens the driver, so there the character's game comes first.
             respawnSound = GameFallback(respawnSound, packs, p => p.respawnSound, kartOwner, characterOwner);
             fallSound = GameFallback(fallSound, packs, p => p.fallSound, kartOwner, characterOwner);
             squashSound = GameFallback(squashSound, packs, p => p.squashSound, characterOwner, kartOwner);
@@ -128,7 +119,6 @@ namespace MHK.Karts
         static AudioClip Fallback(AudioClip own, IReadOnlyList<ContentPack> packs, Func<ContentPack, AudioClip> pick, ContentPack owner) =>
             own != null ? own : ContentPack.Find(packs, pick, owner);
 
-        // The clip of the first game that has one, else the default of the loaded packs (ContentPack.Find).
         static AudioClip GameFallback(AudioClip own, IReadOnlyList<ContentPack> packs, Func<ContentPack, AudioClip> pick,
             ContentPack first, ContentPack second)
         {
@@ -154,10 +144,7 @@ namespace MHK.Karts
 
         void OnRespawned(Kart k) => AudioManager.PlaySfx(respawnSound, transform);
 
-        /// <summary>
-        /// Plays the fall sound of the kart's game on the kart (a fall effect started, <see cref="StatusEffectDefinition.IsFall"/>).
-        /// False when there is none, then the effect plays its own sound.
-        /// </summary>
+        /// <summary>Returns false when no game has a fall sound. The effect then plays its own.</summary>
         public bool PlayFall()
         {
             if (fallSound == null) return false;
@@ -165,12 +152,7 @@ namespace MHK.Karts
             return true;
         }
 
-        /// <summary>
-        /// Every squash of this kart (<see cref="StatusEffectDefinition.Squashes"/>: crushers, stompers, trains, weights,
-        /// hammers) sounds through here. It plays the squash sound of the driver's game, or the effect's own sound when
-        /// the effect keeps it (<see cref="StatusEffectDefinition.ownSquashSound"/>, the MHK Extra wooden hammer). Returns
-        /// the clip that played, or null when there is none and the effect is silent.
-        /// </summary>
+        /// <summary>Returns the clip that was played, or null without one.</summary>
         public AudioClip PlaySquash(StatusEffectDefinition def)
         {
             var clip = def.ownSquashSound || squashSound == null ? def.applySound : squashSound;
@@ -186,7 +168,7 @@ namespace MHK.Karts
             AudioManager.PlaySfx(impact.IsScratch && scratchSound != null ? scratchSound : crashSound, impact.contact.point);
         }
 
-        /// <summary>Plays one of the character's voice samples, following the kart (no-op when the character has none).</summary>
+        /// <summary>Does nothing when the character has no such voice line.</summary>
         public void Voice(CharacterVoice voice)
         {
             if (kart.Character == null) return;
@@ -194,14 +176,12 @@ namespace MHK.Karts
             if (clip != null) AudioManager.PlaySfx(clip, transform);
         }
 
-        /// <summary>Plays the character's win or lose voice line.</summary>
         public void PlayWin(bool won) => Voice(won ? CharacterVoice.Win : CharacterVoice.Lose);
 
         void Update()
         {
             var phys = kart.Physics;
             var dt = Time.deltaTime;
-            // Own levels only: the effects setting and mix gain apply through AudioListener.volume (AudioManager).
             if (engine.clip != null) UpdateEngine(phys, dt);
             UpdateGroundLoops(phys);
             wind = Mathf.MoveTowards(wind, kart.Slipstream.WindStrength, slipstreamFadeRate * dt);
@@ -232,7 +212,6 @@ namespace MHK.Karts
 
         void UpdateGroundLoops(KartPhysics phys)
         {
-            // Skid loop at the skid intensity (marks rule), surface loop on the ground under the kart, louder with speed.
             var grounded = phys.IsGrounded && fx != null;
             UpdateLoop(skid, skidLoop, grounded ? fx.SkidIntensity : 0f, skidVolume);
             var surface = grounded ? fx.SoundSurface : null;

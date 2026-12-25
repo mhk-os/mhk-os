@@ -9,141 +9,130 @@ using UnityEngine.Rendering;
 namespace MHK.Effects
 {
     /// <summary>
-    /// Snow, rain or blown sand around the race camera: one GPU-animated quad mesh in a camera-following box (optionally
-    /// part of it in a smaller, denser box close to the camera), hidden under roofs by a top-down cover map rendered once at
-    /// start, and optionally drop splashes landing on the topmost surfaces of that map. The particles take the scene light,
-    /// a share of the point and spot lights (headlight beams; not on the Low graphics tier) and the lightning flash (see the
-    /// MHK/Weather shader). Lower render-resolution tiers draw a share of the particles and splashes (qualityScale). The High
-    /// graphics tier adds the extras of its header (rain): streaks stretched by their speed relative to the camera, per-drop
-    /// brightness and backlight, soft far rain sheets made of the first particles, richer splashes and ground mist made of
-    /// the first splashes. Both are checked every frame, so a graphics change in the pause menu applies at once. Optional
-    /// gusts vary the wind over time. One effect per object: a second particle kind (a sandstorm's dust puffs) goes on a
-    /// child.
+    /// Fills the air around the race camera with snow, rain or sand. Use one per object and put a second kind of
+    /// particle on a child.
     /// </summary>
     [DisallowMultipleComponent]
-    [DefaultExecutionOrder(1000)] // after the camera has moved (ChaseCamera.LateUpdate)
+    [DefaultExecutionOrder(1000)]
+    [AddComponentMenu("MHK/Effects/Weather Effect")]
     public class WeatherEffect : MonoBehaviour
     {
-        /// <summary>Most particles (or splashes) one effect can have (16-bit indices: four vertices each).</summary>
+        /// <summary>Limit set by the 16-bit index buffer.</summary>
         public const int MaxParticles = 16000;
 
-        [Tooltip("Camera the weather volume follows (culling bounds, camera motion), empty = the main camera (the race camera). No camera: hidden.")]
+        [Tooltip("Camera the weather follows. Leave empty for the race camera.")]
         [SerializeField] Camera targetCamera;
-        [Tooltip("Material with the MHK/Weather shader (particle texture, scene-light share).")]
+        [Tooltip("Material with the MHK/Weather shader.")]
         [SerializeField] Material material;
 
         [Header("Volume")]
-        [Tooltip("Particles in the volume at full quality, one quad each (the density: area and count together).")]
+        [Tooltip("Number of particles at full quality.")]
         [Range(1, MaxParticles)] [SerializeField] int count = 1500;
-        [Tooltip("Size of the box around the camera holding the particles (m). Larger = visible further, sparser for the same count.")]
+        [Tooltip("Size in metres of the box around the camera that holds the particles. A larger box needs more particles to look as dense.")]
         [SerializeField] Vector3 area = new(30f, 16f, 30f);
-        [Tooltip("Box centre relative to the camera (m): x right, y up, z forward along the camera's heading.")]
+        [Tooltip("Centre of the box relative to the camera, in metres to the right, up and forward.")]
         [SerializeField] Vector3 center = new(0f, 3f, 8f);
-        [Tooltip("Border of the box in which particles fade in and out, as a fraction of its half size.")]
+        [Tooltip("Part of the box in which particles fade towards its edge, as a share of its half size.")]
         [Range(0.05f, 1f)] [SerializeField] float edgeFade = 0.35f;
-        [Tooltip("Particles nearer to the camera than about this (m) fade out, so none blot the view.")]
+        [Tooltip("Particles closer to the camera than this many metres fade out.")]
         [Min(0.01f)] [SerializeField] float nearFade = 1f;
-        [Tooltip("Share of the particles in a smaller box close to the camera (the volume and its centre offset divided by " +
-                 "nearDivisor), so the weather is densest where it is seen best. 0 = one evenly filled box.")]
+        [Tooltip("Share of the particles placed in a smaller box close to the camera. 0 spreads all of them evenly.")]
         [Range(0f, 1f)] [SerializeField] float nearShare;
-        [Tooltip("The near box is the volume divided by this along each axis (a whole number keeps the motion seamless).")]
+        [Tooltip("How many times smaller the box close to the camera is.")]
         [Range(1, 8)] [SerializeField] int nearDivisor = 2;
 
         [Header("Motion")]
-        [Tooltip("Falling speed (m/s).")]
+        [Tooltip("Falling speed in metres per second.")]
         [SerializeField] float fallSpeed = 1.2f;
-        [Tooltip("Per-particle speed spread: speeds range over fallSpeed (and wind) × (1 ± this).")]
+        [Tooltip("How much the speed differs between particles, as a share of the speed.")]
         [Range(0f, 0.9f)] [SerializeField] float speedVariation = 0.3f;
-        [Tooltip("Wind (m/s, world axes) added to the fall, scaled with each particle's speed.")]
+        [Tooltip("Wind along the world axes in metres per second.")]
         [SerializeField] Vector3 wind = new(0.4f, 0f, 0.2f);
-        [Tooltip("Drift: radius (m) of each particle's small circling motion (snow), 0 = straight fall.")]
+        [Tooltip("Radius in metres of the small circles a particle drifts in. 0 makes it fall straight.")]
         [Min(0f)] [SerializeField] float swayAmplitude = 0.25f;
-        [Tooltip("Drift circles per second (each particle 0.75 to 1.25 × this).")]
+        [Tooltip("Drift circles per second.")]
         [Min(0f)] [SerializeField] float swayFrequency = 0.5f;
-        [Tooltip("Gusts: the wind's strength varies by up to ± this share over time and its direction swings with it, 0 = steady wind.")]
+        [Tooltip("How much gusts change the strength and direction of the wind. 0 keeps the wind steady.")]
         [Range(0f, 1f)] [SerializeField] float gust;
-        [Tooltip("Typical length of a gust (s).")]
+        [Tooltip("Typical length of a gust in seconds.")]
         [Min(0.5f)] [SerializeField] float gustPeriod = 3f;
 
         [Header("Look")]
-        [Tooltip("Colour and opacity (multiplies the material's texture).")]
+        [Tooltip("Colour and opacity. It multiplies the material's texture.")]
         [SerializeField] Color color = new(1f, 1f, 1f, 0.85f);
-        [Tooltip("Quad width and length (m). Length above width = a streak along the motion (rain), else a camera-facing flake.")]
+        [Tooltip("Width and length of a particle in metres. A particle longer than it is wide becomes a streak along its path.")]
         [SerializeField] Vector2 size = new(0.06f, 0.06f);
-        [Tooltip("Per-particle size spread: size × (1 ± this).")]
+        [Tooltip("How much the size differs between particles, as a share of the size.")]
         [Range(0f, 0.9f)] [SerializeField] float sizeVariation = 0.3f;
-        [Tooltip("Streaks only: share of the camera's own motion in the streak direction (rain slants towards a moving camera).")]
+        [Tooltip("How much streaks slant towards a moving camera. 0 ignores the movement of the camera.")]
         [Range(0f, 1f)] [SerializeField] float cameraMotionStretch = 0.3f;
 
-        [Header("Splashes (land on the cover's topmost surfaces: need cover)")]
-        [Tooltip("Drop splashes on the ground around the camera at full quality, 0 = none (snow).")]
+        [Header("Splashes")]
+        [Tooltip("Number of splashes on the ground around the camera at full quality. 0 turns them off. Splashes need cover.")]
         [Range(0, MaxParticles)] [SerializeField] int splashCount;
-        [Tooltip("Side of the square around the camera the splashes land in (m).")]
+        [Tooltip("Side length in metres of the square around the camera in which splashes land.")]
         [Min(1f)] [SerializeField] float splashArea = 24f;
-        [Tooltip("Centre of that square ahead of the camera along its heading (m).")]
+        [Tooltip("Distance in metres from the camera forward to the centre of that square.")]
         [SerializeField] float splashAhead = 6f;
-        [Tooltip("Life of one splash (s); each splash lands somewhere else the next time.")]
+        [Tooltip("Seconds one splash lasts.")]
         [Min(0.05f)] [SerializeField] float splashLifetime = 0.35f;
-        [Tooltip("Splash quad width and height (m), varied by sizeVariation.")]
+        [Tooltip("Width and height of a splash in metres.")]
         [SerializeField] Vector2 splashSize = new(0.4f, 0.25f);
-        [Tooltip("Splash opacity relative to the colour's.")]
+        [Tooltip("Opacity of the splashes, multiplied by the alpha of Color.")]
         [Range(0f, 2f)] [SerializeField] float splashOpacity = 1f;
 
-        [Header("High graphics tier (all off at 0)")]
-        [Tooltip("Streaks: longest length (multiple of size.y) from the speed across the view relative to the camera (motion " +
-                 "blur: they lengthen and thin out driving fast, shorten seen along their fall). 0 = fixed length.")]
+        [Header("High graphics preset")]
+        [Tooltip("Longest streak at high speed, as a multiple of its length. 0 keeps the length fixed.")]
         [Range(0f, 4f)] [SerializeField] float highStretch;
-        [Tooltip("Streaks: share of the camera's own motion in the streak direction on this tier instead of cameraMotionStretch, 0 = cameraMotionStretch.")]
+        [Tooltip("Replaces Camera Motion Stretch on the High graphics preset. 0 keeps using that value.")]
         [Range(0f, 1f)] [SerializeField] float highCameraMotionStretch;
-        [Tooltip("Per-particle brightness and opacity spread: × (1 ± this).")]
+        [Tooltip("How much brightness and opacity differ between particles.")]
         [Range(0f, 1f)] [SerializeField] float highBrightnessVariation;
-        [Tooltip("Particles seen against the sun light up by this share of its colour (drops refracting it), and with the lightning flash.")]
+        [Tooltip("How much particles light up when seen against the sun or during lightning.")]
         [Range(0f, 2f)] [SerializeField] float highBacklight;
-        [Tooltip("Splashes add a second ring and a rebound jet with a droplet breaking off.")]
+        [Tooltip("Adds a second ring and a jet of water to the splashes.")]
         [SerializeField] bool highSplashes;
-        [Tooltip("Of the drawn particles, the first this many are soft rain sheets in the distance (volume behind the streaks), 0 = none.")]
+        [Tooltip("Number of particles used as soft sheets of rain in the distance. 0 turns them off.")]
         [Range(0, 1024)] [SerializeField] int sheetCount;
-        [Tooltip("The sheets' box is the volume times this along x and z (a power of two, up to 8).")]
+        [Tooltip("How many times wider the box of the sheets is than Area. Use 2, 4 or 8.")]
         [Range(2, 8)] [SerializeField] int sheetScale = 4;
-        [Tooltip("Sheets fade in from this distance (m) to twice it.")]
+        [Tooltip("Distance in metres at which sheets start to fade in. They are fully visible at twice the distance.")]
         [Min(1f)] [SerializeField] float sheetNear = 10f;
-        [Tooltip("Sheet width and height (m), varied by sizeVariation. They stand on the cover's topmost surfaces.")]
+        [Tooltip("Width and height of a sheet in metres.")]
         [SerializeField] Vector2 sheetSize = new(9f, 12f);
-        [Tooltip("Sheet opacity relative to the colour's.")]
+        [Tooltip("Opacity of the sheets, multiplied by the alpha of Color.")]
         [Range(0f, 2f)] [SerializeField] float sheetOpacity = 0.4f;
-        [Tooltip("Of the drawn splashes, the first this many are low ground mist drifting with the wind, 0 = none.")]
+        [Tooltip("Number of splashes used as low mist on the ground. 0 turns the mist off.")]
         [Range(0, 1024)] [SerializeField] int mistCount;
-        [Tooltip("Life of one mist patch (s), rounded to a power of two of splashLifetime.")]
+        [Tooltip("Seconds a patch of mist lasts, approximately.")]
         [Min(0.1f)] [SerializeField] float mistLifetime = 5f;
-        [Tooltip("Side of the square around the camera the mist stands in (m), centred like the splashes'.")]
+        [Tooltip("Side length in metres of the square around the camera that holds the mist.")]
         [Min(1f)] [SerializeField] float mistArea = 30f;
-        [Tooltip("Mist patch width and height (m), varied by sizeVariation.")]
+        [Tooltip("Width and height of a patch of mist in metres.")]
         [SerializeField] Vector2 mistSize = new(5f, 1.4f);
-        [Tooltip("Mist opacity at its densest (does not multiply the colour's).")]
+        [Tooltip("Opacity of the mist at its densest.")]
         [Range(0f, 1f)] [SerializeField] float mistOpacity = 0.1f;
 
-        [Header("Cover (roofs, tunnels)")]
-        [Tooltip("Objects whose topmost opaque surfaces stop the particles. Empty and no coverTrackVisual = no cover: it falls everywhere.")]
+        [Header("Cover")]
+        [Tooltip("Objects that keep the weather out, such as roofs and tunnels. The weather falls everywhere when this is empty and Cover Track Visual is off.")]
         [SerializeField] Transform[] cover;
-        [Tooltip("Also stop the particles under the loaded track's Visual group (TrackRuntime.Current), which an overlay scene " +
-                 "cannot reference.")]
+        [Tooltip("Also uses everything in the track's Visual group as cover. Useful in an overlay scene, which cannot reference the track.")]
         [SerializeField] bool coverTrackVisual;
-        [Tooltip("Cover map texel size (m) over the covered area's ground plan.")]
+        [Tooltip("Detail of the cover in metres. Smaller values follow edges more closely and use more memory.")]
         [Min(0.1f)] [SerializeField] float coverTexel = 1f;
-        [Tooltip("Largest cover map side (texels), larger tracks get coarser texels. 1024² = 2 MB.")]
+        [Tooltip("Largest side of the cover map in pixels. Large tracks get less detail at this limit.")]
         [Range(64, 2048)] [SerializeField] int coverMaxResolution = 1024;
-        [Tooltip("Particles disappear this far (m) above the topmost surface...")]
+        [Tooltip("Height in metres above the cover at which particles disappear.")]
         [SerializeField] float coverBias = 0.1f;
-        [Tooltip("...fading in over this height (m) above that.")]
+        [Tooltip("Height in metres over which particles fade before they disappear.")]
         [Min(0.01f)] [SerializeField] float coverFade = 0.5f;
-        [Tooltip("Alpha-tested (cut-out) materials such as foliage count as cover too (as solid quads).")]
+        [Tooltip("Counts cut-out materials such as leaves as cover. Their holes are ignored.")]
         [SerializeField] bool coverIncludesCutout;
-        [Tooltip("Transparent surfaces (water, ice) count as cover, so nothing shows below them. Sky materials (queue below Geometry) never do.")]
+        [Tooltip("Counts transparent surfaces such as water and ice as cover.")]
         [SerializeField] bool coverIncludesTransparent = true;
 
         [Header("Quality")]
-        [Tooltip("Share of count (and splashCount) drawn per graphics render-resolution tier: [0] 720p or lower (Low preset), " +
-                 "[1] 1080p (Medium), [2] native (High). 0 = off at that tier.")]
+        [Tooltip("Share of the particles and splashes drawn at each render resolution setting, in the order 720p, 1080p and native. 0 turns the weather off there.")]
         [SerializeField] float[] qualityScale = { 0.4f, 0.75f, 1f };
 
         const string SplashKeyword = "_WEATHER_SPLASH";
@@ -168,22 +157,23 @@ namespace MHK.Effects
         static readonly int CoverOnId = Shader.PropertyToID("_WeatherCoverOn");
         static readonly int CoverEncodeId = Shader.PropertyToID("_WeatherCoverEncode");
 
-        // Shader coupling: speed multipliers are multiples of 1/SpeedSteps (the displacement wraps at that many boxes
-        // without a jump, also in a near box of a whole fraction of the size), sway frequencies multiples of 1/8 (the sway
-        // phase wraps at 8 turns) and a splash's landing spots repeat after SplashCycles lives (its clock wraps there).
+        /// <summary>
+        /// Particle speeds are rounded to this fraction, so the movement can wrap around without a visible jump.
+        /// </summary>
         const int SpeedSteps = 64;
+        /// <summary>Has to match WEATHER_SWAY_STEPS in the MHK/Weather shader.</summary>
         const float SwayPeriod = Mathf.PI * 2f * 8f;
+        /// <summary>Has to match WEATHER_SPLASH_CYCLES in the MHK/Weather shader.</summary>
         const int SplashCycles = 4096;
         const float CameraCutSpeed = 120f;
         const float CameraVelocitySharpness = 10f;
         const float BoundsPadding = 1f;
         const int CoverMinResolution = 16;
         const float CoverDepthPadding = 1f;
-        // Shader coupling: a sheet off the cover map stands this far below the camera, its foot this far under the ground.
+        /// <summary>Has to match WEATHER_SHEET_GROUND_DROP in the MHK/Weather shader.</summary>
         const float SheetGroundDrop = 3f;
+        /// <summary>Has to match WEATHER_SHEET_SINK in the MHK/Weather shader.</summary>
         const float SheetSink = 1f;
-        // Gusts: the clock wraps here (seconds of gust periods), the noise maps its middle half onto ±1, the direction
-        // swings by up to this (degrees) at full gust.
         const float GustWrap = 4096f;
         const float GustNoiseGain = 3f;
         const float GustTurn = 25f;
@@ -197,14 +187,12 @@ namespace MHK.Effects
         MaterialPropertyBlock block;
         Vector3 offset;
         float swayPhase, splashClock, gustClock, sheetPhase;
-        // The High graphics tier's extras apply this frame.
         bool high;
         Camera lastCamera;
         Vector3 lastCameraPos;
         Vector3 cameraVelocity;
         RenderTexture coverMap;
         Vector4 coverRect, coverHeight;
-        // The track whose Visual group the cover map holds (coverTrackVisual).
         TrackRuntime coverTrack;
 
         void Awake()
@@ -215,7 +203,10 @@ namespace MHK.Effects
             BuildMeshes();
         }
 
-        // Plain renderers (not Graphics.RenderMesh), so manual Camera.Render calls (screenshots) include them too.
+        /// <summary>
+        /// Uses real renderers, because manual camera renders such as screenshots leave out meshes drawn with
+        /// Graphics.RenderMesh.
+        /// </summary>
         MeshRenderer CreateRenderer(string childName, out MeshFilter filter)
         {
             var child = new GameObject(childName) { hideFlags = HideFlags.DontSave, layer = gameObject.layer };
@@ -308,7 +299,6 @@ namespace MHK.Effects
             indices[quad * 6 + 5] = (ushort)(v + 3);
         }
 
-        // How many of the built quads to draw for wanted (count or splashCount) at the current graphics tier.
         int WantedCount(int wanted, Mesh quads)
         {
             if (quads == null) return 0;
@@ -318,6 +308,7 @@ namespace MHK.Effects
             return Mathf.Clamp(Mathf.RoundToInt(wanted * Mathf.Max(0f, qualityScale[tier])), 0, built);
         }
 
+        /// <summary>Has to run after the camera has moved, which the execution order of this class takes care of.</summary>
         void LateUpdate()
         {
             if (material == null || mesh == null) return;
@@ -328,7 +319,7 @@ namespace MHK.Effects
                 Hide();
                 return;
             }
-            if (coverTrackVisual && coverTrack != TrackRuntime.Current) BuildCover(); // the track loaded after Start
+            if (coverTrackVisual && coverTrack != TrackRuntime.Current) BuildCover();
             high = GraphicsQuality.Tier == GraphicsPreset.High;
             SyncDrawnCount();
             var dt = Time.deltaTime;
@@ -340,7 +331,7 @@ namespace MHK.Effects
                 Hide();
                 return;
             }
-            if (coverMap != null && !coverMap.IsCreated()) BuildCover(); // contents lost (mobile app switch)
+            if (coverMap != null && !coverMap.IsCreated()) BuildCover();
             UploadParameters(velocity);
             var heading = FitBounds(ct);
             UpdateSplashes(ct.position, heading);
@@ -379,7 +370,6 @@ namespace MHK.Effects
             return velocity;
         }
 
-        // The wind with its gusts: strength and direction (about the vertical) follow two smooth noise curves.
         Vector3 GustyWind(float dt)
         {
             if (gust <= 0f) return wind;
@@ -424,7 +414,6 @@ namespace MHK.Effects
             block.SetVector(CoverHeightId, coverHeight);
         }
 
-        // Returns the camera's heading on the ground plane.
         Vector3 FitBounds(Transform ct)
         {
             var f = ct.forward;
@@ -443,22 +432,16 @@ namespace MHK.Effects
             return heading;
         }
 
-        // The particle box (the shader's WeatherBoxCenter): the volume, the near box at a scale of 1 / nearDivisor or the
-        // sheets' box at sheetScale along x and z.
         Bounds BoxBounds(Vector3 camPos, Vector3 heading, Vector3 scale)
         {
             var c = Vector3.Scale(center, scale);
             return new Bounds(camPos + new Vector3(heading.z, 0f, -heading.x) * c.x + Vector3.up * c.y + heading * c.z, Vector3.Scale(area, scale));
         }
 
-        // Sheets drawn this frame (High tier, the first of the drawn particles).
         int SheetsDrawn => high ? Mathf.Min(sheetCount, drawn) : 0;
 
-        // Mist patches drawn this frame (High tier, the first of the drawn splashes).
         int MistDrawn => high ? Mathf.Min(mistCount, splashDrawn) : 0;
 
-        // The sheets' box from the lowest to the highest ground they can stand on (the cover's, else below the camera)
-        // up to their top.
         Bounds SheetBounds(Vector3 camPos, Vector3 heading)
         {
             var box = BoxBounds(camPos, heading, new Vector3(sheetScale, 1f, sheetScale));
@@ -473,8 +456,6 @@ namespace MHK.Effects
             return bounds;
         }
 
-        // Splashes stand on the cover map's surfaces, so they need one. They reuse the particles' block values (fades,
-        // size variation, cover) with their own colour and square.
         void UpdateSplashes(Vector3 camPos, Vector3 heading)
         {
             if (splashDrawn <= 0 || coverMap == null)
@@ -512,8 +493,6 @@ namespace MHK.Effects
             splashRenderer.enabled = true;
         }
 
-        // Height of the topmost opaque surface of cover over its ground plan, seen from above with an orthographic
-        // projection (the depth test keeps the highest surface).
         void BuildCover()
         {
             ReleaseCover();

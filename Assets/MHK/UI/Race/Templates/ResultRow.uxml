@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- One result row (sample: 4th, not the player, 2.31 s behind the winner). Code sets the texts, the driver's portrait and kart icon (.missing: placeholder for content that is not loaded), .me, the medal tier on the row and its badge (.gold / .silver / .bronze: the colour edge on the left), shows + spins burst for the winner (hidden by MHKHud.uss otherwise), the gap to the winner under the time (hidden for the winner, laps down and knockout modes) and this race's points chip in championships and online sets (the totals are on the standings page). Samples in Results.uxml add sample-gold / sample-silver / sample-bronze / sample-me on their Instance. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="row hud-results-row" usage-hints="DynamicTransform">
         <ui:VisualElement name="pos" class="hud-res-pos">

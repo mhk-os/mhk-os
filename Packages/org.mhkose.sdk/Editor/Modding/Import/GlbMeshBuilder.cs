@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>A built mesh with one material per submesh.</summary>
     sealed class GlbMeshData
     {
         public Mesh mesh;
@@ -14,10 +13,7 @@ namespace MHK.Editor.Modding.Import
         public bool hasJoints;
     }
 
-    /// <summary>
-    /// Meshes of one import: one per glTF mesh and skin, one submesh per triangle primitive, named
-    /// "prefix_meshName" (made unique with "_index" and "_skinN") and stored in the library.
-    /// </summary>
+    /// <summary>Builds one mesh for each combination of glTF mesh and skin, with a submesh for each primitive.</summary>
     sealed class GlbMeshBuilder
     {
         readonly GlbImport g;
@@ -26,7 +22,7 @@ namespace MHK.Editor.Modding.Import
 
         public GlbMeshBuilder(GlbImport import) => g = import;
 
-        /// <summary>The mesh of glTF mesh <paramref name="meshIndex"/> as used with <paramref name="skinIndex"/>, null without triangles.</summary>
+        /// <summary>Null when the mesh has no triangles.</summary>
         public GlbMeshData Get(int meshIndex, int skinIndex)
         {
             if (g.json["meshes"] is not JArray meshes || meshIndex < 0 || meshIndex >= meshes.Count)
@@ -56,7 +52,6 @@ namespace MHK.Editor.Modding.Import
                 g.WarnOnce("empty" + meshIndex, $"mesh {meshIndex} has no triangle primitives and is skipped");
                 return null;
             }
-            // Primitives sharing one vertex stream (same attribute accessors) keep it once.
             var shared = prims.Count > 1 && prims.All(p => JToken.DeepEquals(p["attributes"], prims[0]["attributes"]));
             var streams = new GlbVertexStreams(g.doc, shared ? new List<JObject> { prims[0] } : prims, skinIndex >= 0, meshIndex);
             var mesh = streams.CreateMesh(name);
@@ -123,7 +118,6 @@ namespace MHK.Editor.Modding.Import
             }
             var idx = g.doc.ReadInts((int)prim["indices"], out _);
             tris = new int[idx.Length / 3 * 3];
-            // glTF counter-clockwise to Unity clockwise (the x mirror flips the winding).
             for (var i = 0; i + 2 < idx.Length; i += 3)
             {
                 tris[i] = idx[i] + offset;
@@ -136,7 +130,6 @@ namespace MHK.Editor.Modding.Import
         }
     }
 
-    /// <summary>The vertex attributes of a mesh's primitives, concatenated stream by stream in Unity space.</summary>
     sealed class GlbVertexStreams
     {
         public readonly List<Vector3> positions = new();
@@ -220,7 +213,6 @@ namespace MHK.Editor.Modding.Import
                 return;
             }
             var uv = Read(accessor, 2, count);
-            // glTF v = 0 is the first image row, Unity's uv.y = 1 is the top.
             for (var i = 0; i < count; i++) list.Add(new Vector2(uv[i * 2], 1f - uv[i * 2 + 1]));
         }
 
@@ -257,7 +249,7 @@ namespace MHK.Editor.Modding.Import
             weights.AddRange(w);
         }
 
-        /// <summary>A new mesh with the positions, UVs and colours (triangles and normals follow).</summary>
+        /// <summary>The triangles and normals have to be added afterwards.</summary>
         public Mesh CreateMesh(string name)
         {
             var mesh = new Mesh { name = name, indexFormat = MeshIndex.FormatFor(VertexCount) };
@@ -268,7 +260,7 @@ namespace MHK.Editor.Modding.Import
             return mesh;
         }
 
-        /// <summary>The provided normals. Streams without normals get computed ones (needs the triangles).</summary>
+        /// <summary>Missing normals are calculated from the triangles, so set those first.</summary>
         public void ApplyNormals(Mesh mesh)
         {
             if (allNormals)

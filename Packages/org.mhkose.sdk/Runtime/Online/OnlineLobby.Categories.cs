@@ -2,13 +2,13 @@ using System.Collections.Generic;
 
 namespace MHK.Online
 {
-    /// <summary>A public lobby category: mode, packs, and AI (docs/protocol.md, public lobby categories).</summary>
+    /// <summary>A kind of public lobby with a fixed mode and set of packs.</summary>
     public sealed class LobbyCategory
     {
         public readonly int id;
         public readonly RoomMode mode;
         public readonly string[] packs;
-        /// <summary>Computer drivers race in every place no human takes.</summary>
+        /// <summary>Whether AI karts fill the places that no player takes.</summary>
         public readonly bool ai;
 
         public LobbyCategory(int id, RoomMode mode, bool ai, params string[] packs)
@@ -18,17 +18,12 @@ namespace MHK.Online
             this.ai = ai;
             this.packs = packs;
         }
-
-        public bool Battle => mode == RoomMode.BattleSet;
     }
 
-    /// <summary>
-    /// The ten public lobby categories: five without AI and their AI versions (category + 5).
-    /// Public lobbies race at 150cc with track laps and all powerups enabled.
-    /// </summary>
+    /// <summary>The categories of public lobbies, which have to match the server.</summary>
     public static class LobbyCategories
     {
-        /// <summary>Category number of a category's AI version: its own number plus this.</summary>
+        /// <summary>Added to a category's id to get the id of the same category with AI.</summary>
         public const int AiOffset = 5;
 
         static readonly string[] Base = { "mhk2", "mhk3", "mhke", "mhkt" };
@@ -44,7 +39,7 @@ namespace MHK.Online
             (RoomMode.RaceSet, Classic),
         };
 
-        /// <summary>In category order: races, battles, the classic races; then the same with AI.</summary>
+        /// <summary>All categories ordered by id.</summary>
         public static readonly IReadOnlyList<LobbyCategory> All = Build();
 
         static LobbyCategory[] Build()
@@ -57,12 +52,6 @@ namespace MHK.Online
                 all[i + AiOffset] = new LobbyCategory(i + 1 + AiOffset, mode, true, packs);
             }
             return all;
-        }
-
-        public static bool TryGet(int id, out LobbyCategory category)
-        {
-            category = id >= 1 && id <= All.Count ? All[id - 1] : null;
-            return category != null;
         }
     }
 }

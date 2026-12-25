@@ -3,15 +3,9 @@
 
 #include "MHKDetail.hlsl"
 
-// Light of small particles without normals (MHK/Weather, MHK/Particle), per vertex: the scene light (MHK/Lit's ambient
-// average and a share of the sun), a share of the point and spot lights (headlight beams, lamps; no shadows; not on the
-// Low graphics tier, see MHKDetail.hlsl) and the lightning flash (_MHKFlash). Include after URP's Lighting.hlsl and
-// MHKAmbient.hlsl.
-
 #define MHK_PARTICLE_SUN_SHARE 0.5
 #define MHK_PARTICLE_FLASH_SHARE 0.6
 
-// Scene light: 1 (the unlit colour) at amount 0, ambient + half the sun at 1.
 half3 MHKParticleSceneLight(half amount)
 {
     half3 light = 1;
@@ -21,16 +15,12 @@ half3 MHKParticleSceneLight(half amount)
     return light;
 }
 
-// Normalized screen position of a clip-space vertex, as GetNormalizedScreenSpaceUV gives it in a fragment (clamped onto
-// the screen: the cluster tiles of a vertex just outside it are its edge's).
 float2 MHKParticleScreenUV(float4 positionCS)
 {
     float2 uv = float2(positionCS.x, positionCS.y * _ProjectionParams.x) / max(positionCS.w, 1e-4) * 0.5 + 0.5;
     return clamp(uv, 0.0, 0.999);
 }
 
-// Point and spot lights at a particle (colour x distance and cone attenuation, no shadows, no normal). The directional
-// fills stay out: the scene light holds the sun.
 half3 MHKParticleLampLight(float3 world, float4 positionCS)
 {
     half3 light = 0;
@@ -47,8 +37,6 @@ half3 MHKParticleLampLight(float3 world, float4 positionCS)
     return light;
 }
 
-// Light of a visible particle vertex: the scene light (sceneAmount), the lamps' share (lampShare, saturated: a particle
-// in a beam glows, it does not burn white; none on the Low tier, which skips the light loop) and the lightning flash.
 half3 MHKParticleLight(float3 world, float4 positionCS, half sceneAmount, half lampShare)
 {
     half3 lamps = 0;

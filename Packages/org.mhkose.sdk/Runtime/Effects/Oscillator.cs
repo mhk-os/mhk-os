@@ -2,21 +2,19 @@ using UnityEngine;
 
 namespace MHK.Effects
 {
-    /// <summary>
-    /// Swings the object back and forth about a local axis from its rest rotation (flapping wings, wobbling props):
-    /// angle = offset + amplitude · sin(2π · frequency · t + phase).
-    /// </summary>
+    /// <summary>Swings the object back and forth around a local axis, for example for flapping wings.</summary>
+    [AddComponentMenu("MHK/Effects/Oscillator")]
     public class Oscillator : MonoBehaviour
     {
-        [Tooltip("Local rotation axis.")]
+        [Tooltip("Local axis the object swings around.")]
         [SerializeField] Vector3 axis = Vector3.forward;
-        [Tooltip("Swing to each side (degrees).")]
+        [Tooltip("Swing to each side in degrees.")]
         [SerializeField] float amplitude = 30f;
         [Tooltip("Full swings per second.")]
         [SerializeField] float frequency = 3f;
-        [Tooltip("Phase (degrees). Mirrored pairs use the same phase with opposite amplitude.")]
+        [Tooltip("Starting point within the swing in degrees. A full swing is 360.")]
         [SerializeField] float phase;
-        [Tooltip("Constant angle added to the swing (degrees).")]
+        [Tooltip("Angle in degrees added to the swing all the time.")]
         [SerializeField] float offset;
 
         Quaternion rest;

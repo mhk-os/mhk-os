@@ -7,22 +7,13 @@ namespace MHK.Powerups
     /// <summary>Where held items and attached effects hang on a kart.</summary>
     public static class KartMounts
     {
-        /// <summary>
-        /// Transform held items and attached effects hang on: the kart's drawn body (follows spin-outs, squashing, quakes
-        /// and the body bob), else the kart.
-        /// </summary>
+        /// <summary>The kart's drawn body, which moves with every spin and bob. For visuals only.</summary>
         public static Transform Parent(Kart k) => k.Visual != null ? k.Visual.Body : k.transform;
 
-        /// <summary>
-        /// <see cref="Parent"/> without the visual-only body bob (the kart's visual root), for gameplay that starts from a
-        /// mount (item drops, hammer strikes): the body bob changes per rendered frame and must not move items.
-        /// </summary>
+        /// <summary>Like <see cref="Parent"/> without the body bob. Gameplay must use this one, because the bob depends on the frame rate.</summary>
         public static Transform Frame(Kart k) => k.Visual != null ? k.Visual.transform : k.transform;
 
-        /// <summary>
-        /// Attachment point of <paramref name="mount"/> in <see cref="Parent"/> and <see cref="Frame"/> space, from the kart's
-        /// chassis box. A driver racing without a kart uses its own box instead (<see cref="CharacterDefinition.noKartMounts"/>).
-        /// </summary>
+        /// <summary>Position of a mount in the local space of <see cref="Parent"/> and <see cref="Frame"/>.</summary>
         public static Vector3 Point(Kart k, HeldMount mount)
         {
             if (mount == HeldMount.Origin || k == null) return Vector3.zero;

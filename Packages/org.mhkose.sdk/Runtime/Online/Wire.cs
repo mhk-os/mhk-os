@@ -3,7 +3,7 @@ using System.Text;
 
 namespace MHK.Online
 {
-    /// <summary>A malformed body: truncated, over a field limit or holding an invalid value (docs/protocol.md, primitive encoding).</summary>
+    /// <summary>Thrown when a received message body is malformed.</summary>
     public sealed class WireFormatException : Exception
     {
         public WireFormatException(string message) : base(message) { }
@@ -12,25 +12,20 @@ namespace MHK.Online
     /// <summary>Limits shared by <see cref="WireWriter"/> and <see cref="WireReader"/>.</summary>
     public static class Wire
     {
-        /// <summary>Largest varuint (lengths and counts).</summary>
-        public const int MaxVarUInt = int.MaxValue;
-        /// <summary>Byte limit of a string field that names none.</summary>
+        /// <summary>Byte limit of a string field that has no limit of its own.</summary>
         public const int DefaultMaxString = 256;
-        /// <summary>Encoded size of a varuint at most.</summary>
         public const int MaxVarUIntBytes = 5;
 
-        // Strict both ways: invalid UTF-8 is a malformed body, and a lone surrogate cannot be sent.
+        /// <summary>Throws on text that is not valid UTF-8.</summary>
         internal static readonly UTF8Encoding Utf8 = new(false, true);
 
-        // Unix milliseconds DateTimeOffset accepts (years 1 to 9999).
         internal const long MinTimeMs = -62135596800000L;
         internal const long MaxTimeMs = 253402300799999L;
     }
 
     /// <summary>
-    /// Builds a message body (or a whole frame) in the protocol's encoding: little-endian fixed-width numbers, LEB128
-    /// lengths, UTF-8 strings. Field limits are checked here as well, a value over one is a bug of the caller
-    /// (<see cref="ArgumentException"/>).
+    /// Writes a message in the protocol's encoding, with little-endian numbers and LEB128 lengths. A value over its field
+    /// limit throws an <see cref="ArgumentException"/>.
     /// </summary>
     public sealed class WireWriter
     {
@@ -39,10 +34,9 @@ namespace MHK.Online
 
         public WireWriter(int capacity = 64) => buffer = new byte[Math.Max(16, capacity)];
 
-        /// <summary>Bytes written so far.</summary>
         public int Length => length;
 
-        /// <summary>The written bytes (a copy).</summary>
+        /// <summary>Returns a copy of the written bytes.</summary>
         public byte[] ToArray()
         {
             var bytes = new byte[length];
@@ -50,13 +44,13 @@ namespace MHK.Online
             return bytes;
         }
 
-        /// <summary>Starts over, keeping the buffer (datagrams built many times a second).</summary>
+        /// <summary>Starts over with the same buffer.</summary>
         internal void Clear() => length = 0;
 
-        /// <summary>The internal buffer; the first <see cref="Length"/> bytes are the written ones. Valid until the next write.</summary>
+        /// <summary>The internal buffer, of which <see cref="Length"/> bytes are written. The next write can replace it.</summary>
         internal byte[] RawBuffer => buffer;
 
-        /// <summary>Overwrites 4 bytes at <paramref name="offset"/> (a frame's length prefix once the body is known).</summary>
+        /// <summary>Overwrites 4 bytes that were already written, such as a frame's length prefix.</summary>
         internal void PatchU32(int offset, uint v)
         {
             buffer[offset] = (byte)v;
@@ -105,7 +99,7 @@ namespace MHK.Online
 
         public void I64(long v) => U64(unchecked((ulong)v));
 
-        /// <summary>IEEE 754 binary32. NaN and infinities only where the field allows them (<paramref name="allowNonFinite"/>).</summary>
+        /// <summary>Throws on NaN and infinity unless <paramref name="allowNonFinite"/> is set.</summary>
         public void F32(float v, bool allowNonFinite = false)
         {
             if (!allowNonFinite && (float.IsNaN(v) || float.IsInfinity(v))) throw new ArgumentException("Non-finite float.", nameof(v));
@@ -114,7 +108,7 @@ namespace MHK.Online
 
         public void Bool(bool v) => U8(v ? (byte)1 : (byte)0);
 
-        /// <summary>Unsigned LEB128 of a length or count (0 to 2^31-1), the shortest form.</summary>
+        /// <summary>Writes a length or count as unsigned LEB128.</summary>
         public void VarUInt(int v)
         {
             if (v < 0) throw new ArgumentOutOfRangeException(nameof(v), "Negative varuint.");
@@ -128,7 +122,7 @@ namespace MHK.Online
             buffer[length++] = (byte)u;
         }
 
-        /// <summary>UTF-8 string of at most <paramref name="maxBytes"/> bytes (null is written as empty).</summary>
+        /// <summary>Writes null as an empty string.</summary>
         public void String(string v, int maxBytes = Wire.DefaultMaxString)
         {
             v ??= "";
@@ -147,7 +141,7 @@ namespace MHK.Online
             length += Wire.Utf8.GetBytes(v, 0, v.Length, buffer, length);
         }
 
-        /// <summary>Raw bytes with their length, at most <paramref name="maxLength"/> (null is written as empty).</summary>
+        /// <summary>Writes the length and then the bytes. Null counts as empty.</summary>
         public void Bytes(byte[] v, int maxLength) => Bytes(v ?? Array.Empty<byte>(), 0, v?.Length ?? 0, maxLength);
 
         public void Bytes(byte[] v, int offset, int count, int maxLength)
@@ -157,17 +151,17 @@ namespace MHK.Online
             Raw(v, offset, count);
         }
 
-        /// <summary>Item count of a list of at most <paramref name="maxCount"/> items; the items follow.</summary>
+        /// <summary>Writes the item count of a list. The caller writes the items after it.</summary>
         public void ListCount(int count, int maxCount)
         {
             if (count > maxCount) throw new ArgumentException($"{count} items over the field limit of {maxCount}.", nameof(count));
             VarUInt(count);
         }
 
-        /// <summary>Unix milliseconds UTC.</summary>
+        /// <summary>Writes Unix milliseconds.</summary>
         public void Time(DateTimeOffset v) => I64(v.ToUnixTimeMilliseconds());
 
-        /// <summary>Appends <paramref name="count"/> bytes without a length (a body built by another writer).</summary>
+        /// <summary>Appends bytes without their length.</summary>
         public void Raw(byte[] v, int offset, int count)
         {
             if (count <= 0) return;
@@ -178,9 +172,8 @@ namespace MHK.Online
     }
 
     /// <summary>
-    /// Reads a body written in the protocol's encoding. Every problem (truncated, over a field limit, invalid value)
-    /// throws <see cref="WireFormatException"/>; lengths are checked against the bytes left before anything is
-    /// allocated. Bytes after the fields a reader knows are ignored (bodies are append-only).
+    /// Reads a message in the protocol's encoding and throws <see cref="WireFormatException"/> if it is malformed. Unknown
+    /// bytes at the end are ignored, so new fields can only be added there.
     /// </summary>
     public sealed class WireReader
     {
@@ -198,7 +191,6 @@ namespace MHK.Online
             end = offset + count;
         }
 
-        /// <summary>Bytes not read yet.</summary>
         public int Remaining => end - position;
 
         int Take(int count)
@@ -293,10 +285,7 @@ namespace MHK.Online
             return bytes;
         }
 
-        /// <summary>
-        /// Item count of a list of at most <paramref name="maxCount"/> items, each taking at least
-        /// <paramref name="minItemBytes"/> bytes, so a count the body cannot hold fails before a list is sized by it.
-        /// </summary>
+        /// <summary>Reads a list's item count. It throws if the rest of the body is too short for that many items.</summary>
         public int ListCount(int maxCount, int minItemBytes = 1)
         {
             var count = VarUInt();
@@ -305,7 +294,7 @@ namespace MHK.Online
             return count;
         }
 
-        /// <summary>Unix milliseconds UTC.</summary>
+        /// <summary>Reads Unix milliseconds.</summary>
         public DateTimeOffset Time()
         {
             var ms = I64();

@@ -4,19 +4,19 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>The player's own playlist of one track (<see cref="UserSettings.trackMusic"/>, Music screen).</summary>
+    /// <summary>The player's own playlist for one track.</summary>
     [Serializable]
     public class TrackMusic
     {
         public string trackId;
-        [Tooltip("Virtual music paths in play order. None = the track's own music, or silence when empty is on.")]
+        [Tooltip("Music paths in play order. When empty the track plays its own music, unless Empty is on.")]
         public List<string> songs = new();
-        [Tooltip("The playlist plays in random order (a new order each round).")]
+        [Tooltip("Plays the songs in random order.")]
         public bool shuffle;
-        [Tooltip("The player removed every song: the track races without music. Off with no songs = the track's own music.")]
+        [Tooltip("Races without music when there are no songs.")]
         public bool empty;
 
-        /// <summary>Nothing differs from the track's default playlist (the entry can be dropped).</summary>
+        /// <summary>True when the entry can be dropped.</summary>
         public bool IsDefault => songs.Count == 0 && !shuffle && !empty;
     }
 }

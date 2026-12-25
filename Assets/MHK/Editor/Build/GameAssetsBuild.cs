@@ -10,15 +10,13 @@ using UnityEngine;
 namespace MHK.Editor.Build
 {
     /// <summary>
-    /// The player's own replaceable textures and sounds (pack id "game"): every player build gets their
-    /// <see cref="PackAssetIndex"/> in Resources. A loose desktop build (<see cref="ShippedModsBuild.Loose"/>) writes them
-    /// to &lt;install&gt;/Mods/core/Assets/ and builds the player with placeholders. Runs after the shipped mods.
+    /// Adds the index of the game's own replaceable textures and sounds to a player build. Desktop builds with separate
+    /// files also get the files themselves. This runs after the shipped mods are built.
     /// </summary>
     sealed class GameAssetsBuild : BuildPlayerProcessor
     {
-        /// <summary>Asset path of the temporary index.</summary>
         public const string IndexPath = "Assets/Resources/" + PackAssetIndex.GameResource + ".asset";
-        /// <summary>The base content's folder (shipped like a mod) holds the player's loose files.</summary>
+        /// <summary>The game's separate files are stored in the folder of the base content.</summary>
         public const string LooseModId = MHK.Modding.ModLoader.CorePackId;
 
         static BuildRestoreJournal journal;
@@ -52,7 +50,10 @@ namespace MHK.Editor.Build
             Debug.Log($"[Build] Player assets: {items.Count} replaceable ({(loose ? "loose" : "packed")}), index {IndexPath}.");
         }
 
-        // Only a successful build gets here: a failed one is finished by the next build or by CiBuild.
+        /// <summary>
+        /// Unity only calls this after a successful build. After a failed one, the next build or <see cref="CiBuild"/>
+        /// cleans up.
+        /// </summary>
         sealed class Cleanup : IPostprocessBuildWithContext
         {
             public int callbackOrder => 0;
@@ -63,7 +64,7 @@ namespace MHK.Editor.Build
             }
         }
 
-        /// <summary>Restores the import settings and removes the index of the last build (also after a failed build).</summary>
+        /// <summary>Restores what the last build changed, even if it failed.</summary>
         public static void Finish()
         {
             placeholders?.Dispose();
@@ -72,7 +73,6 @@ namespace MHK.Editor.Build
             journal = null;
         }
 
-        // What the player holds besides its scenes: Resources folders (not the editor's) and the preloaded assets.
         static string[] PlayerRoots() =>
             AssetDatabase.GetAllAssetPaths()
                 .Where(p => p.Contains("/Resources/", StringComparison.Ordinal) && !p.Contains("/Editor/", StringComparison.Ordinal) &&

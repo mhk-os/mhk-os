@@ -7,7 +7,6 @@ namespace MHK.Karts
         const float BounceMinApproach = -1f, BounceRestitution = -0.5f;
         const float MaxSlipAngleDeg = 45f;
 
-        /// <summary>Constants of one <see cref="SolveContacts"/> call.</summary>
         readonly struct SolverFrame
         {
             public readonly KartPhysicsProfile p;
@@ -29,8 +28,10 @@ namespace MHK.Karts
             }
         }
 
-        // Sequential impulses per iteration and wheel: normal row, then lateral, then longitudinal (the order is part of
-        // the handling).
+        /// <summary>
+        /// Solves the upward, sideways and lengthways force of each wheel in this order. Another order changes the
+        /// handling.
+        /// </summary>
         void SolveContacts(ref Vector3 v, ref Vector3 w, Quaternion rot, float h, KartPhysicsProfile p)
         {
             var f = new SolverFrame(p, rot, h, Body.worldCenterOfMass, Body.mass);
@@ -65,8 +66,6 @@ namespace MHK.Karts
             PrepareLateralCompliance(ref wh, v, w, r, in f);
         }
 
-        // Remake tyre: the side force grows with the slip angle and reaches latLimit at lateralSlipAngle × the surface's
-        // slip angle scale, a damper of c = latLimit / (tan α · |v_long|) on the lateral slip speed (γ = 1/(h·c)).
         void PrepareLateralCompliance(ref Wheel wh, Vector3 v, Vector3 w, Vector3 r, in SolverFrame f)
         {
             wh.lateralCompliance = 0f;
@@ -77,8 +76,7 @@ namespace MHK.Karts
             wh.lateralCompliance = 1f / (f.h * c);
         }
 
-        // Penetrating: soft spring (ERP/CFM) or bounce. Within the margin: speculative, a hard limit on the approach (a
-        // soft one let a hovering axle overshoot under downforce and the kart see-sawed between its axles).
+        /// <summary>A wheel just above the ground needs a hard limit. A soft one makes the kart rock between its axles.</summary>
         void SolveNormalRow(ref Wheel wh, ref Vector3 v, ref Vector3 w, Vector3 r, in SolverFrame f)
         {
             var kk = wh.front ? f.kFront : f.kRear;
@@ -98,7 +96,6 @@ namespace MHK.Karts
             ApplyImpulse(ref v, ref w, n * dl, r, f.rot, f.m);
         }
 
-        // Velocity and impulse both at the raised force point, so roll is left alone.
         void SolveLateralRow(ref Wheel wh, ref Vector3 v, ref Vector3 w, Vector3 r, in SolverFrame f)
         {
             var rLat = r - f.up * (Vector3.Dot(r, f.up) * lateralForceHeight);

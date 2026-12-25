@@ -8,28 +8,21 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>Where the announcement of the loaded content stands (ContentHello, needed before any lobby request).</summary>
+    /// <summary>Whether the server knows which content is loaded. It has to before any lobby request.</summary>
     public enum ContentAnnouncement
     {
-        /// <summary>Not logged in, or the content or connection changed since the last announcement.</summary>
+        /// <summary>Not announced yet for this login.</summary>
         None,
         Announcing,
         Announced,
-        /// <summary>The server refused it or did not answer: <see cref="OnlineLobby.ContentError"/>.</summary>
+        /// <summary>The server refused or did not answer. <see cref="OnlineLobby.ContentError"/> says why.</summary>
         Failed,
     }
 
-    /// <summary>
-    /// Lobbies on the server (docs/protocol.md, multiplayer): announces the loaded content after every login, reconnect
-    /// and content reload (answering the manifests the server asks for), lists the public lobbies, joins, creates and
-    /// leaves lobbies, and keeps the lobby the player is in up to date from the lobby pushes. Main thread only; failures
-    /// are results, never exceptions. Races start from RaceSetup (OnlineRace) and come back with <see cref="ReturnToLobby"/>.
-    /// </summary>
+    /// <summary>Finds and joins lobbies on the server and keeps track of the one the player is in. Use it only on the main thread.</summary>
     public static partial class OnlineLobby
     {
-        // Manifests of every pack in one frame: a few hundred KiB at most.
         static readonly TimeSpan ManifestTimeout = TimeSpan.FromSeconds(60);
-        // Lobby countdowns compare with the server clock: refreshed by a ping now and then while in a lobby.
         const float ClockRefreshSeconds = 60f;
 
         [AutoStaticsCleanup] static LobbyState current;
@@ -39,9 +32,7 @@ namespace MHK.Online
         [AutoStaticsCleanup] static LobbyLeftPush lastLeft;
         [AutoStaticsCleanup] static ContentAnnouncement content;
         [AutoStaticsCleanup] static string contentError;
-        // Not generated: the cleanup would Dispose() the task, which throws while it still runs. ForgetRequests drops it.
         [NoAutoStaticsCleanup] static Task<OnlineResult> announcing;
-        // What the last announcement (or failure) was for: account, content version and connection.
         [AutoStaticsCleanup] static ulong announcedAccount;
         [AutoStaticsCleanup] static int announcedVersion = -1;
         [AutoStaticsCleanup] static ContentRegistry announcedRegistry;
@@ -52,41 +43,41 @@ namespace MHK.Online
         [AutoStaticsCleanup] static float clockAt = -1f;
         [AutoStaticsCleanup] static bool clockPending;
 
+        /// <summary>The generated cleanup would dispose the task, which throws while it is still running.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ForgetRequests() => announcing = null;
 
-        /// <summary>The lobby, the content announcement or the results changed (main thread).</summary>
+        /// <summary>Raised when the lobby, its results or the content announcement changed.</summary>
         public static event Action Changed;
 
-        /// <summary>Someone joined while this player is the only human racing (their name): the race may end early (<see cref="EndRaceEarly"/>).</summary>
+        /// <summary>Raised with the name of someone who joined while this player races alone.</summary>
         public static event Action<string> SoloRaceJoinWaiting;
 
-        /// <summary>The result of a race arrived (also kept in <see cref="LastResults"/>).</summary>
         public static event Action<RaceResults> ResultsReceived;
 
-        /// <summary>The player is no longer in the lobby: left, kicked, the lobby closed or the connection was lost.</summary>
+        /// <summary>Raised when the server removed the player from the lobby or the connection was lost.</summary>
         public static event Action<LobbyLeftPush> Left;
 
-        /// <summary>The lobby the player is in, null when none.</summary>
+        /// <summary>The lobby the player is in, null if there is none.</summary>
         public static LobbyState Current => current;
 
         public static bool InLobby => current != null;
 
-        /// <summary>The newest race result (of the current lobby), null before the first one.</summary>
+        /// <summary>The latest race result in the current lobby, null before the first one.</summary>
         public static RaceResults LastResults => lastResults;
 
-        /// <summary>Why the player last left a lobby without asking, null when they left themselves or never were in one.</summary>
+        /// <summary>Why the player was last removed from a lobby, null if they left on their own.</summary>
         public static LobbyLeftPush LastLeft => lastLeft;
 
-        /// <summary>The player saw why they left (<see cref="LastLeft"/>): it is not shown again.</summary>
+        /// <summary>Clears <see cref="LastLeft"/> after the player has seen it.</summary>
         public static void ForgetLastLeft() => lastLeft = null;
 
         public static ContentAnnouncement Content => content;
 
-        /// <summary>Why the announcement failed, null otherwise.</summary>
+        /// <summary>Why the content announcement failed, null if it did not.</summary>
         public static string ContentError => contentError;
 
-        /// <summary>A join link (<see cref="JoinLinks"/>) waits for the Online screen to log in and join, null when none.</summary>
+        /// <summary>Room code from a link that the Online screen still has to join, null if there is none.</summary>
         public static string PendingJoinCode
         {
             get => pendingJoinCode;
@@ -99,27 +90,24 @@ namespace MHK.Online
 
         [AutoStaticsCleanup] static string pendingJoinCode;
 
-        /// <summary>The logged-in account's id as lobbies list it, 0 when logged out.</summary>
+        /// <summary>Id of the logged-in account, 0 when logged out.</summary>
         public static long MyAccountId => OnlineService.Account != null ? unchecked((long)OnlineService.Account.id) : 0;
 
-        /// <summary>The player's own member entry, null outside a lobby.</summary>
+        /// <summary>The player's own entry in the lobby, null outside a lobby.</summary>
         public static LobbyMember Me => current?.Member(MyAccountId);
 
-        /// <summary>The player owns the private room they are in.</summary>
+        /// <summary>Whether the player owns the private room they are in.</summary>
         public static bool IsOwner => current != null && current.IsPrivate && (Me?.owner ?? false);
 
-        /// <summary>The server clock now (Unix milliseconds), estimated from the last ping.</summary>
+        /// <summary>Estimated server time in Unix milliseconds.</summary>
         public static long ServerNowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + clockOffsetMs;
 
-        /// <summary>Seconds until the lobby's phase ends, 0 without a timer.</summary>
+        /// <summary>Seconds until the lobby's phase ends, 0 if it has no timer.</summary>
         public static float PhaseSecondsLeft => current == null || current.phaseEnds == 0 ? 0f : Mathf.Max(0f, (current.phaseEnds - ServerNowMs) / 1000f);
 
         static ContentRegistry Registry => GameRoot.Instance != null ? GameRoot.Instance.Content : null;
 
-        /// <summary>
-        /// Announces the loaded content unless that already happened for this login, connection and content (then it
-        /// succeeds at once); concurrent callers share one announcement.
-        /// </summary>
+        /// <summary>Tells the server which content is loaded, unless it already knows.</summary>
         public static Task<OnlineResult> EnsureContent()
         {
             if (!OnlineService.IsLoggedIn) return Task.FromResult(new OnlineResult(Status.NotLoggedIn, "Log in on the Account screen first."));
@@ -196,7 +184,7 @@ namespace MHK.Online
             Changed?.Invoke();
         }
 
-        /// <summary>Public lobbies (every category's instances) of this game version.</summary>
+        /// <summary>Lists the public lobbies.</summary>
         public static async Task<OnlineResult<List<LobbySummary>>> ListLobbies()
         {
             var ready = await EnsureContent();
@@ -204,7 +192,7 @@ namespace MHK.Online
             return await OnlineService.Call(LobbyMessageType.ListLobbies, null, LobbySummary.ReadList, true);
         }
 
-        /// <summary>Join by id. Players can compare packs in the room or spectate without the required mods.</summary>
+        /// <summary>Joins a lobby. This also works without its mods, but the player can then only watch.</summary>
         public static Task<OnlineResult> Join(LobbySummary lobby)
         {
             return JoinWith(LobbyMessageType.JoinLobby, w =>
@@ -214,7 +202,6 @@ namespace MHK.Online
             });
         }
 
-        /// <summary>Joins a private room by its code (case and spaces ignored).</summary>
         public static Task<OnlineResult> JoinByCode(string code)
         {
             code = JoinLinks.NormalizeCode(code);
@@ -226,13 +213,6 @@ namespace MHK.Online
             });
         }
 
-        /// <summary>Joins the fullest instance of public category <paramref name="category"/> that has room.</summary>
-        public static Task<OnlineResult> QuickJoin(int category)
-        {
-            return JoinWith(LobbyMessageType.QuickJoin, w => w.U8((byte)category));
-        }
-
-        /// <summary>Opens a private room owned by the player.</summary>
         public static Task<OnlineResult> CreateRoom(RoomSettings settings)
         {
             return JoinWith(LobbyMessageType.CreateRoom, settings.Write);
@@ -258,7 +238,6 @@ namespace MHK.Online
             }
             lastLeft = null;
             if (current == null || current.summary.lobbyId != r.value.summary.lobbyId) lastResults = null;
-            // A live update can arrive before the join response resumes on the main thread.
             var joined = r.value;
             if (pushed?.summary.lobbyId == joined.summary.lobbyId && pushed.revision >= joined.revision &&
                 pushed.Member(MyAccountId)?.joined == joined.Member(MyAccountId)?.joined) joined = pushed;
@@ -270,11 +249,11 @@ namespace MHK.Online
 
         public static Task<OnlineResult> Spectate(bool watch) => Request(LobbyMessageType.Spectate, w => w.Bool(watch));
 
-        /// <summary>Changes the settings of the player's room (owner, while it waits).</summary>
+        /// <summary>Changes the settings of the player's own room, which only works while it is waiting.</summary>
         public static Task<OnlineResult> UpdateRoom(RoomSettings settings) =>
             Request(LobbyMessageType.UpdateRoom, settings.WriteFields, settings.WriteCollisions);
 
-        /// <summary>Leaves the lobby (also when the server is gone: the lobby is forgotten here either way).</summary>
+        /// <summary>Leaves the lobby, even if the server does not answer.</summary>
         public static async Task<OnlineResult> Leave()
         {
             if (current == null) return OnlineResult.Success;
@@ -285,10 +264,7 @@ namespace MHK.Online
             return await OnlineService.Call(LobbyMessageType.LeaveLobby, null, true);
         }
 
-        /// <summary>
-        /// Chooses the player's driver and kart (lobby content), remembered as the next default. The cosmetics the player
-        /// wears go with them.
-        /// </summary>
+        /// <summary>Chooses the player's driver and kart, and remembers them for the next lobby.</summary>
         public static Task<OnlineResult> SetLoadout(string characterId, string kartId)
         {
             var settings = GameRoot.Instance.Settings;
@@ -298,7 +274,7 @@ namespace MHK.Online
             return Request(LobbyMessageType.SetLoadout, w => WriteLoadout(w, characterId, kartId));
         }
 
-        /// <summary>Sends the cosmetics the player wears now with the loadout it has in the lobby (none without one).</summary>
+        /// <summary>Tells the lobby what the player wears now. Does nothing until a driver and kart are chosen.</summary>
         public static void RefreshCosmetics()
         {
             var me = Me;
@@ -306,7 +282,6 @@ namespace MHK.Online
             Request(LobbyMessageType.SetLoadout, w => WriteLoadout(w, me.characterId, me.kartId)).LogFailure("cosmetics");
         }
 
-        // The cosmetics follow driver and kart, so servers that do not know them ignore them (bodies are append-only).
         static void WriteLoadout(WireWriter w, string characterId, string kartId)
         {
             w.String(characterId ?? "", LobbyLimits.ContentId);
@@ -317,13 +292,10 @@ namespace MHK.Online
 
         public static Task<OnlineResult> SetReady(bool ready) => Request(LobbyMessageType.SetReady, w => w.Bool(ready));
 
-        /// <summary>Votes for the next track and its variant key while voting is open, "" = Random.</summary>
+        /// <summary>Votes for the next track. An empty track id votes for a random one.</summary>
         public static Task<OnlineResult> Vote(string trackId, string variant) => Request(LobbyMessageType.Vote, w => TrackChoice(w, trackId, variant));
 
-        /// <summary>
-        /// Owner of a private room: starts the next race on <paramref name="trackId"/> with the variant key
-        /// <paramref name="variant"/> (owner pick), or the voting ("").
-        /// </summary>
+        /// <summary>Starts the next race of the player's own room. An empty track id starts the vote.</summary>
         public static Task<OnlineResult> StartRace(string trackId, string variant) => Request(LobbyMessageType.StartRace, w => TrackChoice(w, trackId, variant));
 
         static void TrackChoice(WireWriter w, string trackId, string variant)
@@ -333,8 +305,8 @@ namespace MHK.Online
         }
 
         /// <summary>
-        /// Owner of an owner-pick race room, between sets: starts <paramref name="cupId"/> as the next set, its
-        /// <paramref name="trackIds"/> in race order (the first race starts at once, <see cref="StartRace"/> runs the next ones).
+        /// Starts a cup as the next set of the player's own room. The first race starts right away and <see cref="StartRace"/>
+        /// starts the others.
         /// </summary>
         public static Task<OnlineResult> StartCup(string cupId, IReadOnlyList<string> trackIds) => Request(LobbyMessageType.StartCup, w =>
         {
@@ -342,10 +314,10 @@ namespace MHK.Online
             LobbyWire.Strings(w, trackIds, LobbyLimits.CupTracks, LobbyLimits.ContentId);
         });
 
-        /// <summary>Ends the player's race against AI early (someone waits to race them).</summary>
+        /// <summary>Ends the player's race against AI, so that someone who waits can join.</summary>
         public static Task<OnlineResult> EndRaceEarly() => Request(LobbyMessageType.EndRaceEarly, null);
 
-        /// <summary>Removes a member: the room owner within the room, moderators anywhere (audit-logged).</summary>
+        /// <summary>Removes a member. Only the room's owner and moderators can do this.</summary>
         public static Task<OnlineResult> KickMember(long accountId, string reason) => Request(LobbyMessageType.KickMember, w =>
         {
             w.I64(accountId);
@@ -373,15 +345,13 @@ namespace MHK.Online
             }, true);
         }
 
-        /// <summary>After an online race: the main menu with the lobby screen (the online screen when the lobby is gone).</summary>
+        /// <summary>Opens the menu on the lobby screen, or on the Online screen if the lobby is gone.</summary>
         public static void ReturnToLobby()
         {
             UI.MenuFlow.OpenOnStart = InLobby ? typeof(UI.LobbyScreen) : typeof(UI.OnlineScreen);
             SceneFlow.GoToMenu();
         }
 
-        // The last online loadout when it is content here, else the last menu driver, else the first ones, each with
-        // the driver's default kart when that is content too (the No kart always is).
         static void ChooseDefaultLoadout()
         {
             var me = Me;
@@ -409,7 +379,6 @@ namespace MHK.Online
             Changed?.Invoke();
         }
 
-        // Clock offset from a ping: the server time at the middle of the round trip.
         static async void RefreshClock()
         {
             if (clockPending) return;
@@ -431,7 +400,6 @@ namespace MHK.Online
             }
         }
 
-        // From the host: pushes of the lobby range and the race results.
         internal static void OnPush(ushort type, WireReader body)
         {
             try
@@ -481,7 +449,6 @@ namespace MHK.Online
             Changed?.Invoke();
         }
 
-        // Announce again after a reconnect, login or content reload.
         internal static void Tick()
         {
             var state = OnlineService.State;
@@ -512,12 +479,8 @@ namespace MHK.Online
             LeftLobby(new LobbyLeftPush { reason = LobbyLeftReason.Closed, message = "The connection to the server was lost." });
         }
 
-        // In a lobby the game keeps running without the focus: an unfocused client would miss RaceSetup and the race
-        // start. The same while a room link waits to log in and join (a game started by a link may open behind other
-        // windows). BackgroundRun gives the player's own setting back once nothing else (the race, a mod download) needs it.
         static void KeepRunningInBackground() => BackgroundRun.Keep(typeof(OnlineLobby), current != null || pendingJoinCode != null);
 
-        /// <summary>The lobby no longer keeps the game running in the background (the game root shuts down).</summary>
         internal static void StopRunningInBackground() => BackgroundRun.Keep(typeof(OnlineLobby), false);
 
         static void LogFailure(this Task<OnlineResult> task, string what) => LogFailureAsync(task, what);

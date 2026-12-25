@@ -10,38 +10,32 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// One player's time trial runs (PlayerRuns.uxml), opened from player cards and the Players page.
-    /// Each page of <see cref="OnlineProfiles.PlayerRuns"/> groups the runs by
-    /// track, each with its class, time, board rank and upload date. A row opens the track's records with the leaderboard
-    /// searched for the player (<see cref="TrackRecordsScreen.OpenSearched"/>), Watch downloads and replays it,
-    /// moderators also Hide / Unhide (hidden runs are listed for them). The name opens the player card.
-    /// </summary>
+    /// <summary>Page with the time trial runs of one player.</summary>
     public class PlayerRunsScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Run row (Templates/LeaderRow.uxml).")]
+        [SerializeField, Tooltip("Row of a run (Templates/LeaderRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("Runs per page (1-100).")]
+        [SerializeField, Tooltip("Runs per page, from 1 to 100.")]
         int pageSize = 100;
 
         [Header("Texts")]
-        [SerializeField, Tooltip("Row line ({0} = track variant, laps when not the track's, and engine class, {1} = upload date).")]
+        [SerializeField, Tooltip("Text of a row. {0} is the engine class with the track variant and laps when they are not the usual ones, and {1} the upload date.")]
         string rowFormat = "{0} | {1}";
-        [SerializeField, Tooltip("Laps of a run that are not the track's ({0} = laps).")]
+        [SerializeField, Tooltip("Laps of a run that does not use the track's own count. {0} is the number of laps.")]
         string lapsFormat = "{0} laps";
-        [SerializeField, Tooltip("Date format of the rows (.NET custom format).")]
+        [SerializeField, Tooltip(".NET date format of the rows.")]
         string dateFormat = "d MMM yyyy";
-        [SerializeField, Tooltip("Tooltip of a row: opens the track's records searched for the player.")]
+        [SerializeField, Tooltip("Tooltip of a row, which opens the track's leaderboard.")]
         string openTrackTip = "Open the track's leaderboard";
-        [SerializeField, Tooltip("Track group line ({0} = runs on the track).")]
+        [SerializeField, Tooltip("Number of runs on a track, with {0} as the count, and the text for a single run.")]
         string trackRunsFormat = "{0} runs", oneTrackRunText = "1 run";
-        [SerializeField, Tooltip("States: loading, no runs, offline (the reason is the tooltip).")]
+        [SerializeField, Tooltip("Texts while loading, without runs and while offline.")]
         string stateLoading = "Loading", stateNone = "No runs uploaded yet", stateOffline = "Offline";
-        [SerializeField, Tooltip("Page range ({0} = first run, {1} = last run, {2} = total).")]
+        [SerializeField, Tooltip("Page range. {0} is the first run, {1} the last run and {2} the number of runs.")]
         string pageRangeFormat = "Runs {0} to {1} of {2}";
-        [SerializeField, Tooltip("Status while a run downloads for watching.")]
+        [SerializeField, Tooltip("Status while a run downloads.")]
         string downloadingText = "Downloading the ghost...";
-        [SerializeField, Tooltip("Status when a downloaded ghost can't be read.")]
+        [SerializeField, Tooltip("Status when a downloaded ghost cannot be read.")]
         string unreadableDownloadText = "The downloaded ghost could not be read.";
 
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -60,7 +54,7 @@ namespace MHK.UI
 
         void Reset() => showcaseVisible = false;
 
-        /// <summary>Opens the runs of <paramref name="id"/> (<paramref name="name"/> until the server's answer).</summary>
+        /// <summary><paramref name="name"/> is shown until the server answers.</summary>
         public void Open(long id, string name)
         {
             accountId = id;
@@ -190,7 +184,6 @@ namespace MHK.UI
             next.SetEnabled(offset + runs.Count < total);
             var mod = OnlineService.IsModerator;
             list.EnableInClassList("lb-list-mod", mod);
-            // By track name, then class; the board's ranked run first, then by time.
             var groups = runs.GroupBy(r => r.trackId.ToLowerInvariant()).OrderBy(g => ContentDisplay.TrackName(g.First().trackId));
             Button first = null;
             foreach (var g in groups)
@@ -235,7 +228,6 @@ namespace MHK.UI
             InfoChips.AddSetup(summary, run.trackId, run.variant, run.laps, lapsFormat);
             row.AddToClassList("pr-row");
             row.EnableInClassList("pole", !run.hidden && run.rank == 1);
-            // The player is this page's: no card or account action per row.
             row.Q("lb-profile").SetVisible(false);
             row.Q("lb-account").SetVisible(false);
             var main = row.Q<Button>("lb-main");

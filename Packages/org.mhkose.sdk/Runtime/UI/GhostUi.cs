@@ -6,12 +6,11 @@ using Application = UnityEngine.Device.Application;
 
 namespace MHK.UI
 {
-    /// <summary>Ghost actions shared by the results screen and the Records page (export, import, folder reveal).</summary>
+    /// <summary>Ghost actions shared by the results screen and the records pages.</summary>
     public static class GhostUi
     {
         /// <summary>
-        /// Exports <paramref name="entry"/> with the game's store and, on desktop, opens the export folder. Returns the
-        /// written location, or null (logged) when it failed.
+        /// Exports the ghost and opens the export folder on desktop. Returns the written path, or null when it failed.
         /// </summary>
         public static string Export(GhostEntry entry)
         {
@@ -30,14 +29,16 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>Exports <paramref name="entry"/> and returns the status text: <paramref name="exportedFormat"/> ({0} = file) or <paramref name="failedText"/>.</summary>
+        /// <summary>
+        /// Exports the ghost and returns the status text. <paramref name="exportedFormat"/> gets the file path as {0}.
+        /// </summary>
         public static string ExportStatus(GhostEntry entry, string exportedFormat, string failedText)
         {
             var path = Export(entry);
             return path != null ? string.Format(exportedFormat, path) : failedText;
         }
 
-        /// <summary>Opens <paramref name="folder"/> in the file manager (desktop only).</summary>
+        /// <summary>Opens the folder in the file manager and creates it when missing. Does nothing on mobile.</summary>
         public static void Reveal(string folder)
         {
             if (Application.isMobilePlatform || string.IsNullOrEmpty(folder) || Application.isBatchMode) return;
@@ -45,7 +46,7 @@ namespace MHK.UI
             Application.OpenURL(new Uri(folder).AbsoluteUri);
         }
 
-        /// <summary>The local store's import folder (where players drop .mhkghost files), null for other stores.</summary>
+        /// <summary>Folder where players drop .mhkghost files. Null when ghosts are not stored locally.</summary>
         public static string ImportFolder => GhostStores.Current is LocalGhostStore local ? local.ImportFolder : null;
     }
 }

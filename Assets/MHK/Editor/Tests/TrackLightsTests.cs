@@ -8,13 +8,12 @@ using UnityEngine.SceneManagement;
 namespace MHK.Tests
 {
     /// <summary>
-    /// The light budget of the lower graphics tiers (<see cref="TrackLights"/>) on lights in front of a camera. A wide light
-    /// reaches the camera, so it shades the whole screen and costs a full light per pixel.
+    /// Checks how many lights stay on at the lower graphics settings. A wide light reaches the camera and therefore
+    /// costs a full light per pixel.
     /// </summary>
     public class TrackLightsTests
     {
         const float WideRange = 100f, LanternIntensity = 500f;
-        // Longer than any fade, so a step settles every light.
         const float Settled = 10f;
         static readonly Color Red = new(1f, 0f, 0.05f);
         static readonly Scene[] NoOverlays = { };
@@ -61,7 +60,6 @@ namespace MHK.Tests
                 Add(new Vector3(2f, 0f, 40f), 1f, 6f),
             };
             TrackLights.Begin(scene, NoOverlays);
-            // 2 wide lights leave half a light per pixel, too little for the third but room for the flames.
             TrackLights.Tick(cam, 2.5f, Settled);
             Assert.AreEqual(new[] { true, true, false }, Lit(wide));
             Assert.AreEqual(new[] { true, true, true }, Lit(flames));
@@ -112,7 +110,6 @@ namespace MHK.Tests
             Assert.AreEqual(Red, wide[0].color);
         }
 
-        // Lanterns 5 m apart straight ahead, the nearest first.
         Light[] WideLights(int count)
         {
             var lights = new Light[count];

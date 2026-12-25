@@ -8,10 +8,10 @@ using UnityEngine;
 namespace MHK.Attract
 {
     /// <summary>
-    /// Camera director of the menu's background race: cuts or blends between the <see cref="AttractSettings"/> shots,
-    /// each on the next driver in turn. Chase shots use the race's <see cref="ChaseCamera"/>, the others an <see cref="AttractRig"/>.
+    /// Films the menu's background race and switches between the shots of the <see cref="AttractSettings"/>. Runs after the
+    /// chase camera and before the sky dome and weather follow the camera.
     /// </summary>
-    [DefaultExecutionOrder(500)] // after ChaseCamera.LateUpdate, before the sky dome and weather follow the camera
+    [DefaultExecutionOrder(500)]
     [RequireComponent(typeof(Camera))]
     public class AttractDirector : MonoBehaviour
     {
@@ -19,7 +19,7 @@ namespace MHK.Attract
         AttractSettings settings;
         [SerializeField, Tooltip("The background race whose karts are filmed.")]
         RaceManager race;
-        [SerializeField, Tooltip("Race camera on this object, used by the Chase shots.")]
+        [SerializeField, Tooltip("Race camera on this object. The Chase shots use it.")]
         ChaseCamera chaseCamera;
 
         readonly List<Kart> order = new();
@@ -34,10 +34,9 @@ namespace MHK.Attract
         Vector3 fromPosition;
         Quaternion fromRotation;
 
-        /// <summary>The camera shows a shot (the race's first picture is ready).</summary>
+        /// <summary>False until the race's first picture is ready.</summary>
         public bool HasShot => shot != null;
 
-        /// <summary>The camera the shots are filmed with.</summary>
         public Camera Camera => cam;
 
         void Awake()
@@ -47,7 +46,7 @@ namespace MHK.Attract
             rig = new AttractRig(settings, random);
         }
 
-        /// <summary>From now on films only <paramref name="fixedShot"/> (the still picture's shot), starting at once.</summary>
+        /// <summary>Films only this shot from now on.</summary>
         public void Hold(AttractShot fixedShot)
         {
             held = fixedShot;
@@ -118,7 +117,6 @@ namespace MHK.Attract
             chaseCamera.SnapToTarget();
         }
 
-        // Weighted pick that avoids repeating the previous kind when another kind can be picked.
         AttractShot Pick(AttractShot previous)
         {
             var shots = settings.shots;

@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace MHK.Karts
 {
-    /// <summary>Two streams of wind shared by all racers and views. Each active mesh advances once per frame.</summary>
+    /// <summary>Draws the wind of the slipstream for all karts and cameras.</summary>
     internal sealed class SlipstreamWind : System.IDisposable
     {
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -27,7 +27,6 @@ namespace MHK.Karts
 
         internal void ShowWorld(Camera cam, Transform kart, bool boosting, float strength)
         {
-            // In other views the wind travels from the follower's front wheels to just behind its tail.
             var start = new Vector3(0f, 0.76f, boosting ? 0.9f : 0.65f);
             var size = new Vector3(1.16f, 0.87f, boosting ? 3f : 1.65f);
             var pose = kart.localToWorldMatrix * Matrix4x4.TRS(start, Quaternion.identity, size);
@@ -36,7 +35,6 @@ namespace MHK.Karts
 
         internal void ShowChase(Camera cam, Transform kart, bool pov, bool boosting, float strength)
         {
-            // Start at the driver's depth, not out on the road. Limit the opening as the boom pulls in or out.
             var eye = cam.transform;
             var centre = pov ? Vector3.forward : eye.InverseTransformPoint(kart.TransformPoint(Vector3.up * 0.76f));
             centre.z = Mathf.Max(centre.z, cam.nearClipPlane * 10f);
@@ -47,8 +45,6 @@ namespace MHK.Karts
             var width = Mathf.Clamp(1.16f, (boosting ? 0.2f : 0.12f) * halfWidth, 0.48f * halfWidth);
             var height = Mathf.Clamp(0.91f, (boosting ? 0.32f : 0.2f) * halfHeight, 0.66f * halfHeight);
 
-            // The mesh runs from z = 0 to -1. Aim its axis at the eye so every lane keeps the same
-            // vanishing point, even when the kart sits below the middle of the viewport.
             var travel = boosting ? 0.9f : 0.28f;
             var pose = Matrix4x4.TRS(centre, Quaternion.identity, new Vector3(width, height, centre.z * travel));
             pose.m02 = centre.x * travel;
@@ -85,7 +81,6 @@ namespace MHK.Karts
 
                 public Lane(int i, int count, bool boosting)
                 {
-                    // Irregular spacing and independent phases without touching the race's random state.
                     var variation = Mathf.Sin(13.71f * i);
                     var angle = 2f * Mathf.PI * (i + 0.34f * variation) / count;
                     var direction = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);

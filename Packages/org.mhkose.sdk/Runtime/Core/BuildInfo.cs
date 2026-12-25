@@ -2,19 +2,14 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// The commit of this build, the identity of the game and its SDK, and its build number (mods name the SDK build they
-    /// need). Players carry the commit as <see cref="Application.version"/> and the number as a Resources text asset (both
-    /// stamped by the player build), the editor reports "dev" and 0.
-    /// </summary>
+    /// <summary>Commit and build number of the running game.</summary>
     public static class BuildInfo
     {
-        /// <summary>Commit label of the editor.</summary>
         public const string EditorCommit = "dev";
-        /// <summary>Resources text asset with the build number, stamped by the player build ("0" in the project).</summary>
+        /// <summary>Text asset the player build writes the build number into.</summary>
         public const string NumberResource = "BuildNumber";
 
-        /// <summary>Short commit the player was built from ("abc1234", "abc1234-dirty" with local changes), "dev" in the editor.</summary>
+        /// <summary>Short commit hash, or "dev" in the editor. It ends in "-dirty" when the build had local changes.</summary>
         public static string Commit
         {
             get
@@ -27,11 +22,7 @@ namespace MHK.Core
             }
         }
 
-        /// <summary>
-        /// The game's build number (commits on main at this build, the number in the release title, the <c>sdkBuild</c>
-        /// of mods built with this SDK), stamped into players by the build. 0 in the editor (the project's file says 0)
-        /// and in unstamped builds.
-        /// </summary>
+        /// <summary>Number from the release title, which mods use to name the SDK build they need. 0 in the editor.</summary>
         public static int Number
         {
             get

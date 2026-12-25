@@ -1,12 +1,3 @@
-// Water bodies of the tracks (MHK.Race.TrackWater swaps their MHK/Lit materials for copies of this one at race start when
-// the graphics options show HD water). It draws the original texture's average colour, lit like MHK/Lit,
-// under two layers of scrolling wave normals (one texture, world-space, no vertex work; one layer on Medium and Low) that reflect
-// the sky (ambient light into the fog colour at the horizon) by fresnel and catch the sun and lamp lights in sharp
-// highlights; rain rings on uncovered water in rain (MHKRain.hlsl). Only level faces get the waves: walls and falls drawn
-// with the same material keep the plain lit texture. With depth fade on (TrackWater sets it for opaque and alpha-blended
-// water, which it then draws after the opaque geometry) one read of the camera depth texture tells how deep the bottom
-// lies under each pixel. Shallow water shows the bottom, deeper water fades into the opaque water colour, and foam
-// gathers where the water meets the shore or an object (a plain band on Low). No opaque texture reads, one pass.
 Shader "MHK/Water"
 {
     Properties
@@ -104,20 +95,15 @@ Shader "MHK/Water"
             #include "MHKViewFog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
-            // Level faces (upward facing of the triangle) get the waves from 0.8 on, fully from 0.95.
             #define MHK_WATER_LEVEL_FROM 0.8
             #define MHK_WATER_LEVEL_FULL 0.95
-            // Texture distortion by the wave slope, mip of the texture's average colour, broader highlights of lamps.
             #define MHK_WATER_DISTORT 0.03
             #define MHK_WATER_AVERAGE_MIP 12
             #define MHK_WATER_LAMP_GLOSS 0.15
-            // Wave layers flatten while a pixel spans this share of their tile and more; the small layer counts this much
-            // of the large one; the sky reflection takes this share of the slopes.
             #define MHK_WATER_WAVE_FADE_FROM 0.015
             #define MHK_WATER_WAVE_FADE_TO 0.1
             #define MHK_WATER_SMALL_WAVES 0.6
             #define MHK_WATER_REFLECTION_SLOPE 0.4
-            // The foam pattern drifts at this share of the wave drift and the second value sets how sharp its edges are.
             #define MHK_WATER_FOAM_DRIFT 0.5
             #define MHK_WATER_FOAM_EDGE 4.0
 
@@ -170,7 +156,6 @@ Shader "MHK/Water"
                 #endif
             }
 
-            // The texture's average colour: its smallest mip.
             half3 SampleAverage(float2 uv)
             {
                 #if defined(_FLIPBOOK)
@@ -180,7 +165,6 @@ Shader "MHK/Water"
                 #endif
             }
 
-            // The sun with its realtime shadow and the baked one (shadowmask or probe occlusion), as MHK/Lit combines them.
             Light WaterMainLight(Varyings i)
             {
                 Light light = GetMainLight();
@@ -201,8 +185,6 @@ Shader "MHK/Water"
                 return half(pow(saturate(dot(float3(n), h)), gloss)) * l.distanceAttenuation * l.shadowAttenuation;
             }
 
-            // Lambert of the additional lights (on the level surface) into light, their highlights (on the waves) into
-            // specular.
             void AddLamps(Varyings i, half3 up, half3 n, half3 view, inout half3 light, inout half3 specular)
             {
                 #if defined(_ADDITIONAL_LIGHTS)
@@ -227,8 +209,6 @@ Shader "MHK/Water"
                 #endif
             }
 
-            // How far the bottom (the camera depth texture, read without filtering) lies behind the surface at this pixel.
-            // x is the distance the view ray runs under water and y is how deep the bottom is straight below the surface.
             float2 UnderwaterDepth(float4 positionCS, float3 p)
             {
                 float sceneEye = LinearEyeDepth(LoadSceneDepth(uint2(positionCS.xy)), _ZBufferParams);
@@ -237,8 +217,6 @@ Shader "MHK/Water"
                 return float2(length(under), max(-under.y, 0.0));
             }
 
-            // A random value per cell without sin, which loses its precision on some GPUs for the large arguments of
-            // world coordinates.
             float FoamHash(float2 c)
             {
                 float3 h = frac(float3(c.xyx) * 0.1031);
@@ -246,7 +224,6 @@ Shader "MHK/Water"
                 return frac((h.x + h.y) * h.z);
             }
 
-            // Smooth value noise, 0 to 1, one value per whole coordinate.
             float FoamNoise(float2 x)
             {
                 float2 c = floor(x), f = frac(x);
@@ -255,13 +232,6 @@ Shader "MHK/Water"
                     lerp(FoamHash(c + float2(0, 1)), FoamHash(c + float2(1, 1)), f.x), f.y);
             }
 
-            // The depth-faded water as colour premultiplied by its alpha. `body` is the lit water colour that deep water
-            // shows. The bottom shows through where the water is shallow and it fades into `body` over _Clarity metres of
-            // water. Foam gathers where the bottom comes close to the surface (shores, posts, rocks). It closes up into a
-            // solid line right at the edge and thins out quickly with depth. Low draws it as a plain line. The higher tiers
-            // break it up with two drifting layers of noise, which settle to their average where a pixel spans a whole
-            // noise cell (`foamWidth`), so it never sparkles. _FoamWidthScale shrinks the foam depth and with it the band's
-            // width on narrow water (TrackWater sets it per water body).
             half4 DepthFaded(float4 positionCS, float3 p, half texAlpha, half3 body, half3 sky, half reflection, half3 specular,
                 half3 light, half level, half fogFactor, float2 foamUV, float foamWidth)
             {
@@ -286,7 +256,6 @@ Shader "MHK/Water"
                 alpha = lerp(alpha, 1.0, foam);
                 c = (c + specular) * (_Tint.rgb * _Tint.a);
                 alpha *= _Tint.a;
-                // The fog works on the colour the pixel shows, which then goes back to premultiplied.
                 half3 shown = c / max(alpha, 0.001);
                 shown = lerp(shown, MHKMixFog(shown, fogFactor, p), _Fog);
                 return half4(shown * alpha, alpha);
@@ -296,17 +265,12 @@ Shader "MHK/Water"
             {
                 float3 p = i.positionWS;
                 half3 view = SafeNormalize(GetWorldSpaceViewDir(p));
-                // Derivatives first (uniform control flow): the drawn face's own normal and the rain rings' filter width.
                 float3 face = cross(ddy(p), ddx(p));
                 half3 up = half3(SafeNormalize(face * sign(dot(face, float3(view)))));
                 float2 rp = p.xz * MHK_RIPPLE_SCALE;
                 float rippleWidth = max(fwidth(rp.x), fwidth(rp.y));
                 half level = smoothstep(MHK_WATER_LEVEL_FROM, MHK_WATER_LEVEL_FULL, up.y);
 
-                // Two wave layers drifting across each other, the second turned and smaller, so the tiling never shows
-                // (the first alone below the High graphics tier, MHKDetail.hlsl). A layer flattens where a pixel spans a
-                // good part of its tile (far away, at grazing angles): there its normals would only sparkle and show the
-                // tiling. The second samples with explicit gradients, inside its tier branch.
                 float drift = _Time.y * _WaveSpeed;
                 float2 uv1 = (p.xz + float2(drift, drift * 0.35)) / _WaveScale.x;
                 float2 turned = float2(p.x * 0.8 - p.z * 0.6, p.x * 0.6 + p.z * 0.8);
@@ -322,7 +286,6 @@ Shader "MHK/Water"
                     slope += UnpackNormal(SAMPLE_TEXTURE2D_GRAD(_WaveMap, sampler_WaveMap, uv2, dx2, dy2)).xy * (fade2 * MHK_WATER_SMALL_WAVES);
                 slope *= _WaveStrength * level;
                 half crest = 0;
-                // Rain rings (none on the Low tier).
                 UNITY_BRANCH
                 if (_MHKWet.x > 0.0 && level > 0.0 && !MHK_DETAIL_LOW)
                 {
@@ -343,8 +306,6 @@ Shader "MHK/Water"
                 light = saturate(light + _MHKFlash.rgb);
                 half3 col = albedo * light * lerp(1.0, _Body, level);
 
-                // Fresnel reflection of the sky, fading into the fog colour at the horizon. It takes a calmer normal than
-                // the highlights: at grazing angles the full slopes would turn it into salt-and-pepper speckles.
                 half3 calm = normalize(up + half3(slope.x, 0, slope.y) * MHK_WATER_REFLECTION_SLOPE);
                 half3 r = reflect(-view, calm);
                 half3 sky = lerp(MHKAmbientCube(r) * _SkyBrightness, unity_FogColor.rgb, 1.0 - saturate(r.y * 2.5));
@@ -357,7 +318,6 @@ Shader "MHK/Water"
                 col = lerp(col, sky, reflection) + specular * (_Specular * level);
                 col *= _Tint.rgb;
                 col = lerp(col, MHKMixFog(col, i.fogFactor, p), _Fog);
-                // Blended water grows opaque where it mirrors the sky, as real water does.
                 half alpha = lerp(tex.a * _BaseColor.a, 1.0, reflection) * _Tint.a;
                 return half4(col, alpha);
             }
@@ -390,9 +350,6 @@ Shader "MHK/Water"
             ENDHLSL
         }
 
-        // The water's footprint seen from above for TrackWater's width estimate, with the drawn renderer's number in red
-        // (low byte) and green (high byte), 0 for the opaque geometry drawn as cover. The depth test keeps the topmost
-        // surface. URP never draws this light mode.
         Pass
         {
             Name "WaterMask"

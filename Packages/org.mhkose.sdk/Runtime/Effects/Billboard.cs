@@ -5,15 +5,13 @@ using UnityEngine.Rendering;
 
 namespace MHK.Effects
 {
-    /// <summary>
-    /// Turns this object to face each camera right before it renders (glows inside item boxes). In edit mode only
-    /// unsaved previews turn, so assets stay unchanged.
-    /// </summary>
+    /// <summary>Turns this object to face the camera that is drawing it.</summary>
     [ExecuteAlways]
+    [AddComponentMenu("MHK/Effects/Billboard")]
     public partial class Billboard : MonoBehaviour
     {
         [AutoStaticsCleanup] static readonly List<Billboard> active = new();
-        // The camera hook survives entering play mode without a domain reload, so the flag must survive too.
+        /// <summary>Has to survive entering play mode without a domain reload, because the camera hook does too.</summary>
         [NoAutoStaticsCleanup] static bool hooked;
 
         void OnEnable()

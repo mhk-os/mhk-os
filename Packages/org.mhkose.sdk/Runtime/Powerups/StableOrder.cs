@@ -5,13 +5,15 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>Resolves scene objects in the exact wire order selected by the server.</summary>
+    /// <summary>Puts the objects of a scene in the order the server chose.</summary>
     public static class StableOrder
     {
         public static bool ValidId(string id) => ContentManifests.IsContentId(id) && id == id.ToLowerInvariant();
 
-        // Bundles predating authored IDs can still agree on distinct anchors. Use only a wholly
-        // unbaked scene. Mixed or coincident objects must be resolved by the track author.
+        /// <summary>
+        /// Gives every object an id made from its position. Does nothing if any object already has one, because only the
+        /// track's author can fix a mix.
+        /// </summary>
         public static void IdentifyLegacyTrack(IReadOnlyList<ItemBox> boxes, IReadOnlyList<MHK.Race.CollapsingBridge> bridges)
         {
             foreach (var box in boxes)
@@ -22,12 +24,11 @@ namespace MHK.Powerups
             foreach (var box in boxes) box.gameplayId = Anchor("box", box.transform.position);
             foreach (var bridge in bridges) bridge.gameplayId = Anchor("bridge", bridge.transform.position);
 
-            // The server also compares the actual layout, settings and cooldowns for each ID.
             static string Anchor(string kind, Vector3 p) =>
                 $"legacy.{kind}.{Mathf.RoundToInt(p.x * 10):x}.{Mathf.RoundToInt(p.y * 10):x}.{Mathf.RoundToInt(p.z * 10):x}";
         }
 
-        /// <summary>Returns the first unresolved ID. Neither input changes on failure.</summary>
+        /// <summary>Returns null on success, or a message about the first id that does not match.</summary>
         public static string Resolve<T, TEntry>(IReadOnlyList<T> local, Func<T, string> localId,
             IReadOnlyList<TEntry> plan, Func<TEntry, string> wireId, string kind, out T[] ordered) where T : Component
         {

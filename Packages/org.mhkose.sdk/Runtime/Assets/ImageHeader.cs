@@ -1,6 +1,6 @@
 namespace MHK.Assets
 {
-    /// <summary>Size and alpha of a PNG or JPG read from its header, without decoding the pixels.</summary>
+    /// <summary>Reads the size of a PNG or JPG from its header without decoding the image.</summary>
     static class ImageHeader
     {
         const int PngIhdrEnd = 26;
@@ -8,7 +8,6 @@ namespace MHK.Assets
         const int PngAlphaFlag = 4;
         const int PngPalette = 3;
 
-        /// <summary>Whether <paramref name="bytes"/> start like a PNG or JPG whose size could be read.</summary>
         internal static bool TryRead(byte[] bytes, out int width, out int height, out bool alpha)
         {
             width = height = 0;
@@ -25,7 +24,6 @@ namespace MHK.Assets
             return bytes[0] == 0xFF && bytes[1] == 0xD8 && TryReadJpg(bytes, out width, out height);
         }
 
-        // Walks the JPG segments to the first start-of-frame marker, which holds the size.
         static bool TryReadJpg(byte[] bytes, out int width, out int height)
         {
             width = height = 0;

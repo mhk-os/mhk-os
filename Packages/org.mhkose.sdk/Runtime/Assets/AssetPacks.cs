@@ -8,22 +8,19 @@ using UnityEngine;
 namespace MHK.Assets
 {
     /// <summary>
-    /// Asset packs: folders or zips in <see cref="UserFolder"/> with a pack.json, an optional icon.png and replacement
-    /// files at Assets/&lt;virtual path&gt;. Enabled packs apply in the order of <see cref="UserSettings.assetPackOrder"/>, the
-    /// first wins. They replace textures and sounds of the game and of any mod and may add music (pack.json menuMusic
-    /// lists the songs that join the default main menu playlist).
+    /// Finds the player's asset packs, which replace textures and sounds and can add music. A pack is a folder or zip with a
+    /// pack.json and an Assets folder. If several packs replace a file, the first one wins.
     /// </summary>
     public static partial class AssetPacks
     {
-        /// <summary>An asset pack found in <see cref="UserFolder"/>.</summary>
         public sealed class Info
         {
             public string id, title, description, author, location;
             public Texture2D icon;
             public bool enabled;
-            /// <summary>Folder holding pack.json and Assets/ (the cache folder for a zip).</summary>
+            /// <summary>The folder with pack.json. For a zip it is inside <see cref="CacheFolder"/>.</summary>
             public string folder;
-            /// <summary>Virtual paths of the pack's music that belong in the default main menu playlist (pack.json menuMusic).</summary>
+            /// <summary>Virtual paths of songs to add to the default main menu playlist.</summary>
             public string[] menuMusic;
         }
 
@@ -44,16 +41,14 @@ namespace MHK.Assets
         [AutoStaticsCleanup] static readonly Dictionary<string, string> files = new(StringComparer.OrdinalIgnoreCase);
         [AutoStaticsCleanup] static readonly List<string> added = new();
 
-        /// <summary>Every asset pack found by the last content load in priority order (first = highest), enabled and disabled.</summary>
+        /// <summary>Every installed asset pack, disabled ones included. The first has the highest priority.</summary>
         public static IReadOnlyList<Info> Available => available;
 
-        /// <summary>Folder for the player's asset packs, next to the user Mods folder.</summary>
         public static string UserFolder => DataPaths.AssetPacks;
 
-        /// <summary>Extraction cache of zipped asset packs.</summary>
+        /// <summary>Where zipped asset packs are extracted.</summary>
         public static string CacheFolder => Path.Combine(DataPaths.Root, "Cache", DataPaths.AssetPacksFolder);
 
-        /// <summary>Scans <see cref="UserFolder"/> and collects the files of the enabled packs (the first pack wins a path).</summary>
         internal static void Refresh(UserSettings settings)
         {
             DestroyIcons();
@@ -79,14 +74,17 @@ namespace MHK.Assets
 
         internal static bool HasFiles => files.Count > 0;
 
-        /// <summary>The winning asset pack file for <paramref name="path"/> (any extension of the same kind), null when no enabled pack has one.</summary>
+        /// <summary>
+        /// The file that replaces a virtual path, null if no enabled pack has one. The extension may differ, for example a jpg for
+        /// a png.
+        /// </summary>
         internal static string FileFor(string path)
         {
             if (files.Count == 0 || !files.TryGetValue(GameAssets.WithoutExtension(path), out var file)) return null;
             return GameAssets.KindOf(file) == GameAssets.KindOf(path) ? file : null;
         }
 
-        /// <summary>Virtual paths of the music files the enabled packs add (not replacing an indexed asset).</summary>
+        /// <summary>Virtual paths of music in enabled packs that doesn't replace anything.</summary>
         internal static IEnumerable<string> AddedPaths()
         {
             foreach (var path in added)
@@ -119,7 +117,7 @@ namespace MHK.Assets
             return found;
         }
 
-        // A zip made by compressing the pack folder holds that folder at its top.
+        /// <summary>Goes one folder down if the zip was made from the pack folder and has it at the top.</summary>
         static string PackRoot(string dir)
         {
             if (File.Exists(Path.Combine(dir, PackFile)) || Directory.Exists(Path.Combine(dir, AssetsFolder))) return dir;
@@ -178,7 +176,6 @@ namespace MHK.Assets
                 if (p.icon != null) UnityEngine.Object.Destroy(p.icon);
         }
 
-        // Listed ids first in their order, packs new to the list after them by id.
         static void Order(List<Info> found, List<string> order)
         {
             found.Sort((a, b) =>

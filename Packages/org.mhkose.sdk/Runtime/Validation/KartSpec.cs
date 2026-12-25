@@ -4,18 +4,18 @@ using UnityEngine;
 
 namespace MHK.Validation
 {
-    /// <summary>The physics a validated kart drives with and the limits derived from it.</summary>
+    /// <summary>Physics of a checked kart and the limits that follow from them.</summary>
     public sealed class KartSpec
     {
         public readonly KartPhysicsProfile profile;
         public readonly float classFactor, speedScale, torqueScale;
-        /// <summary>Top speed at full throttle on flat road without effects (m/s).</summary>
+        /// <summary>Top speed in m/s on a flat road without effects.</summary>
         public readonly float flatTopSpeed;
-        /// <summary>Top-gear redline speed without effects (m/s): what speed pads raise a kart to.</summary>
+        /// <summary>Speed in m/s at the redline of the top gear without effects. Speed pads bring a kart up to this.</summary>
         public readonly float redlineSpeed;
-        /// <summary>Largest engine acceleration without effects (m/s²).</summary>
+        /// <summary>Largest engine acceleration in m/s² without effects.</summary>
         public readonly float maxDriveAcceleration;
-        /// <summary>Chassis box in kart space.</summary>
+        /// <summary>Box of the chassis relative to the kart.</summary>
         public readonly Vector3 chassisCentre, chassisHalfExtents;
 
         public KartSpec(KartPhysicsProfile profile, float classFactor, float speedScale, float torqueScale)
@@ -30,14 +30,13 @@ namespace MHK.Validation
             KartPhysics.ChassisBox(profile, out chassisCentre, out chassisHalfExtents);
         }
 
-        /// <summary>The spec of <paramref name="profile"/> in engine class <paramref name="engineClass"/> with this game's config.</summary>
         public static KartSpec ForEngineClass(KartPhysicsProfile profile, int engineClass, float speedScale)
         {
             var cfg = GameRoot.Instance.Config;
             return new KartSpec(profile, cfg.GetDifficulty((Difficulty)engineClass).engineClassFactor, speedScale, cfg.driveTorqueScale);
         }
 
-        /// <summary>Same physics (re-simulation karts are shared between equal specs).</summary>
+        /// <summary>Whether both can share one simulated kart.</summary>
         public bool SamePhysics(KartSpec o) =>
             o != null && o.profile == profile && o.classFactor == classFactor && o.speedScale == speedScale && o.torqueScale == torqueScale;
     }

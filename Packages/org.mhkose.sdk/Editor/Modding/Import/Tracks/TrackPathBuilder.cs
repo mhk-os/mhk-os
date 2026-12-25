@@ -8,8 +8,7 @@ using UnityEngine;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// Racing line and alternative routes of track.json ("path", "altPaths", "checkpoints"): node 0 on the start/finish
-    /// line, key checkpoints off every route, width spikes narrowed.
+    /// Builds the racing line and alternative routes of an imported track. The first node is on the finish line.
     /// </summary>
     public static class TrackPathBuilder
     {
@@ -17,7 +16,7 @@ namespace MHK.Editor.Modding.Import
         const float MinAxisAlignment = 0.7f;
         const float Epsilon = 1e-6f;
 
-        /// <summary>Builds Path (closed, the main line) and its open routes in Path/Routes under <paramref name="root"/>.</summary>
+        /// <summary>Returns the main racing line.</summary>
         public static TrackPath Build(TrackImportContext c, Transform root, TrackRuntime runtime)
         {
             var s = c.Settings;
@@ -74,7 +73,6 @@ namespace MHK.Editor.Modding.Import
             return Mathf.Lerp(ExportJson.F(path[before]["width"]), ExportJson.F(path[after]["width"]), t);
         }
 
-        // Node 0 becomes the first forward crossing of the vertical plane through point (inserted when needed).
         static bool StartAtPlane(List<TrackPath.Node> nodes, Vector3 point, Vector3 normal, out float lateral)
         {
             var best = FindForwardCrossing(nodes, point, normal, out var bestT, out lateral);

@@ -6,10 +6,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// The small rank tags (<c>#12</c>, <c>.player-rank</c>) next to the player names of one screen: each tag asks
-    /// <see cref="OnlineProfiles"/> for its account's summary, shows the cached rank (hidden while unknown or unranked)
-    /// and follows <see cref="OnlineProfiles.Changed"/>. While attached, the shown accounts are asked again every
-    /// <see cref="OnlineProfiles.SummaryMaxAge"/> seconds.
+    /// Rank tags next to the player names of one screen. They stay hidden while the rank is unknown and refresh while
+    /// attached.
     /// </summary>
     public sealed class RankTags
     {
@@ -19,7 +17,7 @@ namespace MHK.UI
         PlayerCardTexts texts;
         IVisualElementScheduledItem refresh;
 
-        /// <summary>Starts following the cache (in a screen's Bind); <paramref name="root"/> schedules the refreshes.</summary>
+        /// <summary>Call it when the screen binds. <paramref name="root"/> schedules the refreshes.</summary>
         public void Attach(VisualElement root)
         {
             Detach();
@@ -28,7 +26,7 @@ namespace MHK.UI
             refresh = root.schedule.Execute(WantAll).Every((long)(OnlineProfiles.SummaryMaxAge * 1000f));
         }
 
-        /// <summary>Stops following the cache and forgets the tags (in a screen's Unbind).</summary>
+        /// <summary>Call it when the screen unbinds. Also forgets the tags.</summary>
         public void Detach()
         {
             OnlineProfiles.Changed -= Refresh;
@@ -37,7 +35,6 @@ namespace MHK.UI
             tags.Clear();
         }
 
-        /// <summary>Shows the rank of <paramref name="accountId"/> in <paramref name="tag"/> (now when cached, else once it arrived).</summary>
         public void Add(Label tag, long accountId)
         {
             if (tag == null) return;
@@ -47,7 +44,6 @@ namespace MHK.UI
             OnlineProfiles.Want(accountId);
         }
 
-        /// <summary>A new tag next to <paramref name="name"/> (lists built in code).</summary>
         public Label AddAfter(VisualElement name, long accountId)
         {
             var tag = new Label { pickingMode = PickingMode.Ignore };

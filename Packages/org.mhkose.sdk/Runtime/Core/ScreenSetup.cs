@@ -5,11 +5,7 @@ using Screen = UnityEngine.Device.Screen;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// Output size and window mode of desktop players (<see cref="GraphicsOptions.screenWidth"/>,
-    /// <see cref="GraphicsOptions.screenMode"/>). Applied at startup over the size Unity remembers, unless Unity's own
-    /// screen options were given on the command line. Mobile devices and the editor keep their size.
-    /// </summary>
+    /// <summary>Sets the window size and mode on desktop. It does nothing on mobile devices and in the editor.</summary>
     public static class ScreenSetup
     {
         const int MinHeight = 720;
@@ -21,17 +17,14 @@ namespace MHK.Core
         static readonly ScreenMode[] AllModes = { ScreenMode.Fullscreen, ScreenMode.Windowed, ScreenMode.ExclusiveFullscreen };
         static readonly ScreenMode[] WindowModes = { ScreenMode.Fullscreen, ScreenMode.Windowed };
 
-        /// <summary>The player can choose size and mode (desktop). The editor shows the choices but its Game view sets the size.</summary>
+        /// <summary>True on desktop, also in the editor where only the Game view sets the size.</summary>
         public static bool Available => !Application.isMobilePlatform;
 
-        /// <summary>Exclusive fullscreen exists (Windows only).</summary>
+        /// <summary>Only Windows has exclusive fullscreen.</summary>
         public static bool ExclusiveAvailable =>
             Application.platform is RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor;
 
-        /// <summary>
-        /// Sizes offered for <paramref name="mode"/>, smallest first: the display's modes with at least 720 lines and its
-        /// native size, each once. Windowed adds the 16:9 sizes and keeps only what fits the display's work area.
-        /// </summary>
+        /// <summary>Sizes the player can choose, smallest first. Window sizes have to fit on the display.</summary>
         public static List<Vector2Int> Sizes(ScreenMode mode)
         {
             var sizes = new List<Vector2Int>();
@@ -46,10 +39,7 @@ namespace MHK.Core
             return sizes;
         }
 
-        /// <summary>
-        /// Auto size: the display's native resolution in the fullscreen modes (the 3D image has its own render height,
-        /// so a native output only keeps the menus sharp). Windowed: the biggest 16:9 size within 80 % of the work area.
-        /// </summary>
+        /// <summary>The display's own size in fullscreen, or a 16:9 window that leaves some room around it.</summary>
         public static Vector2Int AutoSize(ScreenMode mode)
         {
             if (Effective(mode) == ScreenMode.Windowed)
@@ -65,7 +55,7 @@ namespace MHK.Core
             return sizes.Count > 0 ? sizes[^1] : new Vector2Int(Screen.width, Screen.height);
         }
 
-        /// <summary>The size <paramref name="o"/> asks for: its own when the display offers it in its mode, else Auto.</summary>
+        /// <summary>The chosen size, or the Auto size when the display doesn't offer it.</summary>
         public static Vector2Int Resolve(GraphicsOptions o, out bool auto)
         {
             var chosen = new Vector2Int(o.screenWidth, o.screenHeight);
@@ -73,14 +63,13 @@ namespace MHK.Core
             return auto ? AutoSize(o.screenMode) : chosen;
         }
 
-        /// <summary>The mode <paramref name="mode"/> runs as here (exclusive fullscreen falls back to a fullscreen window).</summary>
+        /// <summary>Exclusive fullscreen becomes normal fullscreen where it doesn't exist.</summary>
         public static ScreenMode Effective(ScreenMode mode) =>
             mode == ScreenMode.ExclusiveFullscreen && !ExclusiveAvailable ? ScreenMode.Fullscreen : mode;
 
-        /// <summary>Window modes this platform has, in <see cref="ScreenMode"/> order.</summary>
         public static IReadOnlyList<ScreenMode> Modes => ExclusiveAvailable ? AllModes : WindowModes;
 
-        /// <summary>Switches <paramref name="o"/> to <paramref name="mode"/>. A size the new mode lacks becomes Auto.</summary>
+        /// <summary>The size returns to Auto when the new mode doesn't offer it.</summary>
         public static void SelectMode(GraphicsOptions o, ScreenMode mode)
         {
             o.screenMode = mode;
@@ -88,7 +77,7 @@ namespace MHK.Core
             if (auto) o.screenWidth = o.screenHeight = 0;
         }
 
-        /// <summary>Startup: applies <paramref name="o"/> unless -screen-width, -screen-height, -screen-fullscreen or -window-mode was given.</summary>
+        /// <summary>Does nothing when Unity's own screen options are on the command line.</summary>
         public static void ApplyAtStartup(GraphicsOptions o)
         {
             if (!Available || UnityEngine.Application.isEditor) return;
@@ -105,7 +94,6 @@ namespace MHK.Core
             Apply(o);
         }
 
-        /// <summary>Applies the size and mode of <paramref name="o"/> (startup and menu changes). No effect on mobile and in the editor.</summary>
         public static void Apply(GraphicsOptions o)
         {
             if (!Available || UnityEngine.Application.isEditor) return;

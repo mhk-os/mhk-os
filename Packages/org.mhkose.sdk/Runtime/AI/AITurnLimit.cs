@@ -3,15 +3,9 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// How tight a bend a kart can hold at a given speed with the player's keys (the lowest of the full-lock steering
-    /// radius, with speed wash-out as in <see cref="KartPhysics"/>, the grip limit and the yaw rate the body's angular
-    /// damping lets it turn at) and how hard it brakes before a bend (the brakes' wheel friction on gravity plus
-    /// downforce, so harder at speed).
-    /// </summary>
+    /// <summary>Works out how fast a kart can take a bend and how hard it can brake before one.</summary>
     internal sealed class AITurnLimit
     {
-        // Steering table entries from standstill to TopSpeedRange times the kart's top speed.
         const int Samples = 48;
         const float TopSpeedRange = 2.5f;
         const float MinWheelbase = 0.1f, WheelbaseSmoothing = 0.05f;
@@ -19,9 +13,6 @@ namespace MHK.AI
         const float RebuildTolerance = 0.02f;
         const float MinSteerAngle = 0.5f, MaxSteerAngle = 80f;
         const float MinBrake = 0.05f, MinGravity = 0.1f, MinBrakeDownforce = 1e-5f, MaxBrakeExponent = 20f;
-        // Share of KartPhysicsProfile.angularVelCollisionLimit planned as the highest yaw rate: above the limit the body's
-        // much stronger angular damping stops the kart turning faster, whatever the wheels do (MHK3 Egypt: karts held
-        // about 1.8 rad/s, an 11 m arc at 21 m/s, where the steering and grip limits allowed 8 m).
         const float YawShare = 0.9f;
 
         readonly float[] steerRadius = new float[Samples + 1];
@@ -31,22 +22,19 @@ namespace MHK.AI
         float gripPerFriction;
         float gravity, downforcePerMass;
         float brakePerLoad;
-        // Highest planned yaw rate (rad/s), infinity when the profile's damping does not cap it.
         float maxYawRate = float.PositiveInfinity;
         KartPhysicsProfile builtProfile;
         float builtWheelbase, builtSteer, builtTop;
 
-        /// <summary>True once the wheelbase is known and the steering table is built.</summary>
+        /// <summary>True once the kart's wheelbase has been measured.</summary>
         public bool Ready => builtProfile != null && speedStep > 0f;
 
-        /// <summary>Seconds the steering wheel takes from straight to full lock (0 until <see cref="Ready"/>).</summary>
+        /// <summary>Seconds the wheel takes from straight to full lock.</summary>
         public float LockTime => Ready && builtProfile.steeringSpeed > 0f ? builtProfile.maxSteeringAngle / builtProfile.steeringSpeed : 0f;
 
         /// <summary>
-        /// Measures the wheelbase while all four wheels touch the ground, takes the grip state and rebuilds the steering
-        /// table when the kart's profile, steering effects or <paramref name="topSpeed"/> changed. Bend radii are judged
-        /// <paramref name="radiusMargin"/> times tighter, <paramref name="gripShare"/> is <see cref="Core.GameConfig.aiCornerGrip"/>,
-        /// <paramref name="brakeShare"/> <see cref="Core.GameConfig.aiBrakeGrip"/>.
+        /// Call it every step. The wheelbase can only be measured while all four wheels touch the ground. The shares
+        /// are the parts of grip and braking the driver plans to use.
         /// </summary>
         public void Refresh(Kart kart, float topSpeed, float radiusMargin, float gripShare, float brakeShare)
         {
@@ -61,18 +49,14 @@ namespace MHK.AI
             BuildSteerTable(p, steer, topSpeed);
         }
 
-        /// <summary>
-        /// Highest speed (m/s) at which a bend of radius <paramref name="bendRadius"/> m on ground of lateral friction
-        /// <paramref name="friction"/> can be held. Positive infinity when any speed can, 0 when it is tighter than the
-        /// kart turns at walking pace.
-        /// </summary>
+        /// <summary>Highest speed in m/s for a bend. Infinite when any speed holds, 0 when the bend is too tight.</summary>
         public float SpeedFor(float bendRadius, float friction)
         {
             var r = bendRadius / margin;
             return Mathf.Min(SteeringSpeed(r), Mathf.Min(GripSpeed(r, friction), maxYawRate * r));
         }
 
-        /// <summary>Radius (m) the kart turns at full lock at <paramref name="speed"/>, with the speed wash-out (0 until <see cref="Ready"/>).</summary>
+        /// <summary>Turn radius in metres at full lock, 0 until <see cref="Ready"/>.</summary>
         public float LockRadius(float speed)
         {
             if (!Ready) return 0f;
@@ -81,11 +65,7 @@ namespace MHK.AI
             return Mathf.Lerp(steerRadius[i], steerRadius[i + 1], x - i);
         }
 
-        /// <summary>
-        /// Share of full lock (signed, + = right, within ±1) that turns the kart on an arc of curvature
-        /// <paramref name="curvature"/> (1/m, + = right) at <paramref name="speed"/>: the wheel angle of that arc for the
-        /// wheelbase, before the speed wash-out. 0 until <see cref="Ready"/>.
-        /// </summary>
+        /// <summary>Steering from -1 to 1 that follows a curvature in 1/m, positive to the right. 0 until <see cref="Ready"/>.</summary>
         public float SteerShare(float curvature, float speed)
         {
             if (!Ready || builtSteer <= 0f || builtProfile.maxSteeringAngle <= 0f) return 0f;
@@ -95,8 +75,8 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// Highest speed (m/s) from which the planned braking slows the kart to <paramref name="target"/> within
-        /// <paramref name="distance"/> metres: dv²/ds = 2 b (g + c v²), b the brake friction share, c downforce per mass.
+        /// Highest speed in m/s from which the kart can brake to <paramref name="target"/> within
+        /// <paramref name="distance"/> metres.
         /// </summary>
         public float SpeedBefore(float target, float distance)
         {
@@ -108,7 +88,7 @@ namespace MHK.AI
             return Mathf.Sqrt(Mathf.Max(0f, (load - g) / downforcePerMass));
         }
 
-        /// <summary>Distance (m) the planned braking needs from <paramref name="speed"/> down to <paramref name="target"/>.</summary>
+        /// <summary>Braking distance in metres, with speeds in m/s.</summary>
         public float BrakingDistance(float speed, float target)
         {
             if (speed <= target) return 0f;
@@ -133,7 +113,6 @@ namespace MHK.AI
             gravity = Physics.gravity.magnitude * kart.Effects.GravityMultiplier;
             var mass = Mathf.Max(MinMass, kart.Physics.Body.mass);
             downforcePerMass = Mathf.Max(0f, p.downforceCoefficient) / mass;
-            // Full brakes: each axle's share of the load (about a quarter per wheel) times its brake friction.
             var wheelLoad = mass * gravity * 0.25f;
             var front = AxleBrake(p.rollFrictionCoeffFront, p.rollFrictionCoeffLockedFront, p.brakeCoefficientFront, p.maxBrakeFront, wheelLoad);
             var rear = AxleBrake(p.rollFrictionCoeffRear, p.rollFrictionCoeffLockedRear, p.brakeCoefficientRear, p.maxBrakeRear, wheelLoad);
@@ -143,8 +122,7 @@ namespace MHK.AI
                 : float.PositiveInfinity;
         }
 
-        // Brake friction of a wheel at full brake (KartPhysics.ComputeFrictionLimits): rolling friction, or the locked
-        // friction once that force passes the axle's maxBrake.
+        /// <summary>Must match the brake friction in KartPhysics.ComputeFrictionLimits.</summary>
         static float AxleBrake(float rolling, float locked, float coefficient, float maxBrake, float wheelLoad)
         {
             var brake = Mathf.Max(0f, coefficient);
@@ -167,7 +145,6 @@ namespace MHK.AI
                 var v = i * speedStep;
                 var angle = p.maxSteeringAngle * steer / (1f + p.steeringWashout * Mathf.Pow(v, p.steeringWashoutPower));
                 steerRadius[i] = wheelbase / Mathf.Tan(Mathf.Clamp(angle, MinSteerAngle, MaxSteerAngle) * Mathf.Deg2Rad);
-                // Monotonic by construction, guards against odd profiles (negative wash-out power).
                 if (i > 0 && steerRadius[i] < steerRadius[i - 1]) steerRadius[i] = steerRadius[i - 1];
             }
         }
@@ -187,7 +164,6 @@ namespace MHK.AI
             return (lo + t) * speedStep;
         }
 
-        // v^2 / r = k (g + c v^2) solved for v, with k = grip per friction times friction, c = downforce per mass.
         float GripSpeed(float r, float friction)
         {
             var k = gripPerFriction * Mathf.Max(0f, friction);

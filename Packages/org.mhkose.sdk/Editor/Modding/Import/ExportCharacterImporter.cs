@@ -12,12 +12,11 @@ using Object = UnityEngine.Object;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// Imports export characters and karts (characters/&lt;id&gt;/character.json, karts/&lt;id&gt;/kart.json) as driver
-    /// or kart prefabs plus definitions, one <see cref="ModelLibrary"/> per folder. A driver prefab's origin is its seat.
+    /// Imports characters and karts of an export folder as prefabs and definitions. The origin of a driver prefab is
+    /// its seat.
     /// </summary>
     public static class ExportCharacterImporter
     {
-        /// <summary>Export animation keys that are not <see cref="CharacterAnimRole"/> names.</summary>
         static readonly Dictionary<string, CharacterAnimRole> RoleAliases = new(StringComparer.OrdinalIgnoreCase)
         {
             { "hit", CharacterAnimRole.ShotDown },
@@ -39,13 +38,12 @@ namespace MHK.Editor.Modding.Import
             { "spawn", CharacterAnimRole.Respawn },
         };
 
-        /// <summary>Roles whose clip may cycle, the original's post behaviour decides how.</summary>
+        /// <summary>Roles whose animation may repeat, if the export says so.</summary>
         static readonly HashSet<CharacterAnimRole> CyclingRoles = new()
         {
             CharacterAnimRole.Idle, CharacterAnimRole.Drive, CharacterAnimRole.Win, CharacterAnimRole.Lose, CharacterAnimRole.EngineOnly,
         };
 
-        /// <summary>One character or kart import: its JSON, names, target folder and the loaded model under a fresh root.</summary>
         sealed class ModelImport
         {
             public JObject json;
@@ -88,8 +86,10 @@ namespace MHK.Editor.Modding.Import
             return (root, m);
         }
 
-        // "hideNodes" are never shown in the remake and go, "initiallyHiddenNodes" are deactivated. A node holding a bone of
-        // a skinned mesh outside it is only deactivated, so that mesh keeps its rig.
+        /// <summary>
+        /// Removes nodes that are never shown and turns off those that start hidden. A node with a bone of another mesh
+        /// is only turned off, because that mesh needs the bone.
+        /// </summary>
         static void HideNodes(ModelImport im, string wheelPath = null)
         {
             var model = im.model.root.transform;
@@ -166,7 +166,6 @@ namespace MHK.Editor.Modding.Import
             return binding;
         }
 
-        /// <summary>Imports the character in <paramref name="dir"/> as a driver prefab and <see cref="CharacterDefinition"/>.</summary>
         public static void ImportCharacter(string dir, ExportImportSettings s)
         {
             var im = Begin(dir, "character.json", "Characters", s);
@@ -229,7 +228,6 @@ namespace MHK.Editor.Modding.Import
             return result;
         }
 
-        /// <summary>Imports the kart in <paramref name="dir"/> as a kart prefab and <see cref="KartDefinition"/>.</summary>
         public static void ImportKart(string dir, ExportImportSettings s)
         {
             var im = Begin(dir, "kart.json", "Karts", s);
@@ -272,7 +270,7 @@ namespace MHK.Editor.Modding.Import
             var l = name.ToLowerInvariant();
             if (l.Contains("front") || l.EndsWith("fl") || l.EndsWith("fr")) return true;
             if (l.Contains("rear") || l.Contains("back") || l.EndsWith("bl") || l.EndsWith("br") || l.EndsWith("rl") || l.EndsWith("rr")) return false;
-            return index < 2; // convention: FL, FR, RL, RR
+            return index < 2;
         }
 
         static Transform ResolveSeat(ModelImport im, float scale)

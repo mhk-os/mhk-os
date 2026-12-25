@@ -8,36 +8,23 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// Holds the kart's current powerup and fires it on input. Items with several charges wait
-    /// <see cref="PowerupDefinition.useCooldown"/> between uses. Fire presses during the wait do nothing. Each use gets
-    /// its own <see cref="PowerupContext.usage"/> id. In a battle an item from a box first loads for
-    /// <see cref="GameConfig.battleItemLoadSeconds"/> after the roulette stops (<see cref="Loading"/>), and the kart
-    /// drives through boxes until it has loaded. The special a random special turns into does not load again. All timers
-    /// run in physics steps. Online the server decides what a box gives. The roulette stops on the server's reply or a
-    /// timeout.
-    /// </summary>
+    /// <summary>Holds the kart's powerup and uses it when the driver fires.</summary>
     [RequireComponent(typeof(Kart))]
     public partial class PowerupInventory : MonoBehaviour
     {
         const int NoBox = -1;
-        // Neither a box nor a random special may lock the inventory for the rest of the race if no reply comes.
         const float GrantTimeout = 5f;
 
         public PowerupDefinition Held { get; private set; }
         public int Charges { get; private set; }
-        /// <summary>The roulette runs: an item was given and is not revealed yet, or online the server's answer is awaited.</summary>
+        /// <summary>True until the new item is revealed. Online that includes the wait for the server's answer.</summary>
         public bool Rolling => RaceClock.Ticks < rollUntilTick || pendingBox != NoBox;
-        /// <summary>An item is held (the roulette has stopped). It may still be cooling down (<see cref="CoolingDown"/>).</summary>
+        /// <summary>True once the item is revealed, even while it can't be used yet.</summary>
         public bool HasItem => Held != null && !Rolling;
-        /// <summary>The held item was just used and its next charge is not ready yet.</summary>
         public bool CoolingDown => Held != null && RaceClock.Ticks < cooldownUntilTick;
-        /// <summary>Battles: the revealed item is still loading and cannot be used yet (<see cref="LoadProgress01"/>).</summary>
+        /// <summary>True while a revealed item can't be used yet. Items only load in battles.</summary>
         public bool Loading => HasItem && RaceClock.Ticks < loadUntilTick;
-        /// <summary>
-        /// How far the held item has loaded, 0 at the reveal to 1 when it can be used, at the race time of the picture
-        /// drawn now (smooth between physics steps). 1 when it is not loading.
-        /// </summary>
+        /// <summary>Loading progress from 0 to 1, smooth between physics steps. 1 when the item is not loading.</summary>
         public float LoadProgress01
         {
             get
@@ -48,26 +35,20 @@ namespace MHK.Powerups
                 return span > 0d ? Mathf.Clamp01((float)((RaceClock.RenderSeconds - start) / span)) : 1f;
             }
         }
-        /// <summary>
-        /// MHK2: a box replaces the held item, in a battle only once the item has loaded (a kart whose item still rolls or
-        /// loads drives through). Otherwise only empty karts collect. Never while a pickup waits for the server.
-        /// </summary>
+        /// <summary>Whether a box can give this kart an item. In battles a held item must have loaded before a box replaces it.</summary>
         public bool CanReceive => pendingBox == NoBox &&
                                   (Held == null || (Config.itemBoxReplacesHeld && !(PowerupRoller.Battle && (Rolling || Loading))));
-        /// <summary>The held item's visual (<see cref="PowerupDefinition.heldPrefab"/>) while it is shown, else null.</summary>
+        /// <summary>The model of the held item. Null while it is hidden.</summary>
         public Transform HeldVisual => heldVisual != null && heldVisual.activeInHierarchy ? heldVisual.transform : null;
-        /// <summary>Items received so far: changes with every pickup, also when a box gives the item already held.</summary>
+        /// <summary>Number of items received so far. It also changes when a box gives the same item again.</summary>
         public int Received { get; private set; }
 
         Kart kart;
         bool lastFire;
-        // Race ticks (RaceClock.Ticks, counted before every kart and item steps) at which the roulette, the battle loading
-        // and the cooldown end, and at which the loading began (the reveal).
         int rollUntilTick;
         int loadFromTick;
         int loadUntilTick;
         int cooldownUntilTick;
-        // Race tick of the last use, which a shortened cooldown counts from.
         int usedAtTick;
         bool revealPending;
         GameObject heldVisual;
@@ -84,7 +65,7 @@ namespace MHK.Powerups
 
         internal uint NextPickupRequest => lastRequest + 1;
         internal uint ConfirmedRevision { get; private set; }
-        // Several charges can be fired within one RTT. Each use expects the revision after the previous one.
+        /// <summary>Runs ahead of <see cref="ConfirmedRevision"/>, because several charges can be used before the server answers.</summary>
         internal uint ExpectedRevision { get; private set; }
 
         [AutoStaticsCleanup] static int lastUsage;
@@ -94,8 +75,8 @@ namespace MHK.Powerups
         void Awake() => kart = GetComponent<Kart>();
 
         /// <summary>
-        /// Starts the roulette for <paramref name="def"/> if the kart can receive an item. <paramref name="loads"/> = false
-        /// skips the battle loading (the special from a random special).
+        /// Starts the roulette for an item. Does nothing if the kart can't receive one. Set <paramref name="loads"/> to
+        /// false to skip the loading in battles.
         /// </summary>
         public void Give(PowerupDefinition def, bool loads = true)
         {
@@ -120,7 +101,6 @@ namespace MHK.Powerups
             if (!Rolling) Reveal();
         }
 
-        // Whole physics steps of a duration: a cooldown or roulette ends on the same step at any frame rate.
         static int StepsOf(float seconds) => seconds > 0f ? Mathf.CeilToInt(seconds / Time.fixedDeltaTime - StepRounding) : 0;
 
         const float StepRounding = 1e-3f;
@@ -131,7 +111,7 @@ namespace MHK.Powerups
             ShowHeld();
         }
 
-        /// <summary>Hide a replacement until the server confirms the swap. A contested pickup must not cost a charge.</summary>
+        /// <summary>Waits for the server's answer to a pickup. The held item is only hidden, because a refused pickup must not cost it.</summary>
         public void BeginPending(int boxId, uint useId = 0)
         {
             DestroyHeldVisual();
@@ -178,8 +158,6 @@ namespace MHK.Powerups
             loadUntilTick = (int)m.usableAtTick;
         }
 
-        // Match timeout replies to the exact prediction, including a retry on the same box.
-        // Never undo a later predicted charge while its acknowledgement is still in flight.
         internal bool AcceptCorrection(Inventory m)
         {
             if (m.requestId != 0)
@@ -191,7 +169,7 @@ namespace MHK.Powerups
             return m.revision >= ConfirmedRevision && m.lastUseId >= predictedUse;
         }
 
-        // Corrections don't award another pickup.
+        /// <summary>Takes over the server's state. Must not count as another pickup in <see cref="Received"/>.</summary>
         internal void Reconcile(PowerupDefinition def, int charges, uint usableAtTick, uint lastPickup, uint revision)
         {
             var predictedCharge = predictedUse != 0 && Held == def && Charges == charges;
@@ -214,7 +192,6 @@ namespace MHK.Powerups
             var readyAt = (int)usableAtTick;
             if (charges == Mathf.Max(1, ChargesOf(def)))
             {
-                // An item this only confirms keeps its timers, which know whether it loads after its roulette.
                 if (!sameItem || loadUntilTick != readyAt)
                 {
                     var load = PowerupRoller.Battle ? StepsOf(Config.battleItemLoadSeconds) : 0;
@@ -226,7 +203,6 @@ namespace MHK.Powerups
             else
             {
                 rollUntilTick = loadUntilTick = 0;
-                // The server enforces the shortest legal cooldown. A successful hammer swing can take longer.
                 cooldownUntilTick = predictedCharge ? Mathf.Max(cooldownUntilTick, readyAt) : readyAt;
             }
             revealPending = Rolling;
@@ -234,27 +210,23 @@ namespace MHK.Powerups
             else Reveal();
         }
 
-        /// <summary>
-        /// Lets the held item's next charge come sooner, <paramref name="seconds"/> after the last use at the latest (a
-        /// hammer swing that bashed nobody).
-        /// </summary>
+        /// <summary>Makes the next charge ready at most this many seconds after the last use.</summary>
         public void ShortenCooldown(float seconds)
         {
             if (Held == null) return;
             cooldownUntilTick = Mathf.Min(cooldownUntilTick, usedAtTick + StepsOf(seconds));
         }
 
-        // Battles may give fewer charges (PowerupDefinition.battleCharges, MHK Extra hammer: 1 instead of 3).
         static int ChargesOf(PowerupDefinition def)
         {
             var race = Race.RaceManager.Current;
             return def.battleCharges > 0 && race != null && race.IsBattle ? def.battleCharges : def.charges;
         }
 
-        // Never 0 (= no use): wraps to 1 after int.MaxValue uses.
+        /// <summary>Must never return 0, which means no use.</summary>
         static int NextUsage() => lastUsage = lastUsage == int.MaxValue ? 1 : lastUsage + 1;
 
-        /// <summary>Drops the held item without using it (a pickup waiting for the server stays pending).</summary>
+        /// <summary>Drops the held item without using it. A pickup that waits for the server stays pending.</summary>
         public void Clear()
         {
             Held = null;
@@ -266,7 +238,7 @@ namespace MHK.Powerups
             DestroyHeldVisual();
         }
 
-        // Nulled at once: Destroy only takes effect at the end of the frame, and ShowHeld must not see the old one.
+        /// <summary>Must clear the field at once, because Destroy only takes effect at the end of the frame.</summary>
         void DestroyHeldVisual()
         {
             if (heldVisual != null) Destroy(heldVisual);
@@ -297,7 +269,6 @@ namespace MHK.Powerups
             if (revealPending && !Rolling) Reveal();
         }
 
-        // The held visual is presentation: it hides on frame time.
         void Update()
         {
             if (heldVisual != null && !heldVisual.activeSelf && Time.time >= heldHiddenUntil) heldVisual.SetActive(true);
@@ -311,25 +282,20 @@ namespace MHK.Powerups
             if (Time.time < heldHiddenUntil) heldVisual.SetActive(false);
         }
 
-        /// <summary>
-        /// Hides the held-item visual for <paramref name="seconds"/>, e.g. while a use prefab animates its own copy of
-        /// it (hammer swing). It reappears afterwards if charges are left.
-        /// </summary>
+        /// <summary>Hides the model of the held item for a while, so that a use prefab can show its own copy.</summary>
         public void HideHeldVisual(float seconds)
         {
             heldHiddenUntil = Time.time + seconds;
             if (heldVisual != null) heldVisual.SetActive(false);
         }
 
-        /// <summary>Edge-triggered use, aimed backwards while "look back" is held. A press while the item loads or cools down is ignored.</summary>
+        /// <summary>Uses the item when the fire button goes down. A press while the item can't be used is ignored.</summary>
         public void HandleInput(in KartInput input)
         {
             if (input.fire && !lastFire) TryUse(input.lookBack);
             lastFire = input.fire;
         }
 
-        // Online the use gets its network id and is announced with the pose it spawned from and the target it chose. A
-        // mirrored AI kart never uses items by itself: its uses come from its AI host (ItemUsed).
         void TryUse(bool backwards)
         {
             if (!HasItem || Loading || CoolingDown || kart.IsRemote || OnlineItems.IsMirror(kart)) return;

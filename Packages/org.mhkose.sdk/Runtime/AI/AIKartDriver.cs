@@ -10,17 +10,7 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Computer driver modelled on MHK2's ComputerCarController. It follows a racing line, plans lanes and braking, recovers
-    /// when stuck, steers Hank's molehill dig underground (<see cref="AIDigSteering"/>) and presses the player's keys through
-    /// <see cref="AIKeys"/>, with item use delegated to <see cref="AIItemBrain"/>.
-    /// In a battle it races the track the same way in the direction <see cref="AIBattleDriving"/> picks and leaves the
-    /// racing line to hunt opponents, roam arenas and turn around.
-    /// Lane, bend and obstacle planning costs the most in a field of 50. A driver farther than NearPlanDistance from every
-    /// human kart and the camera plans every second physics step and scans for obstacles half as often, beyond
-    /// FarPlanDistance every third step and a third as often. In between it steers towards the last plan. Nobody watching
-    /// sees the difference.
-    /// </summary>
+    /// <summary>Drives a computer-controlled kart. Drivers far from every player and the camera plan less often to save time.</summary>
     public sealed class AIKartDriver : IKartDriver
     {
         const int SeedSalt = 17, BattleSalt = 0x5BD1E995;
@@ -37,9 +27,7 @@ namespace MHK.AI
         const float NearPlanDistance = 60f, FarPlanDistance = 150f;
         const int MaxPlanStride = 3;
 
-        // One driver's step in the Profiler (and for ProfilerRecorder cost probes).
         [NoAutoStaticsCleanup] static readonly ProfilerMarker UpdateMarker = new("MHK.AIKartDriver.UpdateInput");
-        // Where the human karts and the camera are this physics step, gathered once for every driver.
         [NoAutoStaticsCleanup] static readonly List<Vector3> Viewers = new();
         static float viewersAt = -1f;
 
@@ -60,26 +48,20 @@ namespace MHK.AI
         float halfWidth;
         int obstacleMask;
         float roadShift;
-        // Physics steps between plans and until the next, the stagger of the first one, the time since the last plan and
-        // its results.
         int planStride = 1, planWait, planPhase;
         float planDt, plannedCorner, plannedClear;
         readonly int battleSeed;
         AIBattleDriving battle;
 
-        /// <summary>Item box this driver roams to in a battle arena, null for none (other drivers pick different ones).</summary>
+        /// <summary>Null when the driver heads for no box.</summary>
         internal ItemBox BattleBox => battle?.Box;
-        /// <summary>Opponent this driver hunts in a battle, null for none (other drivers spread over different targets).</summary>
+        /// <summary>Null when the driver hunts nobody.</summary>
         internal Kart BattleTarget => battle?.Target;
 
-        /// <summary>
-        /// A driver of the engine class <paramref name="difficulty"/>. <paramref name="seed"/> (the racer index) keeps the
-        /// drivers of one race apart.
-        /// </summary>
+        /// <summary><paramref name="seed"/> is the racer index and keeps the drivers of a race apart.</summary>
         public AIKartDriver(DifficultySettings difficulty, int seed)
         {
             this.difficulty = difficulty;
-            // Mixed with the global random state so every race brings new item timing, rolls and wobble.
             var rng = new System.Random(unchecked(seed * AIRolls.KeyPrime + SeedSalt) ^ Random.Range(int.MinValue, int.MaxValue));
             var noiseSeed = rng.NextFloat() * NoiseSeedRange;
             var laneU = FirstLaneMin + rng.NextFloat() * FirstLaneSpread;
@@ -96,7 +78,6 @@ namespace MHK.AI
             corners = new AICornerPlanner(line, turn);
             stuck = new AIStuckRecovery(line);
             tunnel = new AIDigSteering(line);
-            // Racing lines are built on first use: this driver's while the race loads, not on its first step.
             var track = TrackRuntime.Current;
             if (track != null && track.HasMainPath) line.Prepare(track, GameRoot.Instance.Config);
         }
@@ -113,7 +94,6 @@ namespace MHK.AI
 
         float FeelerRadius => Mathf.Clamp(halfWidth * FeelerWidthShare, MinFeelerRadius, MaxFeelerRadius);
 
-        // dig: the molehill this driver tunnels with right now, null when above ground.
         void Decide(Kart kart, MolehillPowerup dig, ref KartInput input, GameConfig cfg, float dt)
         {
             var track = TrackRuntime.Current;
@@ -121,7 +101,6 @@ namespace MHK.AI
             if (track == null || !track.HasMainPath) return;
             lanes.Advance(dt);
             var speed = kart.Physics.ForwardSpeed;
-            // MHK2 speed constants are in original m/s: times s for the scaled karts (KartPhysics.SpeedScale).
             var s = kart.Physics.SpeedScale;
             EnsureKartMetrics(kart, track);
             EnsureBattle(cfg);
@@ -132,7 +111,6 @@ namespace MHK.AI
                 board.direction = battle.Direction;
             }
             FollowLine(kart, track, speed, cfg);
-            // A ghost (eliminated online kart that drives on) keeps racing although its progress counts as finished.
             if (kart.Progress.Finished && !kart.IsGhost)
             {
                 steering.Steer(kart, steering.Ahead(speed), lanes.Lane, cfg, dt, ref input);
@@ -144,7 +122,6 @@ namespace MHK.AI
                 stuck.SetBattleAim(battle.Navigating ? battle.SteerPoint : line.Point(StuckAimAhead, AILanes.Centre), !battle.Navigating || battle.ForwardSafe,
                     battle.Turning);
             if (stuck.Tick(kart, dt, cfg, ref input)) return;
-            // Underground the keys set the dig's turn rate (AIDigSteering): no lanes, braking or traffic apply.
             if (dig != null)
             {
                 if (battle != null && battle.Navigating) tunnel.SteerAt(dig, battle.SteerPoint, ref input);
@@ -171,7 +148,6 @@ namespace MHK.AI
             lanes.Glide(dt, cfg);
             steerAhead = Mathf.Min(steerAhead * feelers.AheadScale, lanes.SteerAhead);
             steering.Steer(kart, Mathf.Max(MinSteerAhead, steerAhead), lanes.Lane, cfg, dt, ref input);
-            // Always full throttle (no speed cap below the player's): only bends, walls and blocked karts ahead brake.
             var throttle = 1f;
             ApplyBrakes(speed, BrakeSpeed(plannedCorner, s, plannedClear, cfg), s, ref input, ref throttle);
             input.throttle = throttle;
@@ -206,7 +182,6 @@ namespace MHK.AI
             corners.Refresh(kart, difficulty, cfg);
         }
 
-        // True on the steps this driver plans. The first step always plans, later ones every 1 to MaxPlanStride steps.
         bool PlanDue(Kart kart)
         {
             if (--planWait > 0) return false;
@@ -251,11 +226,9 @@ namespace MHK.AI
             feelers.Scan(kart.transform, range, steerAhead, lanes.Lane, FeelerRadius, obstacleMask, cfg.aiPushableMass);
         }
 
-        // corner: the bend planner's speed (AICornerPlanner.CornerSpeed).
         float BrakeSpeed(float corner, float s, float clear, GameConfig cfg)
         {
             var vmax = corner;
-            // Walls or solid bodies block every lane ahead: slow enough to stop or squeeze past. Loose props are not braked for.
             if (clear < feelers.Range - 0.01f)
                 vmax = Mathf.Min(vmax, Mathf.Sqrt(2f * cfg.aiPlanBraking * Mathf.Max(0f, clear - WallStopMargin)) + SqueezeSpeed * s);
             if (lanes.FollowSpeed < vmax) vmax = lanes.FollowSpeed;

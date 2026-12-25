@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>glTF 2.0 enum codes used by the reader and the material builder.</summary>
     static class GltfConstants
     {
         public const int Byte = 5120;
@@ -28,19 +27,16 @@ namespace MHK.Editor.Modding.Import
     }
 
     /// <summary>
-    /// Reads a glTF 2.0 asset: a binary .glb (JSON chunk + BIN chunk) or a text .gltf whose buffers and images are
-    /// embedded data URIs or files next to it. Decodes accessors (byteStride, normalized integers, sparse
-    /// substitution) into plain arrays. No coordinate conversion happens here (see <see cref="GlbSpace"/>).
+    /// Reads a glTF 2.0 file and its data as plain arrays without converting coordinates. <see cref="GlbSpace"/> does
+    /// that.
     /// </summary>
     public sealed class GlbReader
     {
-        const uint GlbMagic = 0x46546C67;   // "glTF"
-        const uint ChunkJson = 0x4E4F534A;  // "JSON"
-        const uint ChunkBin = 0x004E4942;   // "BIN\0"
+        const uint GlbMagic = 0x46546C67;
+        const uint ChunkJson = 0x4E4F534A;
+        const uint ChunkBin = 0x004E4942;
 
-        /// <summary>Source file path (for messages and relative URIs).</summary>
         public readonly string path;
-        /// <summary>The glTF JSON.</summary>
         public readonly JObject json;
 
         readonly byte[] binChunk;
@@ -54,8 +50,7 @@ namespace MHK.Editor.Modding.Import
             buffers = new byte[(json["buffers"] as JArray)?.Count ?? 0][];
         }
 
-        /// <summary>Opens <paramref name="filePath"/>. Throws <see cref="InvalidDataException"/> with the reason when the
-        /// file is not a readable glTF 2.0 asset.</summary>
+        /// <summary>Throws an <see cref="InvalidDataException"/> with the reason when the file cannot be read.</summary>
         public static GlbReader Load(string filePath)
         {
             if (!File.Exists(filePath)) throw new FileNotFoundException($"glTF file not found: {filePath}", filePath);
@@ -115,7 +110,6 @@ namespace MHK.Editor.Modding.Import
             catch (Exception e) { throw new InvalidDataException($"{filePath}: invalid glTF JSON ({e.Message})", e); }
         }
 
-        /// <summary>Number of components of an accessor type (SCALAR = 1 … MAT4 = 16).</summary>
         public static int ComponentCount(string type) => type switch
         {
             "SCALAR" => 1,
@@ -136,7 +130,7 @@ namespace MHK.Editor.Modding.Import
             _ => throw new InvalidDataException($"unknown accessor componentType {componentType}"),
         };
 
-        /// <summary>The accessor JSON. Throws when the index is out of range.</summary>
+        /// <summary>Throws when the index is out of range.</summary>
         public JObject Accessor(int index)
         {
             if (json["accessors"] is not JArray list || index < 0 || index >= list.Count)
@@ -144,12 +138,9 @@ namespace MHK.Editor.Modding.Import
             return (JObject)list[index];
         }
 
-        /// <summary>Element count of an accessor.</summary>
-        public int Count(int accessor) => (int)Accessor(accessor)["count"];
-
         /// <summary>
-        /// Reads an accessor as floats (count * components values, tightly packed). Normalized integer components are
-        /// mapped to 0..1 or -1..1 as the glTF specification defines, other integers keep their value.
+        /// Reads all values one after the other. Normalized integers become 0 to 1 or -1 to 1, and other integers keep
+        /// their value.
         /// </summary>
         public float[] ReadFloats(int accessor, out int components)
         {
@@ -166,7 +157,6 @@ namespace MHK.Editor.Modding.Import
             return result;
         }
 
-        /// <summary>Reads an integer accessor (indices, joints) as ints (count * components values).</summary>
         public int[] ReadInts(int accessor, out int components)
         {
             var a = Accessor(accessor);
@@ -199,12 +189,11 @@ namespace MHK.Editor.Modding.Import
             {
                 data = null;
                 start = stride = 0;
-                if (a["bufferView"] == null || a["bufferView"].Type == JTokenType.Null) return; // all zeros (+ sparse)
+                if (a["bufferView"] == null || a["bufferView"].Type == JTokenType.Null) return;
                 var componentSize = ComponentSize(componentType);
                 var view = r.BufferView((int)a["bufferView"], out data, out var viewOffset, out var viewLength, out var byteStride);
                 var elementSize = componentSize * components;
                 var type = Str(a["type"]);
-                // Matrices of 1- and 2-byte components align every column to 4 bytes.
                 if (componentSize < 4 && type is "MAT2" or "MAT3")
                     throw new InvalidDataException($"{r.path}: padded {type} accessors of {componentSize}-byte components are not supported");
                 stride = byteStride > 0 ? byteStride : elementSize;
@@ -260,7 +249,7 @@ namespace MHK.Editor.Modding.Import
             _ => throw new InvalidDataException($"unknown accessor componentType {componentType}"),
         };
 
-        /// <summary>Resolves a buffer view to its buffer bytes, absolute offset, length and byteStride (0 = packed).</summary>
+        /// <summary>A stride of 0 means the data has no gaps.</summary>
         public int BufferView(int index, out byte[] data, out int offset, out int length, out int byteStride)
         {
             if (json["bufferViews"] is not JArray views || index < 0 || index >= views.Count)
@@ -274,7 +263,6 @@ namespace MHK.Editor.Modding.Import
             return index;
         }
 
-        /// <summary>The bytes of buffer <paramref name="index"/> (BIN chunk, data URI or external file).</summary>
         public byte[] GetBuffer(int index)
         {
             if (index < 0 || index >= buffers.Length) throw new InvalidDataException($"{path}: buffer {index} does not exist");
@@ -285,10 +273,7 @@ namespace MHK.Editor.Modding.Import
             return buffers[index] = binChunk;
         }
 
-        /// <summary>
-        /// Encoded bytes of image <paramref name="index"/> (PNG or JPEG), its MIME type and a name: the image name, else
-        /// the file name of its URI, else null.
-        /// </summary>
+        /// <summary>Image file as PNG or JPEG bytes. The name is null when neither the image nor its path has one.</summary>
         public byte[] GetImage(int index, out string mimeType, out string name)
         {
             if (json["images"] is not JArray images || index < 0 || index >= images.Count)
@@ -334,32 +319,31 @@ namespace MHK.Editor.Modding.Import
             return Convert.FromBase64String(uri.Substring(comma + 1));
         }
 
-        /// <summary>String value or <paramref name="fallback"/> when missing or null. Wrong types throw (strict glTF schema).</summary>
+        /// <summary>Throws when the value has another type.</summary>
         public static string Str(JToken t, string fallback = null) => t == null || t.Type == JTokenType.Null ? fallback : (string)t;
         public static float F(JToken t, float fallback = 0f) => t == null || t.Type == JTokenType.Null ? fallback : (float)t;
         public static int I(JToken t, int fallback = -1) => t == null || t.Type == JTokenType.Null ? fallback : (int)t;
-        /// <summary>Bool value (numbers: non-zero) or <paramref name="fallback"/> when missing or null.</summary>
+        /// <summary>Numbers other than zero count as true.</summary>
         public static bool B(JToken t, bool fallback = false) =>
             t == null || t.Type == JTokenType.Null ? fallback : t.Type == JTokenType.Boolean ? (bool)t : (float)t != 0f;
     }
 
     /// <summary>
-    /// glTF (right-handed) to Unity (left-handed) conversion, identical to glTFast: x is negated for positions, normals
-    /// and translations, rotations become (x, -y, -z, w), matrices are mirrored (S·M·S with S = diag(-1,1,1,1)),
-    /// triangle winding is reversed and texture v is flipped (uv.y = 1 - v).
+    /// Converts glTF coordinates to Unity's in the same way as glTFast. The x axis is mirrored, and so triangles are
+    /// reversed and textures flipped vertically.
     /// </summary>
     public static class GlbSpace
     {
         public static Vector3 Vec(float x, float y, float z) => new(-x, y, z);
         public static Quaternion Rot(float x, float y, float z, float w) => new(x, -y, -z, w);
-        /// <summary>Position from a JSON array (null: zero).</summary>
+        /// <summary>Zero when the value is missing.</summary>
         public static Vector3 Vec(JToken a) => a == null ? Vector3.zero : Vec((float)a[0], (float)a[1], (float)a[2]);
-        /// <summary>Rotation from a JSON array (null: identity).</summary>
+        /// <summary>Identity when the value is missing.</summary>
         public static Quaternion Rot(JToken q) => q == null ? Quaternion.identity : Rot((float)q[0], (float)q[1], (float)q[2], (float)q[3]);
-        /// <summary>Scale from a JSON array (null: one).</summary>
+        /// <summary>One when the value is missing.</summary>
         public static Vector3 Scale(JToken a) => a == null ? Vector3.one : new Vector3((float)a[0], (float)a[1], (float)a[2]);
 
-        /// <summary>Column-major glTF matrix (16 floats from <paramref name="offset"/>) converted to Unity space.</summary>
+        /// <summary>Converts 16 numbers in column order.</summary>
         public static Matrix4x4 Matrix(IList<float> m, int offset = 0)
         {
             var r = new Matrix4x4();
@@ -372,7 +356,7 @@ namespace MHK.Editor.Modding.Import
             return r;
         }
 
-        /// <summary>Splits a converted TRS matrix into translation, rotation and scale (negative determinant: negative x scale).</summary>
+        /// <summary>A mirrored matrix gives a negative x scale.</summary>
         public static void Decompose(Matrix4x4 m, out Vector3 t, out Quaternion r, out Vector3 s)
         {
             t = m.GetColumn(3);

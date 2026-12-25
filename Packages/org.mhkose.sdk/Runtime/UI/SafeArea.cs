@@ -5,18 +5,18 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Keeps a full-screen page inside <see cref="Screen.safeArea"/> (notches, rounded corners): insets the page's
-    /// left / top / right / bottom, while descendants with class <c>bleed</c> keep covering the whole screen.
+    /// Keeps a full-screen page clear of notches and rounded corners. Elements with the class <c>bleed</c> still cover the
+    /// whole screen.
     /// </summary>
     public static partial class SafeArea
     {
         const long PollMs = 250;
         const float MinInset = 0.5f;
 
-        /// <summary>Safe area used instead of the device's (screen pixels, y up), for testing layouts in the editor.</summary>
+        /// <summary>Replaces the device's safe area to test layouts in the editor. In screen pixels with y pointing up.</summary>
         [AutoStaticsCleanup] public static Rect? Override;
 
-        /// <summary>Insets <paramref name="page"/> now and whenever the safe area or the panel size changes, while it is in a panel.</summary>
+        /// <summary>Keeps the insets up to date for as long as the page is in a panel.</summary>
         public static void Track(VisualElement page)
         {
             var applied = new Rect(-1f, -1f, -1f, -1f);

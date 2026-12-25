@@ -1,10 +1,3 @@
-/* Loading screen (Loading.uxml, LoadingScreen on the GameRoot, SceneFlow shows it while scenes load), imported by
- * MHKTheme.uss right after MHKMenu.uss. Opaque: it hides the scene change. Fades in (code removes .out a frame after
- * opening) and out (code adds .out), LoadingScreen.fadeInSeconds / fadeOutSeconds match the durations.
- * Layers: the track picture blown up as a backdrop (slowly zooming in), a charcoal tint, the vignette and a darker
- * shade behind the footer. On top the layout: white framed preview card (left, tilted with a drop shadow), track
- * details (right), tip plate and progress bar (bottom, checkered flag and percentage at its end). Generic variant
- * (code adds .menu-variant, UI Builder: .preview-menu) shows the logo. */
 .loading-page {
     position: absolute; left: 0; right: 0; top: 0; bottom: 0;
     background-color: var(--mhk-gray-900);
@@ -23,7 +16,6 @@
 }
 .loading-page.out .loading-layout { scale: 1.05 1.05; }
 
-/* Backdrop: the .anim entry starts it at scale 1, then the long scale transition zooms it in while the scene loads. */
 .loading-backdrop, .loading-menu-backdrop {
     position: absolute; left: 0; right: 0; top: 0; bottom: 0;
     background-size: cover;
@@ -32,7 +24,6 @@
 .loading-backdrop { scale: 1.15 1.15; }
 .loading-backdrop.anim { transition-property: opacity, scale; transition-duration: 0.6s, 16s; transition-timing-function: ease-out, linear; }
 .loading-backdrop.anim.enter { opacity: 0; scale: 1 1; translate: 0 0; }
-/* Square pictures (old MHK2-style previews, e.g. from mod tracks) have a black border: zoomed past it. */
 .square-art .loading-backdrop { background-size: 118% auto; }
 .loading-menu-backdrop { display: none; background-color: var(--pit-blue); }
 .loading-tint {
@@ -152,7 +143,6 @@
     border-radius: 3px 8px;
     background-color: var(--pit-gold);
 }
-/* loading_stripes.png: 2048 x 32 with a 32 px period. LoadingScreen scrolls it (no repeat needed). */
 .loading-bar-stripes {
     position: absolute; left: 0; top: -6px; width: 2048px; height: 32px;
     background-image: url("Textures/loading_stripes.png");

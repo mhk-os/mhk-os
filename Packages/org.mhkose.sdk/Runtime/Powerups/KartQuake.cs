@@ -3,12 +3,7 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// Visual-only earthquake that makes a kart's visual hop (MHK Extra 16-ton weight impact). It sits on the visual root
-    /// and applies its offset as a delta, and the offset is a pure function of time. The kart's camera rides along
-    /// (<see cref="CameraOffset"/>); a pinned kart (under the impacting object) keeps its visual still and only its camera
-    /// shakes, so its driver feels the quake too.
-    /// </summary>
+    /// <summary>Makes the model of a kart hop. The kart itself does not move.</summary>
     public class KartQuake : MonoBehaviour
     {
         const float EdgeAmplitudeLoss = 0.7f;
@@ -18,20 +13,9 @@ namespace MHK.Powerups
         Vector3 applied;
 
         /// <summary>
-        /// Shakes the visuals of all karts within <paramref name="radius"/> of <paramref name="center"/> for
-        /// <paramref name="duration"/> seconds. The hop height follows <paramref name="falloff"/> over the distance.
+        /// Shakes the karts within <paramref name="radius"/>. Karts closer than <paramref name="innerRadius"/> stay still and
+        /// only their camera shakes. With a wave speed of 0 all karts shake at once.
         /// </summary>
-        /// <param name="center">Impact point.</param>
-        /// <param name="radius">Karts farther away do not shake (m).</param>
-        /// <param name="duration">Length of the quake (s).</param>
-        /// <param name="amplitude">Peak hop height (m) at the centre.</param>
-        /// <param name="frequency">Hops per second (duration × frequency = number of hops).</param>
-        /// <param name="waveSpeed">The quake spreads outwards at this speed (m/s, 0 = everywhere at once).</param>
-        /// <param name="decay">Share of the amplitude lost by the end of the quake (0 = equal hops, 1 = fade to nothing).</param>
-        /// <param name="falloff">Share of <paramref name="amplitude"/> over the distance divided by the radius (0 to 1).
-        /// Null or empty = linear fade to 30 % at the radius.</param>
-        /// <param name="innerRadius">Karts closer than this are pinned (m), e.g. under the impacting object: their visual
-        /// stays still and only their camera shakes, as hard as at the centre.</param>
         public static void Shake(Vector3 center, float radius, float duration, float amplitude, float frequency,
             float waveSpeed = 0f, float decay = 0.5f, AnimationCurve falloff = null, float innerRadius = 0f)
         {
@@ -53,10 +37,7 @@ namespace MHK.Powerups
         static float Falloff(AnimationCurve falloff, float x) =>
             falloff != null && falloff.length > 0 ? Mathf.Max(0f, falloff.Evaluate(x)) : 1f - EdgeAmplitudeLoss * x;
 
-        /// <summary>
-        /// Current world-space quake offset of the camera following <paramref name="kart"/> (zero when it is not shaking):
-        /// its visual's hop, or the camera-only shake of a pinned kart.
-        /// </summary>
+        /// <summary>World space offset for the camera that follows the kart. Zero when the kart is not shaking.</summary>
         public static Vector3 CameraOffset(Kart kart)
         {
             if (kart == null || kart.Visual == null || !kart.Visual.TryGetComponent<KartQuake>(out var q) || !q.enabled) return Vector3.zero;
@@ -65,7 +46,6 @@ namespace MHK.Powerups
 
         void Begin(float seconds, float height, float hz, float startDelay, float fade, bool keepVisual)
         {
-            // A new quake replaces a weaker running one.
             var remaining = enabled && duration > 0f ? amplitude * Mathf.Clamp01(1f - decay * (Time.time - startTime) / duration) : 0f;
             if (remaining > height) return;
             duration = seconds;
@@ -77,7 +57,6 @@ namespace MHK.Powerups
             enabled = true;
         }
 
-        // |sin| bounces starting on the ground, each lower than the last. Farther karts start later, out of step.
         Vector3 Offset(float time)
         {
             var t = time - startTime;

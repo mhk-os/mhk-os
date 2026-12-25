@@ -7,46 +7,43 @@ using UnityEngine.Rendering.Universal;
 
 namespace MHK.Effects
 {
-    /// <summary>
-    /// Screen-edge zoom blur and speed streaks on the race camera: one render-graph full-screen pass before
-    /// post-processing, driven each frame through <see cref="Set"/> and skipped while off or at the Low preset.
-    /// </summary>
+    /// <summary>Blurs the edges of the screen and draws speed streaks on the race camera.</summary>
     [RequireComponent(typeof(Camera))]
     public class SpeedLines : MonoBehaviour
     {
-        [Tooltip("The Hidden/MHK/SpeedLines shader (referenced here so builds include it).")]
+        [Tooltip("The Hidden/MHK/SpeedLines shader. It has to be set here so that builds include it.")]
         [SerializeField] Shader shader;
 
         [Header("Edge mask")]
-        [Tooltip("Elliptical distance from the screen centre (1 = the left / right edge) where the effect starts...")]
+        [Tooltip("Distance from the screen centre where the effect starts. 1 is the left or right edge.")]
         [SerializeField, Range(0f, 1.5f)] float innerRadius = 0.55f;
-        [Tooltip("...and where it is at full strength (beyond 1 = only the corners get the full effect).")]
+        [Tooltip("Distance from the screen centre where the effect reaches full strength. Above 1 only the corners get all of it.")]
         [SerializeField, Range(0f, 2f)] float outerRadius = 1.15f;
-        [Tooltip("Weight of the top and bottom edges: 1 = like the sides, 0 = sides only.")]
+        [Tooltip("Strength at the top and bottom edges. 1 matches the sides and 0 leaves only the sides.")]
         [SerializeField, Range(0f, 1f)] float verticalWeight = 0.55f;
 
         [Header("Edge blur")]
-        [Tooltip("Zoom-blur length at full strength, as a share of the pixel's distance from the screen centre.")]
+        [Tooltip("Length of the blur, as a share of a pixel's distance from the screen centre.")]
         [SerializeField, Range(0f, 0.5f)] float blurLength = 0.07f;
-        [Tooltip("Blur samples at the High graphics preset...")]
+        [Tooltip("Blur samples on the High graphics preset. More samples look smoother and cost more.")]
         [SerializeField, Range(1, 16)] int blurSamples = 8;
-        [Tooltip("...and at Medium (fewer = cheaper).")]
+        [Tooltip("Blur samples on the Medium graphics preset.")]
         [SerializeField, Range(1, 16)] int blurSamplesMedium = 4;
 
         [Header("Streaks")]
-        [Tooltip("Streak lanes around the screen centre (whole number).")]
+        [Tooltip("Number of streak lanes around the screen centre. Use a whole number.")]
         [SerializeField, Min(4)] int streakLanes = 90;
-        [Tooltip("Share of the dashes drawn per lane at strength 1. Scales with the strength, so boosts fill the lanes up.")]
+        [Tooltip("Share of the streaks drawn in each lane at normal strength. Boosts add more.")]
         [SerializeField, Range(0f, 1f)] float streakDensity = 0.3f;
-        [Tooltip("Streak half-width as a share of a lane (varies ±50 % per dash).")]
+        [Tooltip("Half the width of a streak, as a share of its lane.")]
         [SerializeField, Range(0f, 0.5f)] float streakWidth = 0.12f;
-        [Tooltip("Dash length as a share of the dash spacing (varies ±40 % per dash).")]
+        [Tooltip("Length of a streak, as a share of the distance to the next one.")]
         [SerializeField, Range(0.05f, 1f)] float streakLength = 0.5f;
-        [Tooltip("Dash spacing along a lane: dashes per screen height.")]
+        [Tooltip("Streaks along one lane per screen height.")]
         [SerializeField, Min(0.1f)] float streakFrequency = 1.5f;
-        [Tooltip("Outward speed of the dashes (dash spacings per second) at the kart's top speed. Boosts add to it.")]
+        [Tooltip("How many streaks pass per second at the kart's top speed.")]
         [SerializeField, Min(0f)] float streakSpeed = 5f;
-        [Tooltip("Streak colour. Alpha = its opacity at full strength.")]
+        [Tooltip("Colour of the streaks. Alpha sets their opacity at full strength.")]
         [SerializeField] Color streakColor = new(1f, 1f, 1f, 0.45f);
 
         static readonly int IntensityId = Shader.PropertyToID("_SpeedIntensity");
@@ -56,7 +53,6 @@ namespace MHK.Effects
         static readonly int StreakMotionId = Shader.PropertyToID("_SpeedStreakMotion");
         static readonly int StreakColorId = Shader.PropertyToID("_SpeedStreakColor");
 
-        // The shader's dash hash repeats with this period, so wrapping the phase here is seamless.
         const float PhasePeriod = 256f;
         const float MinIntensity = 0.001f;
 
@@ -90,8 +86,8 @@ namespace MHK.Effects
         }
 
         /// <summary>
-        /// Sets this frame's strength (0 = off, 1 = full, more while boosting) and the streak speed (share of the top
-        /// speed, boosts add to it). <paramref name="dt"/> advances the streaks.
+        /// Call it every frame. Strength 1 is the full effect and boosts can go above it. Speed is a share of the top
+        /// speed.
         /// </summary>
         public void Set(float strength, float speed, float dt)
         {
@@ -118,7 +114,6 @@ namespace MHK.Effects
             material.SetColor(StreakColorId, streakColor);
         }
 
-        // Blits the camera colour through the effect into a new texture that becomes the camera colour (no copy back).
         sealed class Pass : ScriptableRenderPass
         {
             readonly Material material;

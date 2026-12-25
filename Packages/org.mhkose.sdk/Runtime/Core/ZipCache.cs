@@ -8,16 +8,16 @@ using UnityEngine;
 namespace MHK.Core
 {
     /// <summary>
-    /// Extracts zips (mods, asset packs) into a cache folder keyed by the zip's name, size and date, so an unchanged zip
-    /// is extracted once and a changed one again.
+    /// Extracts mod and asset pack zips into a cache folder. A zip is extracted again only when its size or date
+    /// changes.
     /// </summary>
     public static class ZipCache
     {
         const string KeySeparator = "-";
 
         /// <summary>
-        /// The extracted folder of <paramref name="zipPath"/> inside <paramref name="cacheRoot"/>, extracting it when its key
-        /// changed (older extractions of the same zip are removed). Null when the zip cannot be read.
+        /// Returns the extracted folder, or null when the zip can't be read. Older extractions of the same zip are
+        /// deleted.
         /// </summary>
         public static string Extract(string zipPath, string cacheRoot)
         {
@@ -43,7 +43,7 @@ namespace MHK.Core
             }
         }
 
-        /// <summary>Removes every extraction in <paramref name="cacheRoot"/> that is not one of <paramref name="keepFolders"/> (zips that are gone).</summary>
+        /// <summary>Deletes every extraction that is not in <paramref name="keepFolders"/>.</summary>
         public static void Prune(string cacheRoot, ICollection<string> keepFolders)
         {
             if (!Directory.Exists(cacheRoot)) return;
@@ -60,7 +60,7 @@ namespace MHK.Core
                 if (dir != target && IsKeyOf(Path.GetFileName(dir), name)) Delete(dir);
         }
 
-        // "name-size-ticks": a zip named "name-2" must not remove the extraction of "name".
+        /// <summary>Checks the whole key, because a zip called "name-2" must not count as an extraction of "name".</summary>
         static bool IsKeyOf(string folder, string name)
         {
             var rest = folder.Substring(name.Length + KeySeparator.Length);

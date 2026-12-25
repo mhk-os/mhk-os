@@ -4,23 +4,19 @@ using UnityEngine;
 
 namespace MHK.Validation
 {
-    /// <summary>Per-sample flags of a <see cref="KartSample"/>.</summary>
     [Flags]
     public enum KartSampleFlags : byte
     {
         None = 0,
-        /// <summary>The kart was put somewhere (respawn) since the previous sample: no motion connects the two.</summary>
+        /// <summary>The kart was respawned since the previous sample.</summary>
         Cut = 1,
-        /// <summary>The kart took its driver's input (false before GO and while held by the race).</summary>
+        /// <summary>The kart obeyed its driver. Not set before GO.</summary>
         ControlsEnabled = 2,
-        /// <summary>Past the finish line.</summary>
+        /// <summary>The kart has finished.</summary>
         RaceOver = 4,
     }
 
-    /// <summary>
-    /// The effective input the physics stepped with, as the keys of MHK2's input model. The bit values equal the
-    /// matching ones of the ghost format's input keys, so recorded keys convert by masking.
-    /// </summary>
+    /// <summary>Keys held during a physics step. The values must match the input keys of the ghost format.</summary>
     [Flags]
     public enum KartKeys : byte
     {
@@ -29,36 +25,32 @@ namespace MHK.Validation
         SteerRight = 2,
         Throttle = 4,
         Brake = 8,
-        /// <summary>Held by the race (countdown, frozen): full brake.</summary>
+        /// <summary>The race holds the kart with full brakes.</summary>
         Parked = 16,
         All = SteerLeft | SteerRight | Throttle | Brake | Parked,
     }
 
-    /// <summary>
-    /// One physics tick of a recorded ghost. <see cref="velocity"/> is the rigidbody's velocity after the kart's
-    /// step, before the physics simulation moved it.
-    /// </summary>
+    /// <summary>State of a recorded ghost at one physics tick.</summary>
     public struct KartSample
     {
-        /// <summary>Physics ticks since GO (race time = tick × the tick length).</summary>
+        /// <summary>Physics ticks since GO.</summary>
         public int tick;
         public Vector3 position;
         public Quaternion rotation;
-        /// <summary>World velocity (m/s).</summary>
+        /// <summary>World velocity in m/s after the kart's step, before the physics engine moved it.</summary>
         public Vector3 velocity;
-        /// <summary>Wheels on the ground, -1 when unknown.</summary>
+        /// <summary>Number of wheels on the ground, or -1 when unknown.</summary>
         public int contacts;
-        /// <summary>Steering command, share of full lock (-1..1, <see cref="KartPhysics.SteerCommand01"/>).</summary>
+        /// <summary>Steering from -1 at full left to 1 at full right.</summary>
         public float steerCommand;
-        /// <summary>Keys the step of this tick used (held over the ticks up to the next sample).</summary>
+        /// <summary>Keys held from this tick until the next sample.</summary>
         public KartKeys keys;
         public KartSampleFlags flags;
-        /// <summary>Status effects active at this tick, as bits of the validator's <see cref="EffectSet"/>.</summary>
+        /// <summary>Active status effects as bits of an <see cref="EffectSet"/>.</summary>
         public ulong effects;
 
         public bool Has(KartSampleFlags f) => (flags & f) != 0;
 
-        /// <summary>The kart input the keys stand for.</summary>
         public KartInput Input => new()
         {
             steer = (keys & KartKeys.SteerLeft) != 0 ? -1f : (keys & KartKeys.SteerRight) != 0 ? 1f : 0f,
@@ -68,7 +60,7 @@ namespace MHK.Validation
         };
     }
 
-    /// <summary>A problem a <see cref="KartValidator"/> found: why, when (race seconds from GO) and a technical detail.</summary>
+    /// <summary>A problem found in a recorded run. The time is in seconds since GO.</summary>
     public readonly struct Violation
     {
         public readonly Online.FlagReason reason;

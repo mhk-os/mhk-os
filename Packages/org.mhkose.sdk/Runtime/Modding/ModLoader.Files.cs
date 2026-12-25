@@ -17,17 +17,16 @@ namespace MHK.Modding
         [AutoStaticsCleanup] static readonly Dictionary<ContentPack, AssetBundle> bundleOf = new();
 
         /// <summary>
-        /// Command-line option with extra mod folders (several joined by the path separator), searched first. Like the
-        /// dev mods folders, a folder with a subfolder named after this platform (a mod build output) is searched there.
+        /// Command-line option for extra mod folders, which are searched first. Join several with the system's path separator.
         /// </summary>
         public const string ModsOption = "-mods";
 
-        /// <summary>Folder for user-installed mods (shown in the Mods menu): one folder or zip per mod, old single <c>.mhkmod</c> files too.</summary>
+        /// <summary>Folder where players put their mods, as folders, zips or single <c>.mhkmod</c> files.</summary>
         public static string UserFolder => DataPaths.Mods;
 
         /// <summary>
-        /// Mods that ship with the game (the base content): <c>&lt;install&gt;/Mods</c> in desktop players (one folder per mod
-        /// with its loose <c>Assets/</c>), StreamingAssets/Mods on Android and in the editor.
+        /// Folder of the mods that ship with the game. It is inside StreamingAssets on Android and in the editor, and next to
+        /// the game elsewhere.
         /// </summary>
         public static string ShippedFolder
         {
@@ -41,16 +40,16 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>Where mod zips are extracted (one folder per zip, keyed by its size and date).</summary>
+        /// <summary>Where mod zips are extracted.</summary>
         public static string CacheFolder => Path.Combine(DataPaths.Root, "Cache", DataPaths.ModsFolder);
 
         /// <summary>
-        /// Disk folder of the enabled bundle-loaded mod <paramref name="root"/>: the folder of its <c>.mhkmod</c> files and
-        /// its loose <c>Assets/</c> (inside <see cref="CacheFolder"/> for a zip). Null for project and built-in packs.
+        /// The folder a mod was loaded from, inside <see cref="CacheFolder"/> for a zip. Null for disabled mods and for packs
+        /// that don't come from a bundle.
         /// </summary>
         public static string FolderOf(ContentPack root) => root != null && folderOf.TryGetValue(root, out var f) ? f : null;
 
-        /// <summary>The loaded content bundle (<c>&lt;packId&gt;.mhkmod</c>) of the enabled mod <paramref name="root"/>, null for project and built-in packs and disabled mods.</summary>
+        /// <summary>The bundle a mod was loaded from. Null for disabled mods and for packs that don't come from a bundle.</summary>
         public static AssetBundle BundleOf(ContentPack root) => root != null && bundleOf.TryGetValue(root, out var b) ? b : null;
 
         static IEnumerable<string> SearchFolders
@@ -69,14 +68,13 @@ namespace MHK.Modding
             }
         }
 
+        /// <summary>The subfolder for this platform if there is one, as in the output of a mod build.</summary>
         static string PlatformFolder(string folder)
         {
             var platform = Path.Combine(folder, ModSdk.CurrentBuildTarget);
             return Directory.Exists(platform) ? platform : folder;
         }
 
-        // Every bundle of every search folder in search order, zips extracted on the way. Extractions of zips that are
-        // gone are removed afterwards.
         static List<string> AllModFiles()
         {
             var files = new List<string>();
@@ -113,8 +111,7 @@ namespace MHK.Modding
             }
         }
 
-        // A mod folder's Assets/ holds its loose files, never bundles. Zips made on macOS carry __MACOSX/ and ._ files.
-        // Hidden folders (.<packId>.staging, .old, .pending of ModSources) are installs in progress.
+        /// <summary>Skips hidden folders, because mods that are still being installed are kept in them.</summary>
         static void CollectBundles(string folder, List<string> files)
         {
             foreach (var f in Directory.GetFiles(folder, "*" + ModFileExtension))
@@ -128,8 +125,6 @@ namespace MHK.Modding
         }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-        // StreamingAssets live inside the APK (or an install-time asset pack): the asset manager lists them, one level of
-        // mod folders deep.
         static IEnumerable<string> ApkModFiles(string folder)
         {
             try

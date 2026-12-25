@@ -14,29 +14,21 @@ using UnityEngine.SceneManagement;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// MHK ▸ Tracks ▸ Track Variants: the options a track offers (its <see cref="TrackOverlayDefinition"/>s by modifier),
-    /// creating overlay definitions and overlay scenes, and editing an overlay scene on top of its track scene. While an
-    /// overlay is edited its scene is the active one and the track scene is loaded behind it as a locked reference
-    /// (<see cref="TrackOverlayGhost"/>) that the window never saves. Clicks on the track can place a prefab into the
-    /// overlay (the SDK roadblock by default, for the side paths an arena's circuit course closes), and placed objects can
-    /// be dropped onto the track below them. Preview applies the overlay's environment to the track scene
-    /// (<see cref="TrackEnvironment"/>) and puts it back, also before any scene is saved. Closing restores the scenes that
-    /// were open before. Opening an overlay scene on its own starts editing it here (<see cref="TrackOverlaySceneOpener"/>).
+    /// The Track Variants window, opened from MHK > Tracks > Track Variants. It lists the options a track offers, such
+    /// as rain or night, and lets you create an overlay for an option and edit its scene on top of the track. The track
+    /// scene stays locked and is never saved by the window.
     /// </summary>
     public sealed class TrackVariantsWindow : EditorWindow
     {
         const string MenuPath = "MHK/Tracks/Track Variants";
         const float OptionWidth = 150f, SceneWidth = 190f, ButtonWidth = 80f;
         const string DefaultPlacePrefab = "Packages/org.mhkose.sdk/Prefabs/Track/Roadblock.prefab";
-        // While placing, Shift with the mouse wheel turns the prefab by YawStep degrees. Clicks reach the track up to
-        // MaxPlaceDistance m away. Dropping looks for ground from DropAbove m over an object down to DropDepth m under it.
         const float YawStep = 15f, MaxPlaceDistance = 3000f, DropAbove = 5f, DropDepth = 100f, MarkerRadius = 0.4f;
         static readonly Color MarkerColor = new(1f, 0.45f, 0.1f);
 
-        // The window is switching scenes itself (opening a session or putting the old scenes back).
         static bool switching;
 
-        /// <summary>True while the window opens or closes a session's scenes, so scenes opened then are its own doing.</summary>
+        /// <summary>True while the window itself opens or closes scenes.</summary>
         internal static bool Switching => switching;
 
         [Serializable]
@@ -46,7 +38,6 @@ namespace MHK.Editor.Tracks
             public bool loaded, active;
         }
 
-        // One overlay definition of the track and how the game sees it.
         sealed class Row
         {
             public TrackOverlayDefinition overlay;
@@ -80,6 +71,10 @@ namespace MHK.Editor.Tracks
         bool resumePreviewAfterSave, closing;
         Vector2 scroll;
 
+        /// <summary>
+        /// Opens the window for creating and editing the variants of a track. It starts with the track selected in the
+        /// Project window.
+        /// </summary>
         [MenuItem(MenuPath)]
         static void Open()
         {
@@ -112,7 +107,6 @@ namespace MHK.Editor.Tracks
             Repaint();
         }
 
-        // Live preview: the overlay's settings changed in the inspector.
         void OnInspectorUpdate()
         {
             if (previewState == null) return;
@@ -161,7 +155,6 @@ namespace MHK.Editor.Tracks
             addOptionIndex = Mathf.Clamp(addOptionIndex, 0, Mathf.Max(0, freeOptions.Count - 1));
         }
 
-        // A new track: its options, and its own pack as the target of new overlays.
         void TrackChanged()
         {
             Refresh();
@@ -169,7 +162,6 @@ namespace MHK.Editor.Tracks
             if (home >= 0) addPackIndex = home;
         }
 
-        // The game's content while playing, else the project's packs in load order.
         static ContentRegistry Registry()
         {
             if (EditorApplication.isPlaying && GameRoot.Instance != null) return GameRoot.Instance.Content;
@@ -341,7 +333,6 @@ namespace MHK.Editor.Tracks
             Repaint();
         }
 
-        // The placing tool in the Scene view. A marker shows where a click would place the prefab, and a click places it.
         void OnPlaceGui(SceneView view)
         {
             if (!placing || editing == null || EditorApplication.isPlayingOrWillChangePlaymode) return;
@@ -356,7 +347,6 @@ namespace MHK.Editor.Tracks
             }
             if (e.type == EventType.ScrollWheel && e.shift)
             {
-                // macOS turns Shift and the wheel into sideways scrolling.
                 var delta = Mathf.Abs(e.delta.y) > Mathf.Abs(e.delta.x) ? e.delta.y : e.delta.x;
                 placeYaw = Mathf.Repeat(placeYaw + Mathf.Sign(delta) * YawStep, 360f);
                 e.Use();
@@ -379,7 +369,6 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        // Where the mouse points on the track, the prefab facing the camera (its width across the view) and turned by placeYaw.
         bool TryPlacePose(SceneView view, Vector2 mouse, out Pose pose)
         {
             pose = default;
@@ -403,7 +392,6 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        // Half the width of the prefab (its renderers' bounds across), at least the marker's radius.
         float PrefabHalfWidth()
         {
             var prefab = PlacePrefab();
@@ -437,7 +425,6 @@ namespace MHK.Editor.Tracks
             EditorSceneManager.MarkSceneDirty(scene);
         }
 
-        // The selected objects of the overlay stand on the nearest ground under them (their own colliders aside).
         void DropSelection()
         {
             var scene = SceneManager.GetSceneByPath(overlayScenePath);
@@ -470,14 +457,12 @@ namespace MHK.Editor.Tracks
             return !float.IsPositiveInfinity(best);
         }
 
-        // The options of the other modifiers the preview assumes (they decide sky textures that require an option).
         bool DrawPreviewPicks()
         {
             if (set == null) return false;
             var changed = false;
             foreach (var choice in set.Modifiers)
             {
-                // Every modifier with options, the course too (players never pick it, but overlays are made for each).
                 if (choice.Overlays.Count < 2 || choice.IndexOf(editing.optionId) >= 0) continue;
                 var current = PickedIndex(choice);
                 var picked = EditorGUILayout.Popup(new GUIContent("Preview with " + choice.DisplayName, "Option of this modifier the preview assumes."),
@@ -523,7 +508,6 @@ namespace MHK.Editor.Tracks
 
         bool CanEdit() => editing == null && HasTrackScene() && !EditorApplication.isPlayingOrWillChangePlaymode;
 
-        // The definition goes into the track's folder when the pack holds the track, else into the pack's folder.
         void Create()
         {
             var option = freeOptions[addOptionIndex];
@@ -539,8 +523,8 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Starts editing <paramref name="def"/> on top of its track scene, as the window's Edit button does. Closing the
-        /// session afterwards leaves an empty scene. Does nothing while another overlay is being edited.
+        /// Starts editing the overlay like the window's Edit button. Does nothing while another overlay is being
+        /// edited. Closing leaves an empty scene.
         /// </summary>
         public static void EditOverlay(TrackOverlayDefinition def)
         {
@@ -558,8 +542,6 @@ namespace MHK.Editor.Tracks
             window.BeginEdit(def, false);
         }
 
-        // Opens the track scene alone, then the overlay scene (created when missing) as the active scene. Closing reopens
-        // the scenes open now when keepScenes is set.
         void BeginEdit(TrackOverlayDefinition def, bool keepScenes = true)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -611,7 +593,6 @@ namespace MHK.Editor.Tracks
             if (preview && !EditorApplication.isPlayingOrWillChangePlaymode) ApplyPreview();
         }
 
-        // Puts the track scene back as it was and lets go of it; the session itself stays (script reloads, play mode).
         void StopSession()
         {
             RestorePreview();
@@ -633,7 +614,6 @@ namespace MHK.Editor.Tracks
             preview = false;
         }
 
-        // Offers to save the overlay scene, then reopens the scenes that were open before (the track scene is discarded).
         void EndEdit()
         {
             RestorePreview();
@@ -675,8 +655,6 @@ namespace MHK.Editor.Tracks
             return scene.isLoaded ? TrackSceneLayout.FindOverlay(scene) : null;
         }
 
-        // Applies the overlay to the track scene and shows the result's ambient light and fog through the overlay scene,
-        // the active one, whose own look is kept to put back.
         void ApplyPreview()
         {
             if (previewState != null || editing == null) return;
@@ -703,7 +681,7 @@ namespace MHK.Editor.Tracks
             SceneView.RepaintAll();
         }
 
-        // No scene is saved with the preview applied.
+        /// <summary>Takes the preview back before any scene is saved, so its changes never end up in a file.</summary>
         void OnSceneSaving(Scene scene, string path)
         {
             if (previewState == null) return;
@@ -721,7 +699,6 @@ namespace MHK.Editor.Tracks
             };
         }
 
-        // The track or overlay scene closed by hand ends the session where it is.
         void OnSceneClosing(Scene scene, bool removingScene)
         {
             if (closing || (scene.path != trackScenePath && scene.path != overlayScenePath)) return;

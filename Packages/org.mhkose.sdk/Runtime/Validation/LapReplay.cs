@@ -3,24 +3,24 @@ using UnityEngine;
 
 namespace MHK.Validation
 {
-    /// <summary>What a <see cref="LapReplay.Step"/> saw at the finish line.</summary>
+    /// <summary>What happened at the finish line in one step.</summary>
     public enum LapEventKind
     {
         None,
-        /// <summary>First forward crossing: lap 1 starts.</summary>
+        /// <summary>The first lap started.</summary>
         FirstCrossing,
-        /// <summary>A lap was completed (<see cref="LapEvent.lap"/>).</summary>
+        /// <summary>A lap was completed.</summary>
         Lap,
-        /// <summary>Crossed forwards without having passed every key checkpoint: no lap.</summary>
+        /// <summary>The kart crossed the line without passing every checkpoint.</summary>
         Uncounted,
     }
 
     public readonly struct LapEvent
     {
         public readonly LapEventKind kind;
-        /// <summary>Completed lap (1-based) for <see cref="LapEventKind.Lap"/>.</summary>
+        /// <summary>Number of the completed lap, starting at 1.</summary>
         public readonly int lap;
-        /// <summary>Race time of the crossing (s from GO, interpolated on the line plane).</summary>
+        /// <summary>Time of the crossing in seconds since GO.</summary>
         public readonly float time;
 
         public LapEvent(LapEventKind kind, int lap, float time)
@@ -32,9 +32,8 @@ namespace MHK.Validation
     }
 
     /// <summary>
-    /// The lap logic of <see cref="RacerProgress"/> (projection onto the racing line and its routes, key checkpoints,
-    /// finish-line crossings, safe point for respawns) replayed over observed kart states instead of a live kart. Kept
-    /// step for step equal to RacerProgress, so a lap the race counted is counted here at the same crossing time.
+    /// Counts laps from recorded kart states. It must follow <see cref="RacerProgress"/> step for step, or honest runs get
+    /// different lap times here.
     /// </summary>
     public sealed class LapReplay
     {
@@ -72,12 +71,12 @@ namespace MHK.Validation
         int crossings, lapsCounted, stage, undoStage;
         bool lastCrossForward;
 
-        /// <summary>Main-line distance from node 0.</summary>
+        /// <summary>Distance in metres along the main line.</summary>
         public float PathDistance { get; private set; }
         public float LateralOffset { get; private set; }
         public float LastSafeDistance { get; private set; }
         public bool Finished { get; private set; }
-        /// <summary>The track has a racing line to replay on.</summary>
+        /// <summary>False when the track has no main line.</summary>
         public bool Valid => track != null && track.HasMainPath;
 
         public LapReplay(TrackRuntime track, int laps, float wrongWaySeconds)
@@ -87,7 +86,7 @@ namespace MHK.Validation
             this.wrongWaySeconds = wrongWaySeconds;
         }
 
-        /// <summary>The kart's state at GO (RacerProgress.Begin on the grid).</summary>
+        /// <summary>Sets the kart's state at GO.</summary>
         public void Begin(Vector3 position, Vector3 kartForward)
         {
             if (!Valid) return;
@@ -128,8 +127,8 @@ namespace MHK.Validation
         }
 
         /// <summary>
-        /// One observed state, <paramref name="seconds"/> after the previous one, at race time <paramref name="raceClock"/>.
-        /// <paramref name="cut"/>: the kart was respawned since (RacerProgress.ResetProjection).
+        /// Takes the next recorded state, <paramref name="seconds"/> after the previous one. Set <paramref name="cut"/> when
+        /// the kart was respawned in between.
         /// </summary>
         public LapEvent Step(Vector3 position, Vector3 kartForward, float kartSpeed, bool grounded, float raceClock, float seconds, bool cut)
         {

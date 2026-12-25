@@ -35,7 +35,6 @@ namespace MHK.UI
             var content = GameRoot.Instance.Content;
             var bare = character.RacesBareOn(content.Get<KartDefinition>(winner.kartId));
             var scale = bare ? character.noKartScale : character.modelScale;
-            // Show the entire driver, including a vehicle character's own wheels, without a separate kart or its rig.
             var driver = Object.Instantiate(character.driverPrefab, frame).transform;
             driver.localScale *= scale;
             foreach (var legacy in driver.GetComponentsInChildren<Animation>()) legacy.enabled = false;
@@ -91,7 +90,10 @@ namespace MHK.UI
             Tick();
         }
 
-        // The seated skinned bounds include animation extremes. Measure the standing pose once instead.
+        /// <summary>
+        /// Measures the standing pose from baked meshes, because the bounds of a skinned mesh include its animation
+        /// extremes.
+        /// </summary>
         static Bounds PrepareDriver(Transform driver)
         {
             var block = new MaterialPropertyBlock();

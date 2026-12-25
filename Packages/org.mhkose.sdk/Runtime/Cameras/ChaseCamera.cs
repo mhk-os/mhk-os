@@ -9,43 +9,37 @@ using UnityEngine;
 
 namespace MHK.Cameras
 {
-    /// <summary>
-    /// Race camera after MHK2's DriverCameraControl: three driving views (Close, Far, POV) cycled by the Camera action,
-    /// plus look-back, intro orbit and finish views.
-    /// </summary>
+    /// <summary>The race camera, with its driving views, look-back, intro orbit and finish view.</summary>
     [RequireComponent(typeof(Camera))]
     public class ChaseCamera : MonoBehaviour
     {
-        /// <summary>One driving view (MHK2 "Player 1 Camera 1/2/3").</summary>
+        /// <summary>Settings of one driving view.</summary>
         [Serializable]
         public class ViewPreset
         {
-            [Tooltip("Camera position relative to the focus point, in the kart's (smoothed) heading frame: x right, y up, z forward.")]
+            [Tooltip("Camera position in metres relative to Focus Point, to the right, up and forward.")]
             public Vector3 offset;
-            [Tooltip("Point the camera follows, relative to the kart origin (world axes, not rotated with the kart).")]
+            [Tooltip("Point the camera follows, in metres from the kart.")]
             public Vector3 focusPoint;
-            [Tooltip("Downward tilt of the view in degrees (0 = level, like MHK2).")]
+            [Tooltip("Downward tilt in degrees.")]
             public float pitch;
-            [Tooltip("Backs off by the kart's forward speed / speedPullBackDivisor m, at most this far (MHK2 camera 2: 4 m, 0 = off).")]
+            [Tooltip("Most the camera moves back at speed, in metres. 0 turns it off.")]
             public float speedPullBack;
-            [Tooltip("Off: the kart is hidden in this view (first-person view).")]
+            [Tooltip("Shows the kart in this view.")]
             public bool showKart = true;
-            [Tooltip("Attached to the kart (first-person view): the camera sits at focusPoint + offset in the kart's own " +
-                     "frame and copies the kart's rotation (heading, slope and roll) every frame, plus the tilt above. Off: " +
-                     "it follows the smoothed heading and, lazily, the slope (pitchFollow, pitchSmoothTime).")]
+            [Tooltip("Fixes the camera to the kart, so it copies every movement. Otherwise it follows smoothly.")]
             public bool attachedToKart;
-            [Tooltip("Share of the grounded kart's pitch (uphill / downhill) the view follows: 1 = the full slope, 0 = always " +
-                     "level (MHK2). The last slope is kept while the kart is in the air.")]
+            [Tooltip("How much the view tilts with slopes. 0 keeps it level.")]
             [Range(0, 1)] public float pitchFollow = 0.75f;
-            [Tooltip("Smoothing time (s) of the slope following: higher = lazier, so bumps and short ramps hardly tilt the view.")]
+            [Tooltip("Seconds the view takes to follow a slope.")]
             [Min(0.01f)] public float pitchSmoothTime = 0.6f;
-            [Tooltip("Extra horizontal FOV (degrees) at the kart's normal top speed (see speed feel). Boosts add their own on top.")]
+            [Tooltip("Degrees the view widens at the normal top speed.")]
             [Min(0)] public float speedFov;
-            [Tooltip("Edge effect (SpeedLines) strength at the kart's normal top speed (0 = none, 1 = full). Boosts add more.")]
+            [Tooltip("Strength of the speed lines at the normal top speed. 0 turns them off.")]
             [Min(0)] public float speedLines = 1f;
         }
 
-        /// <summary>Chase = the driving <see cref="View"/>, Orbit = the race intro circling the kart, Finished = the race finished view.</summary>
+        /// <summary>Chase shows the driving view, Orbit circles the kart before the race and Finished shows it after.</summary>
         public enum Mode { Chase, Finished, Orbit }
 
         const float SmoothingFps = 60f;
@@ -54,59 +48,55 @@ namespace MHK.Cameras
         static readonly int ViewCount = Enum.GetValues(typeof(CameraMode)).Length;
         [NoAutoStaticsCleanup] static readonly RaycastHit[] obstacleHits = new RaycastHit[16];
 
-        [Tooltip("Close (default) view: behind and above the kart, the whole kart and the track ahead in view.")]
+        [Tooltip("Default view, close behind the kart.")]
         [SerializeField] private ViewPreset close = new() { offset = new Vector3(0f, 0.75f, -4.2f), focusPoint = new Vector3(0f, 0.6f, 0f), pitch = 7f, speedFov = 5f, speedLines = 0.6f };
-        [Tooltip("Far view (MHK2 camera 2): further back and higher, more of the track. Backs off with speed.")]
+        [Tooltip("View from further back and higher up.")]
         [SerializeField] private ViewPreset far = new() { offset = new Vector3(0f, 2.2f, -8f), focusPoint = new Vector3(0f, 1f, 0f), pitch = 10f, speedPullBack = 4f, pitchFollow = 0.6f, pitchSmoothTime = 0.8f, speedFov = 10f, speedLines = 1f };
-        [Tooltip("POV view: in front of the kart looking forward, attached to it, the kart hidden.")]
+        [Tooltip("First-person view.")]
         [SerializeField] private ViewPreset pov = new() { offset = new Vector3(0f, 0.1f, 1f), focusPoint = new Vector3(0f, 0.7f, 0f), pitch = 3f, showKart = false, attachedToKart = true, pitchFollow = 1f, speedFov = 4f, speedLines = 0.5f };
-        [Tooltip("Per-frame (60 fps) yaw smoothing ('Orientation Smoothing').")]
+        [Tooltip("How smoothly the camera turns with the kart. Higher values lag more.")]
         [Range(0, 1)] [SerializeField] private float orientationSmoothing = 0.8f;
-        [Tooltip("Share of the kart's slip angle (between its heading and its direction of travel) by which the driving " +
-                 "view turns towards the direction of travel, so a drifting kart shows its side. 0 = MHK2: the view " +
-                 "follows the heading only.")]
+        [Tooltip("How much the camera turns towards the direction of travel when the kart slides. 0 follows only where the kart points.")]
         [Range(0, 1)] [SerializeField] private float travelFollow;
-        [Tooltip("Rate (1/s) of the filter on the slip angle the view follows: lower = calmer, higher = quicker.")]
+        [Tooltip("How quickly the camera reacts to a slide. Higher values are faster.")]
         [Min(0.1f)] [SerializeField] private float travelFollowRate = 6f;
-        [Tooltip("Wheels on the ground before the kart's pitch is followed. With fewer (jumps, crests, landings) the last " +
-                 "pitch is held.")]
+        [Tooltip("Wheels that have to be on the ground before the view follows a slope.")]
         [Range(1, 4)] [SerializeField] private int groundPitchMinWheels = 3;
-        [Tooltip("Layers that pull the camera in front of walls. Karts never block it.")]
+        [Tooltip("Layers that push the camera closer to the kart when they block the view.")]
         [SerializeField] private LayerMask obstacleMask = ~0;
-        [Tooltip("Looking back: on = the current view turned round (in front of the kart in Close / Far), so the driver is " +
-                 "seen turning round. Off = MHK2 'Rear View' from the driver's eye point with the kart hidden.")]
+        [Tooltip("Shows the kart from the front when looking back. Otherwise the view is from the kart itself.")]
         [SerializeField] private bool rearViewShowsKart = true;
-        [Tooltip("Eye height (m) over the kart of the MHK2 rear view (rearViewShowsKart off).")]
+        [Tooltip("Camera height in metres above the kart when looking back with Rear View Shows Kart off.")]
         [SerializeField] private float rearEyeHeight = 0.75f;
 
         [Header("Orbit")]
-        [Tooltip("Race intro orbit speed (degrees/s).")]
+        [Tooltip("Speed of the intro orbit in degrees per second.")]
         [SerializeField] private float orbitSpeed = 25f;
-        [Tooltip("Orbit camera height (m) over the kart.")]
+        [Tooltip("Camera height in metres above the kart during the orbit.")]
         [SerializeField] private float orbitHeight = 1.6f;
-        [Tooltip("Orbit radius (m) around the kart.")]
+        [Tooltip("Distance in metres from the kart during the orbit.")]
         [SerializeField] private float orbitRadius = 5f;
-        [Tooltip("Height (m) over the kart the orbit camera looks at.")]
+        [Tooltip("Height in metres above the kart the orbit looks at.")]
         [SerializeField] private float orbitLookHeight = 0.6f;
 
         [Header("Finish view")]
-        [Tooltip("Height (m) over the kart the finish offset starts from.")]
+        [Tooltip("Height in metres above the kart from which Finish Offset is measured.")]
         [SerializeField] private float finishHeight = 1f;
-        [Tooltip("Finish camera offset in the kart's heading frame (in front of the kart, looking back).")]
+        [Tooltip("Camera position of the finish view in metres, to the right, up and in front of the kart.")]
         [SerializeField] private Vector3 finishOffset = new(0f, 0.2f, 1.8f);
-        [Tooltip("Height (m) over the kart the finish camera looks at.")]
+        [Tooltip("Height in metres above the kart the finish view looks at.")]
         [SerializeField] private float finishLookHeight = 0.6f;
 
         [Header("Boom")]
-        [Tooltip("Gap (m) kept between the camera and a wall it hits.")]
+        [Tooltip("Gap in metres between the camera and a wall.")]
         [SerializeField] private float wallSkin = 0.1f;
-        [Tooltip("A wall hit pulls the camera in to at most this distance (m) from the focus point.")]
+        [Tooltip("Largest distance in metres from the focus point after the camera hits a wall.")]
         [SerializeField] private float wallPullIn = 0.5f;
-        [Tooltip("Time (s) the camera stays pulled in after a wall hit before it grows back.")]
+        [Tooltip("Seconds the camera stays close after it hits a wall.")]
         [SerializeField] private float wallHoldTime = 0.2f;
-        [Tooltip("Speed (m/s) at which the camera grows back to the view's distance.")]
+        [Tooltip("Speed in metres per second at which the camera moves back out.")]
         [SerializeField] private float boomRegrowSpeed = 4f;
-        [Tooltip("Speed pull-back = forward speed (MHK2 units) / this, capped by ViewPreset.speedPullBack.")]
+        [Tooltip("Speed needed for each metre of pull-back. Higher values pull back later.")]
         [SerializeField] private float speedPullBackDivisor = 6f;
 
         [Header("Speed feel")]
@@ -126,7 +116,6 @@ namespace MHK.Cameras
         float travelSlip;
         bool travelTracked;
 
-        /// <summary>Kart followed: the player's kart, or the ghost watched in a time-trial replay.</summary>
         public IKartView Target
         {
             get => target;
@@ -138,13 +127,11 @@ namespace MHK.Cameras
             }
         }
 
-        /// <summary>Input of a viewer without a kart (replays): its Camera action cycles the view like a player's.</summary>
+        /// <summary>Input for watching a replay, where the viewer has no kart.</summary>
         public PlayerKartDriver Viewer { get; set; }
 
-        /// <summary>Current mode. The race sets Orbit (intro) and Finished, Chase returns to the driving view.</summary>
         public Mode CurrentMode { get; set; } = Mode.Chase;
 
-        /// <summary>Driving view. Starts with the player's choice (UserSettings.cameraMode), the Camera action cycles it.</summary>
         public CameraMode View { get; private set; } = CameraMode.Close;
 
         ViewPreset Preset => View switch
@@ -168,7 +155,7 @@ namespace MHK.Cameras
             View = GameRoot.Instance.Settings.cameraMode;
         }
 
-        /// <summary>Places the camera on the target at once, without smoothing (after a target or mode change).</summary>
+        /// <summary>Moves the camera to its place at once, without smoothing.</summary>
         public void SnapToTarget()
         {
             initialised = false;
@@ -176,7 +163,7 @@ namespace MHK.Cameras
             UpdatePose(Time.deltaTime);
         }
 
-        /// <summary>Next driving view (Close, Far, POV, Close...), remembered in the user settings.</summary>
+        /// <summary>Switches to the next driving view and saves the choice.</summary>
         public void CycleView()
         {
             SetView((CameraMode)(((int)View + 1) % ViewCount));
@@ -185,7 +172,7 @@ namespace MHK.Cameras
             root.SaveSettings();
         }
 
-        /// <summary>Switches to the driving view <paramref name="view"/> without remembering it (menu background race).</summary>
+        /// <summary>Does not save the choice.</summary>
         public void SetView(CameraMode view)
         {
             View = view;
@@ -238,7 +225,6 @@ namespace MHK.Cameras
 
         void TickSpeedFeel(ViewPreset preset, bool driving, bool lookBack, float dt)
         {
-            // The rear view, intro orbit and finish view show no speed feel (they cut in, so they switch at once).
             var boostGoal = driving ? target.CameraFovBoost : 0f;
             var speed01 = driving ? Mathf.Clamp01(target.SpeedFraction) : 0f;
             speedFeel.Tick(boostGoal, speed01, driving && !lookBack, preset.speedFov, preset.speedLines, dt);
@@ -246,7 +232,6 @@ namespace MHK.Cameras
 
         void PlaceOrbitView(Transform kt, ViewPreset preset, float dt)
         {
-            // Circles in the ground plane under the kart (as far as the view follows slopes) so it never dives into a slope.
             orbitAngle += orbitSpeed * dt;
             var up = Vector3.Slerp(Vector3.up, kt.up, preset.pitchFollow);
             var ahead = Vector3.ProjectOnPlane(kt.forward, up).normalized;
@@ -268,8 +253,6 @@ namespace MHK.Cameras
             if (!initialised) ResetFollowState(kt, preset, targetYaw);
             var s = 1f - Mathf.Pow(orientationSmoothing, dt * SmoothingFps);
             yaw += Mathf.DeltaAngle(yaw, targetYaw) * s;
-            // Lazy slope: a critically damped follow of the grounded kart's pitch, easing towards the last grounded slope
-            // in the air. Also kept up to date in the attached view, so switching views doesn't jump.
             if (PitchGrounded) pitchGoal = KartPitch(kt) * preset.pitchFollow;
             pitch = Mathf.SmoothDamp(pitch, pitchGoal, ref pitchVelocity, preset.pitchSmoothTime, Mathf.Infinity, dt);
         }
@@ -289,7 +272,6 @@ namespace MHK.Cameras
 
         void PlaceRearView(Transform kt, ViewPreset preset, Vector3 focus, bool attached, float targetYaw)
         {
-            // MHK2 'Rear View' has no orientation smoothing: the view flips at once (facing back, the slope is reversed).
             var back = attached ? kt.rotation * Quaternion.Euler(0f, 180f, 0f) : Quaternion.Euler(pitch, targetYaw + 180f, 0f);
             if (!rearViewShowsKart)
             {
@@ -337,7 +319,6 @@ namespace MHK.Cameras
             return curDist < maxDist ? offset.normalized * curDist : offset;
         }
 
-        // The nearest wall between focus and camera. Fall zones and reset bounds only catch karts: the camera passes them.
         bool ResolveObstacle(Vector3 focus, ref Vector3 point)
         {
             var toPoint = point - focus;

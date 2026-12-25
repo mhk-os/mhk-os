@@ -9,9 +9,8 @@ using UnityEngine;
 namespace MHK.UI
 {
     /// <summary>
-    /// World records per track and engine class for the Time Trials hub: the boards of the current rules version, each
-    /// installed track's default variant in its current content version and the track's laps. One ListBoards request for
-    /// every track, kept for <see cref="MaxAgeSeconds"/> so visiting the hub does not ask again.
+    /// The world records of all tracks and engine classes. One request covers every track and its answer is kept for a
+    /// minute.
     /// </summary>
     public static partial class WorldRecords
     {
@@ -19,19 +18,19 @@ namespace MHK.UI
 
         [AutoStaticsCleanup] static Dictionary<(string, int), BoardInfo> boards;
         [AutoStaticsCleanup] static float fetchedAt = -1f;
-        // Not generated: the cleanup would Dispose() the task, which throws while it still runs. ForgetRequests drops it.
+        /// <summary>Not cleaned up automatically, because disposing a running task throws.</summary>
         [NoAutoStaticsCleanup] static Task<bool> pending;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ForgetRequests() => pending = null;
 
-        /// <summary>Whether the last request got an answer (false before any and when the server could not be reached).</summary>
+        /// <summary>False before the first request and after a failed one.</summary>
         public static bool Online { get; private set; }
 
-        /// <summary>The reason the last request failed, empty after an answer.</summary>
+        /// <summary>Empty after a successful request.</summary>
         public static string LastError { get; private set; } = "";
 
-        /// <summary>The board holding the world record of <paramref name="trackId"/> in <paramref name="engineClass"/>, false when none is known.</summary>
+        /// <summary>False when no record is known.</summary>
         public static bool TryGet(string trackId, int engineClass, out BoardInfo board)
         {
             board = null;
@@ -39,8 +38,7 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// The records, asked for when older than <see cref="MaxAgeSeconds"/> (one request at a time); true when they are
-        /// current. Never throws: an unreachable server leaves the last known records and sets <see cref="Online"/> false.
+        /// Asks the server when the records are out of date. Returns true when they are current and never throws.
         /// </summary>
         public static Task<bool> Load()
         {
@@ -64,7 +62,6 @@ namespace MHK.UI
             {
                 if (b.bestMs <= 0 || string.IsNullOrEmpty(b.trackId)) continue;
                 var track = content.Get<TrackDefinition>(b.trackId);
-                // The track's default variant as raced, an arena's circuit course included.
                 var variant = track != null ? TrackVariants.ForMode(track, "", false) : null;
                 if (variant == null || (b.variant ?? "") != variant.Key || b.laps != track.defaultLaps
                     || b.trackVersion != variant.ContentVersion) continue;

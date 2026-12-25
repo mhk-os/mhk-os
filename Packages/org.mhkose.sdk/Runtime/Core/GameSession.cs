@@ -5,21 +5,18 @@ using MHK.Modding;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// Race kinds. Last Man Standing is a race of one lap less than there are karts in which the last kart of every lap
-    /// is knocked out (<see cref="Race.LastManStandingRules"/>). Keep the numeric values when adding or renaming one.
-    /// </summary>
+    /// <summary>Kinds of races. Keep the numbers when you add or rename one.</summary>
     public enum GameMode { SingleRace = 0, Championship = 1, TimeTrial = 2, Battle = 3, LastManStanding = 4 }
 
     public enum RacerCollisionMode : byte { On = 0, Off = 1, PowerupStops = 2 }
 
     /// <summary>
-    /// Engine class (50cc, 100cc, 150cc, 200cc, 250cc) and computer driver skill. The values are wire bytes and part of
-    /// ghost file names, so keep them when adding or renaming one.
+    /// Engine class from 50cc to 250cc. The numbers are sent over the network and used in ghost file names, so keep
+    /// them.
     /// </summary>
     public enum Difficulty { Easy = 0, Medium = 1, Hard = 2, VeryHard = 3, Extreme = 4 }
 
-    /// <summary>One racer of a session: driver, kart, human or computer, and championship standing.</summary>
+    /// <summary>One racer of a session with its championship score.</summary>
     [Serializable]
     public class RacerSetup
     {
@@ -29,34 +26,28 @@ namespace MHK.Core
         public int playerIndex = -1;
         public string displayName;
 
-        /// <summary>Championship points (persist across races of a cup).</summary>
+        /// <summary>Championship points, kept from race to race.</summary>
         public int points;
         public float totalTime;
-        /// <summary>
-        /// Place in the session's previous race (1 = won), 0 before its first race. The next race of the session starts
-        /// in this order (<see cref="Race.RaceManager"/>), the winner in front.
-        /// </summary>
+        /// <summary>Place in the previous race, 0 before the first one. The next race starts in this order.</summary>
         public int lastPosition;
 
-        /// <summary>Online races: the racer's grid slot (<c>RaceSlot.slot</c>), -1 offline and for local AI.</summary>
+        /// <summary>Grid slot in an online race, otherwise -1.</summary>
         public int onlineSlot = -1;
-        /// <summary>Online races: the racer's country (ISO 3166-1 alpha-2, "" unknown) for its name tag.</summary>
+        /// <summary>Two-letter country code for the name tag in online races, empty when unknown.</summary>
         public string country = "";
-        /// <summary>Online races: the racer's device (<c>RaceSlot.platform</c>), 0 unknown.</summary>
+        /// <summary>Device of an online racer, 0 when unknown.</summary>
         public int platform;
-        /// <summary>
-        /// Cosmetics the driver wears with their colours, purely visual. The player's own from the settings, online
-        /// racers' from the race setup. Ids this game does not have are skipped.
-        /// </summary>
+        /// <summary>Cosmetics the driver wears. Ids that aren't installed are skipped.</summary>
         public List<Cosmetics.CosmeticChoice> cosmetics = new();
     }
 
-    /// <summary>Everything the Race scene needs to know about the next race(s). Created by the menus, kept by <see cref="GameRoot"/>.</summary>
+    /// <summary>Everything the Race scene needs to know about the coming races.</summary>
     [Serializable]
     public class GameSession
     {
         public const int DefaultOpponents = 5;
-        /// <summary>Races of a custom championship (a championship without <see cref="cupId"/>) at most.</summary>
+        /// <summary>Most races a custom championship can have.</summary>
         public const int MaxCustomTracks = 35;
 
         public GameMode mode = GameMode.SingleRace;
@@ -67,52 +58,42 @@ namespace MHK.Core
         public RacerCollisionMode racerCollisions;
         public List<RacerSetup> racers = new();
         public List<string> trackIds = new();
-        /// <summary>
-        /// Variant key of each race (<see cref="Modding.TrackVariant.Key"/>), parallel to <see cref="trackIds"/>: "" or a
-        /// missing entry is the track's default variant. Offline championships pick them when the session is built.
-        /// </summary>
+        /// <summary>Variant key of each race in <see cref="trackIds"/>. Empty or missing means the default variant.</summary>
         public List<string> variants = new();
-        /// <summary>
-        /// Laps of each race of a custom championship, parallel to <see cref="trackIds"/>: 0 or a missing entry races the
-        /// usual laps (<see cref="MHK.Race.RaceManager.LapsFor"/>).
-        /// </summary>
+        /// <summary>Laps of each race of a custom championship. 0 or missing means the usual laps.</summary>
         public List<int> raceLaps = new();
-        /// <summary>Championship: the cup raced, empty for a custom championship (the player's own <see cref="trackIds"/>, duplicates allowed).</summary>
+        /// <summary>Empty for a custom championship.</summary>
         public string cupId;
         public int raceIndex;
-        /// <summary>No pickups in time trials or races without any eligible items.</summary>
+        /// <summary>False in time trials and in races without any allowed items.</summary>
         public bool powerupsEnabled = true;
-        /// <summary>Item eligibility by ID. An empty list uses the whole pool at its normal position weights.</summary>
+        /// <summary>Items switched on or off. An empty list allows all of them.</summary>
         public List<PowerupOdds> powerupOdds = new();
         /// <summary>
-        /// Ghost karts (<see cref="Karts.Kart.IsGhost"/>, eliminated online racers that drive on) take light powerups
-        /// (<see cref="GameConfig.ghostPowerupIds"/>) from item boxes. When false they drive through the boxes and leave
-        /// them in place. Online races copy it from the race setup.
+        /// Eliminated online racers can pick up the items in <see cref="GameConfig.ghostPowerupIds"/>. When false they
+        /// drive through item boxes.
         /// </summary>
         public bool ghostItems = true;
-        /// <summary>Time trial: race the personal best of the track and engine class (looked up when the race loads).</summary>
+        /// <summary>Adds the player's best ghost to a time trial.</summary>
         public bool raceOwnBest = true;
-        /// <summary>Time trial: ids of further ghosts to race (<see cref="Ghosts.IGhostStore"/>), in the order picked.</summary>
+        /// <summary>More ghosts to race in a time trial.</summary>
         public List<string> ghostIds = new();
-        /// <summary>Time trial replay: id of the ghost to watch, no kart races (<see cref="IsReplay"/>).</summary>
+        /// <summary>Ghost to watch in a replay. Empty when the player races.</summary>
         public string replayGhostId;
-        /// <summary>
-        /// An online race (<see cref="Online.OnlineRace"/> holds its setup): the grid is <see cref="racers"/> in order,
-        /// the server gives GO, finishes and results.
-        /// </summary>
+        /// <summary>The server decides the start and the results. <see cref="Online.OnlineRace"/> holds the setup.</summary>
         public bool online;
 
-        /// <summary>A time-trial replay: the race shows a recorded ghost instead of racing.</summary>
+        /// <summary>The race shows a recorded ghost and nobody drives.</summary>
         public bool IsReplay => mode == GameMode.TimeTrial && !string.IsNullOrEmpty(replayGhostId);
 
         public string CurrentTrackId => raceIndex >= 0 && raceIndex < trackIds.Count ? trackIds[raceIndex] : null;
-        /// <summary>Variant key of the current race, "" for the track's default variant.</summary>
+        /// <summary>Empty for the default variant.</summary>
         public string CurrentVariantKey => raceIndex >= 0 && raceIndex < variants.Count ? variants[raceIndex] ?? "" : "";
-        /// <summary>Laps set for the current race (<see cref="raceLaps"/>), 0 for the usual laps.</summary>
+        /// <summary>0 for the usual laps.</summary>
         public int CurrentRaceLaps => raceIndex >= 0 && raceIndex < raceLaps.Count ? raceLaps[raceIndex] : 0;
         public bool HasNextRace => raceIndex + 1 < trackIds.Count;
 
-        /// <summary>Championship standings: the racers by points, a tie in grid order. The first is the champion.</summary>
+        /// <summary>Racers sorted by points. Ties keep the grid order.</summary>
         public IEnumerable<RacerSetup> Standings() => racers.OrderByDescending(r => r.points);
 
         public void ResetStandings()
@@ -121,7 +102,7 @@ namespace MHK.Core
             raceIndex = 0;
         }
 
-        /// <summary>Builds a default session (first character vs. AI on the first track) for direct play-mode testing.</summary>
+        /// <summary>Creates a race on the first track with the first character, for testing.</summary>
         public static GameSession CreateQuickRace(ContentRegistry registry, string trackId = null, int opponents = DefaultOpponents)
         {
             var s = new GameSession();

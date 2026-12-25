@@ -1,5 +1,3 @@
-// Dual-filter blur of MHK.UI.UiGlassBlur: Down halves the picture with a 5-tap tent, Up doubles it with an 8-tap ring.
-// A few levels down and back up give a wide, smooth blur for the menus' glass plates at a fraction of the screen size.
 Shader "Hidden/MHK/UiGlassBlur"
 {
     SubShader

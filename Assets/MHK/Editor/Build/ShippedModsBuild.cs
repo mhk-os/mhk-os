@@ -9,23 +9,23 @@ using UnityEngine;
 namespace MHK.Editor.Build
 {
     /// <summary>
-    /// Player builds ship the base content as mods: builds the shipped packs (<see cref="ContentPackAssets.ShippedPacks"/>)
-    /// for the build target and adds the mods of <see cref="ExtraMods"/>. Desktop: into &lt;install&gt;/Mods/&lt;id&gt;/ next to
-    /// the executable or .app (loose with <see cref="Loose"/>). Android: packed into StreamingAssets/Mods. Their pack
-    /// and SDK commit is the game's (<see cref="BuildStamp.Commit"/>).
+    /// Builds the base content as mods and adds them to a player build. Desktop players get a Mods folder next to the
+    /// game, and Android players get the bundles inside the app.
     /// </summary>
     sealed class ShippedModsBuild : BuildPlayerProcessor
     {
-        /// <summary>Command-line option with a folder of built mods (&lt;id&gt;/ folders as ModBuildCli writes them) that ship too.</summary>
+        /// <summary>Command-line option with a folder of built mods that ship too.</summary>
         public const string ExtraModsOption = "-mhkExtraMods";
 
-        // Unity refuses AssetBundle output inside Library, so the Android stage lives in the ignored Builds folder.
+        /// <summary>Must be outside Library, because Unity does not build asset bundles into it.</summary>
         const string CacheRoot = "Builds/Cache/ShippedMods";
 
-        /// <summary>Desktop builds ship loose textures and sounds (set by <see cref="CiBuild"/>, editor builds are packed).</summary>
+        /// <summary>
+        /// Ships the textures and sounds of a desktop build as separate files. <see cref="CiBuild"/> sets it.
+        /// </summary>
         public static bool Loose { get; set; }
 
-        /// <summary>Folder of extra built mods for the build target (<see cref="ExtraModsOption"/> by default), null for none.</summary>
+        /// <summary>Null when no other mods ship.</summary>
         public static string ExtraMods { get; set; }
 
         public override int callbackOrder => 10;
@@ -50,11 +50,9 @@ namespace MHK.Editor.Build
             Debug.Log($"[Build] Shipped mods added to StreamingAssets/{DataPaths.ModsFolder}: {string.Join(", ", Directory.GetFiles(stage))}.");
         }
 
-        /// <summary>The shipped mods folder of a desktop player at <paramref name="locationPathName"/>: Mods next to the executable or the .app.</summary>
         public static string ModsFolder(string locationPathName) =>
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(locationPathName)), DataPaths.ModsFolder);
 
-        // Desktop keeps each mod's folder (bundles and Assets/), Android gets only the bundles.
         static void CopyExtraMods(string from, string mods, bool desktop)
         {
             if (!Directory.Exists(from)) throw new BuildFailedException($"{ExtraModsOption}: folder '{from}' does not exist.");
@@ -80,7 +78,9 @@ namespace MHK.Editor.Build
             File.Copy(from, to, true);
         }
 
-        // ModLoader lists StreamingAssets/Mods of an APK flat: the bundles of every mod folder go into one stage folder.
+        /// <summary>
+        /// Copies all bundles into one folder, because the game does not look into subfolders inside an Android app.
+        /// </summary>
         static string Flatten(string mods)
         {
             var stage = mods + "_ship";

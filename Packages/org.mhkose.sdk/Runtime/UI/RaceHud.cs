@@ -6,35 +6,32 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// In-race HUD (RaceHud.uxml): places the HUD widgets by the player's UI layout (<see cref="HudLayout"/>), binds them
-    /// to the race each frame and opens the race layers (touch controls, pause menu, results).
-    /// </summary>
+    /// <summary>The race HUD. Also opens the touch controls, pause menu, replay controls and results.</summary>
     public partial class RaceHud : UiScreen
     {
-        [SerializeField, Tooltip("Race to show, found in the scene when empty.")]
+        [SerializeField, Tooltip("Race to show. Found in the scene when empty.")]
         RaceManager race;
-        [SerializeField, Tooltip("Item slot icon for powerups without an icon.")]
+        [SerializeField, Tooltip("Item slot icon for powerups that have none.")]
         Texture2D unknownItemIcon;
 
         [Header("Layers (child GameObjects, opened by the HUD)")]
-        [SerializeField, Tooltip("Touch buttons (child GameObject), open while touch controls are active.")]
+        [SerializeField, Tooltip("Touch buttons in a child object, open while touch controls are active.")]
         TouchControls touch;
-        [SerializeField, Tooltip("Pause menu (child GameObject), open while the race is paused.")]
+        [SerializeField, Tooltip("Pause menu in a child object, open while the race is paused.")]
         PauseMenu pause;
-        [SerializeField, Tooltip("Results screen (child GameObject), opened when the results are ready.")]
+        [SerializeField, Tooltip("Results screen in a child object, opened when the results are ready.")]
         RaceResults results;
-        [SerializeField, Tooltip("Replay controls (child GameObject), open while a time-trial replay runs (from GO to the results).")]
+        [SerializeField, Tooltip("Replay controls in a child object, open while a time trial replay runs.")]
         ReplayControls replay;
 
         [Header("Messages")]
-        [SerializeField, Tooltip("Flash when the player finishes a race ({0} = position, e.g. 2nd).")]
+        [SerializeField, Tooltip("Message when the player finishes a race. {0} is the position, for example 2nd.")]
         string finishedFormat = "Finished {0}!";
-        [SerializeField, Tooltip("Flash when the player is knocked out of a battle or Last Man Standing.")]
+        [SerializeField, Tooltip("Message when the player is knocked out of a battle or Last Man Standing.")]
         string playerOutText = "You're out!";
-        [SerializeField, Tooltip("Flash when an opponent is knocked out of a battle or Last Man Standing ({0} = name).")]
+        [SerializeField, Tooltip("Message when an opponent is knocked out of a battle or Last Man Standing. {0} is the name.")]
         string kartOutFormat = "{0} is out!";
-        [SerializeField, Tooltip("Lap panel caption in battles (the race caption is the lap-caption text in the UXML).")]
+        [SerializeField, Tooltip("Caption of the lap panel in battles.")]
         string aliveCaption = "Alive";
         [SerializeField, Tooltip("Health bar status of the knocked-out player.")]
         string outStatus = "OUT";
@@ -42,37 +39,37 @@ namespace MHK.UI
         string goText = "GO!";
 
         [Header("Time trial")]
-        [SerializeField, Tooltip("Flash when the player finishes a time trial ({0} = finish time).")]
+        [SerializeField, Tooltip("Message when the player finishes a time trial. {0} is the finish time.")]
         string timeTrialFinishedFormat = "Finish  {0}";
-        [SerializeField, Tooltip("Split caption at a lap line ({0} = lap number).")]
+        [SerializeField, Tooltip("Caption of the split time at a lap line. {0} is the lap number.")]
         string splitLapFormat = "Lap {0}";
-        [SerializeField, Tooltip("Split caption at the finish line.")]
+        [SerializeField, Tooltip("Caption of the split time at the finish line.")]
         string splitFinishText = "Finish";
-        [SerializeField, Tooltip("Name tag of a ghost ({0} = player name, {1} = its finish time).")]
+        [SerializeField, Tooltip("Name tag of a ghost. {0} is the player name and {1} the finish time.")]
         string ghostTagFormat = "{0}  {1}";
-        [SerializeField, Tooltip("Name tag of the personal-best ghost ({0} = its finish time).")]
+        [SerializeField, Tooltip("Name tag of the ghost of your best run. {0} is the finish time.")]
         string ownBestTagFormat = "Your best  {0}";
-        [SerializeField, Tooltip("Replay plate ({0} = player name, {1} = engine class, {2} = finish time).")]
+        [SerializeField, Tooltip("Plate shown during a replay. {0} is the player name, {1} the engine class and {2} the finish time.")]
         string replayFormat = "{0} | {1} | {2}";
 
         [Header("Online")]
         [SerializeField, Tooltip("Tooltip of the racer chips while the race waits for everybody to load.")]
         string waitingForPlayersText = "Waiting for every racer to load.";
-        [SerializeField, Tooltip("Tooltip of the racer chips after the player's finish, until the server's result.")]
+        [SerializeField, Tooltip("Tooltip of the racer chips after the player's finish, until the result arrives from the server.")]
         string waitingForResultText = "Waiting for the others to finish.";
         [SerializeField, Tooltip("Tooltip of the connection trouble icon.")]
         string connectionTroubleText = "Connection trouble: the other karts are not updating.";
-        [SerializeField, Tooltip("Tooltip of the solo race join toast ({0} = the waiting player's name).")]
+        [SerializeField, Tooltip("Tooltip of the notice that someone wants to join a solo race. {0} is the name of the waiting player.")]
         string joinWaitingFormat = "{0} wants to join. End this race to race together.";
-        [SerializeField, Tooltip("Button of the solo race join toast.")]
+        [SerializeField, Tooltip("Button of the notice that someone wants to join a solo race.")]
         string endRaceText = "End race";
-        [SerializeField, Tooltip("The join toast's button once the player chose to end the race.")]
+        [SerializeField, Tooltip("Text of that button after the player chose to end the race.")]
         string endingRaceText = "Ending...";
-        [SerializeField, Tooltip("Chip counting down the rest of an online race after the first finish ({0} = seconds left).")]
+        [SerializeField, Tooltip("Chip that counts down the rest of an online race after the first finish. {0} is the seconds left.")]
         string finishWaitFormat = "{0}";
         [SerializeField, Tooltip("Tooltip of the finish countdown chip.")]
         string finishWaitTip = "Someone finished. The race ends when this countdown runs out.";
-        [SerializeField, Tooltip("Tooltip of the finish countdown chip when karts finish at the line (end at the line).")]
+        [SerializeField, Tooltip("Tooltip of the finish countdown chip when every kart finishes at its next crossing of the line.")]
         string finishAtLineTip = "Someone finished. Every kart finishes at its next crossing of the line, or when this countdown runs out.";
 
         const float FinishFlashSeconds = 4f, KartOutFlashSeconds = 2f;
@@ -152,7 +149,6 @@ namespace MHK.UI
             BindLayers(touchActive);
         }
 
-        // Project into the HUD's viewport, independent of render scale. Only the anchor follows a mirrored kart.
         Translate TagPosition(Camera cam, Vector3 top, Vector2 size)
         {
             var v = cam.WorldToViewportPoint(top);
@@ -177,7 +173,6 @@ namespace MHK.UI
 
         void BindLayers(bool touchActive)
         {
-            // Layers left enabled in the scene (to preview them) start closed. The race events open them.
             SetLayer(touch, false);
             SetLayer(pause, false);
             SetLayer(replay, false);
@@ -217,10 +212,7 @@ namespace MHK.UI
             if (layer.gameObject.activeSelf != open) layer.gameObject.SetActive(open);
         }
 
-        /// <summary>
-        /// Applies settings changed mid-race (the pause menu's options), which <see cref="Bind"/> otherwise reads once:
-        /// touch controls on or off and the UI layout of the HUD and the touch controls.
-        /// </summary>
+        /// <summary>Applies the touch controls and UI layout after they were changed during a race.</summary>
         public void ApplySettings()
         {
             if (!IsBound || hud.panel == null) return;
@@ -230,7 +222,6 @@ namespace MHK.UI
             speedometer.TouchMode = touchActive;
             BindLayout(touchActive);
             var showTouch = touchActive && !resultsShown;
-            // Open touch controls rebuild from the (maybe changed) control layout.
             if (showTouch && touch != null && touch.gameObject.activeSelf) touch.Rebuild();
             else SetLayer(touch, showTouch);
             if (replay != null && replay.gameObject.activeSelf) replay.RefreshTouchMode();
@@ -292,12 +283,12 @@ namespace MHK.UI
             speedometer.MaxKmh = Mathf.Ceil(top * SpeedoHeadroom / SpeedoStepKmh) * SpeedoStepKmh;
         }
 
+        /// <summary>
+        /// Skips frames after a live UXML reload until the HUD is bound again. Styles set on the cleared elements throw.
+        /// </summary>
         void Update()
         {
-            // A live reload (UXML/USS changed in play mode) cleared the bound tree. The rebind runs on the panel's next
-            // scheduler tick. Writing styles on the cleared elements until then throws.
             if (!IsBound || hud.panel == null) return;
-            // Opened after the countdown started (live reload): no countdown event will slide the widgets in.
             if (!widgetsShown && race.Phase is not (RacePhase.Loading or RacePhase.Intro)) ShowWidgets();
             if (replay != null && !replay.gameObject.activeSelf && ReplayRunning) SetLayer(replay, true);
             if (minimapSetup.Drawn) minimap.Tick(minimapSetup.scale);
@@ -330,8 +321,6 @@ namespace MHK.UI
             UpdateOverlay();
         }
 
-        // Last Man Standing: the position counts the karts still in (all karts once the player is out), and turns red while
-        // the player is the one who goes out at the end of the lap.
         void UpdateLastManStanding(RacerProgress prog, int kartCount)
         {
             if (lastManStanding == null)

@@ -6,31 +6,24 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Data-driven status effects on a kart (<see cref="StatusEffectDefinition"/>): applies, times and ends them and
-    /// aggregates their modifiers for physics and visuals (MHK2 rules: one exclusive buff, hits cancel buffs).
-    /// </summary>
+    /// <summary>Runs the status effects on a kart and combines what they change.</summary>
     [RequireComponent(typeof(Kart))]
     public class KartEffects : MonoBehaviour
     {
-        /// <summary>One running effect instance.</summary>
         public sealed class ActiveEffect
         {
             public StatusEffectDefinition Definition { get; }
-            /// <summary>The effect's attached visual (<see cref="StatusEffectDefinition.attachedVfxPrefab"/>), or null.</summary>
+            /// <summary>Null when the effect has no attached visual.</summary>
             public GameObject Vfx { get; }
             public float TimeLeft { get; internal set; }
             public float Duration { get; internal set; }
             public float Progress => Duration > 0 ? 1f - TimeLeft / Duration : 1f;
-            /// <summary>Seconds since the effect started (or was last extended by a refresh).</summary>
+            /// <summary>Seconds since the effect started or was refreshed.</summary>
             public float Elapsed => Duration - TimeLeft;
-            /// <summary>
-            /// The powerup use (<see cref="Powerups.PowerupContext.usage"/>) that last applied or refreshed this effect, 0 =
-            /// none. Hits by its aura count as that use (<see cref="Kart.TakeDamage"/>).
-            /// </summary>
+            /// <summary>The powerup use the effect came from, 0 for none.</summary>
             public int Usage { get; internal set; }
 
-            // The new AI host uses the original deadline.
+            /// <summary>Race tick at which the effect ends, 0 when it runs on its own time.</summary>
             internal int NetworkExpiry;
 
             internal ActiveEffect(StatusEffectDefinition definition, float duration, GameObject vfx, int usage)
@@ -43,10 +36,11 @@ namespace MHK.Karts
             }
         }
 
-        // A remote kart's effect missing from its state is ended only once it has run this long (s): a hit shown at once
-        // (HitApplied) waits for the state that lists it.
+        /// <summary>Seconds a new effect on a remote kart may be missing from the received state before it is ended.</summary>
         const float RemoteSyncGrace = 0.5f;
-        // Effects a remote kart's state lists run at least this much longer (s), so they never end before the state drops them.
+        /// <summary>
+        /// Seconds added to effects of a remote kart, so they never run out before the received state drops them.
+        /// </summary>
         const float RemoteKeepAlive = 0.25f;
 
         readonly List<ActiveEffect> active = new();
@@ -56,7 +50,6 @@ namespace MHK.Karts
 
         public IReadOnlyList<ActiveEffect> Active => active;
 
-        /// <summary>The modifiers of all active effects combined (recomputed whenever effects change and every tick).</summary>
         public StatusModifiers Modifiers { get; private set; } = StatusModifiers.Identity;
 
         public float AccelerationMultiplier => Modifiers.acceleration;
@@ -75,25 +68,16 @@ namespace MHK.Karts
         public float DamageDealtMultiplier => Modifiers.damageDealt;
         public float DamageTakenMultiplier => Modifiers.damageTaken;
         public bool Burned => Modifiers.burned;
-        /// <summary>Strongest <see cref="StatusEffectDefinition.modelTint"/> of the active effects, alpha 0 = none.</summary>
+        /// <summary>Alpha is the strength of the tint, 0 without one.</summary>
         public Color ModelTint => Modifiers.modelTint;
-        /// <summary>An effect with <see cref="StatusEffectDefinition.hideWheels"/> is active: the model's wheels are not drawn.</summary>
         public bool WheelsHidden => Modifiers.wheelsHidden;
-        /// <summary>An effect with <see cref="StatusEffectDefinition.glitchVisual"/> is active, so the kart model glitches like a jammed TV picture.</summary>
         public bool Glitched => Modifiers.glitched;
-        /// <summary>A star effect (<see cref="StatusEffectDefinition.starVisual"/>) is active, the kart flashes in rainbow colours.</summary>
         public bool Starred => Modifiers.starred;
-        /// <summary>
-        /// An effect with <see cref="StatusEffectDefinition.ploughsThrough"/> is active. Other karts pass through the kart
-        /// (<see cref="KartPhysics.RunOver"/>) and it knocks props out of its way. Hazard protection is separate.
-        /// </summary>
+        /// <summary>Other karts pass through this one and it knocks props out of its way.</summary>
         public bool PloughActive => Modifiers.plough;
-        /// <summary>
-        /// Speed (m/s) props in the kart's way fly off with (<see cref="StatusEffectDefinition.propKnockSpeed"/>), 0 when no
-        /// effect knocks props.
-        /// </summary>
+        /// <summary>Speed in metres per second at which props are knocked away, 0 when no effect does that.</summary>
         public float PropKnockSpeed => Modifiers.propKnockSpeed;
-        /// <summary>Strongest body bob of the active effects (<see cref="StatusEffectDefinition.bodyBob"/>), null when none bobs.</summary>
+        /// <summary>The strongest bob of the active effects, null without one.</summary>
         public BodyBob BodyBob
         {
             get
@@ -104,68 +88,49 @@ namespace MHK.Karts
             }
         }
         public Color ScreenOverlay => Modifiers.screenOverlay;
-        /// <summary>Product of the active effects' gravity multipliers (wings: 0.5).</summary>
         public float GravityMultiplier => Modifiers.gravity;
-        /// <summary>A ghost effect (<see cref="StatusEffectDefinition.ghost"/>) is active.</summary>
         public bool GhostActive => Modifiers.ghost;
         /// <summary>
-        /// Intangible: a ghost effect is active, or one just ended while the kart is still inside something it passed
-        /// through (<see cref="KartPhysics.Intangible"/>). Most powerups and hazards ignore such karts; homing missiles
-        /// still pursue and explode on them, but their hostile effects are blocked.
+        /// True while a ghost effect is active, and after it until the kart is clear of everything it passed through.
         /// </summary>
         public bool Ghost => GhostActive || (kart != null && kart.Physics != null && kart.Physics.Intangible);
-        /// <summary>A run-over effect (<see cref="StatusEffectDefinition.runOver"/>, flattened) is active: other karts drive through it.</summary>
+        /// <summary>Other karts can drive over this one.</summary>
         public bool RunOverActive => Modifiers.runOver;
-        /// <summary>Lowest <see cref="StatusEffectDefinition.opacity"/> of the active effects (1 = opaque).</summary>
+        /// <summary>1 is opaque.</summary>
         public float Opacity => Modifiers.opacity;
-        /// <summary>A vanish effect (<see cref="StatusEffectDefinition.hideKart"/>) has hidden the kart: not drawn, no item pickups.</summary>
+        /// <summary>The kart is not drawn and cannot pick up items.</summary>
         public bool Hidden => Modifiers.hidden;
-        /// <summary>
-        /// Visual yaw offset (degrees, 0–360) at the current physics tick, also recorded in ghosts. A change of
-        /// spin speed keeps the current angle. Only ending the last spin snaps the model back to the kart's heading.
-        /// </summary>
+        /// <summary>Rotation in degrees that spinning effects add to the look of the kart.</summary>
         public float SpinAngle { get; private set; }
         internal float RenderSpinAngle => Modifiers.spinSpeed > 0f
             ? Mathf.Repeat(SpinAngle + Modifiers.spinSpeed * Time.fixedDeltaTime * Powerups.PoseInterpolation.StepShare, 360f)
             : 0f;
-        /// <summary>
-        /// Hostile effects are ignored before this race tick (<see cref="Race.RaceClock.Ticks"/>, respawn protection).
-        /// Ticks, not seconds: a hit right at its end lands on the same step in every run.
-        /// </summary>
+        /// <summary>Race tick until which hostile effects are ignored after a respawn.</summary>
         public int ProtectedUntilTick { get; set; }
-        /// <summary>The kart whose hostile effect last cost this kart health (battle: who eliminated it). Null = none or a stage hazard.</summary>
+        /// <summary>The kart whose hit last cost this one health. Null without one or after a track hazard.</summary>
         public Kart LastAttacker { get; internal set; }
 
-        /// <summary>Every successful <see cref="Apply"/>, including refreshes of a running effect (ghost recording replays these).</summary>
+        /// <summary>Raised for every applied effect, including one that refreshes a running effect.</summary>
         public event Action<StatusEffectDefinition, Kart> Applied;
-        /// <summary>
-        /// An effect began on this kart (a new instance, not a refresh). Once-per-hit reactions (driver animation, hit
-        /// voice, <see cref="StatusEffectDefinition.applySound"/>) use this.
-        /// </summary>
+        /// <summary>Raised only when a new effect begins.</summary>
         public event Action<StatusEffectDefinition, Kart> Started;
         public event Action<StatusEffectDefinition> Ended;
 
         void Awake() => kart = GetComponent<Kart>();
 
-        /// <summary>Hostile effects are blocked: shield, ghost or respawn protection.</summary>
+        /// <summary>True while a shield, a ghost effect or respawn protection blocks hostile effects.</summary>
         public bool IsProtected => Shielded || Ghost || RespawnProtected;
 
-        /// <summary>Inside the protection after a respawn (<see cref="ProtectedUntilTick"/>), shield and ghost aside.</summary>
+        /// <summary>Protected after a respawn. Shields and ghost effects do not count.</summary>
         public bool RespawnProtected => Race.RaceClock.Ticks < ProtectedUntilTick;
 
         /// <summary>
-        /// Applies an effect. Returns false if a shield / protection blocked it, or if it flattens
-        /// (<see cref="StatusEffectDefinition.verticalScale"/> &lt; 1) a kart that is already flattened or waiting to
-        /// respawn (<see cref="HasRespawnPending"/>): nothing is applied, refreshed or extended then.
-        /// <paramref name="usage"/> is the powerup use the hit comes from (<see cref="Powerups.PowerupContext.usage"/>, 0 =
-        /// none): it costs this kart health only once per use (<see cref="Kart.TakeDamage"/>).
-        /// Online, a remote kart (another racer's, or an AI kart another client hosts) is never changed by a hit seen
-        /// here: its own client decides (<see cref="Powerups.OnlineItems"/>); its own buffs only show.
+        /// Returns false when the kart refuses the effect. A powerup use costs health only once, however often it
+        /// hits. A hostile effect on a remote kart is only reported, and its own client decides.
         /// </summary>
         public bool Apply(StatusEffectDefinition def, Kart source = null, float durationOverride = -1f, int usage = 0) =>
             Apply(def, source, durationOverride, usage, false);
 
-        // A second pad is a distinct hit even if the kart is still boosted by the first one.
         internal void ApplySpeedPad(StatusEffectDefinition def) => Apply(def, kart, -1f, 0, true);
 
         bool Apply(StatusEffectDefinition def, Kart source, float durationOverride, int usage, bool soundOnRefresh)
@@ -188,7 +153,6 @@ namespace MHK.Karts
             if (existing == null || soundOnRefresh) PlayApplySound(def);
 
             Recalculate();
-            // After Recalculate: the top speed includes this effect's maxSpeedMultiplier (within its start grace).
             if (def.snapToTopSpeed) SnapToTopSpeed();
             Applied?.Invoke(def, source);
             if (existing == null) Started?.Invoke(def, source);
@@ -196,7 +160,6 @@ namespace MHK.Karts
             return true;
         }
 
-        // A hit on a remote racer is reported as seen and lands only visually once its client confirms it (HitApplied).
         bool ApplyToRemote(StatusEffectDefinition def, Kart source, float durationOverride, int usage)
         {
             if (Refuses(def)) return false;
@@ -210,8 +173,7 @@ namespace MHK.Karts
         }
 
         /// <summary>
-        /// Shows <paramref name="def"/> on a remote racer's kart as its client applied it (HitApplied, its state): visuals,
-        /// sounds and reactions only. Its motion, health and item come from its client.
+        /// Shows an effect that a remote kart's own client has confirmed. Movement, health and items are left alone.
         /// </summary>
         public void ShowRemote(StatusEffectDefinition def, Kart source = null, float durationOverride = -1f, int usage = 0)
         {
@@ -237,7 +199,6 @@ namespace MHK.Karts
             if (existing == null) Started?.Invoke(def, source);
         }
 
-        // A second pass through Apply would charge the shrinking shot twice or reject its squash.
         internal void ApplyContact(StatusEffectDefinition def, Kart source, int usage, int expires, int now, bool restore)
         {
             if (expires <= now)
@@ -245,8 +206,6 @@ namespace MHK.Karts
                 EndContact(def.Id, usage);
                 return;
             }
-            // A remote copy never performs the owner's respawn. End a shrink at the same
-            // deadline there too, including a handover in the middle of the squash.
             if (def.respawnOnEnd)
                 foreach (var e in active)
                     if (e.NetworkExpiry > expires && e.Definition.endOnRespawn) e.NetworkExpiry = expires;
@@ -293,10 +252,7 @@ namespace MHK.Karts
             Recalculate();
         }
 
-        /// <summary>
-        /// Makes a remote racer's effects those its latest state lists: missing ones start (<see cref="ShowRemote"/>),
-        /// listed ones keep running, others end once they had <see cref="RemoteSyncGrace"/> to appear in a state.
-        /// </summary>
+        /// <summary>Starts and ends effects so that a remote kart has the ones in its latest received state.</summary>
         public void SyncRemote(IReadOnlyList<StatusEffectDefinition> listed)
         {
             if (kart == null || !kart.IsRemote || listed == null) return;
@@ -320,7 +276,7 @@ namespace MHK.Karts
             return false;
         }
 
-        /// <summary>Ends the effects a powerup use applied or refreshed last (an online use the server rejected).</summary>
+        /// <summary>Ends the effects of a powerup use that the server rejected.</summary>
         public void RemoveUsage(int usage)
         {
             if (usage == 0) return;
@@ -329,11 +285,7 @@ namespace MHK.Karts
             Recalculate();
         }
 
-        /// <summary>
-        /// <see cref="Apply"/> would refuse <paramref name="def"/> now: no effect, an eliminated kart that is no ghost, a
-        /// hostile effect on a protected kart (<see cref="IsProtected"/>) or on a ghost (<see cref="Kart.IsGhost"/>), or a
-        /// flattening one on a kart already flattened or waiting to respawn.
-        /// </summary>
+        /// <summary>True when Apply would have no effect on this kart now.</summary>
         public bool Refuses(StatusEffectDefinition def)
         {
             if (def == null || (kart != null && kart.Eliminated && !kart.IsGhost)) return true;
@@ -351,9 +303,9 @@ namespace MHK.Karts
             return duration;
         }
 
+        /// <summary>Runs every frame while a kart is in a field, so it must not allocate.</summary>
         void EndConflictingBuffs(StatusEffectDefinition def)
         {
-            // Plain loops, no lambdas capturing 'def': fields re-apply their effect every frame.
             if (def.exclusiveBuff)
             {
                 for (var i = active.Count - 1; i >= 0; i--)
@@ -373,8 +325,6 @@ namespace MHK.Karts
             return vfx;
         }
 
-        // A fall plays the fall sound of the kart's game (KartAudio) and its own sound only when no game has one. A
-        // squash always goes through KartAudio.PlaySquash, which picks the sound of the driver's game.
         void PlayApplySound(StatusEffectDefinition def)
         {
             if (def.IsFall && TryGetComponent<KartAudio>(out var audio) && audio.PlayFall()) return;
@@ -410,10 +360,7 @@ namespace MHK.Karts
             }
         }
 
-        /// <summary>
-        /// Raises the forward component of the kart's velocity to <see cref="KartPhysics.MaxSpeed"/> under the current
-        /// modifiers (<see cref="StatusEffectDefinition.snapToTopSpeed"/>). Sideways and vertical velocity stay.
-        /// </summary>
+        /// <summary>Call it after Recalculate, because the top speed depends on the new effect.</summary>
         void SnapToTopSpeed()
         {
             if (kart == null || kart.Physics == null) return;
@@ -435,7 +382,6 @@ namespace MHK.Karts
 
         public bool Has(StatusEffectDefinition def) => Find(def) != null;
 
-        // Same object or a definition with the same id: a mod's prefab holds its own copy of a core effect.
         ActiveEffect Find(StatusEffectDefinition def)
         {
             for (var i = 0; i < active.Count; i++)
@@ -443,14 +389,12 @@ namespace MHK.Karts
             return null;
         }
 
+        /// <summary>Compares ids as well, because a mod's prefab holds its own copy of a core effect.</summary>
         static bool Same(StatusEffectDefinition a, StatusEffectDefinition b) => a == b || (a != null && b != null && a.Id == b.Id);
 
         public bool HasRespawnPending => active.Exists(a => a.Definition.respawnOnEnd);
 
-        /// <summary>
-        /// A hostile effect (a hit: flattened, frozen, spun out, shrunk...) is running: the kart's own respawn
-        /// (<see cref="Kart"/>'s respawn input, AI stuck recovery) must not cut it short.
-        /// </summary>
+        /// <summary>While true, the driver cannot respawn to cut the hit short.</summary>
         public bool HasHostileEffect => active.Exists(a => a.Definition.hostile);
 
         public void Remove(StatusEffectDefinition def)
@@ -460,27 +404,20 @@ namespace MHK.Karts
             Recalculate();
         }
 
-        /// <summary>Ends all effects without triggering their end-of-effect respawn (eliminations).</summary>
+        /// <summary>Ends all effects without the respawn some of them trigger at the end.</summary>
         public void ClearAll()
         {
             for (var i = active.Count - 1; i >= 0; i--) End(i, false);
             Recalculate();
         }
 
-        /// <summary>
-        /// Respawn: ends the buffs (MHK2: buffs cancelled), the hits waiting for this respawn
-        /// (<see cref="StatusEffectDefinition.respawnOnEnd"/>) and the effects that end on any respawn
-        /// (<see cref="StatusEffectDefinition.endOnRespawn"/>), without their end-of-effect respawn. Other hostile effects
-        /// run on with the time they have left: a forced respawn (kill zone, fall, AI recovery) never shortens a hit.
-        /// </summary>
+        /// <summary>Ends buffs and the hits that end with a respawn. Other hits keep the time they have left.</summary>
         public void ClearForRespawn()
         {
-            // The teleport cuts to forward. A hit that survives it still spins for its remaining time.
             SpinAngle = 0f;
             EndWhere(e => !e.Definition.hostile || e.Definition.respawnOnEnd || e.Definition.endOnRespawn);
         }
 
-        /// <summary>Ends exclusive buffs (MHK2: using any item ends shield / blue light / turbo).</summary>
         public void EndExclusiveBuffs() => EndWhere(e => e.Definition.exclusiveBuff);
 
         void EndWhere(Predicate<ActiveEffect> match)
@@ -498,7 +435,6 @@ namespace MHK.Karts
             if (notify && !natural && Powerups.OnlineItems.Active) Online.OnlineRace.Current.CancelContactEffect(kart, e);
             if (natural && d.endVfxPrefab != null)
                 Powerups.PowerupFx.Spawn(d.endVfxPrefab, e.Vfx != null ? e.Vfx.transform.position : transform.position);
-            // The visual fades out instead of vanishing. Its live particles finish, also after a respawn moved the kart.
             if (e.Vfx != null) Effects.FadeOut.Begin(e.Vfx);
             if (natural && d.endSound != null) AudioManager.PlaySfx(d.endSound, transform);
             Ended?.Invoke(d);
@@ -520,6 +456,7 @@ namespace MHK.Karts
             ApplyAuras();
         }
 
+        /// <summary>Ending an effect can respawn the kart and change the list, so the expired ones are collected first.</summary>
         void TickTimers(float dt)
         {
             expired.Clear();
@@ -534,7 +471,6 @@ namespace MHK.Karts
                     AudioManager.PlaySfx(e.Definition.expiringSound, transform);
                 if (e.TimeLeft <= 0f) expired.Add(e);
             }
-            // Ending can respawn the kart, which clears the list: resolve indices one at a time.
             foreach (var e in expired)
             {
                 var idx = active.IndexOf(e);
@@ -604,7 +540,6 @@ namespace MHK.Karts
             var m = StatusModifiers.Identity;
             foreach (var e in active) m.Accumulate(e, forwardSpeed);
             if (m.spinSpeed == 0f) SpinAngle = 0f;
-            // An item can be used after the kart's Step but before PhysX simulates this same tick.
             if (m.hazardBurst != null && Modifiers.hazardBurst == null && kart != null && !kart.IsRemote && kart.Physics != null)
                 kart.Physics.BeginHazardPassage(m.hazardBurst);
             var affectedChanged = m.affectedByPowerup != Modifiers.affectedByPowerup;
@@ -612,10 +547,7 @@ namespace MHK.Karts
             if (affectedChanged && kart != null && kart.Physics != null) kart.Physics.RefreshRacerCollisions();
         }
 
-        /// <summary>
-        /// Whether <paramref name="t"/> belongs to the attached visual of an active effect or one still fading out (stays
-        /// opaque when the kart fades).
-        /// </summary>
+        /// <summary>Also true for effects that are still fading out.</summary>
         public bool IsEffectAttachment(Transform t)
         {
             foreach (var e in active)

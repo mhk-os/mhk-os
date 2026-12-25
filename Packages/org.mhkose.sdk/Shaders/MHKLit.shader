@@ -1,7 +1,3 @@
-// Lambert lighting for all ported content: ambient plus N.L of the sun and additional lights (plus a lightning flash),
-// saturated, times texture, colour and tint, plus glow. Of the bake only the shadowmask and probe occlusion are used. Wet
-// weather adds the wet look of MHKWet.hlsl (darker, glossy, puddles) to uncovered surfaces of fogged materials that are
-// not water (see MHKWetMaterial), in less detail on lower graphics tiers (MHKDetail.hlsl: uniform branches, no variants).
 Shader "MHK/Lit"
 {
     Properties
@@ -41,7 +37,6 @@ Shader "MHK/Lit"
         [Enum(Off, 0, On, 1)] _ZWrite ("ZWrite", Float) = 1
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 4
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
-        // The lightmapper reads these for cutout transparency (it ignores _BaseMap). MHK > Lighting fills them.
         [HideInInspector] _MainTex ("Lightmapper texture", 2D) = "white" {}
         [HideInInspector] _Color ("Lightmapper colour", Color) = (1,1,1,1)
     }
@@ -91,7 +86,6 @@ Shader "MHK/Lit"
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            // Both faces cast: level geometry is single-sided (ceilings face down into tunnels and caves).
             Cull Off
 
             HLSLPROGRAM
@@ -166,7 +160,6 @@ Shader "MHK/Lit"
             ENDHLSL
         }
 
-        // Lightmapper input: albedo for bounce light, self illumination and glow (on materials flagged Baked Emissive).
         Pass
         {
             Name "Meta"

@@ -8,9 +8,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// The moderator actions of the leaderboard and Reports pages: hide / unhide a run (a reason is asked when hiding) and
-    /// disable / enable its uploader's account (the account's state is fetched first; a reason is asked when disabling).
-    /// Each reports a player-facing line through <c>report</c> (good or not) and calls <c>done</c> after a change.
+    /// Asks moderators to confirm hiding runs and disabling accounts. Each action reports a status text and calls
+    /// <c>done</c> after a change.
     /// </summary>
     public static class ModerationPrompts
     {
@@ -32,11 +31,11 @@ namespace MHK.UI
         public static string RunsFormat { get; set; } = "{0} runs";
         public static string OneRunText { get; set; } = "1 run";
         public static string LoadingAccountText { get; set; } = "Loading";
-        /// <summary>Hint in the reason field; hiding reasons go to the log, disabling reasons to the player.</summary>
+        /// <summary>The reason for hiding goes to the moderation log. The player sees the reason for disabling.</summary>
         public static string HideReasonHint { get; set; } = "Reason (moderation log)";
         public static string DisableReasonHint { get; set; } = "Reason (the player sees it)";
 
-        /// <summary>Hides <paramref name="run"/> (asking a reason) or shows it again (asking first).</summary>
+        /// <summary>Asks for a reason before hiding and for a confirmation before showing the run again.</summary>
         public static void ToggleHidden(VisualElement from, RunEntry run, Action<string, bool> report, Action done)
         {
             var time = UiText.Clock(run.finishMs / 1000f);
@@ -49,7 +48,7 @@ namespace MHK.UI
                     ModAccountInfo.MaxReason, hint: HideReasonHint);
         }
 
-        /// <summary>Fetches the account of <paramref name="accountId"/>, then offers to disable or enable it.</summary>
+        /// <summary>Fetches the account first and then offers to disable or enable it.</summary>
         public static void ToggleAccount(VisualElement from, long accountId, string username, Action<string, bool> report, Action done) =>
             ToggleAccountAsync(from, accountId, username, report, done).LogExceptionsAndForget();
 
@@ -67,7 +66,6 @@ namespace MHK.UI
             Offer(from, r.value, username, report, done);
         }
 
-        /// <summary>Offers to disable or enable the account described by <paramref name="info"/>.</summary>
         public static void Offer(VisualElement from, ModAccountInfo info, string username, Action<string, bool> report, Action done)
         {
             var name = string.IsNullOrEmpty(info.account?.username) ? username : info.account.username;

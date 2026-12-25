@@ -9,9 +9,8 @@ using UnityEngine;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// Writes the <see cref="TrackDefinition"/> of an imported track scene (laps, layout, music, physics, gravity, the
-    /// preview only while the track has none, so in-game captures stay) and adds it to the pack.
-    /// Fields the import does not set are kept.
+    /// Creates or updates the definition of an imported track. An existing preview picture and fields that the import
+    /// does not know are kept.
     /// </summary>
     public static class TrackDefinitionWriter
     {

@@ -4,31 +4,28 @@ using UnityEngine;
 
 namespace MHK.Assets
 {
-    /// <summary>
-    /// The replaceable textures and sounds of one content bundle (or of the player itself, pack id "game") with their
-    /// virtual paths. Written by the build, read by <c>GameAssets</c>. The loose files sit in &lt;mod folder&gt;/Assets/&lt;path&gt;.
-    /// </summary>
+    /// <summary>Lists the textures and sounds of a mod or the game that asset packs can replace. The build creates it.</summary>
     public sealed class PackAssetIndex : ScriptableObject
     {
-        /// <summary>Name of the player's own index in Resources.</summary>
+        /// <summary>Name of the game's index in Resources.</summary>
         public const string GameResource = "GameAssetIndex";
 
-        [Tooltip("Pack the bundle or the player belongs to.")]
+        [Tooltip("Id of the pack the assets belong to. The game's index uses game.")]
         public string packId;
-        [Tooltip("The textures and sounds are placeholders, the real files are in the mod folder's Assets/.")]
+        [Tooltip("The bundle only has placeholders. The real files are in the Assets folder of the mod.")]
         public bool loose;
         public List<Entry> entries = new();
 
-        /// <summary>A replaceable asset and its virtual path ("&lt;packId&gt;/&lt;path inside the pack&gt;" with the source file's extension).</summary>
+        /// <summary>An asset and its virtual path, which is the pack id followed by the path inside the pack.</summary>
         [Serializable]
         public struct Entry
         {
-            [Tooltip("The asset, null for an asset only scenes of a bundle use (load it by bundleAsset when a scene needs it).")]
+            [Tooltip("The asset. It is empty if only scenes use it, and Bundle Asset names it then.")]
             public UnityEngine.Object asset;
             public string path;
-            [Tooltip("Asset paths of the scenes that use the asset, empty when anything outside scenes (definitions, prefabs, Resources) uses it.")]
+            [Tooltip("Paths of the scenes that use the asset. Empty if something other than a scene uses it too.")]
             public string[] scenes;
-            [Tooltip("Name of a scene-only asset in the content bundle (its asset path), empty otherwise.")]
+            [Tooltip("Name to load the asset by from the bundle. Only set if Asset is empty.")]
             public string bundleAsset;
         }
     }

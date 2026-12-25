@@ -6,8 +6,8 @@ using UnityEngine.Rendering;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// Keeps every lightmap and fog shader variant while it is open (the automatic stripping only knows the scenes of the
-    /// game build, not those of a mod bundle). Restores and saves the graphics settings on dispose.
+    /// Keeps all lightmap and fog shader variants during a mod build, because Unity only knows which ones the game's
+    /// own scenes need. The graphics settings are restored and saved on dispose.
     /// </summary>
     sealed class LightmapFogVariantScope : IDisposable
     {
@@ -47,7 +47,6 @@ namespace MHK.Editor.Modding
             if (fogStripping != null) fogStripping.intValue = storedFogStripping;
             for (var i = 0; i < keep.Length; i++) keep[i].boolValue = storedKeep[i];
             graphics.ApplyModifiedPropertiesWithoutUndo();
-            // The build saves the project settings with the temporary values: write the restored ones back.
             EditorUtility.SetDirty(graphics.targetObject);
             AssetDatabase.SaveAssets();
         }

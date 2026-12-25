@@ -7,10 +7,10 @@ using UnityEngine.Pool;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Lobs the item along the racing line in the direction of the throw (MHK Extra water bomb).
-    /// The faster the thrower drives, the farther it flies. On landing it shows <see cref="landedVisual"/> and/or
-    /// <see cref="landedDecal"/> and enables <see cref="activateOnLanding"/> (e.g. the puddle's <see cref="HazardTrap"/>).
+    /// Lobs the item in a high arc so that it lands on the road ahead or behind. Add a <see cref="HazardTrap"/> or
+    /// <see cref="AreaEffectPowerup"/> to give it an effect where it lands.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Track Lob Powerup")]
     public class TrackLobPowerup : PowerupBehaviour, ILandingPowerup, INetProjectile
     {
         const float TangentSmoothing = 3f;
@@ -20,48 +20,58 @@ namespace MHK.Powerups
         const float MinDuration = 0.05f;
 
         [Header("Target")]
-        [Tooltip("Distance ahead along the racing line where the item lands when thrown standing still (m).")]
+        [Tooltip("Distance in metres along the racing line that the item flies when the kart stands still.")]
         public float throwDistance = 20f;
-        [Tooltip("Extra distance per m/s of the thrower's forward speed (s). At 25 m/s a value of 1.2 adds 30 m.")]
+        [Tooltip("Extra distance in metres for every m/s of the kart's forward speed.")]
         public float distancePerSpeed = 1.2f;
-        [Tooltip("Share of the thrower's sideways offset from the racing line kept at the landing spot.")]
+        [Tooltip("How much of the kart's sideways distance from the racing line the landing spot keeps. With 0 the item lands " +
+                 "on the line.")]
         [SerializeField, Range(0f, 1f)] float keepLateralOffset = 0.5f;
-        [Tooltip("The landing spot stays within this share of the half road width around the racing line.")]
+        [Tooltip("Share of the road width in which the item can land. 1 allows the whole road.")]
         [SerializeField, Range(0f, 1f)] float maxLateralShare = 0.7f;
+        [Tooltip("Layers the item can land on.")]
         [SerializeField] LayerMask groundMask = ~0;
+        [Tooltip("Height in metres above the ground at which the item comes to rest.")]
         [SerializeField] float groundOffset = 0.03f;
+        [Tooltip("Tilts the item to match the slope it lands on.")]
         [SerializeField] bool alignToGround = true;
 
         [Header("Flight")]
-        [Tooltip("Flight time (s) = flightTime + flightTimePerMetre × distance.")]
+        [Tooltip("Shortest flight time in seconds. Flight Time Per Metre is added to it.")]
         [SerializeField] float flightTime = 0.8f;
+        [Tooltip("Seconds added to the flight time for every metre of distance.")]
         [SerializeField] float flightTimePerMetre = 0.01f;
-        [Tooltip("Height of the arc's apex above the straight line between thrower and landing spot (m) = arcHeight + arcHeightPerMetre × distance.")]
+        [Tooltip("Lowest height of the arc in metres. Arc Height Per Metre is added to it.")]
         [SerializeField] float arcHeight = 3f;
+        [Tooltip("Metres added to the height of the arc for every metre of distance.")]
         [SerializeField] float arcHeightPerMetre = 0.08f;
+        [Tooltip("Position relative to the kart in metres where the throw starts. Backward throws start behind the kart.")]
         [SerializeField] Vector3 launchOffset = new(0f, 1f, 1.2f);
-        [Tooltip("Tumble of the flight visual (degrees per second).")]
+        [Tooltip("How fast the Flight Visual tumbles, in degrees per second around each axis.")]
         [SerializeField] Vector3 tumble = new(260f, 90f, 0f);
 
         [Header("Presentation")]
+        [Tooltip("Child shown while the item flies.")]
         [SerializeField] GameObject flightVisual;
+        [Tooltip("Child shown once the item has landed.")]
         [SerializeField] GameObject landedVisual;
-        [Tooltip("Stamped onto the ground on landing (projected onto slopes and bumps).")]
+        [Tooltip("Ground Decal drawn where the item has landed.")]
         [SerializeField] GroundDecal landedDecal;
+        [Tooltip("Radius in metres of the Landed Decal.")]
         [SerializeField] float landedDecalRadius = 2f;
-        [Tooltip("Disabled during the flight, enabled on landing.")]
+        [Tooltip("Components that are turned off until the item lands, such as its Hazard Trap.")]
         [SerializeField] Behaviour[] activateOnLanding;
+        [Tooltip("Effect prefab spawned where the item lands.")]
         [SerializeField] GameObject landVfx;
 
         [Header("Sounds")]
-        [Tooltip("One-shot where the item leaves the thrower's hand.")]
+        [Tooltip("Played where the throw starts.")]
         [SerializeField] AudioClip launchSound;
-        [Tooltip("Loop that follows the item along its arc (stops when it lands).")]
+        [Tooltip("Loop that follows the item until it lands.")]
         [SerializeField] Audio.LoopSound flightLoop = new();
-        [Tooltip("One-shot where the item lands.")]
+        [Tooltip("Played where the item lands.")]
         [SerializeField] AudioClip landSound;
 
-        // One knot at each aperture. The two sides share a time and velocity (in their respective frames).
         struct Knot
         {
             public TrackZone gate;
@@ -86,8 +96,6 @@ namespace MHK.Powerups
         public void Correct(Vector3 position, Vector3 velocity)
         {
             if (!flying) return;
-            // A faster authoritative throw can be through the opening already. Advance the leg now,
-            // otherwise the correction would pull the balloon past the gate and back to the entrance.
             var from = SimulatedPosition;
             var end = Next;
             while (end.gate != null)
@@ -99,7 +107,6 @@ namespace MHK.Powerups
                 from = start.point;
                 end = Next;
             }
-            // Refit only the unfinished leg. Moving the whole parabola would also move the gate and the puddle.
             start.point = from + CorrectionDelta(from, position, ref velocity);
             start.velocity = NetVelocity = velocity;
             start.time = t;
@@ -120,8 +127,6 @@ namespace MHK.Powerups
             var direction = Context.backwards ? -o.forward : o.forward;
             var rotation = Quaternion.Euler(0f, o.eulerAngles.y + (Context.backwards ? 180f : 0f), 0f);
             var range = ThrowDistance();
-            // The hand can already be through the gate. Start planning on that side and charge only the
-            // approach, not the gap or the rest of the hand offset, against the range from the kart.
             var release = new ItemSweep(o.position, o.TransformPoint(offset));
             while (release.Gate != null)
             {
@@ -146,13 +151,10 @@ namespace MHK.Powerups
 
         void PlanFlight(Vector3 origin, Vector3 direction, float range)
         {
-            // While finding the destination, knot times are distances flown, excluding all portal transfers.
             var last = start.point;
             var distance = 0f;
             if (TrackRuntime.TryGetMainPath(out var path))
             {
-                // Progress can still describe the approach in the tick of a teleport. Remote uses also need
-                // the projection of the actual release pose, not the owner's current position.
                 var d = Owner.IsRemote || TrackRuntime.Current.Portals.Count != 0
                     ? path.Project(origin) : Owner.Progress.PathDistance;
                 var forward = PathForward(path, d);
@@ -228,8 +230,6 @@ namespace MHK.Powerups
             GeometryUtil.FlatNormalized(ItemSweep.PathAim(path, d, TangentSmoothing) - ItemSweep.PathAim(path, d, -TangentSmoothing),
                 Vector3.forward, FlatMinSqr);
 
-        // A fast lob can crest above the opening. A bend on either side can put its chord beside it.
-        // Steer the arc through the interior of the actual trigger rather than enlarging it for other items.
         static Vector3 InAperture(TrackZone gate, Vector3 point)
         {
             var box = gate.GetComponent<BoxCollider>();
@@ -270,8 +270,6 @@ namespace MHK.Powerups
                 return;
             }
 
-            // Only the owner's settled report can arm the puddle. An early predicted landing could hit
-            // a kart or expire before the real splash arrives.
             if (OnlineItems.Active && Usage != 0 && !OnlineItems.IsReported(Owner))
             {
                 Move(start.time >= landing.time ? start.point : landing.point);
@@ -292,8 +290,6 @@ namespace MHK.Powerups
             crossed++;
         }
 
-        // Cubic Hermite with the entry and exit velocities. Without a gate this is the original parabola.
-        // At a crossing the remainder of the same tick is evaluated entirely in the exit frame.
         void Fly(Knot end)
         {
             var duration = end.time - start.time;
@@ -308,7 +304,6 @@ namespace MHK.Powerups
             else Move(point);
         }
 
-        // The chord to the final target can also meet a gate off the racing line.
         void Move(Vector3 to)
         {
             var sweep = new ItemSweep(transform.position, to);
@@ -327,12 +322,10 @@ namespace MHK.Powerups
             transform.position = sweep.To;
         }
 
-        // Look below low roofs first. A bridge can fall away between launch and landing.
         bool FindFloor(Vector3 point, out RaycastHit hit) =>
             ItemPhysics.TryGroundBelow(point, 1f, GroundProbeDown, out hit, groundMask)
             || ItemPhysics.TryGroundBelow(point, GroundProbeUp, 0f, out hit, groundMask);
 
-        // Only the model tumbles between physics steps.
         void Update()
         {
             if (flying && flightVisual != null) flightVisual.transform.Rotate(tumble * Time.deltaTime, Space.Self);

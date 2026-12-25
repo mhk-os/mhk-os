@@ -4,13 +4,10 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>Graphics presets. Custom holds hand-picked values.</summary>
+    /// <summary>Graphics presets. Custom holds the player's own values.</summary>
     public enum GraphicsPreset { Low, Medium, High, Custom }
 
-    /// <summary>
-    /// Height of the 3D image (vertical lines), upscaled to the screen. Auto renders at the screen height up to the
-    /// limit of the preset tier (<see cref="GraphicsOptions.AutoRenderHeight"/>), the others are fixed caps.
-    /// </summary>
+    /// <summary>Height of the 3D image, which is scaled up to the screen. Auto depends on the screen and the preset.</summary>
     public enum RenderResolution
     {
         [InspectorName("540p")] P540,
@@ -20,66 +17,62 @@ namespace MHK.Core
         Auto,
     }
 
-    /// <summary>Desktop window mode (<see cref="ScreenSetup"/>). Exclusive fullscreen exists on Windows only.</summary>
+    /// <summary>Window mode on desktop. Only Windows has exclusive fullscreen.</summary>
     public enum ScreenMode { Fullscreen, Windowed, ExclusiveFullscreen }
 
     public enum ShadowLevel { Off, Low, Medium, High }
     public enum TextureLevel { Low, Medium, High }
     public enum AntiAliasing { Off, FXAA, MSAA2x, MSAA4x }
 
-    /// <summary>
-    /// Player graphics settings (part of <see cref="UserSettings"/>), applied by <see cref="GraphicsQuality"/> and
-    /// <see cref="ScreenSetup"/>. Defaults are the Low preset at 30 fps on the Auto screen size. Enums are stored as
-    /// numbers in settings.json: only append new values.
-    /// </summary>
+    /// <summary>The player's graphics settings. Enums are saved as numbers, so only add new values at the end.</summary>
     [Serializable]
     public class GraphicsOptions
     {
-        /// <summary>Layout of these options, <see cref="version"/> of every file written by this build.</summary>
+        /// <summary>Raise it when saved options need a migration in <see cref="Upgrade"/>.</summary>
         public const int CurrentVersion = 5;
 
-        /// <summary>Range and step of <see cref="renderDistance"/>.</summary>
+        /// <summary>Limits and step of the render distance in percent.</summary>
         public const int MinRenderDistance = 50, MaxRenderDistance = 200, RenderDistanceStep = 5;
 
-        [Tooltip("Preset the options below came from, Custom once any of them was changed by hand.")]
+        [Tooltip("Preset in use. It becomes Custom when an option is changed by hand.")]
         public GraphicsPreset preset = GraphicsPreset.Low;
-        [Tooltip("Frame-rate cap (one of FrameRateChoices), 0 = unlimited (display refresh rate on mobile). Not part of presets.")]
+        [Tooltip("Frame rate limit. 0 means unlimited, or the display's refresh rate on mobile devices.")]
         public int maxFps = 30;
-        [Tooltip("Desktop only: sync to the display (maxFps then picks the refresh-rate divider). Not part of presets.")]
+        [Tooltip("Syncs frames to the display on desktop. Max Fps then divides the refresh rate.")]
         public bool vSync;
-        [Tooltip("Desktop only: output width in pixels, 0 = Auto (the main display's native size). Not part of presets.")]
+        [Tooltip("Output width in pixels on desktop. 0 uses the best size for the display.")]
         public int screenWidth;
-        [Tooltip("Desktop only: output height in pixels, 0 = Auto. Not part of presets.")]
+        [Tooltip("Output height in pixels on desktop. 0 uses the best size for the display.")]
         public int screenHeight;
-        [Tooltip("Desktop only: fullscreen window, resizable window or exclusive fullscreen (Windows). Not part of presets.")]
+        [Tooltip("Window mode on desktop.")]
         public ScreenMode screenMode = ScreenMode.Fullscreen;
-        [Tooltip("Render resolution: height of the 3D image, Auto = the screen height up to the preset tier's limit. The JSON key predates the screen size.")]
+        [Tooltip("Height of the 3D image. Auto uses the screen height up to a limit set by the preset.")]
         public RenderResolution resolution = RenderResolution.Auto;
         public ShadowLevel shadows = ShadowLevel.Low;
         public TextureLevel textures = TextureLevel.Medium;
         public AntiAliasing antiAliasing = AntiAliasing.Off;
-        [Tooltip("Screen-space ambient occlusion (second renderer of the URP asset).")]
+        [Tooltip("Darkens corners and creases with ambient occlusion.")]
         public bool ambientOcclusion;
-        [Tooltip("HD water (TrackWater) in place of the tracks' own water. Presets turn it off on Low.")]
+        [Tooltip("Shows HD water on tracks that have water.")]
         public bool hdWater;
-        [Tooltip("The track's scrolling and frame-animated textures move (TrackTextures). Presets hold them still on Low.")]
+        [Tooltip("Lets moving textures on the track play.")]
         public bool animatedTextures;
         public bool animateUi;
         [Tooltip("How far the race camera sees, in percent of the track's own render distance.")]
         public int renderDistance = 75;
-        [Tooltip("The player's own values, restored when the Custom preset is chosen again.")]
+        [Tooltip("The player's own values, used by the Custom preset.")]
         public PresetValues custom;
-        [Tooltip("Whether custom holds values the player set (else choosing Custom keeps the current values).")]
+        [Tooltip("On once Custom holds values the player set.")]
         public bool hasCustom;
-        [Tooltip("Layout of the file these options came from, 0 = before the screen size setting. Upgrade migrates it.")]
+        [Tooltip("Format of the saved options. Older formats are upgraded when the game starts.")]
         public int version;
 
         static readonly int[] FrameRates = { 30, 60, 120, 0 };
 
-        /// <summary>Frame-rate cap choices offered in the menus, 0 = unlimited.</summary>
+        /// <summary>0 means unlimited.</summary>
         public static IReadOnlyList<int> FrameRateChoices => FrameRates;
 
-        /// <summary>The options a preset writes.</summary>
+        /// <summary>The options a preset sets.</summary>
         [Serializable]
         public struct PresetValues
         {
@@ -94,7 +87,7 @@ namespace MHK.Core
             public int renderDistance;
         }
 
-        // Values of each preset, indexed by GraphicsPreset (Low, Medium, High). Tune here, with the Auto render limits below.
+        /// <summary>Indexed by <see cref="GraphicsPreset"/>.</summary>
         static readonly PresetValues[] Presets =
         {
             new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.Low, textures = TextureLevel.Low, antiAliasing = AntiAliasing.Off, ambientOcclusion = false, hdWater = false, animatedTextures = false, animateUi = false, renderDistance = 75 },
@@ -102,18 +95,15 @@ namespace MHK.Core
             new() { resolution = RenderResolution.Auto, shadows = ShadowLevel.High, textures = TextureLevel.High, antiAliasing = AntiAliasing.MSAA4x, ambientOcclusion = true, hdWater = true, animatedTextures = true, animateUi = true, renderDistance = 150 },
         };
 
-        // Highest Auto render height per tier (Low, Medium, High). Mobile GPUs pay more per pixel and sit closer to the eye.
-        // Low is for integrated graphics and entry-level phones, which keep their frame rate only at these heights.
+        /// <summary>Highest Auto render heights, indexed by <see cref="GraphicsPreset"/>.</summary>
         static readonly int[] DesktopAutoHeights = { 720, 1440, 2160 };
+        /// <summary>Highest Auto render heights, indexed by <see cref="GraphicsPreset"/>.</summary>
         static readonly int[] MobileAutoHeights = { 540, 1080, 1440 };
 
-        /// <summary>Index of <paramref name="fps"/> in <see cref="FrameRateChoices"/> (the first for unknown values).</summary>
+        /// <summary>0 for unknown values.</summary>
         public static int FrameRateIndex(int fps) => Mathf.Max(0, Array.IndexOf(FrameRates, fps));
 
-        /// <summary>
-        /// Switches to <paramref name="p"/> and writes its values. <see cref="GraphicsPreset.Custom"/> restores the values
-        /// last set by hand (or keeps the current ones if there are none yet).
-        /// </summary>
+        /// <summary>Custom brings back the values the player last set by hand.</summary>
         public void SetPreset(GraphicsPreset p)
         {
             preset = p;
@@ -126,7 +116,7 @@ namespace MHK.Core
             Write(Presets[(int)p]);
         }
 
-        /// <summary>Call after the player changed an option by hand: the preset becomes Custom and remembers the values.</summary>
+        /// <summary>Call it after the player changed an option by hand.</summary>
         public void MarkCustom()
         {
             preset = GraphicsPreset.Custom;
@@ -134,13 +124,7 @@ namespace MHK.Core
             hasCustom = true;
         }
 
-        /// <summary>
-        /// Migrates options read from an older settings file (also a fresh profile, harmless there). Version 0 presets
-        /// capped the render at 720p or 1080p, they now use their Auto value. A Custom cap was the player's choice and stays.
-        /// Version 1 had no HD water switch. A preset takes its current values, a Custom setup gets HD water from Medium
-        /// shadows up. Version 2 had no menu animation switch, version 3 no render distance and version 4 no switch for
-        /// the track's animated textures.
-        /// </summary>
+        /// <summary>Fills in options that older settings files don't have.</summary>
         public void Upgrade()
         {
             if (version >= CurrentVersion) return;
@@ -167,7 +151,7 @@ namespace MHK.Core
             version = CurrentVersion;
         }
 
-        /// <summary>The preset tier a Custom setup with <paramref name="shadows"/> counts as.</summary>
+        /// <summary>The preset a Custom setup counts as.</summary>
         public static GraphicsPreset TierOf(ShadowLevel shadows) => shadows switch
         {
             ShadowLevel.High => GraphicsPreset.High,
@@ -196,7 +180,7 @@ namespace MHK.Core
 
         public GraphicsOptions Clone() => (GraphicsOptions)MemberwiseClone();
 
-        /// <summary>Cap height in pixels of a fixed choice, 0 for <see cref="RenderResolution.Native"/> and <see cref="RenderResolution.Auto"/>.</summary>
+        /// <summary>Height in pixels, 0 for Native and Auto.</summary>
         public static int CapHeight(RenderResolution r) => r switch
         {
             RenderResolution.P540 => 540,
@@ -205,7 +189,7 @@ namespace MHK.Core
             _ => 0,
         };
 
-        /// <summary>Highest render height <see cref="RenderResolution.Auto"/> uses at <paramref name="tier"/> (Low, Medium or High).</summary>
+        /// <summary>Highest height in pixels that Auto uses.</summary>
         public static int AutoRenderHeight(GraphicsPreset tier, bool mobile)
         {
             var heights = mobile ? MobileAutoHeights : DesktopAutoHeights;

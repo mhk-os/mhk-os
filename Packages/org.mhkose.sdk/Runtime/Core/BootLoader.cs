@@ -3,16 +3,12 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// First scene: initialises <see cref="GameRoot"/>, then opens the menu or a command-line quick race (<c>-race</c>,
-    /// <c>-variant</c> (a variant key such as core.reverse+core.night), <c>-mode</c>, <c>-opponents</c>, <c>-difficulty</c>
-    /// (the engine class, Easy for 50cc up to Extreme for 250cc)).
-    /// </summary>
+    /// <summary>Starts the game and opens the main menu. With -race and a track id on the command line it starts a race.</summary>
     public class BootLoader : MonoBehaviour
     {
-        [Tooltip("Scene opened after booting (unless the command line starts a race).")]
+        [Tooltip("Scene to open after the start.")]
         [SerializeField] string nextScene = SceneFlow.MainMenu;
-        [Tooltip("Shortest time (s, real time) the boot scene stays up.")]
+        [Tooltip("Shortest time in seconds the boot scene stays visible.")]
         [SerializeField] float minimumSeconds = 0.5f;
 
         async Awaitable Start()

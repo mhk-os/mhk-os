@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace MHK.Attract
 {
-    /// <summary>Free camera placement of the director's own shots (orbit, overhead, trackside, flyby) around one kart.</summary>
+    /// <summary>Places the camera around one kart for every shot except Chase.</summary>
     sealed class AttractRig
     {
         const float LookHeight = 0.6f;
@@ -33,7 +33,6 @@ namespace MHK.Attract
             this.random = random;
         }
 
-        /// <summary>Starts <paramref name="newShot"/> on <paramref name="target"/> on the track <paramref name="track"/>.</summary>
         public void Begin(AttractShot newShot, Kart target, TrackRuntime track)
         {
             shot = newShot;
@@ -54,10 +53,9 @@ namespace MHK.Attract
             look = toKart.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toKart) : Quaternion.LookRotation(path.GetTangent(d, TangentSmoothing));
         }
 
-        /// <summary>The filmed kart stayed hidden behind the track longer than the settings allow.</summary>
+        /// <summary>True once the kart was hidden behind the track for longer than the settings allow.</summary>
         public bool LostSight => hiddenSeconds > settings.lostSightSeconds;
 
-        /// <summary>Camera pose of the running shot after <paramref name="dt"/> seconds.</summary>
         public void Tick(float dt, out Vector3 position, out Quaternion rotation)
         {
             var target = kart.transform.position + Vector3.up * LookHeight;
@@ -91,8 +89,6 @@ namespace MHK.Attract
             }
         }
 
-        // Rides the line beside the kart at a growing offset (from behind it to ahead of it), always looking at the
-        // kart. The sideways offset keeps the view from flipping over it, the smoothing rounds the line's corners.
         void TickFlyby(float dt, out Vector3 position, out Quaternion rotation)
         {
             lineOffset += shot.speed * dt;
@@ -111,7 +107,6 @@ namespace MHK.Attract
             return Clear(road, road + side + Vector3.up * (shot.height - RoadEyeHeight));
         }
 
-        // The side of the road with a clear view of the stretch the kart comes along, the first side when neither has.
         Vector3 TracksideCamera(float kartDistance, float ahead)
         {
             var first = random.Next(2) == 0 ? -1f : 1f;
@@ -137,7 +132,6 @@ namespace MHK.Attract
             return Clear(eyeAtRoad, spot + Vector3.up * shot.height);
         }
 
-        // Pulls a camera point in front of the first wall or ground between it and the point it shows.
         Vector3 Clear(Vector3 from, Vector3 to)
         {
             var span = to - from;

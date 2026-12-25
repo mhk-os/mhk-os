@@ -5,55 +5,48 @@ using UnityEngine;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// Zone kinds. Values are serialized (0 was MHK2's AI "speed limit" area, replaced by the computer drivers' own
-    /// braking for bends ahead).
-    /// </summary>
+    /// <summary>What a track zone does to karts. The numbers are saved in scenes, so never change or reuse them.</summary>
     public enum TrackZoneKind
     {
-        [Tooltip("Karts entering use 'respawnPoint' for respawns until they are back on the racing line (MHK2 'respawn').")] RespawnPoint = 1,
-        [Tooltip("Karts entering are respawned immediately.")] Kill = 2,
-        [Tooltip("Speed pad: turns the kart to the zone's forward axis (in battles it keeps its heading and is boosted the way it faces), applies 'effectId' and raises its speed to its current top speed including that effect's multiplier (MHK3 SpeedUp), along the ground (horizontally for a kart in the air). An effect with gravityMultiplier = maxSpeedMultiplier² keeps the kart on the arcs it takes at its normal top speed over crests and jumps.")] Boost = 3,
-        [Tooltip("Push: karts inside drift along the zone's forward axis at 'value' m/s on top of their own motion (conveyor belts, fans with 'pushFalloff').")] Push = 4,
-        [Tooltip("Effect: karts inside have 'effectId' (re-applied whenever it has run out, so a short effect lasts while the kart stays inside: oil slicks).")] Effect = 5,
-        [Tooltip("Portal: cross the centre plane along local +Z to leave at respawnPoint, facing along its local +Z. Use a second, opposed trigger for the return trip.")] Portal = 6,
+        [Tooltip("After entering, karts respawn at Respawn Point until they are back on the racing line.")] RespawnPoint = 1,
+        [Tooltip("Respawns karts as soon as they enter.")] Kill = 2,
+        [Tooltip("Speed pad. Turns the kart to the zone's forward axis, applies the effect and brings the kart to its top speed. In battles the kart keeps its heading.")] Boost = 3,
+        [Tooltip("Pushes karts inside along the zone's forward axis, on top of their own motion. Use it for conveyor belts and fans.")] Push = 4,
+        [Tooltip("Karts have the effect for as long as they stay inside.")] Effect = 5,
+        [Tooltip("Karts that cross the centre plane along the zone's forward axis come out at Respawn Point. The way back needs a second zone that faces the other way.")] Portal = 6,
     }
 
-    /// <summary>
-    /// Box trigger on a track with gameplay meaning for karts (respawn overrides, kill zones, speed pads, conveyor belts /
-    /// fans, effect areas).
-    /// </summary>
+    /// <summary>Box trigger that acts on the karts inside it, such as a speed pad, a kill zone or a portal.</summary>
     [RequireComponent(typeof(BoxCollider))]
+    [AddComponentMenu("MHK/Track/Track Zone")]
     public partial class TrackZone : MonoBehaviour
     {
-        [Tooltip("What the zone does to karts inside it.")]
+        [Tooltip("What the zone does to karts.")]
         public TrackZoneKind kind = TrackZoneKind.RespawnPoint;
-        [Tooltip("Push: drift speed (m/s) along the zone's forward axis, added to the kart's own motion (TINcan conveyor belts " +
-                 "and fans move the robot's position, whatever its speed).")]
+        [Tooltip("Speed in metres per second at which a Push zone moves karts.")]
         public float value = 20f;
-        [Tooltip("RespawnPoint: respawn pose. Portal: exit frame with +Z pointing out of the destination gate.")]
+        [Tooltip("Where karts respawn, or where they leave a portal. Its forward axis points in driving direction.")]
         public Transform respawnPoint;
-        [Tooltip("Optional portal aperture centred in the trigger's XY plane, facing local -Z. It shows the view through the exit, including crossing karts.")]
+        [Tooltip("Flat surface in the middle of the portal that shows the view from the exit. It must face against the zone's forward axis. Empty means no view.")]
         public MeshRenderer portalWindow;
-        [Tooltip("Optional bridge through the void for clients that do not support portals. Removed from play when this gate takes over.")]
+        [Tooltip("Road to the exit for game versions without portals. It is switched off when the portal works. Can be empty.")]
         public GameObject transferBridge;
-        [Tooltip("Boost / Effect: status effect id applied (resolved through the content registry).")]
+        [Tooltip("ID of the status effect that a Boost or Effect zone applies.")]
         public string effectId;
-        [Tooltip("Push: the push speed falls off with the distance to the zone's origin: value / max(pushFalloffMinDistance, distance) (fans).")]
+        [Tooltip("Makes a Push zone weaker with distance from its origin. Value is then divided by the distance in metres.")]
         public bool pushFalloff;
-        [Tooltip("Push with falloff: distances below this (m) count as this, so the push stays finite at the centre.")]
+        [Tooltip("Distance in metres below which the push no longer gets stronger. Used with Push Falloff.")]
         public float pushFalloffMinDistance = 2f;
-        [Tooltip("Push: upper limit of the drift speed (m/s).")]
-        public float pushMaxSpeed = 15f;
+
+        /// <summary>Upper limit of a push zone's speed in m/s.</summary>
+        public const float MaxPushSpeed = 15f;
 
         readonly HashSet<Kart> pushed = new();
         Dictionary<Kart, int> padContacts;
 
         [AutoStaticsCleanup] static readonly List<TrackZone> speedPads = new();
         [AutoStaticsCleanup] static readonly List<TrackZone> killZones = new();
-        /// <summary>All enabled speed pads (<see cref="TrackZoneKind.Boost"/>), for computer drivers.</summary>
         public static IReadOnlyList<TrackZone> SpeedPads => speedPads;
-        /// <summary>All enabled kill zones (<see cref="TrackZoneKind.Kill"/>), for computer drivers.</summary>
         public static IReadOnlyList<TrackZone> KillZones => killZones;
 
         Modding.StatusEffectDefinition effect;
@@ -75,7 +68,6 @@ namespace MHK.Race
             killZones.Remove(this);
         }
 
-        /// <summary><paramref name="point"/> lies inside the zone's box.</summary>
         public bool Contains(Vector3 point)
         {
             if (box == null && !TryGetComponent(out box)) return false;
@@ -100,7 +92,6 @@ namespace MHK.Race
         void OnTriggerEnter(Collider other)
         {
             var kart = Kart.FromCollider(other);
-            // A remote racer meets the zones on its own client.
             if (kart == null || kart.IsRemote) return;
             switch (kind)
             {
@@ -135,7 +126,6 @@ namespace MHK.Race
         {
             if (kind != TrackZoneKind.Push && kind != TrackZoneKind.Effect && kind != TrackZoneKind.Portal) return;
             var kart = Kart.FromCollider(other);
-            // Ghost karts (eliminated online karts that drive on) still get pushed and track effects.
             if (kart == null || (kart.Eliminated && !kart.IsGhost) || kart.IsRemote) return;
             if (kind == TrackZoneKind.Portal)
             {
@@ -147,16 +137,12 @@ namespace MHK.Race
                 if (Effect != null && !kart.Effects.Has(Effect)) kart.Effects.Apply(Effect);
                 return;
             }
-            // Each kart once per physics step (its colliders all report the stay).
             if (!pushed.Add(kart)) return;
             var rb = kart.Physics.Body;
             var target = pushFalloff ? value / Mathf.Max(pushFalloffMinDistance, Vector3.Distance(kart.transform.position, transform.position)) : value;
-            rb.position += transform.forward * (Mathf.Min(target, pushMaxSpeed) * Time.fixedDeltaTime);
+            rb.position += transform.forward * (Mathf.Min(target, MaxPushSpeed) * Time.fixedDeltaTime);
         }
 
-        // The axles can touch the trigger before the driver reaches the aperture. Use the body centre, not the
-        // first collider contact. Keep the overshoot, drift, vertical speed and spin in the new frame. The box
-        // must be deeper than a physics step at top speed. A second collider callback sees the body at the exit.
         void CrossPortal(Kart kart)
         {
             if (respawnPoint == null || (kart.Eliminated && !kart.IsGhost)) return;
@@ -167,7 +153,7 @@ namespace MHK.Race
             Transport(kart);
         }
 
-        /// <summary>Transfer a kart after a crossing, preserving overshoot, drift and spin. Also used by scripted kart motion.</summary>
+        /// <summary>Moves a kart to the exit and keeps its overshoot, speed and spin.</summary>
         public void Transport(Kart kart)
         {
             var body = kart.Physics.Body;
@@ -182,14 +168,13 @@ namespace MHK.Race
             if (chase != null && ReferenceEquals(chase.Target, kart)) chase.ThroughPortal(this);
         }
 
-        /// <summary>Rotate directions, orientations and velocities from the entry into the exit frame.</summary>
+        /// <summary>Rotation from the entry's frame to the exit's.</summary>
         public Quaternion PortalRotation => respawnPoint.rotation * Quaternion.Inverse(transform.rotation);
 
-        /// <summary>Map a world point through this gate, including any travel beyond the entry plane.</summary>
         public Vector3 ThroughPortal(Vector3 point) =>
             respawnPoint.position + PortalRotation * (point - transform.position);
 
-        /// <summary>Test a forward sweep against the trigger's centre plane, even if neither endpoint is inside the box.</summary>
+        /// <summary>Whether a forward move crosses the portal's centre plane. Works even if neither end is inside the box.</summary>
         public bool TryCrossing(Vector3 from, Vector3 to, out float fraction)
         {
             fraction = 0f;
@@ -209,14 +194,10 @@ namespace MHK.Race
             if (pushed.Count > 0) pushed.Clear();
         }
 
-        // Races: the pad turns the kart to its forward axis. Battles drive circuits both ways, so the pad boosts the kart the
-        // way it faces and leaves its heading alone.
         void Boost(Kart kart)
         {
             if (kart.Eliminated && !kart.IsGhost) return;
             var rb = kart.Physics.Body;
-            // On the ground the pad drives along the surface. A kart crossing it in the air (off a crest, nose up) only
-            // gets horizontal speed and keeps its pitch and roll, so the pad never launches it upwards.
             var grounded = kart.Physics.IsGrounded;
             var up = grounded ? kart.transform.up : Vector3.up;
             var race = RaceManager.Current;
@@ -230,7 +211,6 @@ namespace MHK.Race
                     : Quaternion.AngleAxis(Vector3.SignedAngle(Vector3.ProjectOnPlane(kart.transform.forward, up), fwd, up), up) * rb.rotation;
                 rb.angularVelocity = Vector3.zero;
             }
-            // MHK3 SpeedUp: the pad effect (higher top speed) first, then straight to the resulting top speed.
             if (Effect != null) kart.Effects.ApplySpeedPad(Effect);
             var speed = Mathf.Max(Vector3.Dot(rb.linearVelocity, fwd), kart.Physics.MaxSpeed());
             rb.linearVelocity = fwd * speed + Vector3.Project(rb.linearVelocity, up);

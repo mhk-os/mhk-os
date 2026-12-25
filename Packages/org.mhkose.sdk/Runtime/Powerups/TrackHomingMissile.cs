@@ -8,12 +8,10 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// MHK2 homing missile (activate 0x4578a0, update 0x457b30): flies along the racing line towards the current race
-    /// leader, locks on once armed and close, and switches targets if the lead changes. It flies through other karts.
-    /// Ghost Ride and Molehill still attract and consume it, but block its damage.
-    /// While the locked target is respawn-protected the missile waits behind it and strikes when the protection ends,
-    /// so a respawn never dodges it.
+    /// Fires a missile that flies along the racing line and hits the race leader. It passes through all other karts, and
+    /// can hit the kart that fired it if that kart leads.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Track Homing Missile")]
     public partial class TrackHomingMissile : PowerupBehaviour, INetProjectile
     {
         const float LaunchHeight = 1f;
@@ -23,32 +21,44 @@ namespace MHK.Powerups
         const float MinTravelSqr = 1e-4f;
         const float MinCorrectSpeedSqr = 0.01f;
 
+        [Tooltip("Speed in m/s while the missile follows the racing line.")]
         [SerializeField] float speed = 70f;
+        [Tooltip("Speed in m/s once the missile has locked on.")]
         [SerializeField] float lockedSpeed = 90f;
+        [Tooltip("Seconds after the launch before the missile can lock on.")]
         [SerializeField] float armDelay = 2f;
+        [Tooltip("Seconds until the missile ends on its own.")]
         [SerializeField] float lifetime = 15f;
+        [Tooltip("Distance in metres along the track. If the leader is further than this behind the missile, it turns round.")]
         [SerializeField] float activationDistance = 100f;
+        [Tooltip("Distance in metres along the track within which the missile locks on to the leader.")]
         [SerializeField] float lockDistance = 20f;
+        [Tooltip("Distance in metres ahead of the missile at which it aims for the racing line.")]
         [SerializeField] float cruiseLookAhead = 10f;
+        [Tooltip("Height in metres above the racing line at which the missile flies.")]
         [SerializeField] float cruiseHeight = 2f;
-        [Tooltip("Distance (m) behind a respawn-protected target where the missile waits for the protection to end. Its " +
-                 "lifetime does not run while it waits.")]
+        [Tooltip("Distance in metres behind a respawning leader at which the missile waits until it can hit. Its lifetime " +
+                 "stops while it waits.")]
         [SerializeField] float waitDistance = 6f;
+        [Tooltip("Height in metres above the leader's kart at which the missile aims once it has locked on.")]
         [SerializeField] float lockedHeight = 1.25f;
+        [Tooltip("Status effect given to the leader when the missile hits.")]
         [SerializeField] StatusEffectDefinition hitEffect;
+        [Tooltip("Effect prefab spawned wherever the missile ends.")]
         [SerializeField] GameObject impactVfx;
-        [Tooltip("Loop that follows the missile while it flies (MHK2 PSR_move).")]
+        [Tooltip("Loop that follows the missile while it flies.")]
         [SerializeField] Audio.LoopSound flightLoop = new();
-        [Tooltip("One-shot when it locks on its target (MHK2 PSR_targetlocked).")]
+        [Tooltip("Played when the missile locks on.")]
         [SerializeField] AudioClip lockSound;
-        [Tooltip("One-shot where it hits its target (MHK2 PSR_hit).")]
+        [Tooltip("Played where the missile hits the leader.")]
         [SerializeField] AudioClip hitSound;
-        [Tooltip("One-shot where it ends without a hit: lifetime over or target missed (MHK2 PSR_fail).")]
+        [Tooltip("Played where the missile ends without a hit.")]
         [SerializeField] AudioClip failSound;
-        [Tooltip("How far the hit and fail one-shots carry (a floor volume above 0 makes them heard anywhere on the track).")]
+        [Tooltip("How far the Hit Sound and Fail Sound can be heard.")]
         [SerializeField] Audio.SoundRange endSoundRange = new();
-        [Tooltip("Spin of the model around its flight axis (deg/s).")]
+        [Tooltip("How fast the Model rolls in flight, in degrees per second.")]
         [SerializeField] float rollSpeed = 180f;
+        [Tooltip("Child with the model that rolls in flight. If empty, nothing rolls.")]
         [SerializeField] Transform model;
 
         float life, arm, currentSpeed;
@@ -57,12 +67,11 @@ namespace MHK.Powerups
         Vector3 travel;
 
         [AutoStaticsCleanup] static readonly List<TrackHomingMissile> active = new();
-        /// <summary>Missiles in flight (AI threat detection).</summary>
+        /// <summary>All missiles in flight.</summary>
         public static IReadOnlyList<TrackHomingMissile> Active => active;
-        /// <summary>The current race leader.</summary>
+        /// <summary>The current race leader. It changes when somebody else takes the lead.</summary>
         public Kart Hunted => ChosenTarget;
         public bool Locked { get; private set; }
-        /// <summary>The arm delay has passed, so it can lock on (before that it flies past karts).</summary>
         public bool Armed => arm <= 0f;
 
         void OnEnable() => active.Add(this);
@@ -88,7 +97,6 @@ namespace MHK.Powerups
 
         protected override void OnLaunch()
         {
-            // Original world speeds, lifetime and arm delay (not scaled with the karts).
             life = lifetime;
             arm = armDelay;
             currentSpeed = speed;
@@ -99,7 +107,6 @@ namespace MHK.Powerups
             InterpolatePose();
         }
 
-        // The model's roll is visual only: it follows frame time.
         void Update()
         {
             if (model != null) model.Rotate(0f, 0f, rollSpeed * Time.deltaTime, Space.Self);

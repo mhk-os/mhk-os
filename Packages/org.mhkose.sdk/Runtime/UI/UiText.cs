@@ -6,15 +6,14 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>Display texts shared by the UI: race clocks, ordinals, signed deltas and content names (numbers in the invariant culture).</summary>
+    /// <summary>Formats times, numbers and names for the UI.</summary>
     public static class UiText
     {
-        /// <summary>Clock text of a missing time.</summary>
         public const string NoClock = "--:--.--";
 
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-        /// <summary>Race time as "mm:ss.cc", rounded to whole centiseconds first (so 119.996 s is "02:00.00").</summary>
+        /// <summary>Formats a time as "mm:ss.cc".</summary>
         public static string Clock(float seconds)
         {
             var centis = Centis(seconds);
@@ -26,10 +25,10 @@ namespace MHK.UI
             return new string(text.Slice(0, n + 3));
         }
 
-        /// <summary>Whole centiseconds of <paramref name="seconds"/> (rounded), -1 for negative or missing times.</summary>
+        /// <summary>Rounds to whole centiseconds. Returns -1 for negative or missing times.</summary>
         public static int Centis(float seconds) => seconds >= 0f ? Mathf.RoundToInt(seconds * 100f) : -1;
 
-        /// <summary>Writes "mm:ss" (minutes with at least two digits) and returns the number of chars written.</summary>
+        /// <summary>Writes "mm:ss" and returns the number of characters written.</summary>
         public static int WriteMinutesSeconds(Span<char> destination, int minutes, int seconds)
         {
             minutes.TryFormat(destination, out var n, "00", Invariant);
@@ -38,14 +37,14 @@ namespace MHK.UI
             return n + 3;
         }
 
-        /// <summary>Writes <paramref name="value"/> (0 to 99) as two digits.</summary>
+        /// <summary>Writes a value from 0 to 99.</summary>
         public static void WriteTwoDigits(Span<char> destination, int value)
         {
             destination[0] = (char)('0' + value / 10 % 10);
             destination[1] = (char)('0' + value % 10);
         }
 
-        /// <summary>Shows a song position or length as "mm:ss" (whole seconds, rounded down) without allocating.</summary>
+        /// <summary>Shows "mm:ss" without allocating. Rounds down.</summary>
         public static void SetMinutesSeconds(this TextElement label, float seconds)
         {
             var whole = Mathf.Max(0, Mathf.FloorToInt(seconds));
@@ -53,7 +52,7 @@ namespace MHK.UI
             label.SetText(text.Slice(0, WriteMinutesSeconds(text, whole / 60, whole % 60)));
         }
 
-        /// <summary>Shows <paramref name="value"/> after <paramref name="prefix"/> ("/6", "x3") without allocating.</summary>
+        /// <summary>Shows a text such as "x3" without allocating.</summary>
         public static void SetPrefixedNumber(this TextElement label, char prefix, int value)
         {
             Span<char> text = stackalloc char[12];
@@ -62,7 +61,7 @@ namespace MHK.UI
             label.SetText(text.Slice(0, n + 1));
         }
 
-        /// <summary>Shows "value/total" ("2/3") without allocating.</summary>
+        /// <summary>Shows a text such as "2/3" without allocating.</summary>
         public static void SetRatio(this TextElement label, int value, int total)
         {
             Span<char> text = stackalloc char[24];
@@ -72,11 +71,10 @@ namespace MHK.UI
             label.SetText(text.Slice(0, n + 1 + m));
         }
 
-        /// <summary>Signed seconds with two decimals ("-0.42", "+1.05").</summary>
+        /// <summary>Two decimals with a sign, for example "+1.05".</summary>
         public static string SignedSeconds(float seconds) =>
             (seconds < 0f ? "-" : "+") + Mathf.Abs(seconds).ToString("0.00", Invariant);
 
-        /// <summary>English ordinal suffix: "st", "nd", "rd" or "th" (11th to 13th, 111th, 21st, 22nd ...).</summary>
         public static string OrdinalSuffix(int n)
         {
             var lastTwo = n % 100;
@@ -84,13 +82,12 @@ namespace MHK.UI
             return (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
         }
 
-        /// <summary>English ordinal ("1st", "21st", "12th").</summary>
         public static string Ordinal(int n) => n.ToString(Invariant) + OrdinalSuffix(n);
 
-        /// <summary>Percentage with at most one decimal and a space before the sign ("75 %", "3.8 %").</summary>
+        /// <summary>At most one decimal, for example "3.8 %".</summary>
         public static string Percent(float percent) => percent.ToString("0.#", Invariant) + " %";
 
-        /// <summary>Human-readable name of a content source (the title of the pack with that id, e.g. "Moorhuhn Kart 2").</summary>
+        /// <summary>Title of the pack with this id.</summary>
         public static string GameName(string id)
         {
             if (string.IsNullOrEmpty(id)) return "Mod";
@@ -102,7 +99,9 @@ namespace MHK.UI
             return id;
         }
 
-        /// <summary>Frame-rate cap text: <paramref name="format"/> ({0} = fps), or <paramref name="unlimited"/> for 0.</summary>
+        /// <summary>
+        /// <paramref name="format"/> gets the frame rate as {0}. A rate of 0 returns <paramref name="unlimited"/>.
+        /// </summary>
         public static string Fps(int fps, string format, string unlimited) => fps > 0 ? string.Format(format, fps) : unlimited;
     }
 }

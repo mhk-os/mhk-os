@@ -8,27 +8,24 @@ using UnityEngine;
 namespace MHK.Editor.Sdk
 {
     /// <summary>
-    /// The game's project settings in the SDK (<see cref="SdkPaths.ProjectSettingsKitFolder"/>, not imported) and
-    /// <b>MHK ▸ SDK ▸ Apply Project Settings</b>, which copies them into a mod project: layers, physics, quality levels,
-    /// graphics, editor settings, the player settings bundles depend on and the URP assets with the game's GUIDs, so
-    /// bundles get the same shader variants, texture formats and collision data.
+    /// Copies the game's project settings into a mod project, so its bundles are built in the same way as the game's.
     /// </summary>
     public static class ProjectSettingsKit
     {
-        /// <summary>Files of ProjectSettings/ in the kit.</summary>
         public static readonly string[] ProjectSettingsFiles =
         {
             "TagManager.asset", "DynamicsManager.asset", "QualitySettings.asset", "GraphicsSettings.asset", "EditorSettings.asset",
             "URPProjectSettings.asset", "ProjectVersion.txt",
         };
 
-        /// <summary>Project folder of the URP assets and renderers (and the track bake settings), copied whole with their metas.</summary>
+        /// <summary>
+        /// Folder with the URP assets and the track bake settings. The kit holds all of its files with their metas.
+        /// </summary>
         public const string SettingsAssetFolder = "Assets/Settings";
 
         /// <summary>
-        /// Player settings of the kit (<see cref="PlayerSettingsFile"/>, serialized PlayerSettings properties): colour
-        /// space, input handling, prebaked collision meshes, skinning and the per-platform graphics APIs, lightmap, HDR
-        /// cubemap and normal map encodings and texture formats. Names, ids and versions stay the mod project's own.
+        /// Player settings that affect bundles. Settings that identify the mod project, such as its name, are not among
+        /// them.
         /// </summary>
         public static readonly string[] PlayerSettingsKeys =
         {
@@ -37,10 +34,8 @@ namespace MHK.Editor.Sdk
             "m_BuildTargetNormalMapEncoding", "m_BuildTargetDefaultTextureCompressionFormat",
         };
 
-        /// <summary>File of the kit with the values of <see cref="PlayerSettingsKeys"/>.</summary>
         public const string PlayerSettingsFile = "PlayerSettings.json";
 
-        /// <summary>This project's values of <see cref="PlayerSettingsKeys"/> (what the kit stores).</summary>
         public static JObject ReadPlayerSettings()
         {
             var so = new SerializedObject(Unsupported.GetSerializedAssetInterfaceSingleton(nameof(PlayerSettings)));
@@ -57,12 +52,16 @@ namespace MHK.Editor.Sdk
         const string ProjectVersionFile = "ProjectVersion.txt";
         const string MenuPath = "MHK/SDK/Apply Project Settings";
 
-        /// <summary>The kit folder on disk, null while the SDK code is not inside the package.</summary>
+        /// <summary>The kit folder on disk. Null while the SDK code is not inside the package.</summary>
         public static string KitRoot => SdkPaths.ResolvedRoot == null ? null : Path.Combine(SdkPaths.ResolvedRoot, SdkPaths.ProjectSettingsKitFolder);
 
-        /// <summary>Whether this project is the game (embedded SDK or the game's built-in catalog), whose settings are the source of the kit.</summary>
+        /// <summary>True in the game project, whose settings the kit is made from.</summary>
         public static bool IsGameProject => SdkPaths.IsGameProject || Resources.Load<BuiltinContentCatalog>(ModLoader.BuiltinCatalogResource) != null;
 
+        /// <summary>
+        /// Replaces the project's layers, physics, quality, graphics and editor settings and the URP assets with the
+        /// game's, then reopens the project. It is only available in mod projects.
+        /// </summary>
         [MenuItem(MenuPath, priority = 0)]
         static void ApplyMenu()
         {
@@ -76,8 +75,7 @@ namespace MHK.Editor.Sdk
         static bool ApplyValidate() => !IsGameProject;
 
         /// <summary>
-        /// The <c>-executeMethod MHK.Editor.Sdk.ProjectSettingsKit.ApplyFromCommandLine</c> entry: <see cref="Apply"/>, then in batch
-        /// mode exits with a non-zero code on failure.
+        /// Applies the kit from the command line. In batch mode the editor exits with a non-zero code on failure.
         /// </summary>
         public static void ApplyFromCommandLine()
         {
@@ -86,8 +84,8 @@ namespace MHK.Editor.Sdk
         }
 
         /// <summary>
-        /// Copies the kit into this project. The project settings take effect when the project opens next. Refuses in the
-        /// game project. Returns whether everything was copied.
+        /// Copies the kit into this project and returns whether that worked. The settings take effect the next time the
+        /// project opens.
         /// </summary>
         public static bool Apply()
         {

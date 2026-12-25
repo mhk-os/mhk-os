@@ -7,12 +7,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// UI Layout editor (UiLayout.uxml): the race screen with the HUD (sample values) and, while touch controls are on, the
-    /// touch controls, scaled to fit. Drag an element to move it (it snaps to the screen and the other elements), drag a
-    /// handle of the picked element to scale it, add elements from the add list. Save stores the layout in
-    /// <see cref="UserSettings.uiLayout"/>, Back discards the changes.
-    /// </summary>
+    /// <summary>Editor for the place and size of the HUD and touch controls. Only Save stores the changes.</summary>
     public partial class UiLayoutScreen : MenuScreen
     {
         sealed class Item
@@ -22,37 +17,37 @@ namespace MHK.UI
             public TouchControlElement element;
         }
 
-        [SerializeField, Tooltip("Control names in TouchControlType order (add list, picked element caption).")]
+        [SerializeField, Tooltip("Names of the touch controls, in the order of the Touch Control Type list.")]
         string[] controlNames =
         {
             "Throttle", "Brake", "Steer Left", "Steer Right", "Item", "Look Back", "Camera", "Respawn", "Pause", "Horn",
             "Joystick", "Steering Wheel", "Headlights",
         };
-        [SerializeField, Tooltip("HUD element names in HudElementType order (add list, picked element caption).")]
+        [SerializeField, Tooltip("Names of the HUD elements, in the order of the Hud Element Type list.")]
         string[] hudNames =
         {
             "Race Position", "Item Slot", "Lap", "Time", "Best Lap", "Split Time", "Health", "Speedometer", "Minimap",
             "Replay Info", "Countdown", "Final Lap", "Wrong Way", "Messages", "Hits Dealt", "Hits Taken",
         };
-        [SerializeField, Tooltip("Race HUD (RaceHud.uxml) shown with its sample values behind the controls.")]
+        [SerializeField, Tooltip("Race HUD shown with sample values.")]
         VisualTreeAsset hudMock;
-        [SerializeField, Tooltip("Opacity a hidden element (or one at opacity 0) shows with here, so it can still be found.")]
+        [SerializeField, Tooltip("Opacity of hidden elements on this screen, so they can still be found.")]
         [Range(0f, 1f)] float hiddenOpacity = 0.3f;
-        [SerializeField, Tooltip("Scale change per mouse wheel step.")]
+        [SerializeField, Tooltip("Change in scale per mouse wheel step.")]
         float wheelScaleStep = 0.05f;
-        [SerializeField, Tooltip("Distance in UI reference pixels one direction key or D-pad press moves the picked element.")]
+        [SerializeField, Tooltip("Distance in UI reference pixels that one key press moves the picked element.")]
         float keyStep = 8f;
-        [SerializeField, Tooltip("Distance in pixels of the shown (scaled) race screen within which an edge or centre snaps to a guide.")]
+        [SerializeField, Tooltip("Distance in pixels within which a dragged edge or centre snaps to a guide.")]
         float snapDistance = 8f;
-        [SerializeField, Tooltip("Remove prompt ({0} = element name).")]
+        [SerializeField, Tooltip("Question before removing an element. {0} is its name.")]
         string removeFormat = "Remove {0} from the race screen?";
-        [SerializeField, Tooltip("Confirm button of the remove prompt.")]
+        [SerializeField, Tooltip("Confirm button of the remove question.")]
         string removeLabel = "Remove";
-        [SerializeField, Tooltip("Reset prompt.")]
+        [SerializeField, Tooltip("Question before resetting the layout.")]
         string resetMessage = "Put every element back to its default place and size?";
-        [SerializeField, Tooltip("Confirm button of the reset prompt.")]
+        [SerializeField, Tooltip("Confirm button of the reset question.")]
         string resetLabel = "Reset";
-        [SerializeField, Tooltip("Visibility button text while the picked element is drawn.")]
+        [SerializeField, Tooltip("Visibility button text while the picked element is shown.")]
         string shownText = "Shown";
         [SerializeField, Tooltip("Visibility button text while the picked element is hidden.")]
         string hiddenText = "Hidden";
@@ -162,8 +157,6 @@ namespace MHK.UI
             Q<VisualElement>("ul-backdrop").style.backgroundImage = picture;
         }
 
-        // The mock shows every element at once (best lap, split, health, replay plate, held item, the messages). The
-        // preview classes go on after the entry effects, which remove them from fresh clones.
         protected override void AfterBind()
         {
             base.AfterBind();

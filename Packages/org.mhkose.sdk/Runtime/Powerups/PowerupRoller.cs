@@ -8,19 +8,16 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>Weighted random powerup draws for item boxes, from the race's item pool (<see cref="ItemOdds"/>).</summary>
+    /// <summary>Draws random powerups for item boxes.</summary>
     public static partial class PowerupRoller
     {
         [AutoStaticsCleanup] static readonly List<ItemPoolEntry> pool = new();
         [AutoStaticsCleanup] static readonly List<PowerupDefinition> poolPowerups = new();
-        // The ghost powerups (GameConfig.ghostPowerupIds) in the pool, rebuilt with it.
         [AutoStaticsCleanup] static readonly List<PowerupDefinition> ghostPool = new();
         [AutoStaticsCleanup] static GameSession poolSession;
         [AutoStaticsCleanup] static int poolVersion;
 
-        /// <summary>
-        /// Session of the running race (a menu background race has its own), else <see cref="GameRoot.Session"/>.
-        /// </summary>
+        /// <summary>Session of the running race, or the game's session when no race runs. The race behind the menu has its own.</summary>
         public static GameSession RaceSession
         {
             get
@@ -30,7 +27,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Item boxes give powerups in the running race (off in time trials and when all items are disabled).</summary>
+        /// <summary>False in time trials and when the player switched all items off.</summary>
         public static bool ItemsEnabled
         {
             get
@@ -40,7 +37,6 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>The running race is a battle (<see cref="GameMode.Battle"/>).</summary>
         public static bool Battle
         {
             get
@@ -50,10 +46,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>
-        /// Ghost karts (<see cref="Kart.IsGhost"/>) take light powerups from item boxes in the running race
-        /// (<see cref="GameSession.ghostItems"/>). Otherwise they drive through the boxes and leave them in place.
-        /// </summary>
+        /// <summary>Whether ghost karts get light powerups from item boxes. If not, they leave the boxes in place.</summary>
         public static bool GhostItems
         {
             get
@@ -63,7 +56,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Powerups the random item boxes of the current race can give (the HUD roulette cycles them).</summary>
+        /// <summary>Powerups that random item boxes can give in this race.</summary>
         public static IReadOnlyList<PowerupDefinition> Pool
         {
             get
@@ -73,10 +66,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>
-        /// Weighted random powerup for a kart from the race's item pool, using its race position as 0 (leader) to 1
-        /// (last). Null when item boxes give nothing.
-        /// </summary>
+        /// <summary>Random powerup for a kart, weighted by its race position. Null when item boxes give nothing.</summary>
         public static PowerupDefinition Roll(Kart kart)
         {
             var session = RaceSession;
@@ -89,11 +79,7 @@ namespace MHK.Powerups
             return total > 0f ? Select(pool, fraction, Random.value * total) : null;
         }
 
-        /// <summary>
-        /// Random light powerup for a ghost kart (<see cref="Kart.IsGhost"/>), one of <see cref="GameConfig.ghostPowerupIds"/>
-        /// that the race's item pool holds, each as likely as the others. Null when items or ghost items are off, or the
-        /// pool holds none of them. Online the server draws it instead.
-        /// </summary>
+        /// <summary>Random light powerup for a ghost kart, or null when ghosts get none. Not used online, where the server draws it.</summary>
         public static PowerupDefinition RollGhost()
         {
             var session = RaceSession;
@@ -102,7 +88,7 @@ namespace MHK.Powerups
             return ghostPool.Count > 0 ? ghostPool[Random.Range(0, ghostPool.Count)] : null;
         }
 
-        /// <summary>Sum of the pick weights of <paramref name="entries"/> at race position <paramref name="fraction"/>.</summary>
+        /// <summary>Sum of the weights at a race position from 0 for the leader to 1 for the last kart.</summary>
         public static float TotalWeight(IReadOnlyList<ItemPoolEntry> entries, float fraction)
         {
             var total = 0f;
@@ -110,7 +96,7 @@ namespace MHK.Powerups
             return total;
         }
 
-        /// <summary>The powerup at <paramref name="point"/> (0 to <see cref="TotalWeight"/>) along the weights of <paramref name="entries"/>.</summary>
+        /// <summary>Picks the powerup at a point between 0 and <see cref="TotalWeight"/>. Null when no entry has a weight.</summary>
         public static PowerupDefinition Select(IReadOnlyList<ItemPoolEntry> entries, float fraction, float point)
         {
             PowerupDefinition last = null;
@@ -125,7 +111,6 @@ namespace MHK.Powerups
             return last;
         }
 
-        // Rebuilt when the session or the loaded content changes.
         static void Prepare()
         {
             var root = GameRoot.Instance;

@@ -5,8 +5,7 @@ using UnityEngine.SceneManagement;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// The lighting look a scene keeps in its own RenderSettings (ambient light, fog, skybox), captured to copy it to another
-    /// scene or to put it back.
+    /// A copy of a scene's ambient light, fog and skybox that can be given to another scene or put back later.
     /// </summary>
     internal sealed class SceneLook
     {
@@ -20,7 +19,6 @@ namespace MHK.Editor.Tracks
         float fogDensity, fogStart, fogEnd;
         Material skybox;
 
-        /// <summary>The look of the loaded <paramref name="scene"/>.</summary>
         public static SceneLook Of(Scene scene)
         {
             var look = new SceneLook();
@@ -43,7 +41,6 @@ namespace MHK.Editor.Tracks
             return look;
         }
 
-        /// <summary>Gives the loaded <paramref name="scene"/> this look.</summary>
         public void ApplyTo(Scene scene) =>
             TrackScenes.WithActive(scene, () =>
             {

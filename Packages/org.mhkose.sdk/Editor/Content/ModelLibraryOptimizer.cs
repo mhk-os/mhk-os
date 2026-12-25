@@ -9,17 +9,14 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Content
 {
-    /// <summary>
-    /// Shrinks the clips and meshes stored in <see cref="ModelLibrary"/> assets: drops redundant animation keys and rig
-    /// curves, merges identical clips across a pack's libraries and makes render-only meshes non-readable.
-    /// </summary>
+    /// <summary>Shrinks the animation clips and meshes in model libraries without a visible change.</summary>
     public static class ModelLibraryOptimizer
     {
-        /// <summary>Largest change of a rotation curve in quaternion components (about 0.001 degrees).</summary>
+        /// <summary>Largest allowed change of a rotation curve, in quaternion components.</summary>
         public const float RotationTolerance = 1e-5f;
-        /// <summary>Largest change of other curves, relative to their magnitude (positions: to the clip's largest offset).</summary>
+        /// <summary>Largest allowed change of other curves as a share of their size.</summary>
         public const float RelativeTolerance = 1e-5f;
-        /// <summary>Upper bound of the position tolerance in model units, for props placed far from their origin.</summary>
+        /// <summary>Upper limit of the position tolerance in model units, for props placed far from their origin.</summary>
         public const float MaxPositionTolerance = 1e-4f;
 
         const string PositionProperty = "m_LocalPosition";
@@ -30,7 +27,6 @@ namespace MHK.Editor.Content
         const float TangentMatch = 1e-5f;
         const float MinPositionScale = 1e-3f;
 
-        /// <summary>Totals of an optimizer run.</summary>
         public sealed class Report
         {
             public int clips, curvesBefore, curvesAfter, keysBefore, keysAfter, clipsMerged;
@@ -42,7 +38,7 @@ namespace MHK.Editor.Content
                 $"Meshes: {meshesReadable} readable, {meshesNonReadable} non-readable ({nonReadableCpuBytes / 1048576f:F1} MB without CPU copy).";
         }
 
-        /// <summary>The curves of one animated property: all components of a position, rotation or scale, else one curve.</summary>
+        /// <summary>The curves of one animated property, such as all components of a position.</summary>
         sealed class CurveGroup
         {
             public string path, property;
@@ -63,7 +59,9 @@ namespace MHK.Editor.Content
             public float positionScale;
         }
 
-        /// <summary>Clips and the rigs that play them. Definitions that share a clip or a library form one family.</summary>
+        /// <summary>
+        /// Clips and the models that play them. Definitions that share a clip or library are in the same family.
+        /// </summary>
         sealed class Family
         {
             public readonly HashSet<AnimationClip> clips = new();
@@ -71,16 +69,18 @@ namespace MHK.Editor.Content
             public bool rigsKnown = true;
         }
 
+        /// <summary>
+        /// Removes animation keys that make no difference, merges identical clips and turns off Read/Write for meshes
+        /// that do not need it, in every model library of the project.
+        /// </summary>
         [MenuItem("MHK/Content/Optimize Model Libraries")]
         static void OptimizeAllMenu() => Debug.Log("[ModelLibraryOptimizer] " + OptimizeAll());
 
-        /// <summary>Runs <see cref="OptimizeLibraries"/> over every library in the project.</summary>
         public static Report OptimizeAll() => OptimizeLibraries(EditorAssets.FindAll<ModelLibrary>().ToList());
 
         /// <summary>
-        /// Merges identical clips per pack folder, optimizes the clips of <paramref name="libraries"/> with the rigs of
-        /// the character and kart definitions that play them, and updates mesh readability. Run it after the scenes,
-        /// prefabs and definitions that use the libraries are saved (an importer: after the whole pack).
+        /// Optimizes the clips and meshes of the libraries. Save the scenes, prefabs and definitions that use them
+        /// first.
         /// </summary>
         public static Report OptimizeLibraries(IReadOnlyCollection<ModelLibrary> libraries, bool meshes = true)
         {
@@ -95,10 +95,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Drops keys of <paramref name="clips"/> that linear interpolation reproduces within the tolerances, collapses
-        /// constant curves to their two end keys and, when <paramref name="rigs"/> lists every model that plays the
-        /// clips, removes the transform curves that hold a rig part at its rest pose in all clips (or target no part).
-        /// Clip lengths stay. Empty <paramref name="rigs"/>: keys only.
+        /// Removes animation keys that make no difference. When the rigs are given, it also removes curves that keep a
+        /// part at its rest pose, so the list must hold every model that plays the clips.
         /// </summary>
         public static void OptimizeClips(IEnumerable<AnimationClip> clips, IReadOnlyCollection<GameObject> rigs, Report report = null)
         {
@@ -109,10 +107,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Merges clips with identical curves and settings across <paramref name="libraries"/> (one pack: mods stay
-        /// self-contained, so references are repointed under its folder <paramref name="packFolder"/>). References move
-        /// to the first copy in library path order and the other copies are deleted. Returns the number of removed clips,
-        /// -1 when an open scene blocked the merge.
+        /// Merges identical clips of one pack and returns how many were removed. Returns -1 when an open scene blocked
+        /// the merge.
         /// </summary>
         public static int MergeIdenticalClips(IEnumerable<ModelLibrary> libraries, string packFolder)
         {
@@ -145,8 +141,8 @@ namespace MHK.Editor.Content
         }
 
         /// <summary>
-        /// Sets Read/Write on every mesh of <paramref name="libraries"/>: on for MeshCollider, SkinnedMeshRenderer and
-        /// particle meshes in any scene or prefab, off for the rest. Run it after the scenes that use the libraries are saved.
+        /// Turns Read/Write on for meshes that components read on the CPU and off for the rest. Save the scenes that
+        /// use the libraries first.
         /// </summary>
         public static void UpdateMeshReadability(IEnumerable<ModelLibrary> libraries, Report report = null)
         {
@@ -167,7 +163,7 @@ namespace MHK.Editor.Content
             }
         }
 
-        /// <summary>Bytes of the CPU copy a readable mesh keeps: vertex streams and index buffer.</summary>
+        /// <summary>Memory in bytes that a readable mesh takes on the CPU.</summary>
         public static long CpuBytes(Mesh mesh)
         {
             long bytes = 0;
@@ -180,14 +176,11 @@ namespace MHK.Editor.Content
         static IEnumerable<T> SubAssets<T>(ModelLibrary library) where T : Object =>
             AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(library)).OfType<T>().OrderBy(o => o.name, StringComparer.Ordinal);
 
-        // "Assets/Mods/<pack>" or "Packages/<package>".
         static string PackFolder(ModelLibrary library)
         {
             var parts = AssetDatabase.GetAssetPath(library).Split('/');
             return string.Join("/", parts.Take(parts[0] == "Packages" ? 2 : 3));
         }
-
-        // ------------------------------------------------------------------ families
 
         static List<Family> Families(IReadOnlyCollection<ModelLibrary> libraries)
         {
@@ -383,15 +376,17 @@ namespace MHK.Editor.Content
             report.clips++;
             report.curvesAfter += curves.Count;
             report.keysAfter += curves.Sum(c => c.length);
-            // Reading the curves filled the clip's editor caches, so it is written back even when nothing was dropped.
             Write(data.clip, bindings, curves);
         }
 
+        /// <summary>
+        /// Clears the editor's own copies of the curves, which would be baked key by key otherwise. A clip has to be
+        /// written back once its curves were read, even when nothing changed.
+        /// </summary>
         static void Write(AnimationClip clip, List<EditorCurveBinding> bindings, List<AnimationCurve> curves)
         {
             var settings = AnimationUtility.GetAnimationClipSettings(clip);
             var wrap = clip.wrapMode;
-            // Runtime SetCurve like the importer, without the editor-only curve copies: they would be baked key by key.
             using (var so = new SerializedObject(clip))
             {
                 so.FindProperty(EditorCurvesProperty).ClearArray();
@@ -404,8 +399,6 @@ namespace MHK.Editor.Content
             clip.wrapMode = wrap;
             EditorUtility.SetDirty(clip);
         }
-
-        // ------------------------------------------------------------------ key reduction
 
         static AnimationCurve[] Reduce(CurveGroup g, float tolerance)
         {

@@ -7,11 +7,11 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// MHK2 glibber ball (0x457550/0x457160): a thrown rigid sphere that bounces, settles and dissolves after
-    /// <see cref="timeout"/>. It hits any kart it touches or sweeps past within <see cref="hitRadius"/>, and fall zones
-    /// are not solid for it. Thrown all around its user (<see cref="throwAround"/>) it makes the TINcan beach balls.
+    /// Throws a ball that bounces and rolls until it hits a kart or its time runs out. Give the prefab a sphere collider,
+    /// which sets the size of the ball.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
+    [AddComponentMenu("MHK/Powerups/Physics Ball Powerup")]
     public class PhysicsBallPowerup : PowerupBehaviour, INetProjectile
     {
         const float OriginalDamping = 3.1f;
@@ -21,49 +21,53 @@ namespace MHK.Powerups
         const float MinGroundNormalY = 0.5f;
         const float BounceSoundInterval = 0.1f;
         const float SegmentEpsilon = 1e-8f;
-        // Share of an online position correction applied per step.
         const float CorrectionShare = 0.2f;
 
+        [Tooltip("Speed of the throw in m/s.")]
         public float throwSpeed = 80f;
-        [Tooltip("Upward speed (m/s) the ball leaves with, on top of throwSpeed.")]
+        [Tooltip("Upward speed in m/s added to the throw.")]
         [SerializeField] float throwUp = 1f;
-        [Tooltip("Thrown in a random direction all around the user instead of ahead (beach balls). Every ball of a " +
-                 "burst gets its own direction from the use's seed and its shot number.")]
+        [Tooltip("Throws the ball in a random direction around the kart. In a burst every ball gets its own direction.")]
         [SerializeField] bool throwAround;
-        [Tooltip("Share of the user's velocity the ball takes along, 0 = none (glibber), 1 = all (beach balls keep up " +
-                 "with the kart that threw them).")]
+        [Tooltip("Share of the kart's velocity added to the throw. 0 adds none and 1 adds all of it.")]
         [SerializeField, Range(0f, 1f)] float ownerVelocityShare;
-        [Tooltip("Gap (m) between the thrower's chassis and the ball's surface where it is released, in front (or behind " +
-                 "when thrown backwards). MHK2 released it 3 m from the kart's centre, past a kart right behind.")]
+        [Tooltip("Gap in metres between the kart and the ball where it is released.")]
         [SerializeField] float spawnGap = 0.1f;
+        [Tooltip("Height in metres above the kart's origin at which the ball is released.")]
         [SerializeField] float spawnHeight = 1f;
+        [Tooltip("Seconds the ball moves freely before it is slowed down.")]
         public float moveTime = 5f;
-        [Tooltip("Seconds of damping after moveTime before the ball is frozen. It only freezes once it rests on solid ground.")]
+        [Tooltip("Seconds the ball is slowed down before it stops for good. It only stops once it lies on the ground.")]
         [SerializeField] float settleTime = 3f;
+        [Tooltip("Seconds until the ball disappears.")]
         [SerializeField] float timeout = 20f;
-        [Tooltip("Up to this many seconds are added to the timeout at random (beach balls 3 to 5 s).")]
+        [Tooltip("Up to this many seconds are added to the Timeout at random.")]
         [SerializeField, Min(0f)] float timeoutJitter;
-        [Tooltip("Never hits the kart that threw it (balls released around the user).")]
+        [Tooltip("The ball never hits the kart that threw it.")]
         [SerializeField] bool sparesOwner;
-        [Tooltip("Hits a kart whose centre the ball passes this close (m), besides any kart it touches.")]
+        [Tooltip("Distance in metres between the ball and a kart's centre at which the kart is hit. A kart that touches the " +
+                 "ball is always hit.")]
         public float hitRadius = 1.3f;
-        [Tooltip("Velocity kept when the anti-tunnelling guard bounces the ball off geometry it passed through.")]
+        [Tooltip("Share of its speed a fast ball keeps when it is stopped from passing through a wall. Other bounces use the " +
+                 "collider's physics material.")]
         [SerializeField] float bounce = 0.8f;
+        [Tooltip("Status effect given to the kart that is hit.")]
         [SerializeField] StatusEffectDefinition hitEffect;
+        [Tooltip("Effect prefab spawned when the ball hits a kart or disappears.")]
         [SerializeField] GameObject hitVfx;
 
         [Header("Sounds")]
-        [Tooltip("Loop that follows the ball while it is thrown and rolling (stops when it comes to rest).")]
+        [Tooltip("Loop that follows the ball while it moves.")]
         [SerializeField] Audio.LoopSound flightLoop = new();
-        [Tooltip("Loop while the ball lies at rest on the track.")]
+        [Tooltip("Loop played while the ball lies still.")]
         [SerializeField] Audio.LoopSound idleLoop = new();
-        [Tooltip("One-shot when the ball bounces off the ground or a wall.")]
+        [Tooltip("Played when the ball bounces.")]
         [SerializeField] AudioClip bounceSound;
-        [Tooltip("Bounces slower than this (m/s along the contact normal) are silent.")]
+        [Tooltip("Slowest impact in m/s that plays the Bounce Sound.")]
         [SerializeField] float bounceMinSpeed = 4f;
-        [Tooltip("One-shot where it hits a kart (MHK2 PGB_hit).")]
+        [Tooltip("Played where the ball hits a kart.")]
         [SerializeField] AudioClip hitSound;
-        [Tooltip("One-shot where it dissolves: timeout, or fallen below the track (MHK2 PGB_fail).")]
+        [Tooltip("Played where the ball disappears without hitting a kart.")]
         [SerializeField] AudioClip failSound;
 
         Rigidbody body;
@@ -77,7 +81,6 @@ namespace MHK.Powerups
         Effects.EffectLoopSound loop;
         Vector3 bodyCorrection;
 
-        /// <summary>Thrown in random directions all around the user (<see cref="throwAround"/>), not aimed ahead.</summary>
         public bool ThrowsAround => throwAround;
         public bool Flying => body != null && !done && !body.isKinematic;
         public Vector3 NetPosition => body != null ? body.position : transform.position;
@@ -85,7 +88,6 @@ namespace MHK.Powerups
 
         public void Correct(Vector3 position, Vector3 velocity)
         {
-            // Contact timing can freeze a remote copy while the owner's ball is still rolling.
             if (body == null || done) return;
             if (body.isKinematic)
             {
@@ -105,7 +107,6 @@ namespace MHK.Powerups
             base.SettleRemote(position);
         }
 
-        // A rigidbody moves through the physics step: a remote use cannot be caught up step by step.
         protected internal override bool FastForwards => false;
 
         protected internal override float NetHitReach => hitRadius + radius;
@@ -155,7 +156,6 @@ namespace MHK.Powerups
             var sweep = new ItemSweep(origin, origin + dir * reach);
             do
             {
-                // Sweep from the thrower's centre, so a kart touching it is caught even on the first frame.
                 sweptFrom = sweep.From;
                 var delta = sweep.To - sweep.From;
                 if (ItemPhysics.SphereCast(sweep.From, radius, delta.normalized, delta.magnitude, out var hit, mask))
@@ -215,12 +215,9 @@ namespace MHK.Powerups
                 if (!SweepBody(body.position + move)) return;
             }
             if (timer > moveTime) Damp();
-            // The original freezes the body 3 s after the damping starts. Here only once it lies on the ground,
-            // so a ball that is still falling or rolling over an edge never hangs in mid-air.
             if (timer > moveTime + settleTime && OnGround()) Freeze();
         }
 
-        // 0.95 per frame at about 60 fps in the original.
         void Damp()
         {
             var k = Mathf.Exp(-OriginalDamping * Time.fixedDeltaTime);
@@ -238,8 +235,6 @@ namespace MHK.Powerups
             loop = Effects.EffectLoopSound.Play(gameObject, idleLoop);
         }
 
-        // Continuous collision misses thin two-sided walls at 80 m/s now and then. The centre can never legitimately
-        // cross static geometry, so a crossing is undone and the ball bounced off the surface.
         bool SweepBody(Vector3 destination)
         {
             var sweep = new ItemSweep(lastPosition, destination);
@@ -268,7 +263,6 @@ namespace MHK.Powerups
         bool OnGround() =>
             ItemPhysics.Raycast(body.position, Vector3.down, radius + GroundProbeExtra, out var hit, mask) && hit.normal.y > MinGroundNormalY;
 
-        // Along the path the ball moved since the last step, so a fast ball cannot skip past a kart.
         bool CheckHits(Vector3 p)
         {
             var r2 = hitRadius * hitRadius;
@@ -301,10 +295,8 @@ namespace MHK.Powerups
         void OnCollisionEnter(Collision c)
         {
             if (done) return;
-            // PhysX completed this step in the entrance frame. Contacts past the plane are not on the flight.
             var track = TrackRuntime.Current;
             if (track != null && track.TryCrossPortal(lastPosition, body.position, out _, out _)) return;
-            // Bouncing off a kart's body is a hit too: the chassis keeps the ball further than hitRadius from its centre.
             if (c.rigidbody != null && c.rigidbody.TryGetComponent<Kart>(out var kart) && TryHit(kart, transform.position)) return;
             if (bounceSound == null || c.contactCount == 0) return;
             var contact = c.GetContact(0);

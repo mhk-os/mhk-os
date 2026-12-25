@@ -7,21 +7,22 @@ using UnityEngine;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// Collapsing bridges of track.json ("triggers", MHK Extra Trigger.ini): a <see cref="CollapsingBridge"/> per trigger
-    /// over the chunk corridor fromChunk..toChunk ("gates"), on the alternative route closest to it, with the named
-    /// visual pieces ("objects": segment, startTime). No sound: the export carries only the original sound name.
+    /// Creates the collapsing bridges of an imported track. They have no sound, because the export does not contain
+    /// one.
     /// </summary>
     public static class TrackBridgeBuilder
     {
         /// <summary>
-        /// The original moves a falling piece by its speed once per frame (speed += fallAcceleration × frame time), so
-        /// its acceleration per second² is fallAcceleration × the frame rate. The start times are multiples of 1/30 s.
+        /// The original game applied the fall speed once per frame, so its acceleration has to be multiplied by this
+        /// frame rate.
         /// </summary>
         const float OriginalFrameRate = 30f;
-        /// <summary>Added to the kart-body growth of the road (borderOffset): the corridor's reach beyond the gate ends.</summary>
+        /// <summary>
+        /// Metres that the bridge area reaches beyond the ends of its gates, on top of the space for the kart's body.
+        /// </summary>
         const float ExtraSideMargin = 0.15f;
 
-        /// <summary>Builds the bridges under the Props group of <paramref name="root"/> (after the visual and the routes).</summary>
+        /// <summary>Run this after the visible geometry and the alternative routes are built.</summary>
         public static void Build(TrackImportContext c, Transform root, Transform visual, TrackRuntime runtime)
         {
             if (c.Json["triggers"] is not JArray triggers || triggers.Count == 0) return;
@@ -33,7 +34,6 @@ namespace MHK.Editor.Modding.Import
             {
                 var name = ExportJson.Str(t["name"]) ?? "Collapsing Bridge";
                 var bridge = ImportHierarchy.CreateChild(parent, name).gameObject.AddComponent<CollapsingBridge>();
-                // A kart on chunks fromChunk..toChunk sets it off; chunk k is the corridor from gate k-1 to gate k.
                 for (var k = ExportJson.I(t["fromChunk"]) - 1; k <= ExportJson.I(t["toChunk"]); k++)
                 {
                     if (!gates.TryGetValue(k, out var g)) continue;
@@ -60,14 +60,12 @@ namespace MHK.Editor.Modding.Import
                     Debug.LogWarning($"[Import] {c.ShortName}: bridge piece {ExportJson.Str(o["segment"])} not found.");
                     continue;
                 }
-                // Static batching would freeze the piece in place.
                 foreach (var t in piece.GetComponentsInChildren<Transform>(true))
                     GameObjectUtility.SetStaticEditorFlags(t.gameObject, GameObjectUtility.GetStaticEditorFlags(t.gameObject) & ~StaticEditorFlags.BatchingStatic);
                 bridge.segments.Add(new CollapsingBridge.Segment { piece = piece, delay = ExportJson.F(o["startTime"]) });
             }
         }
 
-        // The alternative route nearest to the gate midpoints (the bridges of the originals are one-time shortcuts).
         static TrackPath ClosestRoute(TrackRuntime runtime, CollapsingBridge bridge)
         {
             TrackPath best = null;

@@ -6,7 +6,9 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>Samples the field after remote poses arrive (-80), before the drivers and their physics (0).</summary>
+    /// <summary>
+    /// Updates the slipstream of all karts. It has to run after remote karts have moved and before the drivers.
+    /// </summary>
     [DefaultExecutionOrder(-50)]
     internal sealed class SlipstreamField : MonoBehaviour
     {
@@ -41,7 +43,6 @@ namespace MHK.Karts
                 if (field[i] != null) field[i].Slipstream.Advance(field[i], field, mask, boost, charge, cooldown);
         }
 
-        // Also after the race, so a wind that was blowing at the finish dies down.
         void LateUpdate()
         {
             var field = race.Karts;
@@ -50,7 +51,6 @@ namespace MHK.Karts
                 if (field[i] != null) field[i].Slipstream.UpdateWind(dt);
         }
 
-        // Each chase view submits its own geometry after positioning the camera, including in split screen.
         internal void DrawWind(Camera cam, ChaseCamera view)
         {
             if (!running) return;
@@ -74,7 +74,6 @@ namespace MHK.Karts
 
                 var delta = kart.transform.position - eye;
                 if (delta.sqrMagnitude > reach * reach || view.HidesKart(kart)) continue;
-                // A follower can pass right through the leader's chase camera. Don't give that view its tunnel.
                 if (!target)
                 {
                     strength *= Mathf.InverseLerp(2.2f, 3.8f, Vector3.Dot(delta, forward));

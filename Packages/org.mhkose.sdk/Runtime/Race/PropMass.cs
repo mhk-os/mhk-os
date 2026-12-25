@@ -6,56 +6,53 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Race
 {
-    /// <summary>What a loose track prop is made of, which sets its mass (<see cref="PropMass"/>).</summary>
+    /// <summary>What a loose prop is made of. It decides how heavy the prop is.</summary>
     public enum PropMaterial
     {
-        /// <summary>From the object's, its meshes' or its materials' names; wood when none matches.</summary>
+        /// <summary>Guessed from the name of the object or those of its meshes and materials. Wood if no name fits.</summary>
         Auto,
-        /// <summary>Plastic and cardboard: cones, bollards, barrier frames, cartons.</summary>
+        /// <summary>Plastic and cardboard, such as cones and cartons.</summary>
         Light,
         /// <summary>Hay and straw bales.</summary>
         Straw,
-        /// <summary>Crates, wooden barrels, planks, furniture.</summary>
+        /// <summary>Wooden things such as crates and barrels.</summary>
         Wood,
-        /// <summary>Hollow metal: mailboxes, bins, metal barrels, tools.</summary>
+        /// <summary>Hollow metal, such as bins and metal barrels.</summary>
         SheetMetal,
-        /// <summary>Solid or filled metal: hydrants, metal crates.</summary>
+        /// <summary>Solid or filled metal, such as hydrants.</summary>
         Iron,
         /// <summary>Rocks and boulders.</summary>
         Stone,
-        /// <summary>Keeps the rigidbody's own mass.</summary>
+        /// <summary>Keeps the mass set on the rigidbody.</summary>
         Authored,
     }
 
-    /// <summary>Densities and limits of <see cref="PropMass"/> (GameConfig.propMass).</summary>
+    /// <summary>
+    /// Densities and mass limits of loose props. Densities are in kilograms per cubic metre of the colliders' bounding boxes
+    /// and are tuned to the light karts.
+    /// </summary>
     [Serializable]
     public class PropMassSettings
     {
-        [Tooltip("Light props (cones, bollards, barrier frames, cartons): kg per m³ of the bounding box of their colliders. " +
-                 "The densities are relative to the 20 kg reference kart, not real-world ones.")]
+        [Tooltip("Density of plastic and cardboard props in kilograms per cubic metre.")]
         [Min(0f)] public float light = 0.5f;
-        [Tooltip("Hay and straw bales: kg per m³ of collider bounding box.")]
+        [Tooltip("Density of hay and straw bales in kilograms per cubic metre.")]
         [Min(0f)] public float straw = 3f;
-        [Tooltip("Crates, wooden barrels, planks, furniture, and props whose material is not recognised: kg per m³ of " +
-                 "collider bounding box.")]
+        [Tooltip("Density of wooden props in kilograms per cubic metre. Also used when the material is not recognised.")]
         [Min(0f)] public float wood = 4f;
-        [Tooltip("Hollow metal (mailboxes, bins, metal barrels, tools): kg per m³ of collider bounding box.")]
+        [Tooltip("Density of hollow metal props in kilograms per cubic metre.")]
         [Min(0f)] public float sheetMetal = 4f;
-        [Tooltip("Solid or filled metal (hydrants, metal crates): kg per m³ of collider bounding box.")]
+        [Tooltip("Density of solid metal props in kilograms per cubic metre.")]
         [Min(0f)] public float iron = 10f;
-        [Tooltip("Rocks and boulders (about half their bounding box): kg per m³ of collider bounding box.")]
+        [Tooltip("Density of rocks and boulders in kilograms per cubic metre.")]
         [Min(0f)] public float stone = 16f;
-        [Tooltip("Lightest prop, as a share of the reference kart's mass (GameConfig.defaultPhysics).")]
+        [Tooltip("Smallest mass of a prop, as a share of the default kart's mass.")]
         [Min(0f)] public float minKartShare = 0.05f;
-        [Tooltip("Heaviest prop other than rocks and boulders, as a share of the reference kart's mass: crates, barrels, " +
-                 "mailboxes, hydrants and the like stay light enough to shove aside. A head-on hit at speed leaves the kart " +
-                 "with 1 / (1 + share) of its speed.")]
+        [Tooltip("Largest mass of a prop other than a rock, as a share of the default kart's mass. Heavier props slow a kart down more when it hits them.")]
         [Min(0f)] public float maxKartShare = 0.4f;
-        [Tooltip("Heaviest rock or boulder, as a share of the reference kart's mass. Below about 1.8 a kart can still push " +
-                 "it slowly (its rear tyres grip harder than the prop's ground friction holds).")]
+        [Tooltip("Largest mass of a rock, as a share of the default kart's mass. If it is too high, karts can't push rocks away.")]
         [Min(0f)] public float stoneMaxKartShare = 1.5f;
 
-        /// <summary>Density (kg per m³ of collider bounding box) of <paramref name="material"/>.</summary>
         public float Density(PropMaterial material) => material switch
         {
             PropMaterial.Light => light,
@@ -66,20 +63,12 @@ namespace MHK.Race
             _ => wood,
         };
 
-        /// <summary>Heaviest <paramref name="material"/> prop, as a share of the reference kart's mass.</summary>
         public float MaxKartShare(PropMaterial material) => material == PropMaterial.Stone ? stoneMaxKartShare : maxKartShare;
     }
 
-    /// <summary>
-    /// Gives the loose props (non-kinematic rigidbodies) of a loaded track scene masses from their size and material:
-    /// the bounding volume of their colliders × the material's density (<see cref="PropMassSettings"/>), clamped to
-    /// shares of the reference kart's mass. The material comes from a <see cref="PhysicsProp"/> when there is one, else
-    /// from the names of the object, its meshes and its materials (the imported tracks' German and English prop names).
-    /// Replaces whatever mass the scene holds, so released tracks get it too.
-    /// </summary>
+    /// <summary>Sets the mass of loose props from their size and material when a track loads.</summary>
     public static class PropMass
     {
-        // Lower-case name parts, first match wins: specific before generic ("metalkiste" is iron, "holzfass" wood).
         static readonly (string part, PropMaterial material)[] NameParts =
         {
             ("metalkiste", PropMaterial.Iron), ("hydrant", PropMaterial.Iron),
@@ -103,7 +92,7 @@ namespace MHK.Race
         static readonly List<Renderer> Renderers = new();
         static readonly List<Material> Materials = new();
 
-        /// <summary>Sets the mass of every loose prop in <paramref name="scene"/>.</summary>
+        /// <summary>Replaces the masses stored in the scene, except on props whose material is Authored.</summary>
         public static void Apply(Scene scene, GameConfig cfg)
         {
             if (!scene.IsValid() || cfg.defaultPhysics == null) return;
@@ -157,7 +146,6 @@ namespace MHK.Race
             return false;
         }
 
-        // Summed bounding boxes (local shape × scale) of the solid colliders that move with the body.
         static float BoundingVolume(Rigidbody body)
         {
             var volume = 0f;

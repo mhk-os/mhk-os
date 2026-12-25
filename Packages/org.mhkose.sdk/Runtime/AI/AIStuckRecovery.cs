@@ -6,13 +6,9 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Stuck recovery of a computer driver: MHK2's reverse manoeuvre (reverse, then a drive-off window before a respawn) and
-    /// a progress watchdog that respawns a kart whose race distance (in a battle: position) stalls or that is far off every route.
-    /// </summary>
+    /// <summary>Frees a computer driver that is stuck by reversing, and respawns it when that doesn't help.</summary>
     internal sealed class AIStuckRecovery
     {
-        // Movement within one physics step (m) that only a teleport (respawn) produces.
         const float TeleportDistance = 5f;
         const float StallWindow = 1f, BattleStallWindow = 0.6f, StallDistance = 1f;
         const float ReverseTime = 1f, MinReverse = 0.5f, ReverseTargetAhead = 8f;
@@ -34,19 +30,13 @@ namespace MHK.AI
         bool battle, battlePushSafe, battleTurning;
         Vector3 battleAim;
         float roamed;
-        // Battle: reverse manoeuvres since the kart last roamed aiStuckMinProgress. Every second one steers the other
-        // way, so a kart wedged offroad (a wall ahead, a slope or a prop beside it) does not repeat the same failed turn.
         int battleStreak;
 
         public AIStuckRecovery(AIRouteFollower line) => this.line = line;
 
         /// <summary>
-        /// Battle: the kart drives the track both ways and leaves the racing line, so progress is the way it drives (no
-        /// race distance or off-route watch, no respawn after the reverse manoeuvre), and reversing turns its nose towards
-        /// <paramref name="aim"/> (the racing line ahead in its direction, or its goal off the line). A reverse that does
-        /// not move the kart is followed by pushing forward when <paramref name="forwardSafe"/>. A kart that keeps getting
-        /// stuck without roaming on alternates the side it turns to. <paramref name="turning"/>: the kart turns around
-        /// (<see cref="AIBattleTurn"/>, which handles its own stalls and failure), so neither watch runs.
+        /// Switches to the battle rules, where karts may drive either way and leave the road. <paramref name="aim"/> is
+        /// the point a reversing kart turns towards.
         /// </summary>
         public void SetBattleAim(Vector3 aim, bool forwardSafe, bool turning)
         {
@@ -56,7 +46,7 @@ namespace MHK.AI
             battleTurning = turning;
         }
 
-        /// <summary>Runs the watch for this physics step. True while reversing: the input is set and the driving skips this step.</summary>
+        /// <summary>True while the recovery drives the kart. The normal driving skips the step then.</summary>
         public bool Tick(Kart kart, float dt, GameConfig cfg, ref KartInput input)
         {
             var pos = kart.transform.position;
@@ -64,7 +54,6 @@ namespace MHK.AI
             var moved = Vector3.Distance(pos, lastPos);
             lastPos = pos;
             var prog = kart.Progress;
-            // A frozen kart (flattened, iced) is held by its hit, not stuck: no reverse or respawn because of it.
             if (!kart.ControlsEnabled || (kart.Eliminated && !kart.IsGhost) || kart.Effects.ControlsLocked || kart.Effects.Frozen
                 || kart.Effects.HasRespawnPending || MagnetPowerup.Holds(kart) || (battle && battleTurning))
             {
@@ -120,7 +109,6 @@ namespace MHK.AI
             return true;
         }
 
-        // -1 on every second reverse manoeuvre of a battle streak, else 1.
         float BattleSide => battle && battleStreak % 2 == 0 && battleStreak > 0 ? -1f : 1f;
 
         bool CheckDriveOff(Kart kart)
@@ -147,12 +135,9 @@ namespace MHK.AI
             offRouteTimer = 0f;
         }
 
-        // Respawns when the race distance has not grown by aiStuckMinProgress beyond the farthest point reached, or the kart
-        // has been more than aiOffRouteDistance off every route, for stuckRespawnSeconds. Never during the reverse manoeuvre.
         bool WatchProgress(Kart kart, RacerProgress prog, float dt, float moved, GameConfig cfg)
         {
             var distance = prog.RaceDistance;
-            // Only a real teleport restarts the watch from a lower race distance (not a projection switching lines).
             if (moved > TeleportDistance && distance < lastRaceDistance) progressMark = distance;
             lastRaceDistance = distance;
             if (distance - progressMark >= cfg.aiStuckMinProgress)
@@ -170,8 +155,6 @@ namespace MHK.AI
             return true;
         }
 
-        // Battle: respawns when the kart has driven less than aiStuckMinProgress within stuckRespawnSeconds. Karts circle
-        // and fight on the spot in a battle, so this counts the way driven, not the distance from a spot.
         bool WatchRoaming(Kart kart, float dt, float moved, GameConfig cfg)
         {
             roamed += moved > TeleportDistance ? cfg.aiStuckMinProgress : moved;

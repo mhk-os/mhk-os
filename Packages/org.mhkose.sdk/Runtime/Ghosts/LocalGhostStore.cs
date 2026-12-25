@@ -7,18 +7,10 @@ using UnityEngine;
 
 namespace MHK.Ghosts
 {
-    /// <summary>
-    /// <see cref="IGhostStore"/> over files under <c>persistentDataPath/Ghosts</c>: one folder per track with best, last,
-    /// saved and imported ghosts (<see cref="GhostPaths"/>), plus Export and Import folders.
-    /// Ghosts downloaded into <see cref="OnlineGhostCache"/> are found by id (<see cref="GhostKind.Online"/>) but not listed.
-    /// </summary>
+    /// <summary>Stores ghosts as files, with one folder per track.</summary>
     public sealed class LocalGhostStore : IGhostStore
     {
         readonly string rootFolder;
-        // Header id to the stored files with that id (a best kept aside as saved shares it) and file to header and write
-        // time: read from every header once on first use, then kept current by this store's own changes and by List, which
-        // reads a track's headers anyway. A race finds dozens of ghosts by id without inflating every stored file each time;
-        // a file another game process rewrote since (best and last runs reuse their names) is read again.
         Dictionary<string, List<string>> pathsById;
         Dictionary<string, GhostHeader> headerByPath;
         Dictionary<string, DateTime> writtenByPath;
@@ -72,7 +64,6 @@ namespace MHK.Ghosts
             string found = null;
             if (pathsById.TryGetValue(id, out var paths))
             {
-                // Backwards: a file deleted behind the store's back leaves the list, one rewritten moves to its new id.
                 for (var i = paths.Count - 1; i >= 0; i--)
                 {
                     var path = paths[i];
@@ -90,7 +81,6 @@ namespace MHK.Ghosts
             return NewEntry(found, header, GhostPaths.KindOf(found));
         }
 
-        // Indexes the current header of a file that changed since it was indexed; true when it still holds id.
         bool Reread(string path, string id)
         {
             var header = TryHeader(path);
@@ -112,7 +102,7 @@ namespace MHK.Ghosts
             return NewEntry(path, header, GhostKind.Online);
         }
 
-        /// <summary>Reads the file only (no Unity API, no index), so races decode their ghosts on worker threads.</summary>
+        /// <summary>Runs on worker threads, so it can't use the index or Unity objects.</summary>
         public GhostData Load(GhostEntry entry)
         {
             if (entry == null || string.IsNullOrEmpty(entry.location)) return null;
@@ -136,7 +126,6 @@ namespace MHK.Ghosts
             var best = File.Exists(bestPath) ? ReadEntry(bestPath) : null;
             var result = new GhostSaveResult { newRecord = best == null || !best.IsCurrent || h.finishTime < best.header.finishTime };
             if (best != null && best.IsCurrent) result.previousBest = best.header.finishTime;
-            // A record needs a current best to compare with: a best of another version is kept aside.
             if (result.newRecord && best != null && !best.IsCurrent)
             {
                 var savedPath = Path.Combine(dir, GhostPaths.Saved(best.Id));
@@ -234,7 +223,6 @@ namespace MHK.Ghosts
             }
         }
 
-        // Records that the file at path now holds header (no-op until the index is built).
         void Reindex(string path, GhostHeader header)
         {
             if (pathsById == null) return;
@@ -255,7 +243,6 @@ namespace MHK.Ghosts
             if (paths.Count == 0) pathsById.Remove(header.id);
         }
 
-        // Drops the indexed files of dir that are not in seen (null: all of them).
         void UnindexFolder(string dir, HashSet<string> seen)
         {
             if (headerByPath == null) return;
@@ -281,7 +268,6 @@ namespace MHK.Ghosts
             compatibility = GhostCompatibilityRules.Evaluate(header),
         };
 
-        // Null when the file is unreadable; files of another format version (older games) are left alone without a warning.
         static GhostHeader TryHeader(string path)
         {
             try

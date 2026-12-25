@@ -4,26 +4,20 @@ using UnityEngine;
 namespace MHK.Cosmetics
 {
     /// <summary>
-    /// What a cape (<see cref="CosmeticCloth"/>) stays out of, in the space of the kart's frame. The driver's back is a
-    /// field of depths seen from behind, in rows below the neck and columns across the back, each the rearmost surface
-    /// of the driver there (<see cref="CosmeticAnchors"/> measures it). The kart is a height field that holds the
-    /// highest surface of its meshes in each cell of a grid, so a cape lies on the engine and over the backrest. A mesh
-    /// that is not readable counts as the top of its bounds, except the hull the driver sits in, whose top would cover
-    /// the seat. Nothing goes below the lowest point of the kart and the driver, the wheels on the road, so a long cape
-    /// on a driver without a kart does not sink into the road. Measured once in the pose of the spawn, for the first
-    /// cape a driver wears (<see cref="CosmeticAnchors.Obstacles"/>).
+    /// Keeps a cape out of the driver's back, the kart and the road. The shapes are measured once, in the pose the driver
+    /// spawns in.
     /// </summary>
     public sealed class ClothObstacles
     {
         /// <summary>
-        /// The driver's back as depths seen from behind, in cells of equal rows from the neck (top) down to the bottom
-        /// and equal columns across the back, which reach <see cref="side"/> further to each side (frame space).
+        /// A grid of depths of the driver's back seen from behind, in kart space. It reaches <see cref="side"/> past the back on
+        /// both sides.
         /// </summary>
         internal readonly struct BackProfile
         {
             public readonly float top, bottom, centre, half, side;
             public readonly int columns;
-            /// <summary>Depth (z) per cell, row by row from the top, each row from the left. Positive infinity where nothing holds the cloth.</summary>
+            /// <summary>Z of the back per cell, row by row from the top left. Positive infinity where there is nothing.</summary>
             public readonly float[] depths;
 
             public BackProfile(float top, float bottom, float centre, float half, float side, int columns, float[] depths)
@@ -44,14 +38,11 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>
-        /// The highest value (z) of triangles over the cells of a grid in their x and y, which the kart's height field and
-        /// the driver's back are measured with. A triangle raises the cells whose centres it covers to its value there,
-        /// and its corners raise their own cells, so small and upright triangles count too. Negative infinity where no
-        /// triangle reaches.
+        /// A grid over X and Y that keeps the highest Z of the triangles added to it. Cells without a triangle are negative
+        /// infinity.
         /// </summary>
         internal sealed class Raster
         {
-            // Slack of the inside test, so a cell centre on an edge shared by two triangles counts for both.
             const float EdgeSlack = 1e-4f;
             const float MinArea = 1e-8f;
 
@@ -71,7 +62,7 @@ namespace MHK.Cosmetics
                 for (var i = 0; i < values.Length; i++) values[i] = float.NegativeInfinity;
             }
 
-            /// <summary>Index of the cell holding (x, y), or -1 outside the grid.</summary>
+            /// <summary>Index of the cell at a point, or -1 outside the grid.</summary>
             public int Cell(float x, float y)
             {
                 var cx = Mathf.FloorToInt((x - originX) / cellX);
@@ -111,18 +102,14 @@ namespace MHK.Cosmetics
             }
         }
 
-        // Cells of the height field along the kart's longest side.
         const int Cells = 32;
-        // Distance (m in the frame) the cloth keeps from the kart and the road, and from the back. The back keeps more,
-        // since the cloth's triangles span its particles and would cut into a round back between them.
         const float Gap = 0.015f, BackGap = 0.035f;
         const float MinCell = 1e-3f;
 
-        /// <summary>The kart's frame (+y up, +z forward) the obstacles are measured in.</summary>
+        /// <summary>The kart. All points are in its space.</summary>
         public Transform Frame { get; }
 
         readonly BackProfile back;
-        // The kart's heights over x (columns) and z (rows), null without a kart, and the lowest point of kart and driver.
         readonly Raster kart;
         readonly float ground;
 
@@ -135,10 +122,8 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>
-        /// Moves <paramref name="point"/> (frame space) behind the driver's back, the cell of the back's field it is in. True
-        /// when the point moved. <paramref name="toMeasured"/> takes the bone the cape hangs from back to its pose when the
-        /// back was measured. The back follows that bone at the neck and the kart at its bottom, in between in shares, as
-        /// a body sitting in its seat leans and nods from the hips (and a robot's head turns on its body).
+        /// Moves a point out of the driver's back and returns true if it had to. <paramref name="toMeasured"/> undoes the movement
+        /// of the cape's bone since the back was measured. The back follows that bone at the neck and less further down.
         /// </summary>
         public bool CollideBack(ref Vector3 point, Matrix4x4 toMeasured)
         {
@@ -151,7 +136,6 @@ namespace MHK.Cosmetics
             return true;
         }
 
-        // CollideBack for a point in the pose the back was measured in.
         bool CollideBack(ref Vector3 point)
         {
             if (!back.IsSet || point.y > back.top || point.y < back.bottom) return false;
@@ -165,7 +149,7 @@ namespace MHK.Cosmetics
             return true;
         }
 
-        /// <summary>Moves <paramref name="point"/> (frame space) up onto the kart or the road. True when they hold it up.</summary>
+        /// <summary>Lifts a point onto the kart or the road and returns true if it had to.</summary>
         public bool CollideKart(ref Vector3 point)
         {
             var surface = ground;
@@ -178,9 +162,8 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>
-        /// Measures the kart's renderers below <paramref name="frame"/> but outside <paramref name="driver"/> and its
-        /// cosmetics. <paramref name="driverCentre"/> (frame space) finds the hull the driver sits in. The road is the
-        /// lowest of the kart's bounds and the back's bottom, the driver's lowest point.
+        /// Measures the kart below <paramref name="frame"/>, leaving out the driver and its cosmetics. The road is taken to be at
+        /// the lowest point of the kart and driver.
         /// </summary>
         internal static ClothObstacles Measure(Transform frame, Transform driver, BackProfile back, Vector3 driverCentre)
         {
@@ -201,15 +184,12 @@ namespace MHK.Cosmetics
             var columns = Mathf.FloorToInt((maxX - minX) / cell) + 1;
             var rows = Mathf.FloorToInt((maxZ - minZ) / cell) + 1;
             var kart = new Raster(minX, minZ, cell, cell, columns, rows);
-            // The raster's plane is x and z, its value the height.
             for (var t = 0; t + 2 < corners.Count; t += 3)
                 kart.Add(new Vector3(corners[t].x, corners[t].z, corners[t].y), new Vector3(corners[t + 1].x, corners[t + 1].z, corners[t + 1].y),
                     new Vector3(corners[t + 2].x, corners[t + 2].z, corners[t + 2].y));
             return new ClothObstacles(frame, back, kart, ground);
         }
 
-        // Frame-space corners of the kart's triangles, three per triangle. Returns the lowest height (frame y) of the
-        // renderers' bounds, positive infinity without renderers.
         static float CollectKart(Transform frame, Transform driver, Vector3 driverCentre, List<Vector3> corners)
         {
             var baked = new Mesh { name = "Cloth obstacles" };
@@ -248,7 +228,6 @@ namespace MHK.Cosmetics
             return lowest;
         }
 
-        // The mesh of r with readable vertices, baked into baked for a skinned one (as CosmeticAnchors bakes them).
         static Mesh ReadableMesh(Renderer r, Mesh baked)
         {
             if (r is SkinnedMeshRenderer skin)
@@ -268,7 +247,9 @@ namespace MHK.Cosmetics
             return box;
         }
 
-        // The top of the bounds (frame space) as two triangles, left out when they hold the driver's middle.
+        /// <summary>
+        /// Stands in for a mesh that can't be read. Skips the one the driver sits in, because its top would cover the seat.
+        /// </summary>
         static void AddTop(Bounds box, Vector3 driverCentre, List<Vector3> corners)
         {
             if (box.Contains(driverCentre)) return;

@@ -3,11 +3,7 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// Drives <see cref="OnlineLobby"/> and <see cref="JoinLinks"/> from the game root: lobby pushes, the content
-    /// announcement after logins and content reloads, and join links that arrived on other threads. Added to
-    /// <see cref="GameRoot"/> at start.
-    /// </summary>
+    /// <summary>Updates <see cref="OnlineLobby"/> and <see cref="JoinLinks"/> every frame. It adds itself to the <see cref="GameRoot"/>.</summary>
     sealed class OnlineLobbyHost : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

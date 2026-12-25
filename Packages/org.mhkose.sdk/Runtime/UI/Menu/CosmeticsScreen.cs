@@ -8,45 +8,37 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Cosmetics (Cosmetics.uxml), opened by the hanger of the kart page and the race settings. A chip per slot, then
-    /// None and a card per cosmetic of the slot. Picking a card wears the cosmetic on every driver (None takes the
-    /// slot's one off, and a driver with a cosmetic of its own wears that one instead). The card shows it on the
-    /// turntable. A locked card is only shown there, with the achievement that unlocks it. Below the cards the worn
-    /// cosmetic takes one of the base colours, or the player's own one from the colour picker that the Custom swatch
-    /// opens. Back returns and sends the cosmetics to the online lobby.
-    /// </summary>
+    /// <summary>Page to choose the cosmetics and their colours. They are worn by every driver.</summary>
     public class CosmeticsScreen : MenuScreen
     {
-        [SerializeField, Tooltip("Slot chip (Templates/Chip.uxml).")]
+        [SerializeField, Tooltip("Chip of a slot (Templates/Chip.uxml).")]
         VisualTreeAsset chipTemplate;
-        [SerializeField, Tooltip("Cosmetic card (Templates/PortraitCard.uxml).")]
+        [SerializeField, Tooltip("Card of a cosmetic (Templates/PortraitCard.uxml).")]
         VisualTreeAsset cardTemplate;
         [SerializeField, Tooltip("Seconds between the cards' entry animations.")]
         float cardStep = 0.025f;
-        [SerializeField, Tooltip("Entry animation delay of the first card, seconds.")]
+        [SerializeField, Tooltip("Delay in seconds before the first card enters.")]
         float cardFirst = 0.12f;
-        [SerializeField, Tooltip("Title of the card that takes the slot's cosmetic off.")]
+        [SerializeField, Tooltip("Title of the card that takes the cosmetic off.")]
         string noneTitle = "None";
-        [SerializeField, Tooltip("Title of that card when the shown driver has a cosmetic of its own in the slot, which it wears then.")]
+        [SerializeField, Tooltip("Title of that card when the driver has a cosmetic of its own in the slot.")]
         string ownTitle = "Own";
-        [SerializeField, Tooltip("Chip of each slot, in CosmeticSlot order.")]
+        [SerializeField, Tooltip("Names of the slots on their chips, hats first and body second.")]
         string[] slotNames = { "Hats", "Body" };
-        [SerializeField, Tooltip("Info panel name while the slot is empty, in CosmeticSlot order.")]
+        [SerializeField, Tooltip("Names in the info panel while a slot is empty, in the same order.")]
         string[] emptyNames = { "No hat", "Nothing on the back" };
-        [SerializeField, Tooltip("Info panel line of a cosmetic of each slot, in CosmeticSlot order.")]
+        [SerializeField, Tooltip("Lines in the info panel for a cosmetic of each slot, in the same order.")]
         string[] slotLines = { "Hat, every driver can wear it", "Body item, every driver can wear it" };
-        [SerializeField, Tooltip("What unlocks a locked cosmetic ({0} = achievement title, {1} = its description).")]
+        [SerializeField, Tooltip("How to unlock a cosmetic. {0} is the achievement's title and {1} its description.")]
         string unlockFormat = "Unlock it with the achievement {0}. {1}";
-        [SerializeField, Tooltip("What unlocks a cosmetic of a secret achievement ({0} = achievement title).")]
+        [SerializeField, Tooltip("How to unlock a cosmetic of a secret achievement. {0} is the achievement's title.")]
         string secretUnlock = "Unlock it with the secret achievement {0}.";
-        [SerializeField, Tooltip("What unlocks a cosmetic whose achievement is not loaded.")]
+        [SerializeField, Tooltip("Shown for a locked cosmetic whose achievement is not loaded.")]
         string missingUnlock = "Its achievement comes with a mod that is not loaded.";
         [SerializeField, Tooltip("Tooltip of the swatch that opens the colour picker.")]
         string customTip = "Custom colour";
 
         const string LockedClass = "locked", SelectedClass = "selected", CurrentClass = "current", LightClass = "light";
-        // Swatches at least this bright get a dark check.
         const float LightLuminance = 0.6f;
 
         readonly List<(Button card, CosmeticDefinition item)> cards = new();
@@ -58,7 +50,6 @@ namespace MHK.UI
         Label infoName, infoGame, infoSlotText, infoLockText, hex;
         Button customSwatch;
         ColorPicker picker;
-        // The Custom swatch is chosen (the picker shows), also while the colour picked is one of the base colours.
         bool customOpen;
 
         protected override void Bind()
@@ -99,7 +90,6 @@ namespace MHK.UI
             Flow.FrameShowcase(null);
         }
 
-        // The turntable goes back to what the player wears, the lobby learns it.
         protected override void GoBack()
         {
             Flow.ShowcaseSelection();
@@ -107,7 +97,6 @@ namespace MHK.UI
             base.GoBack();
         }
 
-        // Fills the chips, cards and info for slot s and returns the card to focus (the shown one).
         VisualElement ShowSlot(CosmeticSlot s)
         {
             slot = s;
@@ -158,7 +147,6 @@ namespace MHK.UI
             cards.Add((card, item));
         }
 
-        // The cosmetic the shown driver wears of its own in slot s, null for none.
         CosmeticDefinition OwnIn(CosmeticSlot s) => Selection.character != null ? Selection.character.OwnCosmetic(s) : null;
 
         static void AddSymbol(VisualElement well, string icon)
@@ -181,7 +169,6 @@ namespace MHK.UI
             return badge;
         }
 
-        // An unlocked cosmetic (or None) is worn at once, a locked one only shown.
         void Pick(CosmeticDefinition item)
         {
             shown = item;
@@ -191,7 +178,6 @@ namespace MHK.UI
             Describe();
         }
 
-        // The check stays on the worn card while a locked item is on the turntable.
         void MarkCards()
         {
             var worn = CosmeticWardrobe.Worn(Settings, Content, slot);
@@ -244,7 +230,6 @@ namespace MHK.UI
             return achievement.Secret ? string.Format(secretUnlock, achievement.Title) : string.Format(unlockFormat, achievement.Title, achievement.Description);
         }
 
-        // The driver on the turntable wears the shown cosmetic in this slot and the worn ones in the others.
         void Preview()
         {
             var preview = new List<CosmeticChoice>();
@@ -307,7 +292,6 @@ namespace MHK.UI
             return -1;
         }
 
-        // A base swatch closes the picker, the picker's own colours keep it open.
         void SetColor(Color32 color, bool custom)
         {
             if (shown == null) return;
@@ -317,8 +301,6 @@ namespace MHK.UI
             Preview();
         }
 
-        // Checks the base swatch of the colour, else the Custom swatch. That one then shows the colour and opens the
-        // picker, which moves to the colour when asked.
         void ShowColor(Color32 color, bool movePicker)
         {
             var index = customOpen ? -1 : BaseIndex(color);
@@ -333,8 +315,6 @@ namespace MHK.UI
             if (movePicker) picker.SetColor(color);
         }
 
-        // By grid index like the selection pages. Up from the first row goes to the slot chips, down from the last row
-        // to the colours (the footer while they are hidden).
         void OnGridNavigate(NavigationMoveEvent e)
         {
             if (e.target is not VisualElement card || card.parent != grid) return;

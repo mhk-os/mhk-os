@@ -3,8 +3,10 @@ using UnityEngine;
 
 namespace MHK.UI
 {
-    // The ported drivers aren't humanoid avatars. Drive each limb in the model's upright frame, not its
-    // bone axes (different even on the two sides of one driver). Only the preview copy is posed.
+    /// <summary>
+    /// Dance of the champion with the trophy. Limbs are turned in the driver's upright frame because the bone axes differ
+    /// between drivers and even between sides.
+    /// </summary>
     sealed class ChampionDance
     {
         enum Routine { HighKicks, SpinJump, Disco }
@@ -27,7 +29,6 @@ namespace MHK.UI
                 upperRest = upper.rotation;
                 lowerRest = last.rotation;
                 endRest = end.rotation;
-                // The old rigs put the gloves under the steering wheel and the boots under the pedals.
                 if (!end.IsChildOf(last)) end.SetParent(last, true);
             }
 
@@ -48,6 +49,10 @@ namespace MHK.UI
         Vector3 pivot, mount;
         float height;
 
+        /// <summary>
+        /// The grip of each rig is the vector from the wrist to the centre of the gripping fingers in the unscaled bind
+        /// pose.
+        /// </summary>
         public ChampionDance(Transform frame, Transform driver, string id, float scale, Transform trophy)
         {
             this.frame = frame;
@@ -61,8 +66,6 @@ namespace MHK.UI
                 Bone("Bone_Hand_" + side) ?? Bone("Bone_Handgelenk_" + side));
             Limb Pair(int start, int end) => Chain(Number(start), Number(start + 1), Number(end));
 
-            // Each row gives the head, upper arms, gloves, thighs and boots. The vector goes from the wrist to
-            // the centre of the gripping fingers in the unscaled bind pose, measured from the weighted vertices.
             var rig = id switch
             {
                 "mhk2.moorhuhn" => (4, 30, 34, 44, 49, 23, 26, 37, 40, new Vector3(.054f, -.022f, .132f)),
@@ -123,7 +126,6 @@ namespace MHK.UI
             trophy.localScale *= cupSize;
             if (holding.end == null)
             {
-                // Rigid mod drivers balance the cup on top. The stem origin is .32 units above its base.
                 mount = pivot + Vector3.up * (bounds.extents.y + .32f * cupSize);
                 pivot.y += .465f * cupSize;
                 height += .93f * cupSize;

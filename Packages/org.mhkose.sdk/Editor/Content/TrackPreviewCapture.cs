@@ -7,12 +7,13 @@ using MHK.Modding;
 using MHK.Race;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Content
 {
     /// <summary>
-    /// Takes in-game track preview pictures: queues tracks, runs each as a real race in play mode at the High preset
-    /// and renders the race camera above the grid. Results are imported when play mode ends.
+    /// Takes track preview pictures in play mode by starting a real race on each queued track. The pictures are
+    /// imported when play mode ends.
     /// </summary>
     [InitializeOnLoad]
     public static class TrackPreviewCapture
@@ -36,6 +37,10 @@ namespace MHK.Editor.Content
             if (EditorApplication.isPlaying) EditorApplication.delayCall += StartRun;
         }
 
+        /// <summary>
+        /// Takes a preview picture of every track in the project's packs. It enters play mode, starts a race on each
+        /// track and stops when the last picture is taken. It is only available in the game project.
+        /// </summary>
         [MenuItem("MHK/Content/Capture Track Previews In Game/All Tracks")]
         static void CaptureAll()
         {
@@ -43,16 +48,38 @@ namespace MHK.Editor.Content
             Capture(packs.SelectMany(p => p.GetAllIncluded<TrackDefinition>()).Select(t => t.Id).Distinct().ToArray());
         }
 
+        [MenuItem("MHK/Content/Capture Track Previews In Game/All Tracks", true)]
+        static bool CaptureAllValid() => SdkPaths.IsGameProject;
+
+        /// <summary>
+        /// Takes a preview picture of each track selected in the Project window during a race in play mode. It is only
+        /// available in the game project.
+        /// </summary>
         [MenuItem("MHK/Content/Capture Track Previews In Game/Selected Tracks")]
         static void CaptureSelected() => Capture(Selection.GetFiltered<TrackDefinition>(SelectionMode.Assets).Select(t => t.Id).ToArray());
 
         [MenuItem("MHK/Content/Capture Track Previews In Game/Selected Tracks", true)]
-        static bool CaptureSelectedValid() => Selection.GetFiltered<TrackDefinition>(SelectionMode.Assets).Length > 0;
+        static bool CaptureSelectedValid() => SdkPaths.IsGameProject && Selection.GetFiltered<TrackDefinition>(SelectionMode.Assets).Length > 0;
+
+        /// <summary>Saves what the Scene view shows as the preview picture of the open track.</summary>
+        [MenuItem("MHK/Tracks/Take Preview From Scene View", priority = 2)]
+        static void TakeFromSceneView()
+        {
+            var scenePath = SceneManager.GetActiveScene().path;
+            var track = EditorAssets.FindAll<TrackDefinition>().FirstOrDefault(t => t.scene.IsSet && t.scene.Path == scenePath);
+            var view = SceneView.lastActiveSceneView;
+            if (track == null || view == null)
+            {
+                Debug.LogWarning("[TrackPreviewCapture] Open the scene of a track and a Scene view first.");
+                return;
+            }
+            RecordResult(track, TrackPreviewShot.TakePicture(track, view.camera));
+            ApplyResults();
+        }
 
         /// <summary>
-        /// Queues the tracks <paramref name="trackIds"/> and enters play mode (if not playing yet, play mode then ends
-        /// when the last picture is taken). A play session started here also loads the project's mods, so mod tracks
-        /// can be captured.
+        /// Queues the tracks and enters play mode if needed. Mods of the project are loaded too when this starts play
+        /// mode.
         /// </summary>
         public static void Capture(params string[] trackIds)
         {
@@ -68,7 +95,7 @@ namespace MHK.Editor.Content
             SessionState.SetBool(StartedPlayKey, true);
             SessionState.SetBool(RunInBackgroundKey, PlayerSettings.runInBackground);
             SessionState.SetBool(ProjectModsKey, Modding.ProjectModPacks.Enabled);
-            PlayerSettings.runInBackground = true; // keeps the races running while the editor is in the background
+            PlayerSettings.runInBackground = true;
             Modding.ProjectModPacks.Enabled = true;
             EditorApplication.isPlaying = true;
         }
@@ -89,7 +116,7 @@ namespace MHK.Editor.Content
         {
             if (run != null || !EditorApplication.isPlaying) return;
             if (Queue().Count == 0 && SessionState.GetString(GraphicsKey, "") == "") return;
-            Application.runInBackground = true; // the PlayerSettings value alone does not keep an unfocused editor playing
+            Application.runInBackground = true;
             var cts = CancellationTokenSource.CreateLinkedTokenSource(Application.exitCancellationToken);
             run = cts;
             _ = RunAsync(cts);
@@ -150,8 +177,8 @@ namespace MHK.Editor.Content
             var track = root.Content.Get<TrackDefinition>(id);
             if (track == null || !track.scene.IsSet || string.IsNullOrEmpty(AssetDatabase.GetAssetPath(track)))
             {
-                Debug.LogWarning($"[TrackPreviewCapture] '{id}' is not a loaded project track with a scene; skipped " +
-                                 "(capturing in a running play session: mod tracks need MHK ▸ Modding ▸ Load Project Mods in Play Mode).");
+                Debug.LogWarning($"[TrackPreviewCapture] '{id}' is not a loaded project track with a scene and was skipped " +
+                                 "(capturing in a running play session: mod tracks need MHK > Modding > Load Project Mods in Play Mode).");
                 return;
             }
             var session = GameSession.CreateQuickRace(root.Content, id, 1);
@@ -159,7 +186,7 @@ namespace MHK.Editor.Content
             SceneFlow.StartSession(session);
             if (!await WaitFor(() => OnGrid(id), TimeoutSeconds, token))
             {
-                Debug.LogError($"[TrackPreviewCapture] '{id}' did not reach its start grid in {TimeoutSeconds} s; skipped.");
+                Debug.LogError($"[TrackPreviewCapture] '{id}' did not reach its start grid in {TimeoutSeconds} s and was skipped.");
                 return;
             }
             var settleStart = EditorApplication.timeSinceStartup;
@@ -206,7 +233,7 @@ namespace MHK.Editor.Content
         {
             var results = SessionState.GetString(ResultsKey, "");
             SessionState.SetString(ResultsKey, results + (results == "" ? "" : ";") + AssetDatabase.GetAssetPath(track) + "|" + path);
-            Debug.Log($"[TrackPreviewCapture] {track.Id} -> {path}");
+            Debug.Log($"[TrackPreviewCapture] Saved the preview of {track.Id} to {path}.");
         }
 
         static void UseHighGraphics(GameRoot root)
@@ -237,7 +264,7 @@ namespace MHK.Editor.Content
             if (change != PlayModeStateChange.EnteredEditMode) return;
             StopRun();
             SessionState.EraseString(GraphicsKey);
-            SessionState.EraseString(QueueKey); // a run ends with its play session, stopped by hand the rest is dropped
+            SessionState.EraseString(QueueKey);
             if (SessionState.GetBool(StartedPlayKey, false))
             {
                 PlayerSettings.runInBackground = SessionState.GetBool(RunInBackgroundKey, false);
@@ -268,10 +295,12 @@ namespace MHK.Editor.Content
             AssetDatabase.SaveAssets();
         }
 
+        /// <summary>
+        /// Imports all pictures in one batch. Importing them one by one would reimport the screens that show them each
+        /// time, which Unity reports as an import loop.
+        /// </summary>
         static void ImportPictures(List<string[]> entries)
         {
-            // One refresh and one batch: importing the pictures one by one would re-import the screens that show them as
-            // samples (Track.uxml, Cup.uxml, ...) once per picture, which Unity reports as an import loop.
             AssetDatabase.Refresh();
             using (new AssetDatabase.AssetEditingScope())
             {

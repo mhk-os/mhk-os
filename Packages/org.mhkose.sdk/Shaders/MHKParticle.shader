@@ -1,8 +1,3 @@
-// Alpha-blended particles of Particle Systems (billboards, stretched billboards) lit like the weather (MHKParticleLight.hlsl:
-// scene light, a share of the point and spot lights such as headlight beams except on the Low graphics tier, the lightning
-// flash), so they dim at night and glow in a beam instead of shining in their unlit colour. Vertex colour x texture;
-// fogged; particles closer to the camera than _NearFade fade out, so a cloud drifting over the camera does not fill the
-// screen.
 Shader "MHK/Particle"
 {
     Properties
@@ -63,7 +58,7 @@ Shader "MHK/Particle"
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 half4 color : COLOR;
-                half2 fog : TEXCOORD1; // x = factor of the scene's fog, y = share of its hard end
+                half2 fog : TEXCOORD1;
             };
 
             Varyings vert(Attributes v)

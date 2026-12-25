@@ -4,22 +4,14 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Wall and solid-prop perception of a computer driver: sphere sweeps along candidate lanes of the followed line report
-    /// how far each lane is free of walls, solid bodies and loose props. The sweeps run in legs short enough in bends that
-    /// their chords keep to the lane (a chord cutting an apex is no wall ahead). A chord sweep shortens the steering
-    /// look-ahead when it cuts through a wall.
-    /// </summary>
+    /// <summary>Sweeps the lanes ahead of a computer driver for walls and props.</summary>
     internal sealed class AIFeelers
     {
         const int LaneCount = 7;
         const float GroundClearance = 0.25f, KerbHeight = 0.15f;
         const float GroundSearch = 1.5f, VoidDepth = 4f;
-        // Legs are at most MaxLeg (m) and at least MinLegs per scan; in bends shorter (not below MinLeg) so a leg's chord
-        // strays at most LegSag (m) inside the bend: length = √(8 · radius · LegSag).
         const float MaxLeg = 6f, MinLeg = 1.5f, LegSag = 0.15f;
         const int MinLegs = 3, MaxLegs = 64;
-        // Walls met at a smaller angle (degrees) still run along a lane. A passage narrowing ahead counts (MHKE Canyon, about 13°).
         const float GrazeAngle = 10f;
         const float KartProbeAbove = 1f, KartProbeDepth = 2f, MaxLift = 2f;
         const float LaneBlendRate = 1.5f, MinLegLength = 0.01f, SideRayShare = 0.8f;
@@ -42,17 +34,16 @@ namespace MHK.AI
 
         public AIFeelers(AIRouteFollower line) => this.line = line;
 
-        /// <summary>Look-ahead (m) of the last scan. A lane with this clearance is free.</summary>
+        /// <summary>Metres covered by the last scan. A lane with this much clearance is free.</summary>
         public float Range { get; private set; }
 
-        /// <summary>Factor (0.3 to 1) for the steering look-ahead of the last scan: below 1 the chord cut through a wall.</summary>
+        /// <summary>
+        /// Factor for the steering look-ahead. It is below 1 when the straight way to the steering target cuts through
+        /// a wall.
+        /// </summary>
         public float AheadScale { get; private set; } = 1f;
 
-        /// <summary>
-        /// Scans the road lanes 0.1 to 0.9 at the kart, each parallel to the racing line, <paramref name="range"/> metres
-        /// ahead from the kart's lane <paramref name="laneU"/>, and the chord to the steering target
-        /// <paramref name="steerAhead"/> metres ahead. Dynamic bodies up to <paramref name="looseMass"/> kg are loose props.
-        /// </summary>
+        /// <summary>Moving bodies up to <paramref name="looseMass"/> kg count as loose props.</summary>
         public void Scan(Transform kart, float range, float steerAhead, float laneU, float radius, int mask, float looseMass)
         {
             AIObstacleClassifier.Prepare(looseMass);
@@ -75,9 +66,8 @@ namespace MHK.AI
         }
 
         /// <summary>
-        /// <paramref name="desired"/> when its lane is free, else the free (or freest) lane closest to it. <paramref name="clear"/>
-        /// is the distance to the first wall, solid body or road edge in the returned lane (<see cref="Range"/> when none),
-        /// <paramref name="obstructed"/> tells that the desired lane had a wall, solid body, edge or loose prop ahead.
+        /// The free lane closest to <paramref name="desired"/>, or the one with the most room when none is free.
+        /// <paramref name="clear"/> is the free distance in it in metres.
         /// </summary>
         public float ChooseLane(float desired, float width, out float clear, out bool obstructed)
         {
@@ -103,7 +93,7 @@ namespace MHK.AI
             return best;
         }
 
-        /// <summary>Distance (m) lane <paramref name="u"/> is free of walls, solid bodies and road edges, <see cref="Range"/> when free or unknown.</summary>
+        /// <summary>Metres the lane is free, or <see cref="Range"/> when nothing is known to be in the way.</summary>
         public float FreeAhead(float u) => valid ? Mathf.Min(ClearanceAt(wallDistance, u), roadEdgeDistance[NearestLane(u)]) : Range;
 
         void ScanLane(int i, in ScanContext s)
@@ -129,7 +119,6 @@ namespace MHK.AI
                     free = Mathf.Min(s.Range, travelled + hit);
                     break;
                 }
-                // Lanes end at the road edge unless the line jumps a gap in the scan.
                 if (!solid && !s.GapNear)
                 {
                     onRoad = Mathf.Min(s.Range, travelled + length);
@@ -144,7 +133,6 @@ namespace MHK.AI
             looseAhead[i] = Mathf.Min(looseFree, free);
         }
 
-        // Distances along the followed line where the legs of every lane end.
         void PlanLegs(float range)
         {
             legCount = 0;
@@ -171,7 +159,6 @@ namespace MHK.AI
             return MinAheadScale;
         }
 
-        // Kerbs and low walls under the sweep stop a kart dead although the sphere slides over them (MHK3 Rome).
         internal static float LowWall(Vector3 from, Vector3 direction, float length, float height, float radius, int mask)
         {
             var best = length;
@@ -186,8 +173,6 @@ namespace MHK.AI
             return best;
         }
 
-        // Puts a lifted line point on the ground found near its height, so sweeps don't dive into crests (MHK2 Winter).
-        // solid: there is ground down to VoidDepth below and it is no fall zone.
         static Vector3 FollowGround(Vector3 p, float height, int mask, out bool solid)
         {
             solid = false;
@@ -218,8 +203,6 @@ namespace MHK.AI
             return Mathf.Min(lanes[i], lanes[i + 1]);
         }
 
-        // Distance to the first wall or solid body, length when free. loose: distance to the first loose prop before it.
-        // ignoreGrazing: walls and bodies met at less than GrazeAngle run along the lane and are not in the way.
         static float Sweep(Vector3 from, Vector3 direction, float length, float radius, int mask, out float loose, bool ignoreGrazing = false)
         {
             var n = Physics.SphereCastNonAlloc(from, radius, direction, Hits, length, mask, QueryTriggerInteraction.Ignore);

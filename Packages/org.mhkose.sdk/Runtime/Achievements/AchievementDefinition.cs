@@ -7,58 +7,59 @@ namespace MHK.Achievements
     /// <summary>How an achievement measures its goal.</summary>
     public enum AchievementGoalKind
     {
-        [Tooltip("The sum of the counter stats reaches the target (races won, metres driven).")]
+        [Tooltip("Adds up the stats until they reach the target.")]
         Counter,
-        [Tooltip("The largest value of the maxima stats reaches the target (most karts hit by one use).")]
+        [Tooltip("Needs one of the stats to reach the target.")]
         Maximum,
-        [Tooltip("The set stat holds the items (tracks, arenas or championships of the required packs, plus those of parts).")]
+        [Tooltip("Needs a set of items, such as every track of a pack.")]
         Collection,
     }
 
-    /// <summary>The content a <see cref="AchievementGoalKind.Collection"/> achievement collects.</summary>
+    /// <summary>What a Collection achievement collects.</summary>
     public enum AchievementCollect
     {
-        [Tooltip("Tracks that host races, circuits and raceable arenas.")]
+        [Tooltip("Tracks that can host races.")]
         RaceTrack,
-        [Tooltip("Battle arenas.")]
+        [Tooltip("Arenas that can host battles.")]
         BattleArena,
         [Tooltip("Championships.")]
         Cup,
     }
 
     /// <summary>
-    /// An achievement: a goal over the player's stats (<see cref="AchievementStats"/>). The title is the display name.
-    /// It is shown and can be unlocked only while every pack it needs is loaded: <see cref="requiredPacks"/> and the
-    /// packs of its <see cref="AchievementPartDefinition"/>s. An unlocked achievement is never taken away.
+    /// An achievement with a goal based on the player's stats. It only shows while every pack it needs is loaded, and
+    /// players keep it once it is unlocked.
     /// </summary>
     [CreateAssetMenu(menuName = "MHK/Content/Achievement", fileName = "Achievement")]
     public class AchievementDefinition : ContentDefinition
     {
+        [Tooltip("Tells the player how to unlock the achievement.")]
         [TextArea] public string description;
-        [Tooltip("Material icon shown when there is no icon texture (the UI icon font's i-<name> class, e.g. 'emoji_events').")]
+        [Tooltip("Name of the Material icon to show when there is no icon texture, for example emoji_events.")]
         public string iconName = "emoji_events";
-        [Tooltip("Shows only its title, never the description that tells how to unlock it. Locked, its progress stays hidden too.")]
+        [Tooltip("Hides the description, and the progress until the achievement is unlocked.")]
         public bool secret;
-        [Tooltip("Sort key in the achievements list (then the title).")]
+        [Tooltip("Position in the achievements list, lowest first. Equal numbers are sorted by title.")]
         public int order;
 
         [Header("Goal")]
+        [Tooltip("How the goal is measured.")]
         public AchievementGoalKind kind;
-        [Tooltip("Counter: the sum of these counter stats. Maximum: the largest of these maxima stats.")]
+        [Tooltip("Ids of the stats to measure. Used by Counter and Maximum.")]
         public List<string> stats = new();
-        [Tooltip("Value to reach. Collection: number of items to collect, 0 = all of them.")]
+        [Tooltip("Value to reach. For a Collection it is the number of items, and 0 means all of them.")]
         public long target = 1;
-        [Tooltip("Collection: the set stat holding the collected item ids (e.g. 'tracks.finished', 'cups.perfect').")]
+        [Tooltip("Id of the stat that holds the collected items, for example tracks.finished. Used by Collection.")]
         public string stat;
-        [Tooltip("Collection: the items are the content of this kind owned by the required packs, plus the items of parts.")]
+        [Tooltip("Kind of content to collect from the required packs. Used by Collection.")]
         public AchievementCollect collect;
-        [Tooltip("Pack ids that must all be loaded and enabled to show it. The packs of its parts are required as well.")]
+        [Tooltip("Ids of the packs that must be loaded for the achievement to show.")]
         public List<string> requiredPacks = new();
 
         [Header("Progress text")]
-        [Tooltip("Unit after the progress numbers (e.g. 'km', 'tracks'), empty = none.")]
+        [Tooltip("Unit shown after the progress, for example km. Empty shows none.")]
         public string unit;
-        [Tooltip("Progress numbers are shown multiplied by this (0.001 shows metres as km). Values other than 1 show one decimal.")]
+        [Tooltip("Progress is multiplied by this before it is shown. 0.001 shows metres as kilometres.")]
         public float displayScale = 1f;
     }
 }

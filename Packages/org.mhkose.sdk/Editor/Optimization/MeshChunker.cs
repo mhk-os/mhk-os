@@ -13,22 +13,26 @@ using Object = UnityEngine.Object;
 namespace MHK.Editor.Optimization
 {
     /// <summary>
-    /// Splits large static meshes under a track's Visual group into quadtree chunks so they can be frustum, shadow and
-    /// occlusion culled. Lossless and idempotent. Chunk meshes are stored in the source mesh's <see cref="ModelLibrary"/>.
+    /// Splits large static meshes of a track into chunks, so parts outside the view are not drawn. The track looks the
+    /// same, and running it again changes nothing.
     /// </summary>
     public static class MeshChunker
     {
-        /// <summary>Meshes with fewer triangles are not chunked (unless over the UInt16 vertex limit).</summary>
+        /// <summary>Meshes with fewer triangles stay whole unless they have too many vertices for 16-bit indices.</summary>
         public const int MinTriangles = 8000;
-        /// <summary>Smallest quadtree node side (m) split for triangle count.</summary>
+        /// <summary>Shortest side of a chunk in metres when it is split for its triangle count.</summary>
         public const float MinCellSize = 32f;
-        /// <summary>A quadtree node with more triangles than this is split into four, down to <see cref="MinCellSize"/>.</summary>
+        /// <summary>A chunk with more triangles is split into four until it reaches <see cref="MinCellSize"/>.</summary>
         public const int TargetTriangles = 6000;
 
         internal const int MaxChunkVertices = ushort.MaxValue;
         const float MinChunkableExtent = 2f * MinCellSize;
         const string ChunkMarker = "_chunk_";
 
+        /// <summary>
+        /// Splits the large static meshes of the open track scene into chunks. It asks you to save the scene, then
+        /// removes the original meshes that nothing uses any more.
+        /// </summary>
         [MenuItem("MHK/Optimize/Chunk Large Meshes in Open Scene")]
         static void ChunkOpenScene()
         {
@@ -40,6 +44,10 @@ namespace MHK.Editor.Optimization
             Debug.Log(report);
         }
 
+        /// <summary>
+        /// Splits the large static meshes of every track scene into chunks, saves the scenes and removes the original
+        /// meshes that nothing uses any more.
+        /// </summary>
         [MenuItem("MHK/Optimize/Chunk Large Meshes in All Track Scenes")]
         static void ChunkAllTrackScenes()
         {
@@ -53,8 +61,8 @@ namespace MHK.Editor.Optimization
         }
 
         /// <summary>
-        /// Chunks the large meshes of the Visual group of the open track <paramref name="scene"/>. Chunk meshes are saved
-        /// in the source meshes' libraries, the scene is marked dirty but not saved.
+        /// Splits the large meshes under the track's Visual group. The new meshes are saved, but the scene is only
+        /// marked as changed.
         /// </summary>
         public static MeshChunkReport ChunkScene(Scene scene)
         {
@@ -87,8 +95,7 @@ namespace MHK.Editor.Optimization
         }
 
         /// <summary>
-        /// Removes each chunked source mesh of <paramref name="reports"/> from its library when no .unity or .prefab file
-        /// under Assets references it (save the chunked scenes first).
+        /// Removes source meshes that no scene or prefab under Assets or in the SDK uses any more. Save the chunked scenes first.
         /// </summary>
         public static void RemoveUnreferencedSourceMeshes(IEnumerable<MeshChunkReport> reports) =>
             UnreferencedSubAssets.RemoveSourceMeshes(reports);
@@ -110,7 +117,6 @@ namespace MHK.Editor.Optimization
             return reason == null ? entry : null;
         }
 
-        // Null for a candidate, empty when silently ignored (counted in the report), else the skip reason.
         static string GetSkipReason(MeshRenderer renderer, Mesh mesh, Transform visual, HashSet<Renderer> lodRenderers,
                                     Matrix4x4 matrix, MeshChunkReport report)
         {
@@ -167,7 +173,6 @@ namespace MHK.Editor.Optimization
             var pieces = ChunkQuadtree.Split(source, extent);
             if (pieces.Count < 2) return "all triangles fall into one chunk";
 
-            // Build every chunk mesh before touching the scene or the library, so a failure leaves both unchanged.
             var buildError = TryBuildChunkMeshes(source, pieces, renderer.gameObject.name, out var chunks);
             if (buildError != null) return buildError;
             entry = CreateEntry(name, mesh, libraryPath, source, extent, pieces, chunks);
@@ -226,7 +231,6 @@ namespace MHK.Editor.Optimization
             {
                 if (!mesh.isReadable) MeshWriteScope.SetReadable(chunkMesh, false);
                 AssetDatabase.AddObjectToAsset(chunkMesh, library);
-                // Chunks keep the source's lightmap UVs, so the copied lightmap placement stays valid.
                 var chunkRenderer = RendererSettingsUtil.CreateChildRenderer(go, chunkName, chunkMesh, flags);
                 RendererSettingsUtil.CopySettings(renderer, chunkRenderer);
                 chunkRenderer.sharedMaterials = subMeshes.Select(s => materials[s]).ToArray();

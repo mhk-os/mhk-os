@@ -6,10 +6,7 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// Gatekeeper runs a quarantined, not notarized app from a random read-only copy (App Translocation) without the
-    /// folders next to it. Maps such a path back to where the user put the app.
-    /// </summary>
+    /// <summary>Finds the real folder of the game when macOS runs a downloaded app from a temporary copy.</summary>
     static class MacAppTranslocation
     {
         const string Marker = "/AppTranslocation/";
@@ -23,7 +20,7 @@ namespace MHK.Core
         static extern bool CFURLGetFileSystemRepresentation(IntPtr url, [MarshalAs(UnmanagedType.I1)] bool resolveAgainstBase, byte[] buffer, long maxLength);
         [DllImport(CoreFoundation)] static extern void CFRelease(IntPtr cf);
 
-        /// <summary>The original path of the .app at <paramref name="appPath"/>, the path itself when it is not translocated or cannot be mapped.</summary>
+        /// <summary>Returns the path unchanged when the app isn't a temporary copy or its folder can't be found.</summary>
         public static string Original(string appPath)
         {
             if (appPath.IndexOf(Marker, StringComparison.Ordinal) < 0) return appPath;

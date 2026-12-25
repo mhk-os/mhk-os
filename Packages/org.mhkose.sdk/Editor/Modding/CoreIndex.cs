@@ -9,14 +9,12 @@ using UnityEngine;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// The game's and the base content's packs and definitions (ids, types, GUIDs): <see cref="SdkPaths.CoreIndex"/>
-    /// (the game and its core, written by the game project with the core references) plus the index of every reference
-    /// package of a base mod (<see cref="PackReferences"/>). The validator and the dependency report read it.
+    /// Lists the packs and definitions of the game, its base content and the base mods, so mod projects can check
+    /// references to content they do not have.
     /// </summary>
     [Serializable]
     public class CoreIndex
     {
-        /// <summary>One pack: its id, the top-level pack it belongs to and whether it is compiled into the game.</summary>
         [Serializable]
         public class Pack
         {
@@ -25,7 +23,6 @@ namespace MHK.Editor.Modding
             public bool builtin;
         }
 
-        /// <summary>One definition and the asset that holds it.</summary>
         [Serializable]
         public class Definition
         {
@@ -40,7 +37,7 @@ namespace MHK.Editor.Modding
         public List<Pack> packs = new();
         public List<Definition> definitions = new();
 
-        /// <summary>The SDK's index merged with the indexes of the SDK's reference packages, empty when none is readable.</summary>
+        /// <summary>The SDK's own list together with those of its reference packages. Empty when none can be read.</summary>
         public static CoreIndex Load()
         {
             var text = AssetDatabase.LoadAssetAtPath<TextAsset>(SdkPaths.CoreIndex);
@@ -72,24 +69,20 @@ namespace MHK.Editor.Modding
             }
         }
 
-        /// <summary>Adds <paramref name="def"/> of <paramref name="pack"/> with the GUID and fileID of its asset.</summary>
         public void Add(ContentPack pack, ContentDefinition def)
         {
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(def, out var guid, out long fileId);
             definitions.Add(new Definition { id = def.Id, type = def.GetType().FullName, pack = pack.packId, guid = guid, fileId = fileId, displayName = def.DisplayName });
         }
 
-        /// <summary>Pack ids of the index, without the packs of the top-level pack <paramref name="exceptRoot"/>.</summary>
+        /// <summary>Pack ids without those that belong to the given top-level pack.</summary>
         public IEnumerable<string> PackIds(string exceptRoot) => packs.Where(p => p.root != exceptRoot).Select(p => p.packId);
 
-        /// <summary>Definition ids of the index, without those of the top-level pack <paramref name="exceptRoot"/>.</summary>
+        /// <summary>Definition ids without those that belong to the given top-level pack.</summary>
         public IEnumerable<string> Ids(string exceptRoot)
         {
             var excluded = new HashSet<string>(packs.Where(p => p.root == exceptRoot).Select(p => p.packId));
             return definitions.Where(d => !excluded.Contains(d.pack)).Select(d => d.id);
         }
-
-        /// <summary>Whether the asset <paramref name="guid"/> holds a definition of the index.</summary>
-        public bool HasGuid(string guid) => definitions.Any(d => d.guid == guid);
     }
 }

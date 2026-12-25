@@ -16,19 +16,13 @@ using UnityEngine.SceneManagement;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// Sets up the track variants of the official mods: <c>-executeMethod MHK.Editor.Tracks.CoreVariantSetup.Run
-    /// -mhkVariantSpec &lt;json&gt;</c> (with <c>-batchmode -quit</c>) in a mod project. The spec maps mod ids to their
-    /// tracks: <c>{ "mhk2": [ { "track", "scene", "folder", "definition", "options": [ { "option", "default", "scene" } ] } ] }</c>,
-    /// paths as in the workspace (the part from "Packages/" on is the project path). For every track of a mod in this project
-    /// it moves the track scene into the <see cref="TrackSceneLayout"/>, writes one <see cref="TrackOverlayDefinition"/> per
-    /// option into the track's Variants folder and the mod's pack, and builds the overlay scenes of the options with a scene
-    /// from the track scene: night, day (on night tracks), rain, snow and sandstorm with their sky textures, weather effect
-    /// and cover map, and reverse with the speed pad materials to turn round. Core options the spec no longer lists for a
-    /// track lose their definitions, scenes and cover map. A rerun updates everything in place.
+    /// Creates the track variants of the official mods from a JSON file. Run it in a mod project from the command line
+    /// with <c>-executeMethod MHK.Editor.Tracks.CoreVariantSetup.Run -mhkVariantSpec &lt;json&gt;</c>. It updates
+    /// existing variants in place and deletes core variants that the file no longer lists.
     /// </summary>
     public static class CoreVariantSetup
     {
-        /// <summary>Command-line option: path of the spec file.</summary>
+        /// <summary>Command-line option with the path of the JSON file.</summary>
         public const string SpecOption = "-mhkVariantSpec";
 
         const int FailureExitCode = 1;
@@ -37,14 +31,9 @@ namespace MHK.Editor.Tracks
         const string ReverseOption = "core.reverse", DayOption = "core.day", NightOption = "core.night";
         const string RainOption = "core.rain", SnowOption = "core.snow", SandstormOption = "core.sandstorm";
         const string SkyTextureFolder = "Textures/Sky";
-        // A sky part this flat (height / width) and below the dome's middle is ground or water, darkened at night.
         const float GroundFlatness = 0.1f;
-        // A track without a time option looks like night when its ambient light and fog are darker than this (grey value).
         const float NightBrightness = 0.4f;
-        // A material is a speed pad's when more than this share of its triangles lies in speed pad zones, whose boxes count
-        // this many metres higher and lower (the pad's surface lies on the ground, the zone's box over it).
         const float PadShare = 0.5f, PadReach = 1f;
-        // Smallest colour channel a weather colour is divided by.
         const float MinChannel = 0.05f;
 
         static readonly Color NightSunColor = new(0.55f, 0.65f, 1f);
@@ -64,10 +53,9 @@ namespace MHK.Editor.Tracks
         static readonly Color SnowBackground = new(0.9f, 0.92f, 0.98f);
         static readonly Color SandSunColor = new(1f, 0.85f, 0.62f);
         static readonly Color SandAmbient = new(1.05f, 0.9f, 0.7f);
-        // Fog and background of a sandstorm by day; at night the time overlay's darkening carries over.
         static readonly Color SandFog = new(0.72f, 0.56f, 0.36f);
 
-        /// <summary>The <c>-executeMethod</c> entry: reads the spec option, sets up the tracks and exits (batch mode only, else it only logs).</summary>
+        /// <summary>Entry point for the command line. In batch mode it quits the editor when it is done.</summary>
         public static void Run()
         {
             var ok = false;
@@ -84,10 +72,7 @@ namespace MHK.Editor.Tracks
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : FailureExitCode);
         }
 
-        /// <summary>
-        /// Sets up the tracks of the mods in the spec file at <paramref name="specPath"/> whose package is in this project.
-        /// Returns false when a track failed or no mod of the spec is in the project.
-        /// </summary>
+        /// <summary>Returns false when a track failed or the project has no mod from the file.</summary>
         public static bool Run(string specPath)
         {
             var spec = JObject.Parse(File.ReadAllText(specPath));
@@ -135,7 +120,6 @@ namespace MHK.Editor.Tracks
             public bool isDefault, scene;
         }
 
-        // A material of the track scene's sky dome and how it is drawn.
         sealed class SkyMaterial
         {
             public Material material;
@@ -143,23 +127,17 @@ namespace MHK.Editor.Tracks
             public bool flare = true, ground = true;
         }
 
-        // What the presets read from the loaded track scene, once per track.
         sealed class TrackLook
         {
             public Scene scene;
             public string folder;
-            // The time options the track offers.
             public List<string> times;
-            // The track scene shows night.
             public bool night;
             public Color fog, background;
-            // Fog and background a weather overlay starts from by day: the track scene's on a day track, else the day
-            // overlay's.
             public Color dayFog, dayBackground;
             public List<SkyMaterial> sky;
         }
 
-        // A speed pad zone's box (TrackZone Boost), reaching PadReach metres further up and down.
         readonly struct PadBox
         {
             readonly Matrix4x4 toBox;
@@ -188,8 +166,10 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        // packPath: the mod's pack asset, loaded again after the track scene opened (opening a scene alone unloads unused
-        // assets, so an object loaded before would be a stale copy whose changes are never saved).
+        /// <summary>
+        /// Takes the path of the pack because the pack must be loaded after the track scene is opened. Opening a scene
+        /// unloads unused assets, and changes to an older copy would never be saved.
+        /// </summary>
         static bool SetUp(JObject entry, string packPath)
         {
             var trackId = (string)entry["track"];
@@ -244,9 +224,6 @@ namespace MHK.Editor.Tracks
             return true;
         }
 
-        // Removes what the spec no longer asks for on the track: the overlay definitions of core options in the pack's folder
-        // (from the pack's content and from disk, with their scenes), leftover overlay scenes of those options, and the cover
-        // map when no option needs one. Overlays of other options or other packs stay.
         static void RemoveDropped(TrackDefinition track, List<OptionSpec> options, ContentPack pack, Scene trackScene, string folder)
         {
             var scope = AssetPaths.DirectoryOf(pack);
@@ -269,8 +246,9 @@ namespace MHK.Editor.Tracks
                 Debug.Log($"[Variants] {track.Id}: no option needs a cover map any more, removed {cover}.");
         }
 
-        // Options whose rules make the outdoor ground wet or slippery need the cover map: their rules apply only where
-        // nothing covers the track.
+        /// <summary>
+        /// The cover map tells where the ground stays dry, so options that make it wet or slippery need one.
+        /// </summary>
         static bool NeedsCover(TrackOptionDefinition option) => option.rules != null && (option.rules.wetness > 0f || option.rules.outdoorGrip < 1f);
 
         static string CoverPath(string folder, Scene trackScene) => $"{folder}/{Path.GetFileNameWithoutExtension(trackScene.path)}.cover.asset";
@@ -304,8 +282,6 @@ namespace MHK.Editor.Tracks
             return look;
         }
 
-        // The overlay scene of def: the preset of its option from the track scene, saved and closed. Returns its path.
-        // pads: the speed pad materials of a reverse overlay.
         static string BuildOverlayScene(TrackOverlayDefinition def, TrackOptionDefinition option, TrackLook look, List<Material> pads)
         {
             var scene = TrackOverlayAssets.OpenOrCreateScene(def, look.scene);
@@ -422,7 +398,6 @@ namespace MHK.Editor.Tracks
             o.sunIntensity = new FloatOverride(OverrideMode.Multiply, 0.7f);
             o.sunColor = new ColorOverride(OverrideMode.Multiply, SnowSunColor);
             o.ambient = new ColorOverride(OverrideMode.Multiply, SnowAmbient);
-            // Whiter fog, at most white on the brightest look the overlay starts from.
             var brightest = new Color(Mathf.Max(look.fog.r, look.dayFog.r), Mathf.Max(look.fog.g, look.dayFog.g), Mathf.Max(look.fog.b, look.dayFog.b));
             o.fogColor = new ColorOverride(OverrideMode.Multiply, new Color(
                 Mathf.Min(SnowFog.r, 1f / Mathf.Max(brightest.r, MinChannel)),
@@ -435,8 +410,10 @@ namespace MHK.Editor.Tracks
             PlaceWeather(o, look.scene, SdkPaths.SnowPrefab);
         }
 
-        // Thick sand-coloured fog on every track. Weather applies after the time of day, so a colour Set would undo the
-        // night: fog and background are multiplied by what turns the day look into the sand colour.
+        /// <summary>
+        /// Fog and background colours are multiplied, because weather is applied after the time of day and a fixed
+        /// colour would undo the night.
+        /// </summary>
         static void Sandstorm(TrackOverlay o, TrackLook look)
         {
             o.sunIntensity = new FloatOverride(OverrideMode.Multiply, 0.55f);
@@ -454,8 +431,6 @@ namespace MHK.Editor.Tracks
         static Color Ratio(Color target, Color from) => new(
             target.r / Mathf.Max(from.r, MinChannel), target.g / Mathf.Max(from.g, MinChannel), target.b / Mathf.Max(from.b, MinChannel));
 
-        // Turns fog on for track scenes without fog, reaching from start to end (m) once the overlay's fog distance (set
-        // before) has applied to it as to any fog.
         static void EnableFog(TrackOverlay o, float start, float end)
         {
             var distance = o.fogDistance.Apply(1f);
@@ -464,8 +439,6 @@ namespace MHK.Editor.Tracks
             o.fogEnd = end / distance;
         }
 
-        // The weather's sky textures '<base texture>_<kind>_<day|night>.png' for the sky shell: one per time option the
-        // track offers (while that option is selected), else the one of the track scene's own look (always).
         static void WeatherSky(TrackOverlay o, TrackLook look, string kind)
         {
             var times = look.times.Count > 0
@@ -481,9 +454,6 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        // The weather effect (the prefab at prefabPath) in the overlay's Environment: the one already there, else the track
-        // scene's own (moved: the weather shows only in its variants now), else a new prefab instance. A track scene's
-        // instance besides the overlay's is deleted. It covers itself with the loaded track's Visual group.
         static void PlaceWeather(TrackOverlay o, Scene trackScene, string prefabPath)
         {
             var environment = o.transform.Find(TrackSceneLayout.EnvironmentName);
@@ -541,8 +511,6 @@ namespace MHK.Editor.Tracks
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        // The MHK/Lit materials of the track's Visual group drawn mostly on speed pads (most of their triangles' centres in
-        // the box of a TrackZone Boost): the arrows a reverse overlay turns round. Logged per track.
         static List<Material> SpeedPadMaterials(Scene trackScene, string trackId)
         {
             var runtime = TrackScenes.FindRuntime(trackScene);
@@ -559,7 +527,6 @@ namespace MHK.Editor.Tracks
                     .Select(r => (renderer: r, mesh: r.GetComponent<MeshFilter>().sharedMesh,
                         near: pads.Where(p => p.bounds.Intersects(r.bounds)).ToArray()))
                     .ToList();
-                // Only material assets drawn near a pad can be a pad's (an overlay cannot name a scene's own material).
                 var candidates = new HashSet<Material>();
                 foreach (var (renderer, mesh, near) in parts)
                     if (near.Length > 0)
@@ -604,7 +571,6 @@ namespace MHK.Editor.Tracks
             return found;
         }
 
-        // Vertices and the indices of each triangle submesh (null for other topologies).
         static (Vector3[] vertices, int[][] indices) ReadTriangles(Mesh mesh)
         {
             using var readback = MeshReadback.Of(mesh);
@@ -614,8 +580,6 @@ namespace MHK.Editor.Tracks
             return (readback.Vertices(), indices);
         }
 
-        // The materials of the track scene's sky domes (FollowCameraPosition, WorldSkyDome). A material is a flare when every
-        // part drawing it is one (WorldSkyDome.IsOverlay), ground when every part is flat and below the dome's middle.
         static List<SkyMaterial> SkyMaterials(Scene scene)
         {
             var byMaterial = new Dictionary<Material, SkyMaterial>();
@@ -653,7 +617,6 @@ namespace MHK.Editor.Tracks
         static Texture BaseTexture(Material material) =>
             material.HasProperty(MHKLitIds.BaseMap) ? material.GetTexture(MHKLitIds.BaseMap) : material.mainTexture;
 
-        // '<track folder>/Textures/Sky/<base texture name>_<variant>.png', imported like the base texture; null when missing.
         static Texture2D SkyVariant(SkyMaterial s, string folder, string variant)
         {
             if (s.texture == null) return null;
@@ -672,7 +635,6 @@ namespace MHK.Editor.Tracks
                 ? $"[Variants] Sky material '{s.material.name}' has no base texture: no {variant} sky for it."
                 : $"[Variants] {VariantPath(s, folder, variant)} not found: sky material '{s.material.name}' stays as it is ({variant}).");
 
-        // Gives the generated texture at path the import settings of the base texture at sourcePath.
         static void MatchImport(string path, string sourcePath)
         {
             if (AssetImporter.GetAtPath(path) is not TextureImporter importer || AssetImporter.GetAtPath(sourcePath) is not TextureImporter source) return;
@@ -688,7 +650,6 @@ namespace MHK.Editor.Tracks
             importer.SaveAndReimport();
         }
 
-        // Workspace paths name the mod project first ("mhk-os-mhk2-mod/Packages/..."): the project path starts at "Packages/".
         static string ProjectPath(string path)
         {
             if (string.IsNullOrEmpty(path)) return "";

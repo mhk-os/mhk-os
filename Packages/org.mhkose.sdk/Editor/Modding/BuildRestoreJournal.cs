@@ -7,9 +7,8 @@ using UnityEngine;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// Files a build changes for its duration (import settings, stamped packs, temporary assets): their bytes are saved
-    /// to Library before the change and written back on dispose, so the project ends byte-identical. Journals left by a
-    /// crashed or interrupted editor are restored when the next domain loads.
+    /// Backs up project files that a build changes and restores them on dispose. If the editor crashes during a build,
+    /// the files are restored the next time it starts.
     /// </summary>
     [InitializeOnLoad]
     public sealed class BuildRestoreJournal : IDisposable
@@ -30,8 +29,7 @@ namespace MHK.Editor.Modding
         }
 
         /// <summary>
-        /// Saves the current bytes of <paramref name="file"/> (a project-relative path) once. A file or folder that does
-        /// not exist yet is deleted on restore.
+        /// Backs up the file or folder once, before it is changed. If it does not exist yet, it is deleted on restore.
         /// </summary>
         public void Save(string file)
         {
@@ -45,7 +43,7 @@ namespace MHK.Editor.Modding
             File.AppendAllText(Path.Combine(folder, JournalFile), file + "\t" + backup + "\n");
         }
 
-        /// <summary>Writes every saved file back, deletes the created ones and reimports what changed.</summary>
+        /// <summary>Restores the saved files and deletes the ones the build created.</summary>
         public void Dispose() => Restore(folder);
 
         static void RestoreLeftovers()

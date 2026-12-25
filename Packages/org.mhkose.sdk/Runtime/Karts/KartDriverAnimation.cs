@@ -6,9 +6,7 @@ using Random = UnityEngine.Random;
 namespace MHK.Karts
 {
     /// <summary>
-    /// Driver animation logic after MHK2's car anim update (FUN_0042d6c0): locomotion role from speed and input, turn
-    /// pose, idle fidgets, glances and shouts. The turn pose (driver and kart lean) follows a smoothed blend of the shown
-    /// steering and the kart's actual turning (<see cref="TurnPoseSettings"/>), for players and computer drivers alike.
+    /// Chooses what the driver does while driving, such as leaning into bends, idling, looking around and shouting.
     /// </summary>
     public sealed class KartDriverAnimation
     {
@@ -23,28 +21,23 @@ namespace MHK.Karts
         const float ShoutWaitMin = 2f, ShoutWaitRange = 2f;
         const float ShoutReachAlong = 2f, ShoutReachSide = 6f;
         const float DriveRateMin = 0.2f, DriveRateRange = 2f, DriveRatePerSpeed = 0.02f;
-        // MHK2's drive clip packs four bobs into 1.2 s, over 7 bobs a second at full speed: the remake runs it at a quarter.
         const float DriveRateScale = 0.25f;
 
         enum TurnSide { Left = -1, None, Right }
 
-        /// <summary>Tunables of the turn pose (GameConfig.kartTurnPose).</summary>
+        /// <summary>How driver and kart lean into bends.</summary>
         [Serializable]
         public class TurnPoseSettings
         {
-            [Tooltip("Share of the full turn animation (driver and kart leaning into the bend) shown at full lock or a " +
-                     "full turn. 1 = the original pose, lower = a softer lean.")]
+            [Tooltip("How far driver and kart lean at full steering. 1 is the full animation.")]
             [Range(0f, 1f)] public float intensity = 0.7f;
-            [Tooltip("How much the lean follows what the kart does (its turning rate) instead of the steering key. " +
-                     "0 = the steering only (original), 1 = the turning only, so a steering tap that hardly turns the " +
-                     "kart hardly leans it. Reversing always follows the steering.")]
+            [Tooltip("How much the lean follows the turning of the kart. At 0 it follows only the steering and at 1 only the turning.")]
             [Range(0f, 1f)] public float followTurning = 0.5f;
-            [Tooltip("Turning rate (degrees per second) that counts as a full turn for followTurning.")]
+            [Tooltip("Turning speed in degrees per second that gives the full lean.")]
             [Min(1f)] public float fullTurnRate = 100f;
-            [Tooltip("Seconds to lean into a bend (time to about 63 % of the change).")]
+            [Tooltip("Seconds to get about two thirds of the way into a lean.")]
             [Min(0.01f)] public float leanInSeconds = 0.15f;
-            [Tooltip("Seconds to straighten up again (time to about 63 % of the change). The original snaps back in " +
-                     "0.07 s when the steering key is released.")]
+            [Tooltip("Seconds to get about two thirds of the way back up.")]
             [Min(0.01f)] public float leanOutSeconds = 0.3f;
         }
 
@@ -62,10 +55,7 @@ namespace MHK.Karts
         float idleTimer, glanceTimer = 2f, shoutTimer = 3f;
         float landingCooldown, collisionCooldown;
 
-        /// <summary>
-        /// Animation logic of <paramref name="owner"/> with the turn pose tunables <paramref name="poseSettings"/>.
-        /// <paramref name="kart"/> is null for a replayed ghost.
-        /// </summary>
+        /// <summary>The kart is null for a replayed ghost.</summary>
         public KartDriverAnimation(KartVisual owner, IKartView view, Kart kart, CharacterAnimator driver, CharacterAnimator kartModel,
             TurnPoseSettings poseSettings)
         {
@@ -78,18 +68,16 @@ namespace MHK.Karts
             if (kart != null) audio = kart.GetComponent<KartAudio>();
         }
 
-        /// <summary>The driver if there is one, else the kart model's animator (null when neither exists).</summary>
+        /// <summary>The driver's animator, or the kart model's without a driver. Null when neither exists.</summary>
         public CharacterAnimator Lead => driver != null ? driver : kartModel;
 
-        /// <summary>True while a counted collision blocks the next collide reaction.</summary>
         public bool CollisionCoolingDown => collisionCooldown > 0f;
 
-        /// <summary>Starts the collision cooldown after a collide reaction.</summary>
         public void StartCollisionCooldown() => collisionCooldown = KartImpact.CooldownSeconds;
 
         /// <summary>
-        /// Advances the animation logic by <paramref name="dt"/> with the steering shown this frame (share of full lock).
-        /// Landings, glances and shouts are a live kart's own, a ghost replays the ones it recorded.
+        /// Takes the steering shown this frame, from -1 to 1. Ghosts skip landings, glances and shouts because their
+        /// recording has them.
         /// </summary>
         public void Update(float dt, float steerShown)
         {
@@ -121,7 +109,6 @@ namespace MHK.Karts
             var finished = view.RaceOver;
             if (!view.ControlsEnabled && !finished)
             {
-                // Before the start: humans play 'start', computer drivers idle now and then (MHK2 race state 0).
                 if (view.IsHuman) return CharacterAnimRole.Start;
                 IdleTimer(dt, ref want, ref restart);
                 return want;
@@ -163,9 +150,6 @@ namespace MHK.Karts
 
         void ApplyLocomotion(CharacterAnimRole want, float v, bool restart)
         {
-            // MHK2: turn pose time = |steer angle| / max steer angle × length, drive speed 0.2 + 2·min(|v|·0.02, 1).
-            // Remake: the smoothed pose replaces the steer angle, scaled by the turn pose intensity; the drive speed
-            // (the bob, which also plays over the turn poses) is a quarter of MHK2's.
             var lean = poseSettings.intensity;
             var scrub = want is CharacterAnimRole.TurnLeft or CharacterAnimRole.BackwardTurnLeft ? Mathf.Max(0f, -pose) * lean
                 : want is CharacterAnimRole.TurnRight or CharacterAnimRole.BackwardTurnRight ? Mathf.Max(0f, pose) * lean : 0f;

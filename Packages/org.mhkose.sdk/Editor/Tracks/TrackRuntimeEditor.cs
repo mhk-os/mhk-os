@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>TrackRuntime inspector: default fields, the racing lines found below it, racing-line tools, validation and scaling.</summary>
+    /// <summary>Inspector of the track with tools for its racing lines, validation and scaling.</summary>
     [CustomEditor(typeof(TrackRuntime))]
     public class TrackRuntimeEditor : UnityEditor.Editor
     {

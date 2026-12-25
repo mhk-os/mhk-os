@@ -7,13 +7,15 @@ using UnityEditor;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// Keeps track scene references valid: refreshes the scene path of every <see cref="TrackDefinition"/> and
-    /// <see cref="TrackOverlayDefinition"/> after scenes are moved or renamed, and keeps track and overlay scenes out of the
-    /// build's scene list (they ship in their mod's scene bundle).
+    /// Updates the scene paths of tracks and overlays when scenes are moved or renamed. It also keeps their scenes out
+    /// of the build scene list, because they ship in the bundle of their mod.
     /// </summary>
     public class TrackSceneSync : AssetPostprocessor
     {
-        /// <summary>Refreshes the track and overlay scene paths and the build scene list. Runs after asset changes and before player builds.</summary>
+        /// <summary>
+        /// Updates the stored scene paths of all tracks and overlays and removes their scenes from the build scene
+        /// list. This also runs by itself when assets change.
+        /// </summary>
         [MenuItem("MHK/Tracks/Sync Track Scenes")]
         public static void Sync()
         {
@@ -25,7 +27,7 @@ namespace MHK.Editor.Tracks
                 EditorBuildSettings.scenes = scenes;
         }
 
-        /// <summary>Scene paths of every track and track overlay in the project, after refreshing them.</summary>
+        /// <summary>Updates the stored paths first, then returns them.</summary>
         public static HashSet<string> TrackScenePaths()
         {
             var paths = new HashSet<string>();

@@ -4,13 +4,10 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Rear awareness of a computer driver: it only sees what is behind while looking back (the player's turn-round
-    /// animation), often while holding a rear item and casually otherwise. The last-placed driver never looks back.
-    /// </summary>
+    /// <summary>Decides when a computer driver looks back and what it sees there. The driver in last place never looks back.</summary>
     internal sealed class AILookBack
     {
-        /// <summary>A driver looks back at least this long (s) before something goes to the rear.</summary>
+        /// <summary>Seconds a driver looks back at least before it uses something to the rear.</summary>
         public const float Warning = 0.5f;
         const float RearFieldOfView = 120f, RearSightRange = 35f, DropReach = 20f;
         const float MinBehind = 1f, RearLineHalfWidth = 3f, RearLineSpread = 0.1f;
@@ -34,19 +31,19 @@ namespace MHK.AI
             next = FirstLookMin + rng.NextFloat() * FirstLookSpread;
         }
 
-        /// <summary>Seconds left of the current look back, 0 or less while looking ahead.</summary>
+        /// <summary>Seconds left, 0 or less while looking ahead.</summary>
         public float Remaining { get; private set; }
-        /// <summary>Seconds into the current look back.</summary>
+        /// <summary>Seconds since the look back began.</summary>
         public float Elapsed { get; private set; }
-        /// <summary>The current look back is for a strategic trap plant in a narrow segment.</summary>
+        /// <summary>The driver looks back to plant a trap on a narrow stretch.</summary>
         public bool PlantLook { get; private set; }
-        /// <summary>Nearest kart seen behind during the current look back.</summary>
+        /// <summary>Nearest kart seen during this look back.</summary>
         public Kart SeenBehind { get; private set; }
         public bool Active => Remaining > 0f;
 
         /// <summary>
-        /// Runs the current look back or schedules the next: often while holding a <paramref name="rearItem"/>, just
-        /// before a narrow segment for a trap kept for one (<paramref name="plantNarrow"/>), else a casual glance.
+        /// Drivers look back more often with a <paramref name="rearItem"/>. With <paramref name="plantNarrow"/> they
+        /// wait for a narrow stretch.
         /// </summary>
         public void Tick(Kart kart, bool rearItem, bool plantNarrow, float dt)
         {
@@ -64,10 +61,9 @@ namespace MHK.AI
             Schedule(rearItem, dt);
         }
 
-        /// <summary>Ends the look back within <paramref name="seconds"/> (an item just went to the rear).</summary>
         public void CutShort(float seconds) => Remaining = Mathf.Min(Remaining, seconds);
 
-        /// <summary><paramref name="target"/> is in line behind the kart, within drop reach for a <paramref name="trap"/>.</summary>
+        /// <summary>A <paramref name="trap"/> only counts a target within drop reach.</summary>
         public static bool InRearLine(Kart kart, Kart target, bool trap)
         {
             var l = kart.transform.InverseTransformPoint(target.transform.position);

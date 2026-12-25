@@ -5,16 +5,12 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor
 {
-    /// <summary>Editor texture captures: camera renders into readable textures, GPU downsampling, PNG and EXR files.</summary>
+    /// <summary>Renders cameras into readable textures, scales textures down and writes them as PNG or EXR files.</summary>
     public static class TextureCapture
     {
         const int DepthBits = 24;
 
-        /// <summary>
-        /// Renders <paramref name="camera"/> (sRGB, <paramref name="msaa"/> samples) into a readable
-        /// <paramref name="width"/> x <paramref name="height"/> texture. With <paramref name="supersample"/> 2 the
-        /// camera renders at twice the size and each 2x2 block is averaged. Destroy the result after use.
-        /// </summary>
+        /// <summary>Renders the camera into a readable sRGB texture. Destroy the texture after use.</summary>
         public static Texture2D Render(Camera camera, int width, int height, TextureFormat format = TextureFormat.RGBA32,
                                        int supersample = 1, int msaa = 1)
         {
@@ -45,7 +41,7 @@ namespace MHK.Editor
             }
         }
 
-        /// <summary>Bilinear GPU copy of <paramref name="source"/> at <paramref name="width"/> x <paramref name="height"/> (linear, half floats when <paramref name="hdr"/>).</summary>
+        /// <summary>Copies the texture at another size on the GPU. This needs a graphics device.</summary>
         public static Texture2D Downsample(Texture source, int width, int height, bool hdr)
         {
             var rt = RenderTexture.GetTemporary(width, height, 0, hdr ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
@@ -60,7 +56,6 @@ namespace MHK.Editor
             }
         }
 
-        /// <summary>Reads <paramref name="source"/> into a new texture of the same size.</summary>
         public static Texture2D ReadBack(RenderTexture source, TextureFormat format, bool linear)
         {
             var active = RenderTexture.active;
@@ -78,14 +73,14 @@ namespace MHK.Editor
             }
         }
 
-        /// <summary>Writes <paramref name="tex"/> as PNG to <paramref name="path"/> and destroys it.</summary>
+        /// <summary>Writes the texture to the path and destroys it.</summary>
         public static void WritePng(Texture2D tex, string path)
         {
             try { File.WriteAllBytes(path, tex.EncodeToPNG()); }
             finally { Object.DestroyImmediate(tex); }
         }
 
-        /// <summary>Writes <paramref name="tex"/> as ZIP-compressed EXR to <paramref name="path"/> and destroys it.</summary>
+        /// <summary>Writes the texture to the path and destroys it.</summary>
         public static void WriteExr(Texture2D tex, string path)
         {
             try { File.WriteAllBytes(path, tex.EncodeToEXR(Texture2D.EXRFlags.CompressZIP)); }

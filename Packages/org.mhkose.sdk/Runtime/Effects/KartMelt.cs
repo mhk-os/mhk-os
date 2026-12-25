@@ -9,28 +9,28 @@ using UnityEngine.Pool;
 namespace MHK.Effects
 {
     /// <summary>
-    /// The visual of a melting hit. Kart and driver soften into one warm, wobbling pool in MHK/Lit. Whatever pose the
-    /// hit froze (raised by a drill, squashed, jumping), the pool settles onto the road.
-    /// Property blocks, the visual Body pose and conservative renderer bounds change; physics and meshes stay untouched.
+    /// Melts the kart and driver into a pool on the road while a status effect lasts. Put it on the effect's attached
+    /// effect prefab. Only renderers with the MHK/Lit shader melt.
     /// </summary>
     [DefaultExecutionOrder(200)]
+    [AddComponentMenu("MHK/Effects/Kart Melt")]
     public sealed class KartMelt : MonoBehaviour
     {
-        [Tooltip("Fraction of the effect before the kart has fully pooled. The rest holds the melted shape.")]
+        [Tooltip("Share of the effect's duration after which the kart is fully melted. It stays melted for the rest.")]
         [SerializeField, Range(0.1f, 1f)] float meltCompletion = 0.85f;
-        [Tooltip("Horizontal spread of the melted kart, relative to its original width and length.")]
+        [Tooltip("How far the melted kart spreads sideways and lengthways. 1 doubles its width and length.")]
         [SerializeField, Range(0f, 2f)] float pooling = 0.9f;
-        [Tooltip("Uniform visual scale when fully melted, blended from the normal model size. Does not change the chassis.")]
+        [Tooltip("Size of the model when fully melted. 1 keeps its normal size.")]
         [SerializeField, Range(0.1f, 1f)] float flattenedScale = 1f;
-        [Tooltip("Full-melt clearance above the wheel-contact support plane (metres). Only moves the visual Body.")]
+        [Tooltip("Height in metres of the melted kart above the road.")]
         [SerializeField, Min(0f)] float groundClearance = 0.02f;
-        [Tooltip("Boiling ripple amplitude as a fraction of the combined kart and driver height.")]
+        [Tooltip("Size of the boiling ripples, as a share of the height of kart and driver.")]
         [SerializeField, Range(0f, 0.1f)] float wobbleHeight = 0.025f;
-        [Tooltip("Warm light added while melting; does not replace other effect tints or opacity.")]
+        [Tooltip("Colour of the glow added while the kart melts.")]
         [SerializeField, ColorUsage(false, true)] Color warmth = new(0.24f, 0.055f, 0.008f, 1f);
-        [Tooltip("White steam and water particles authored in a unit-sized body volume.")]
+        [Tooltip("Steam and bubbles shown while the kart melts. The prefab is stretched to the size of the kart, so build it one metre in size. Optional.")]
         [SerializeField] GameObject boilingVfxPrefab;
-        [Tooltip("Translucent white-water sheen on the kart and driver; alpha is its strength.")]
+        [Tooltip("Colour of the wet sheen on the kart and driver. Alpha sets its strength.")]
         [SerializeField] Color waterOverlay = new(0.9f, 0.97f, 1f, 0.55f);
 
         struct MeltRenderer
@@ -57,9 +57,9 @@ namespace MHK.Effects
 
         void Awake() => block = new MaterialPropertyBlock();
 
+        /// <summary>The effect gets its visual only after it is instantiated, so this cannot be done in Awake.</summary>
         void Start()
         {
-            // The effect's Vfx is assigned after Instantiate, so bind here rather than in Awake.
             kart = GetComponentInParent<Kart>();
             if (kart == null || kart.Visual == null || kart.Effects == null) return;
             foreach (var active in kart.Effects.Active)
@@ -94,7 +94,6 @@ namespace MHK.Effects
                 Mathf.Abs(size.z) / Mathf.Max(0.001f, Mathf.Abs(parentScale.z)));
         }
 
-        // The kart's MHK/Lit renderers; effect attachments and the headlights' additive glows do not melt.
         void CacheRenderers()
         {
             var materials = new List<Material>();
@@ -123,12 +122,9 @@ namespace MHK.Effects
                 renderers.Add(new MeltRenderer { renderer = r, originalBounds = bounds });
             }
             Destroy(baked);
-            // The bounds reach below the model (all clips of a skin, the box corners of a turned wheel). Their floor would
-            // hold the pool above the road.
             if (bottom < bodyBounds.max.y) bodyBounds.min = new Vector3(bodyBounds.min.x, bottom, bodyBounds.min.z);
         }
 
-        // Lowest point of a renderer in Body space, in the pose the melt holds.
         float PoseBottom(Renderer r, Bounds bounds, Matrix4x4 toBody, Mesh baked)
         {
             if (r is SkinnedMeshRenderer skin && skin.sharedMesh != null)
@@ -143,9 +139,7 @@ namespace MHK.Effects
                 }
                 return bottom;
             }
-            // An animation hides props by scaling them to nothing (the drill and shield of a TINcan robot).
             if (toBody.lossyScale.sqrMagnitude < HiddenScale * HiddenScale) return float.PositiveInfinity;
-            // Rigid parts are not readable. The lowest ones are wheels, round in their box however far they have turned.
             var reach = Vector3.Scale(bounds.extents, new Vector3(toBody.m10, toBody.m11, toBody.m12)).magnitude;
             return toBody.MultiplyPoint3x4(bounds.center).y - reach;
         }
@@ -154,7 +148,6 @@ namespace MHK.Effects
         {
             var pooled = bodyBounds;
             pooled.size = Vector3.Scale(pooled.size, new Vector3(1f + pooling, 1f, 1f + pooling));
-            // Covers the waves, driver animation and the height-dependent sideways sag without clipping the pool.
             pooled.Expand(bodyBounds.size.magnitude * 0.25f);
             foreach (var entry in renderers)
             {
@@ -177,7 +170,7 @@ namespace MHK.Effects
                 if (boilingParticles != null)
                 {
                     if (stopBoiling) boilingParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                    else boilingParticles.Play(true); // A refreshed hit starts a new active melting interval.
+                    else boilingParticles.Play(true);
                 }
                 boilingStopped = stopBoiling;
             }
@@ -218,11 +211,9 @@ namespace MHK.Effects
                 body.localScale = originalBodyScale * scale;
                 appliedScale = scale;
             }
-            // A pose frozen in a bob levels out, or its tilt would keep one side of the pool off the road.
             if (originalBodyRotation != Quaternion.identity)
                 body.localRotation = Quaternion.Slerp(originalBodyRotation, Quaternion.identity, strength);
             var anchor = new Vector3(bodyBounds.center.x, bodyBounds.min.y, bodyBounds.center.z);
-            // Shrink about the cached model base, then bring that base to the actual road.
             var position = originalBodyPosition
                 + originalBodyRotation * Vector3.Scale(anchor, originalBodyScale)
                 - body.localRotation * Vector3.Scale(anchor, originalBodyScale * scale);
@@ -233,7 +224,6 @@ namespace MHK.Effects
             appliedBodyPosition = position;
         }
 
-        // World offset that brings the pool's base from origin onto the road, up or down.
         Vector3 GroundShift(Vector3 origin, float strength)
         {
             var physics = kart.Physics;
@@ -241,10 +231,8 @@ namespace MHK.Effects
             var normal = Vector3.zero;
             for (var i = 0; i < 4; i++)
                 if (physics.WheelOnGround(i)) normal += physics.WheelContactNormal(i);
-            // In the air the pool rests where the wheels hang, so it does not jump down when the kart lands.
             var airborne = normal.sqrMagnitude < 0.001f;
             normal = airborne ? kart.transform.up : normal.normalized;
-            // The shader clamps pooled height to zero. Its base is the lowest point only while facing the road.
             if (Vector3.Dot(normal, body.up) <= 0f) return Vector3.zero;
             var roadHeight = airborne
                 ? Vector3.Dot(kart.transform.position - origin, normal) - physics.RestHeight
@@ -252,7 +240,6 @@ namespace MHK.Effects
             for (var i = 0; i < 4; i++)
                 if (physics.WheelOnGround(i))
                     roadHeight = Mathf.Max(roadHeight, Vector3.Dot(physics.WheelContactPoint(i) - origin, normal));
-            // Enclose the shader's spread and sideways sway, so a bank cannot bury the outer edge of the pool.
             var height = body.TransformVector(Vector3.up * bodyBounds.size.y).magnitude;
             var spread = 1f + strength * pooling;
             var sway = height * wobbleHeight * strength * (1f - 0.6f * strength);
@@ -260,7 +247,6 @@ namespace MHK.Effects
             var halfLength = body.TransformVector(Vector3.forward * bodyBounds.extents.z).magnitude * spread;
             var edgeDepth = Mathf.Abs(Vector3.Dot(normal, body.right)) * halfWidth
                 + Mathf.Abs(Vector3.Dot(normal, body.forward)) * halfLength;
-            // Blend in without a start pop; at full melt the entire conservative pool clears the support plane.
             return normal * ((roadHeight + edgeDepth + groundClearance) * strength);
         }
 

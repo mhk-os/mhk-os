@@ -81,7 +81,6 @@ namespace MHK.Online
             }
             if (m.epoch != Epoch || m.aiHost != AiHostSlot) ChangeAiHost(m.aiHost, m.epoch);
             if (m.goMs != 0 && !HasGo) Handle(new RaceGo { raceId = RaceId, goMs = m.goMs });
-            // Replay first. The snapshot already includes the resulting health, charges and timers.
             foreach (var push in m.events)
             {
                 EventCursor++;

@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Content
 {
-    /// <summary>Frames and renders one track preview picture from a running race (karts hidden, camera above the grid).</summary>
+    /// <summary>Takes the preview picture of one track from a running race, without the karts.</summary>
     internal static class TrackPreviewShot
     {
         const int Width = 1280, Height = 720;
@@ -20,7 +20,7 @@ namespace MHK.Editor.Content
         const float FieldOfView = 55f;
         const float MinForwardSqr = 0.01f;
 
-        /// <summary>Renders the race camera above and behind the grid of <paramref name="race"/>, writes the PNG and returns its path.</summary>
+        /// <summary>Writes the picture as a PNG and returns its path.</summary>
         public static string TakePicture(RaceManager race)
         {
             var runtime = race.TrackRuntime;
@@ -31,6 +31,25 @@ namespace MHK.Editor.Content
             var path = OutputPath(race.Track);
             TextureCapture.WritePng(tex, path);
             return path;
+        }
+
+        /// <summary>Writes the picture seen from <paramref name="view"/> as a PNG and returns its path.</summary>
+        public static string TakePicture(TrackDefinition track, Camera view)
+        {
+            var go = new GameObject(nameof(TrackPreviewShot)) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var cam = go.AddComponent<Camera>();
+                cam.farClipPlane = view.farClipPlane;
+                var eye = view.transform.position;
+                var path = OutputPath(track);
+                TextureCapture.WritePng(RenderFrom(cam, eye, eye + view.transform.forward), path);
+                return path;
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
         }
 
         static void HideKarts(RaceManager race)
@@ -54,6 +73,8 @@ namespace MHK.Editor.Content
             }
             finally
             {
+                foreach (var follow in Object.FindObjectsByType<FollowCameraPosition>())
+                    follow.RestorePlacement();
                 t.SetPositionAndRotation(oldPos, oldRot);
                 cam.fieldOfView = oldFov;
             }
@@ -89,9 +110,9 @@ namespace MHK.Editor.Content
             eye = behind + Vector3.up * EyeHeightBelowRoof(behind);
         }
 
+        /// <summary>Looks for a roof from above kart height, so a kart on the grid does not count as one.</summary>
         static float EyeHeightBelowRoof(Vector3 behind)
         {
-            // Cast from above kart height so a kart on a rear grid slot does not count as a roof.
             if (!Physics.Raycast(behind + Vector3.up * KartRoofClearance, Vector3.up, out var roof, EyeHeight, Physics.AllLayers, QueryTriggerInteraction.Ignore))
                 return EyeHeight;
             return Mathf.Clamp(KartRoofClearance + roof.distance - RoofMargin, MinEyeHeight, EyeHeight);

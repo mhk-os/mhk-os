@@ -5,13 +5,7 @@ using UnityEngine.Rendering;
 
 namespace MHK.Cameras
 {
-    /// <summary>
-    /// Free-fly (noclip) control of the race camera for the photo mode. It takes the race camera itself over at its current
-    /// pose, so the pictures keep every setting it renders with (culling mask, clip planes, clear flags, URP data and
-    /// post-processing) and it stays the main camera that weather effects and sky domes follow. Its driver (the chase
-    /// camera) and the speed lines are held off meanwhile, and a kart the first-person view hides is shown.
-    /// <see cref="Release"/> puts pose, driver, effects and kart back exactly as they were.
-    /// </summary>
+    /// <summary>Lets the player fly the race camera around in photo mode.</summary>
     public sealed class PhotoCamera
     {
         const float PitchLimit = 89f;
@@ -27,13 +21,9 @@ namespace MHK.Cameras
         float yaw, pitch;
         bool released;
 
-        /// <summary>The camera flown (the race camera).</summary>
-        public Camera Camera => cam;
-
-        /// <summary>The camera's transform, for directions relative to the view.</summary>
         public Transform Transform => t;
 
-        /// <summary>Takes <paramref name="camera"/> over, driven until now by <paramref name="chase"/> (may be null).</summary>
+        /// <summary>Takes over the race camera until it is released. The chase camera can be null.</summary>
         public PhotoCamera(Camera camera, ChaseCamera chase)
         {
             cam = camera;
@@ -59,7 +49,6 @@ namespace MHK.Cameras
             }
         }
 
-        // The followed kart when the chase camera hides it (first-person view: every renderer off), else null.
         static KartVisual HiddenKart(IKartView target)
         {
             if (target is Object o ? o == null : target == null) return null;
@@ -72,13 +61,9 @@ namespace MHK.Cameras
             return visual;
         }
 
-        /// <summary>Moves the camera by <paramref name="delta"/> (world space, nothing collides).</summary>
         public void Move(Vector3 delta) => t.position += delta;
 
-        /// <summary>
-        /// Turns the view by <paramref name="yawDegrees"/> (right) and <paramref name="pitchDegrees"/> (down), kept level
-        /// and short of straight up or down. The first turn drops the roll the race view may have had.
-        /// </summary>
+        /// <summary>Turns the view to the right and down, in degrees.</summary>
         public void Look(float yawDegrees, float pitchDegrees)
         {
             if (yawDegrees == 0f && pitchDegrees == 0f) return;
@@ -87,10 +72,7 @@ namespace MHK.Cameras
             t.rotation = Quaternion.Euler(pitch, yaw, 0f);
         }
 
-        /// <summary>
-        /// Renders the camera view (no UI) at <paramref name="width"/> x <paramref name="height"/> into a new readable
-        /// RGB24 texture (sRGB values, row 0 at the bottom). The caller owns and destroys it.
-        /// </summary>
+        /// <summary>Renders the view without the UI. The caller has to destroy the texture.</summary>
         public Texture2D Capture(int width, int height)
         {
             var desc = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24)
@@ -128,7 +110,7 @@ namespace MHK.Cameras
             finally { cam.targetTexture = previous; }
         }
 
-        /// <summary>Gives the camera back: the pose it was taken over at, its driver, the speed lines and the kart's hiding.</summary>
+        /// <summary>Puts the camera back exactly as it was.</summary>
         public void Release()
         {
             if (released) return;

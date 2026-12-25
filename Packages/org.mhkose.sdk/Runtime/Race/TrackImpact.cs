@@ -5,23 +5,34 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// A falling hazard that picks a fresh landing point along a stretch of road each cycle.
-    /// The projectile and the expanding fire share a single TrackHazard trigger. The ring mesh
-    /// must have unit radius. The path distances exclude protected stretches such as landings.
+    /// Drops a projectile on a random spot beside the racing line again and again and lets it burst into fire. Use it with
+    /// one Track Hazard for both the projectile and the fire.
     /// </summary>
     [DefaultExecutionOrder(-10)]
+    [AddComponentMenu("MHK/Track/Track Impact")]
     public sealed class TrackImpact : MonoBehaviour
     {
+        [Tooltip("Track event that starts the impacts. Required.")]
         public TrackEvent startEvent;
+        [Tooltip("Racing line along which the projectiles land.")]
         public TrackPath path;
+        [Tooltip("Stretch of the path where projectiles land, in metres from its first node. Leave out places such as landings after a jump.")]
         public float fromDistance, toDistance;
+        [Tooltip("Seconds per cycle. There is one impact in each.")]
         [Min(3f)] public float period = 6.4f;
+        [Tooltip("Radius in metres within which the falling projectile hits karts.")]
         [Min(.1f)] public float projectileRadius = 1.55f;
+        [Tooltip("Radius in metres that the fire grows to.")]
         [Min(.1f)] public float blastRadius = 6.4f;
+        [Tooltip("Collider of the Track Hazard. Its object is moved to the impact and must hold the projectile, the fire and the fragments.")]
         public SphereCollider hit;
+        [Tooltip("Visible objects of the falling projectile and of the fire. The fire's mesh must have a radius of 1 metre.")]
         public Transform projectile, fire;
+        [Tooltip("Pieces that fly up from the impact.")]
         public Transform[] fragments;
+        [Tooltip("Sound of the impact. Can be empty.")]
         public AudioClip impactSound;
+        [Tooltip("How far the sound carries.")]
         public SoundRange range = new() { fullVolumeDistance = 9f, fadeDistance = 76f };
 
         const float FallTime = 1.15f;
@@ -36,7 +47,6 @@ namespace MHK.Race
         void Awake()
         {
             var race = RaceManager.Current;
-            // Online peers share a race ID. Time trials and their ghosts repeat the same pattern.
             uint salt = 0;
             if (race != null && race.Online != null) salt = unchecked((uint)race.Online.RaceId);
             else if (race != null && race.Session.mode != GameMode.TimeTrial && !race.Session.IsReplay)
@@ -70,7 +80,6 @@ namespace MHK.Race
 
         void Update()
         {
-            // A paused replay can seek without stepping physics.
             var race = RaceManager.Current;
             if (race != null && race.Session.IsReplay) Sample(RaceClock.RenderSeconds);
         }

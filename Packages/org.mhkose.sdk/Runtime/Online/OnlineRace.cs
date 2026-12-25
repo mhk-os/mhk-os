@@ -10,12 +10,8 @@ using UnityEngine;
 namespace MHK.Online
 {
     /// <summary>
-    /// One online race (docs/protocol.md, "Multiplayer"): lives from the server's RaceSetup push until the player is
-    /// back in the lobby. It owns the realtime UDP seat (clock sync, own kart states out, other karts' states in), runs
-    /// the AI karts while this client is the AI host (their states out, like the own kart's) and makes them follow the
-    /// host's states otherwise, routes the race pushes, sends the race notifies and maps grid slots to karts. A child of
-    /// <see cref="GameRoot"/>, so it survives the scene change into the race and back. Everything here runs on the main
-    /// thread.
+    /// Connects one online race to the server, from its setup until the player is back in the lobby. One player's game, the
+    /// AI host, simulates the AI karts for everyone.
     /// </summary>
     [DefaultExecutionOrder(-90)]
     public sealed partial class OnlineRace : MonoBehaviour
@@ -25,90 +21,71 @@ namespace MHK.Online
         public RaceSetup Setup { get; private set; }
         public long RaceId => Setup.raceId;
         public int LocalSlot => Setup.yourSlot;
-        /// <summary>The local player is the only human of the race (with or without AI): someone may wait to race them.</summary>
+        /// <summary>Whether the local player is the only human in the race.</summary>
         public bool Solo => humans == 1;
-        /// <summary>The race counts towards the lobby's set (a solo race in a public lobby does not, and gives no points).</summary>
+        /// <summary>Whether the race counts towards the lobby's set. A solo race in a public lobby does not.</summary>
         public bool InSet => Setup.setRace > 0;
-        /// <summary>
-        /// Grid slot of the human that simulates the AI karts and reports their item events (<see cref="AiHost"/>), NoSlot
-        /// without AI.
-        /// </summary>
+        /// <summary>Slot of the player whose game simulates the AI karts, or NoSlot without AI.</summary>
         public int AiHostSlot { get; private set; }
         public uint Epoch { get; private set; }
         bool awaitingMotionRecovery;
-        /// <summary>This client simulates and reports for the AI karts after the handover snapshot is applied.</summary>
+        /// <summary>Whether this client simulates the AI karts. After a change of host this stays false until their last states arrive.</summary>
         public bool IsAiHost => AiHostSlot == LocalSlot && !LocalLeft && !awaitingMotionRecovery;
-        /// <summary>AI karts in the race.</summary>
         public int AiCount => aiSlots.Count;
         public bool Battle => Setup.Battle;
 
-        /// <summary>What this client sent as RaceLoaded (null before the track loaded).</summary>
+        /// <summary>The race content this client loaded, null before that. The server's plan replaces it.</summary>
         public RaceLoaded Loaded { get; private set; }
 
-        /// <summary>The server gave GO (<see cref="GoServerMs"/>).</summary>
+        /// <summary>Whether the server has set the time of the start signal.</summary>
         public bool HasGo => goServerMs != 0;
-        /// <summary>Server clock instant of GO (Unix ms), 0 before RaceGo.</summary>
+        /// <summary>Server time of the start signal in Unix milliseconds, 0 until it is known.</summary>
         public long GoServerMs => goServerMs;
-        /// <summary>Estimated server clock (Unix ms).</summary>
+        /// <summary>Estimated server time in Unix milliseconds. It is the local time until <see cref="ClockSynced"/>.</summary>
         public double ServerNowMs => udp != null ? udp.ServerNowMs : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        /// <summary>A Pong arrived, so <see cref="ServerNowMs"/> follows the server (before it, the local clock stands in).</summary>
         public bool ClockSynced => udp != null && udp.Synced;
-        /// <summary>
-        /// The countdown and GO may go by <see cref="ServerNowMs"/>. That is once the clock is synced, or when no Pong came
-        /// for <see cref="ClockWaitSeconds"/> after RaceGo (UDP blocked for now). The race ticks are corrected once it syncs.
-        /// </summary>
+        /// <summary>Whether the countdown can start. It waits for the clock sync, but only for <see cref="ClockWaitSeconds"/>.</summary>
         public bool ClockReady => ClockSynced || (HasGo && Time.realtimeSinceStartup - goReceivedAt > ClockWaitSeconds);
-        /// <summary>How long GO waits for the clock sync before it goes by the local clock.</summary>
+        /// <summary>How long the start waits for the clock sync before it uses the local clock.</summary>
         public const float ClockWaitSeconds = 2f;
-        /// <summary>Seconds until GO on the synced clock, +infinity before RaceGo.</summary>
+        /// <summary>Seconds until the start signal, infinite until its time is known.</summary>
         public double SecondsToGo => HasGo ? (goServerMs - ServerNowMs) / 1000.0 : double.PositiveInfinity;
 
-        /// <summary>
-        /// Server clock (Unix ms) at game time <paramref name="gameSeconds"/> (Time.timeAsDouble domain, physics steps
-        /// too). The race compares its ticks against it.
-        /// </summary>
+        /// <summary>Converts a time from <see cref="Time.timeAsDouble"/> to server time in Unix milliseconds.</summary>
         public double ServerMsAtGameTime(double gameSeconds) =>
             udp != null && gameClockKnown ? (gameSeconds - gameMinusUdpSeconds) * 1000.0 + udp.ClockOffsetMs : ServerNowMs;
 
-        /// <summary>Server clock instant (Unix ms) the first kart of a race finished, 0 before (and in battles, Last Man Standing).</summary>
+        /// <summary>Server time in Unix milliseconds when the first kart finished, 0 before that. Battles and Last Man Standing never set it.</summary>
         public long FirstFinishServerMs { get; private set; }
-        /// <summary>A kart finished the race (<see cref="FirstFinishServerMs"/>).</summary>
         public bool AnyFinished => FirstFinishServerMs != 0;
-        /// <summary>
-        /// Seconds until the race ends after the first finish (<see cref="RaceSetup.finishWait"/>), at least 0,
-        /// +infinity before anyone finished.
-        /// </summary>
+        /// <summary>Seconds until the race ends, infinite until the first kart finished.</summary>
         public double FinishWaitSecondsLeft =>
             AnyFinished ? Math.Max(0.0, Setup.finishWait - (ServerNowMs - FirstFinishServerMs) / 1000.0) : double.PositiveInfinity;
-        /// <summary>A Last Man Standing race (the server decides the knockouts).</summary>
+        /// <summary>Whether this is a Last Man Standing race, where the server decides who is knocked out.</summary>
         public bool LastManStanding => Setup.LastManStanding;
 
-        /// <summary>Race ticks: physics steps since GO, 0 before.</summary>
+        /// <summary>Physics steps since the start signal, 0 before it.</summary>
         public int Tick => RaceManager.Current != null ? RaceManager.Current.RaceTicks : 0;
 
-        /// <summary>The server took the local racer out of the race (kicked, desync); the outcome and message say why.</summary>
+        /// <summary>Whether the server removed the local player from the race.</summary>
         public bool LocalLeft { get; private set; }
         public int LocalLeftOutcome { get; private set; }
         public string LocalLeftMessage { get; private set; } = "";
 
-        /// <summary>The server's result of this race, null until it arrived.</summary>
+        /// <summary>The server's result of this race, null until it arrives.</summary>
         public RaceResults Results { get; private set; }
 
-        /// <summary>Solo race: who waits to race the player (<c>SoloRaceJoinWaiting</c>), null when nobody.</summary>
+        /// <summary>Name of someone who waits for this solo race to end, null if nobody does.</summary>
         public string JoinWaitingUser { get; private set; }
-        /// <summary>The player asked to end the solo race early (sent once).</summary>
+        /// <summary>Whether the player asked to end the solo race early.</summary>
         public bool EndRequested { get; private set; }
 
-        /// <summary>
-        /// Another kart's state arrived: another racer's, or an AI kart's from its host (slot, state; the state object is
-        /// reused after the handlers ran).
-        /// </summary>
+        /// <summary>Raised with the slot and new state of a kart that another client simulates. The state is reused afterwards, so don't keep it.</summary>
         public event Action<int, KartState> RemoteState;
-        /// <summary>A race push of this race arrived (after the race's own handling).</summary>
+        /// <summary>Raised for each message of this race, after the race has handled it.</summary>
         public event Action<IRacePush> Pushed;
-        /// <summary>GO: the race ticks count from now.</summary>
+        /// <summary>Raised at the start signal.</summary>
         public event Action Going;
-        /// <summary>The server's result arrived (<see cref="Results"/>).</summary>
         public event Action ResultsArrived;
 
         OnlineRaceUdp udp;
@@ -118,21 +95,20 @@ namespace MHK.Online
         readonly HashSet<int> leftSlots = new();
         readonly HashSet<int> aiSlots = new();
         readonly HashSet<Kart> aiKarts = new();
-        // AI slots whose finish this client sent (as AI host) and whose finish the server announced.
         readonly HashSet<int> aiFinishSent = new(), aiFinished = new();
         int humans;
         float previousMaxDeltaTime;
-        /// <summary>Physics time a frame may catch up online: the race ticks must keep pace with the server clock after hitches.</summary>
+        /// <summary>Longest frame in seconds that physics catches up with, so the race keeps pace with the server after a hitch.</summary>
         const float OnlineMaxDeltaTime = 0.25f;
         bool startRequested;
         bool ending;
         float goReceivedAt;
         bool endAtLineArmed;
 
-        /// <summary>The kart of grid slot <paramref name="slot"/>, null when none (left, not spawned).</summary>
+        /// <summary>Returns the kart in a slot, null if it left or has not spawned.</summary>
         public Kart KartOf(int slot) => kartsBySlot.TryGetValue(slot, out var k) && k != null ? k : null;
 
-        /// <summary>Grid slot of <paramref name="kart"/>, NoSlot for unknown karts.</summary>
+        /// <summary>Returns the slot of a kart, or NoSlot if it is not in this race.</summary>
         public int SlotOf(Kart kart)
         {
             if (kart == null) return RaceProtocol.NoSlot;
@@ -141,23 +117,20 @@ namespace MHK.Online
             return RaceProtocol.NoSlot;
         }
 
-        /// <summary>Server-measured RTT of a racer (ms; own: measured here), 0 while unknown (or below 1 ms on a LAN).</summary>
+        /// <summary>Returns a racer's round trip time to the server in milliseconds, 0 if unknown.</summary>
         public int RttMs(int slot)
         {
             if (slot == LocalSlot) return udp != null ? udp.RttMs : 0;
             return rttBySlot.TryGetValue(slot, out var ms) ? ms : 0;
         }
 
-        /// <summary>Whether <see cref="RttMs"/> of <paramref name="slot"/> is a measurement (a Pong or a World entry arrived).</summary>
+        /// <summary>Whether <see cref="RttMs"/> was measured. A measured time can also be 0.</summary>
         public bool RttKnown(int slot) => slot == LocalSlot ? udp != null && udp.Synced : rttBySlot.ContainsKey(slot);
 
-        /// <summary>
-        /// The racer of <paramref name="slot"/> has its race loaded as far as this client can tell: its kart states arrive
-        /// (a client sends them from its loaded grid), or for the local racer its RaceLoaded went out.
-        /// </summary>
+        /// <summary>Whether a racer has loaded the race. For other racers this is true once their kart states arrive.</summary>
         public bool IsLoaded(int slot) => slot == LocalSlot ? Loaded != null : rttBySlot.ContainsKey(slot) && !leftSlots.Contains(slot);
 
-        /// <summary>True if the notify was queued on this race's connection.</summary>
+        /// <summary>Sends a message to the server. Returns false if it could not be sent.</summary>
         public bool Notify(IRaceNotify m)
         {
             if (m == null || ending || Recovering && m.Type != RaceProtocol.PlanAck) return false;
@@ -180,8 +153,6 @@ namespace MHK.Online
             return false;
         }
 
-        // ---- Lifetime -------------------------------------------------------------------------------------------
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Listen()
         {
@@ -189,8 +160,6 @@ namespace MHK.Online
             OnlineService.PushReceived += OnServicePush;
         }
 
-        // RaceSetup anywhere (lobby screen, results of the previous race) starts the race; the other race pushes go to
-        // the race they name.
         static void OnServicePush(ushort type, WireReader body)
         {
             if (type != RaceProtocol.ProjectileGone && type is not (>= 540 and <= RaceRecovery.Snapshot) &&
@@ -249,15 +218,12 @@ namespace MHK.Online
         {
             var root = GameRoot.Instance;
             if (root == null) return;
-            // Only the race of the lobby the player is in: a setup arriving after leaving it (or while racing offline)
-            // must not pull the player into a race.
             var lobby = OnlineLobby.Current;
             if (lobby == null || lobby.summary.lobbyId != setup.lobbyId)
             {
                 Debug.Log($"[OnlineRace] Ignored the setup of race {setup.raceId}: not in lobby {setup.lobbyId}.");
                 return;
             }
-            // Neither an offline race the player runs (only the menu's background race may give way).
             var running = RaceManager.Current;
             if (running != null && !running.IsOnline && !running.IsAttract)
             {
@@ -276,7 +242,6 @@ namespace MHK.Online
                 if (s.ai) race.aiSlots.Add(s.slot);
                 else race.humans++;
             Current = race;
-            // Every client simulates its own kart: the race must go on while the window has no focus.
             BackgroundRun.Keep(race, true);
             race.previousMaxDeltaTime = Time.maximumDeltaTime;
             Time.maximumDeltaTime = Mathf.Max(Time.maximumDeltaTime, OnlineMaxDeltaTime);
@@ -307,8 +272,6 @@ namespace MHK.Online
             UpdateConnection();
         }
 
-        // States reach the stand-ins every physics step, not only once per frame: at low frame rates several steps run
-        // per frame and would otherwise all see the states of the previous frame.
         void FixedUpdate()
         {
             ServerStepTick = HasGo && ClockSynced
@@ -320,13 +283,11 @@ namespace MHK.Online
             SendAiStates();
         }
 
-        // Out of the lobby during the race (moderator kick, lobby closed): the race cannot go on here.
         void OnLobbyChanged()
         {
             if (!OnlineLobby.InLobby && !ending) Abandon("No longer in the lobby");
         }
 
-        // The control connection dropped or the lobby is gone: the server already removed this racer.
         void Abandon(string why)
         {
             Debug.LogWarning($"[OnlineRace] {why}; leaving the race.");
@@ -339,7 +300,7 @@ namespace MHK.Online
             if (Solo && Results == null) JoinWaitingUser = string.IsNullOrEmpty(username) ? "Someone" : username;
         }
 
-        /// <summary>Solo race: ends it early so the waiting player can race (the server sends the result, a DNF).</summary>
+        /// <summary>Ends a solo race so the waiting player can join. The local player then counts as not finished.</summary>
         public async void EndSoloRaceEarly()
         {
             if (!Solo || EndRequested || Results != null) return;
@@ -352,7 +313,7 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>Ends this online race here (UDP closed, focus handling restored). Scenes are the caller's business.</summary>
+        /// <summary>Closes the online race. The caller has to change the scene.</summary>
         public void End()
         {
             if (ending) return;
@@ -380,9 +341,6 @@ namespace MHK.Online
             if (Current == this) Current = null;
         }
 
-        // ---- Session --------------------------------------------------------------------------------------------
-
-        /// <summary>The race as a <see cref="GameSession"/>: the grid in order (AI karts first, then the humans).</summary>
         static GameSession BuildSession(RaceSetup s)
         {
             var session = new GameSession
@@ -421,8 +379,6 @@ namespace MHK.Online
             return session;
         }
 
-        // The player always sees its own cosmetics, also when the server does not pass them on. With the player's
-        // aiCosmetics setting the computer drivers wear random ones, the same for the whole race.
         static List<Cosmetics.CosmeticChoice> CosmeticsOf(RaceSlot slot, bool local, ulong seed, GameRoot root)
         {
             if (local) return Cosmetics.CosmeticWardrobe.WornChoices(root.Settings, root.Content);
@@ -430,7 +386,7 @@ namespace MHK.Online
             return Cosmetics.CosmeticWardrobe.RandomOutfit(root.Content, new System.Random(unchecked((int)seed * 31 + slot.slot)));
         }
 
-        /// <summary>The name an AI driver shows: its character's, the id when the character is not installed.</summary>
+        /// <summary>Returns the name of an AI driver, or the character's id if it is not installed.</summary>
         public static string CharacterName(string characterId)
         {
             var root = GameRoot.Instance;
@@ -438,9 +394,7 @@ namespace MHK.Online
             return c != null ? c.DisplayName : characterId ?? "";
         }
 
-        // ---- Race hooks (RaceManager) ---------------------------------------------------------------------------
-
-        /// <summary>Records the kart of grid slot <paramref name="slot"/> (called by the race as it spawns them).</summary>
+        /// <summary>Assigns a kart to its slot. The race calls this when it spawns the kart.</summary>
         public void Register(int slot, Kart kart)
         {
             if (slot < 0 || kart == null) return;
@@ -454,13 +408,11 @@ namespace MHK.Online
             else if (kart.TryGetComponent<RemoteKart>(out var remote)) RegisterRemote(slot, remote);
         }
 
-        /// <summary>Grid slot <paramref name="slot"/> is an AI kart (the AI host simulates it, everyone else follows its states).</summary>
         public bool IsAi(int slot) => aiSlots.Contains(slot);
 
-        /// <summary><paramref name="kart"/> is one of the race's AI karts.</summary>
         public bool IsAiKart(Kart kart) => kart != null && aiKarts.Contains(kart);
 
-        /// <summary>The track and karts are ready: sends RaceLoaded with this client's view of the race content.</summary>
+        /// <summary>Tells the server that the track and karts are ready, or why this client can't race.</summary>
         public void SendLoaded(RaceLoaded loaded)
         {
             if (LocalLeft || ending) return;
@@ -485,10 +437,7 @@ namespace MHK.Online
                       $"{loaded.pool.Count} pool entries, {loaded.effects.Count} effects.");
         }
 
-        /// <summary>
-        /// Sorted ids of the status effects that are content of a lobby with <paramref name="packs"/> (null: all loaded):
-        /// the effect index table every racer must agree on.
-        /// </summary>
+        /// <summary>Lists the status effect ids of a lobby's packs, or of all packs if null. Every client needs the same order.</summary>
         public static List<string> EffectTable(ContentRegistry registry, IReadOnlyList<string> packs)
         {
             var ids = new List<string>();
@@ -499,14 +448,10 @@ namespace MHK.Online
             return ids;
         }
 
-        /// <summary>GO was given at this physics step (the race calls it from FixedUpdate).</summary>
+        /// <summary>Called by the race in the physics step of the start signal.</summary>
         public void OnGo() => Going?.Invoke();
 
-        /// <summary>
-        /// A kart crossed the line here. The local racer's finish goes to the server, and so does an AI kart's while this
-        /// client is the AI host (once, the server's PlayerFinished finishes it everywhere else). With fewer laps than the
-        /// race after someone finished (end at the line) the lap times so far go. Races only (no knockout finishes).
-        /// </summary>
+        /// <summary>Reports a finish to the server if this client simulates the kart. Ignores battles and Last Man Standing.</summary>
         public void OnKartFinished(Kart kart, RacerProgress p)
         {
             if (kart == null || Battle || LastManStanding || kart.Eliminated) return;
@@ -528,7 +473,6 @@ namespace MHK.Online
             if (!Notify(m) && kart == localKart) pendingFinish = m;
         }
 
-        /// <summary>Engine classes of this game (<see cref="GameConfig.difficulties"/>), at least 1.</summary>
         static int EngineClassCount
         {
             get
@@ -538,8 +482,6 @@ namespace MHK.Online
             }
         }
 
-        // A kart finished at race time finishSeconds. The first finish starts the finish wait, and with end at the line
-        // every kart finishes at its next crossing from now on.
         void NoteFinish(float finishSeconds)
         {
             if (Battle || LastManStanding || !HasGo) return;
@@ -551,15 +493,13 @@ namespace MHK.Online
                 if (kart != null) kart.Progress.FinishAtNextLine();
         }
 
-        /// <summary>The server's result (lobby push 523) for this race.</summary>
+        /// <summary>Stores the server's result. Ignores results of other races.</summary>
         public void TakeResults(RaceResults results)
         {
             if (results == null || results.raceId != RaceId || Results != null) return;
             Results = results;
             ResultsArrived?.Invoke();
         }
-
-        // ---- Pushes ---------------------------------------------------------------------------------------------
 
         void Handle(IRacePush push)
         {
@@ -595,8 +535,6 @@ namespace MHK.Online
             Pushed?.Invoke(push);
         }
 
-        // The server's finish of another racer replaces whatever this client saw (its stand-in never finishes by itself,
-        // a knockout may have finished it already).
         void FinishRemote(PlayerFinished f)
         {
             NoteFinish(f.finishMs / 1000f);
@@ -608,8 +546,6 @@ namespace MHK.Online
             kart.Progress.ServerFinish(f.finishMs / 1000f, FinishedLaps(f));
         }
 
-        // The server took an AI kart's finish (from the AI host). Its time is the finish here too, also when this client
-        // saw the kart cross the line itself, so every client ranks it alike.
         void FinishAi(PlayerFinished f)
         {
             aiFinished.Add(f.slot);
@@ -625,11 +561,8 @@ namespace MHK.Online
             kart.Progress.ServerFinish(f.finishMs / 1000f, FinishedLaps(f));
         }
 
-        // Laps of a finish by its lap times (an empty list counts as the whole race).
         static int FinishedLaps(PlayerFinished f) => f.lapMs.Count > 0 ? f.lapMs.Count : int.MaxValue;
 
-        // During loading there is no recovery message. Once GO is scheduled, ownership and recovery
-        // travel in separate reliable messages and may arrive on different frames.
         internal void ChangeAiHost(int slot, uint epoch)
         {
             if (epoch <= Epoch) return;
@@ -686,7 +619,6 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>The racer of <paramref name="slot"/> left the race (its kart is not spawned when it left before).</summary>
         public bool HasLeft(int slot) => leftSlots.Contains(slot);
     }
 }

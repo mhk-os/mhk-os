@@ -9,28 +9,19 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// Pack manifests of the loaded content (docs/protocol.md, content agreement): per registered pack (the built-in
-    /// <c>game</c> pack and every pack a mod includes) the effective definitions it owns after load-order overrides,
-    /// as (kind, id, content version) items. Also answers which definitions are content of a lobby and which lobby ids
-    /// another mod overrides here.
-    /// </summary>
+    /// <summary>Lists the gameplay content of each loaded pack for the server, and tells which content a lobby can use.</summary>
     public static partial class ContentManifests
     {
-        /// <summary>Pack id of the game's own definitions: its items are content of every lobby.</summary>
+        /// <summary>Id of the game's own pack, whose content every lobby can use.</summary>
         public const string GamePackId = "game";
 
-        // Built for one registry version: content reloads change it.
         [AutoStaticsCleanup] static ContentRegistry builtFor;
         [AutoStaticsCleanup] static int builtVersion = -1;
         [AutoStaticsCleanup] static List<PackManifest> built = new();
         [AutoStaticsCleanup] static string problem;
         public static string Problem => problem;
 
-        /// <summary>
-        /// Effective declarations per registry version. The server sees invalid registrations in <see cref="Problem"/>
-        /// rather than silently accepting a partial gameplay declaration.
-        /// </summary>
+        /// <summary>Builds the manifests and keeps them until the content changes. <see cref="Problem"/> holds the first error, null if there is none.</summary>
         public static IReadOnlyList<PackManifest> Build(ContentRegistry registry)
         {
             if (registry == builtFor && registry.Version == builtVersion) return built;
@@ -123,7 +114,6 @@ namespace MHK.Online
                     }
             }
 
-            // Prioritise gameplay packs over empty containers and purely cosmetic mods at the wire limit.
             list.Sort((a, b) =>
             {
                 if (a.packId == GamePackId || b.packId == GamePackId) return (b.packId == GamePackId).CompareTo(a.packId == GamePackId);
@@ -164,8 +154,7 @@ namespace MHK.Online
             return false;
         }
 
-        // The first digest lets the server check the item declaration. A separate suffix distinguishes
-        // gameplay snapshots in bot exports, even when a developer reuses a release or changes mod order.
+        /// <summary>The server checks the first digest against the items. The second one tells apart builds with the same items.</summary>
         static string CacheKey(PackManifest manifest, WireWriter writer, SHA256 sha)
         {
             writer.Clear();
@@ -182,10 +171,7 @@ namespace MHK.Online
             return key.ToString();
         }
 
-        /// <summary>
-        /// The manifest kind of <paramref name="d"/>, null for definitions that are not gameplay content (reactions of other
-        /// kinds, ...). An arena that offers a circuit course in <paramref name="registry"/> is a raceable arena.
-        /// </summary>
+        /// <summary>Returns null for definitions that are not gameplay content.</summary>
         public static ContentKind? KindOf(ContentRegistry registry, ContentDefinition d) => d switch
         {
             TrackDefinition t => !t.HostsBattles ? ContentKind.RaceTrack
@@ -201,7 +187,7 @@ namespace MHK.Online
             _ => null,
         };
 
-        /// <summary>The content version of tracks, arenas, overlays and karts, 0 for other kinds.</summary>
+        /// <summary>Returns the content version, 0 for kinds that have none.</summary>
         public static int VersionOf(ContentDefinition d) => d switch
         {
             TrackDefinition t => t.contentVersion,
@@ -210,7 +196,7 @@ namespace MHK.Online
             _ => 0,
         };
 
-        /// <summary>A content id the server accepts: 1-96 characters of A-Z a-z 0-9 _ . - (lowercasing stays ASCII).</summary>
+        /// <summary>Whether the server accepts this content id. It allows ASCII letters, digits, dots, hyphens and underscores.</summary>
         public static bool IsContentId(string id)
         {
             if (string.IsNullOrEmpty(id) || id.Length > LobbyLimits.ContentId) return false;
@@ -219,10 +205,10 @@ namespace MHK.Online
             return true;
         }
 
-        /// <summary>A pack id the server accepts: a content id without dots of at most 64 characters.</summary>
+        /// <summary>Whether the server accepts this pack id. It can't contain a dot.</summary>
         public static bool IsPackId(string id) => IsContentId(id) && id.Length <= LobbyLimits.PackId && id.IndexOf('.') < 0;
 
-        /// <summary>The pack an item id names: the text before its first dot ("" when there is none).</summary>
+        /// <summary>Returns the pack id in front of the first dot of a content id, empty if there is none.</summary>
         public static string PackOf(string id)
         {
             var dot = id?.IndexOf('.') ?? -1;
@@ -230,8 +216,8 @@ namespace MHK.Online
         }
 
         /// <summary>
-        /// Whether <paramref name="d"/> is content of a lobby with <paramref name="lobbyPacks"/>: its id names a lobby pack
-        /// (or the game's own pack) and it is the winning definition. The lobby checks that everyone uses that provider.
+        /// Whether a lobby with these packs can use the definition. Its id has to belong to one of them or to the game. A
+        /// definition that another mod replaces does not count.
         /// </summary>
         public static bool IsLobbyContent(ContentRegistry registry, ContentDefinition d, IReadOnlyList<string> lobbyPacks)
         {
@@ -241,7 +227,7 @@ namespace MHK.Online
             return string.Equals(pack, GamePackId, StringComparison.OrdinalIgnoreCase) || Contains(lobbyPacks, pack);
         }
 
-        /// <summary>Lobby content of type <typeparamref name="T"/> in menu order (hidden definitions left out).</summary>
+        /// <summary>Lists the content a lobby can use in menu order, without hidden definitions.</summary>
         public static List<T> LobbyContent<T>(ContentRegistry registry, IReadOnlyList<string> lobbyPacks) where T : ContentDefinition
         {
             var list = new List<T>();
@@ -250,10 +236,7 @@ namespace MHK.Online
             return list;
         }
 
-        /// <summary>
-        /// Id of the pack whose definition of <paramref name="id"/> is the effective one here when that is not the pack the
-        /// id names (a mod replaces it through the load order), else null. The server derives the same from the manifests.
-        /// </summary>
+        /// <summary>Returns the id of the pack that replaces this content, null if none does.</summary>
         public static string OverriddenBy(ContentRegistry registry, string id)
         {
             var effective = string.IsNullOrEmpty(id) ? null : registry.Get<ContentDefinition>(id);

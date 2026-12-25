@@ -3,15 +3,11 @@ using UnityEngine.InputSystem;
 
 namespace MHK.Input
 {
-    /// <summary>
-    /// The project-wide actions asset (MHKControls): its UI map drives UI Toolkit navigation everywhere, the gameplay
-    /// maps only run on per-player copies (<see cref="PlayerKartDriver"/>), so they stay off in the shared asset.
-    /// </summary>
+    /// <summary>Settings of the shared input actions. The gameplay maps stay off here because every player uses a copy.</summary>
     public static class ProjectActions
     {
         public const string UiMap = "UI";
         public const string KartMap = "Kart";
-        // macOS setting of the app's defaults domain, where PlayerPrefs live too.
         const string PressAndHoldKey = "ApplePressAndHoldEnabled";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -23,8 +19,7 @@ namespace MHK.Input
                 if (map.name != UiMap) map.Disable();
         }
 
-        // macOS opens its accent menu when a letter key is held down (C to look back) and then takes the arrow keys for
-        // that menu, so the kart stops answering the steering and throttle keys. The game turns the menu off for itself.
+        /// <summary>Holding a letter key on macOS opens the accent menu, which would take over the driving keys.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void DisableAccentMenu()
         {
@@ -35,10 +30,7 @@ namespace MHK.Input
 #endif
         }
 
-        /// <summary>
-        /// Turns the text input composition (IME) of every keyboard off for racing, so held letter keys stay game keys
-        /// and no input method window takes the keys pressed with them.
-        /// </summary>
+        /// <summary>Keeps input methods from catching held letter keys during a race.</summary>
         public static void DisableTextComposition()
         {
             foreach (var device in InputSystem.devices)

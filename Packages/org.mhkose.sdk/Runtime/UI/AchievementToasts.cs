@@ -6,13 +6,7 @@ using AchievementList = MHK.Achievements.Achievements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// "Achievement unlocked" toasts (icon, head line, title) at the top centre of the screen. Unlocks queue and show one
-    /// at a time for a few seconds. The screen has its own panel (Prefabs/UI/AchievementToasts, a child of the
-    /// <see cref="Core.GameRoot"/>) whose sorting order is the highest there is, so a toast draws above every other
-    /// screen. That covers menus, the race HUD and results, the pause menu and the loading screen. In a race without
-    /// results or a menu on top the toast sits lower, clear of the race notices.
-    /// </summary>
+    /// <summary>Shows unlocked achievements one at a time at the top of the screen, above every other screen.</summary>
     public class AchievementToasts : UiScreen
     {
         const float ShowSeconds = 4.5f, FadeSeconds = 0.4f, PlaceSeconds = 0.5f;
@@ -24,7 +18,6 @@ namespace MHK.UI
 
         readonly Queue<AchievementView> queue = new();
         VisualElement anchor, toast;
-        // The achievement the toast shows until `until`, null when none shows.
         AchievementView shown;
         float until, nextPlace;
 
@@ -51,7 +44,6 @@ namespace MHK.UI
 
         protected override void Bind()
         {
-            // Clicks go through to the screens below.
             Root.NoPick();
             anchor = Q<VisualElement>("anchor");
             anchor.Clear();
@@ -59,7 +51,6 @@ namespace MHK.UI
             if (shown != null) toast = Build(shown);
         }
 
-        // A reload drops the tree with the running toast, the next bind builds it again.
         protected override void Unbind() => anchor = toast = null;
 
         void Update()
@@ -83,7 +74,6 @@ namespace MHK.UI
             toast.style.opacity = Mathf.Clamp01(left / FadeSeconds);
         }
 
-        // The race HUD is the topmost open screen (no menu, results or pause menu above it).
         static bool RaceHudOnTop()
         {
             var hud = false;
@@ -104,7 +94,6 @@ namespace MHK.UI
             until = now + ShowSeconds;
         }
 
-        // The toast of `view` in the anchor.
         VisualElement Build(AchievementView view)
         {
             var t = new VisualElement();

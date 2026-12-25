@@ -4,21 +4,21 @@ using UnityEngine;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// Lenient value readers for the export contract's JSON files (wrong token types give the fallback). Coordinates
-    /// convert from glTF space like the models: x is negated, rotations become (x, -y, -z, w).
+    /// Reads values from the JSON files of an export. Wrong types give the fallback, and positions and rotations are
+    /// converted from glTF to Unity axes.
     /// </summary>
     public static class ExportJson
     {
         public static Vector3 Pos(JToken a, float scale = 1f) =>
             a is JArray { Count: >= 3 } ? new Vector3(-(float)a[0] * scale, (float)a[1] * scale, (float)a[2] * scale) : Vector3.zero;
 
-        /// <summary>A direction (no scale), forward when missing.</summary>
+        /// <summary>Forward when the value is missing.</summary>
         public static Vector3 Dir(JToken a) => a is JArray { Count: >= 3 } ? new Vector3(-(float)a[0], (float)a[1], (float)a[2]) : Vector3.forward;
 
         public static Quaternion Rot(JToken q) =>
             q is JArray { Count: >= 4 } ? new Quaternion((float)q[0], -(float)q[1], -(float)q[2], (float)q[3]).normalized : Quaternion.identity;
 
-        /// <summary>A 3-vector, a uniform number, else one.</summary>
+        /// <summary>Accepts three numbers or one for all axes. One when the value is missing.</summary>
         public static Vector3 Scale(JToken a) =>
             a is JArray { Count: >= 3 } ? new Vector3((float)a[0], (float)a[1], (float)a[2]) : a != null && a.Type is JTokenType.Float or JTokenType.Integer ? Vector3.one * (float)a : Vector3.one;
 
@@ -40,16 +40,15 @@ namespace MHK.Editor.Modding.Import
         public static bool B(JToken t, bool fallback = false) =>
             t == null || t.Type == JTokenType.Null ? fallback : t.Type == JTokenType.Boolean ? (bool)t : F(t) != 0f;
 
-        /// <summary>The array, or a new empty one when <paramref name="t"/> is missing or not an array.</summary>
+        /// <summary>Never null.</summary>
         public static JArray Items(JToken t) => t as JArray ?? new JArray();
 
-        /// <summary>Id without its pack namespace ("tincan.desert" gives "desert").</summary>
+        /// <summary>The id without its pack prefix.</summary>
         public static string ShortName(string id) => id.Contains('.') ? id[(id.IndexOf('.') + 1)..] : id;
 
-        /// <summary>File-name-safe short name of <paramref name="id"/>.</summary>
         public static string SafeShortName(string id) => AssetPaths.SafeFileName(ShortName(id));
 
-        /// <summary>Display name: "displayName", else "name" up to " (" (original names, no translations in parentheses).</summary>
+        /// <summary>The display name without a translation in brackets.</summary>
         public static string DisplayName(JObject json, string fallback)
         {
             var name = Str(json["displayName"]) ?? Str(json["name"]) ?? fallback;

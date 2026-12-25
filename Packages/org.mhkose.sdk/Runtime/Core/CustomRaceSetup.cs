@@ -4,29 +4,21 @@ using MHK.Modding;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// Settings of one race of a custom championship: the track options the player fixed (every other modifier with a
-    /// choice is rolled at random when the championship starts) and the laps. Field names are JSON keys
-    /// (<see cref="UserSettings.customChampionshipSetups"/>): never rename them.
-    /// </summary>
+    /// <summary>Track options and laps of one race in a custom championship. Field names are JSON keys, so never rename them.</summary>
     [Serializable]
     public class CustomRaceSetup
     {
-        /// <summary>Most laps a race can be set to (single races and custom championship races).</summary>
+        /// <summary>Most laps any race can have.</summary>
         public const int MaxLaps = 100;
 
-        /// <summary>
-        /// Ids of the options the player fixed (<see cref="TrackOptionDefinition"/>), at most one per modifier. A modifier
-        /// with none of its options here is random; ids the track does not offer are ignored.
-        /// </summary>
+        /// <summary>Ids of the options the player fixed. Every other modifier gets a random option.</summary>
         public List<string> options = new();
-        /// <summary>Laps of the race, 1 to <see cref="MaxLaps"/>; 0 races the track's default laps.</summary>
+        /// <summary>0 for the track's default laps.</summary>
         public int laps;
 
-        /// <summary>A copy that shares nothing with this one.</summary>
         public CustomRaceSetup Clone() => new() { options = new List<string>(options), laps = laps };
 
-        /// <summary>Index of the option of <paramref name="modifier"/> this setup fixes, -1 when it is left to chance.</summary>
+        /// <summary>Index of the fixed option, or -1 when it is random.</summary>
         public int PickOf(TrackModifierChoice modifier)
         {
             foreach (var id in options)
@@ -37,17 +29,14 @@ namespace MHK.Core
             return -1;
         }
 
-        /// <summary>Fixes option <paramref name="index"/> of <paramref name="modifier"/>, or leaves the modifier to chance for -1.</summary>
+        /// <summary>An index of -1 makes the modifier random.</summary>
         public void SetPick(TrackModifierChoice modifier, int index)
         {
             options.RemoveAll(id => modifier.IndexOf(id) >= 0);
             if (index >= 0 && index < modifier.Options.Count) options.Add(modifier.Options[index].Id);
         }
 
-        /// <summary>
-        /// The variant raced on <paramref name="track"/>: the fixed options, a random option of every other modifier with a
-        /// choice (<see cref="TrackVariantSet.Random"/> with <paramref name="rng"/>). Null when the track has no variant set.
-        /// </summary>
+        /// <summary>Picks random options for everything the player didn't fix. Null when the track has no variants.</summary>
         public TrackVariant Roll(TrackDefinition track, System.Random rng)
         {
             var set = TrackVariants.Of(track);

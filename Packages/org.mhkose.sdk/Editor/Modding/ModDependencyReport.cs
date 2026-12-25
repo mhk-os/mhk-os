@@ -9,16 +9,14 @@ using UnityEngine;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// Lists the assets a mod pack pulls in from outside its own folder (copied into the bundle, definitions among them
-    /// are resolved to the game's own by id when the mod loads) and warns about base content assets that are not
-    /// definitions, which mod projects do not have.
+    /// Logs which assets a mod takes from outside its own folder. It warns about base content that mod projects do not
+    /// have.
     /// </summary>
     static class ModDependencyReport
     {
         const int MaxReportedFolders = 25;
         const float BytesPerKB = 1024f;
 
-        /// <summary>Logs the foreign dependencies of <paramref name="pack"/> grouped by folder with their size on disk.</summary>
         public static void Log(ContentPack pack)
         {
             var packPath = AssetDatabase.GetAssetPath(pack);
@@ -40,7 +38,6 @@ namespace MHK.Editor.Modding
             WarnCoreAssets(pack, roots, folder);
         }
 
-        // Walks the references without entering foreign definitions: what those pull in is not the mod's own reference.
         static void WarnCoreAssets(ContentPack pack, string[] roots, string folder)
         {
             var shipped = ContentPackAssets.ShippedFolder + "/";

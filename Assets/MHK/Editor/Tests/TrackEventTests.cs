@@ -54,7 +54,6 @@ namespace MHK.Tests
                 Step(100 + i);
                 Assert.IsFalse(storm.activeSelf);
                 race.Karts[i].Progress.LapTimes.Add(82f);
-                // A fast driver finishes before the others even reach the gate.
                 if (i == 0) race.Karts[i].Progress.LapTimes.Add(77f);
             }
             Step(120);

@@ -5,17 +5,17 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Root of a held-item prefab whose use prefab fires a <see cref="StraightProjectile"/> (MHK Extra fireworks rocket):
-    /// floats the item above the driver's head and points it where the next shot would fly
-    /// (<see cref="StraightProjectile.AimDirection"/>). The shot starts at this root.
+    /// Floats the held item above the driver's head and points it where the next shot will fly. Put it on the root of the
+    /// held prefab of an item that fires a <see cref="StraightProjectile"/>.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Held Projectile Aim")]
     public class HeldProjectileAim : MonoBehaviour
     {
-        [Tooltip("Height of the item's centre above the top of the driver (m, in the kart's visual space).")]
+        [Tooltip("Height in metres of the item above the driver's head.")]
         [SerializeField] float headClearance = 0.6f;
-        [Tooltip("Height of the item's centre above the kart's visual origin when the kart has no driver (m).")]
+        [Tooltip("Height in metres of the item above the kart when the kart has no driver.")]
         [SerializeField] float fallbackHeight = 1.8f;
-        [Tooltip("How quickly the height follows the driver's animated top (1/s, 0 = instantly).")]
+        [Tooltip("How quickly the item follows the movement of the driver's head. Higher is quicker, and 0 follows it exactly.")]
         [SerializeField] float heightSharpness = 12f;
 
         Kart kart;
@@ -44,8 +44,7 @@ namespace MHK.Powerups
             transform.localPosition = localPosition;
 
             var aim = shot != null ? shot.aim : ProjectileAim.KartForward;
-            var smoothing = shot != null ? shot.trackTangentSmoothing : 0f;
-            var dir = StraightProjectile.AimDirection(kart, aim, smoothing, kart.CurrentInput.lookBack);
+            var dir = StraightProjectile.AimDirection(kart, aim, kart.CurrentInput.lookBack);
             transform.rotation = StraightProjectile.AimRotation(kart, aim, dir);
         }
     }

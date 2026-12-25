@@ -13,19 +13,17 @@ using System.Threading.Tasks;
 namespace MHK.Online
 {
     /// <summary>
-    /// One control connection to the game server (docs/protocol.md, frames): TCP, TLS when the endpoint says so. A reader
-    /// thread takes frames in, a writer thread sends the queued ones in order and pings every
-    /// <see cref="Protocol.PingInterval"/> of silence. Responses complete their request's task; pushes and the close are
-    /// queued for the main thread (<see cref="TryDequeue"/>). Never touches the Unity API.
+    /// A connection to the game server over TCP or TLS. It runs on its own threads, so it can't use Unity objects, and the
+    /// main thread collects pushes with <see cref="TryDequeue"/>.
     /// </summary>
     public sealed class OnlineConnection : IDisposable
     {
-        /// <summary>Answer to a request: <see cref="status"/>, then the payload (<see cref="body"/>, Ok) or <see cref="message"/>.</summary>
+        /// <summary>The server's answer to a request.</summary>
         public readonly struct Response
         {
             public readonly Status status;
             public readonly string message;
-            /// <summary>Payload of an Ok response (empty reader otherwise).</summary>
+            /// <summary>The payload, which is empty unless the status is Ok.</summary>
             public readonly WireReader body;
 
             public Response(Status status, string message, WireReader body)
@@ -38,12 +36,12 @@ namespace MHK.Online
             public bool Ok => status == Status.Ok;
         }
 
-        /// <summary>Something for the main thread: a push (<see cref="type"/>, <see cref="body"/>) or the end of the connection.</summary>
+        /// <summary>A push from the server or the end of the connection.</summary>
         public readonly struct Incoming
         {
             public readonly ushort type;
             public readonly WireReader body;
-            /// <summary>The connection ended; <see cref="reason"/> says why (for the player). Always the last item.</summary>
+            /// <summary>Whether the connection ended. The reason is then a message for the player, and no more items follow.</summary>
             public readonly bool closed;
             public readonly string reason;
 
@@ -83,19 +81,13 @@ namespace MHK.Online
 
         string EndReason => Volatile.Read(ref endReason);
 
-        /// <summary>The endpoint text this connection was made to.</summary>
         public string Endpoint { get; }
 
-        /// <summary>Whether the connection is encrypted.</summary>
         public bool Tls { get; }
 
-        /// <summary>False once the connection ended (lost, closed by the server, or disposed).</summary>
         public bool IsOpen => Volatile.Read(ref ended) == 0;
 
-        /// <summary>
-        /// Raises the frame limit (both directions) from <see cref="Protocol.MaxFrameBeforeLogin"/> to
-        /// <see cref="Protocol.MaxFrame"/> once an account is logged in, and back after logout.
-        /// </summary>
+        /// <summary>Sets the frame size limit, which is higher while an account is logged in.</summary>
         public bool LoggedIn
         {
             set => maxFrame = value ? Protocol.MaxFrame : Protocol.MaxFrameBeforeLogin;
@@ -114,10 +106,7 @@ namespace MHK.Online
             writer.Start();
         }
 
-        /// <summary>
-        /// Resolves <paramref name="endpoint"/>, connects (trying its addresses in order) and completes the TLS handshake
-        /// within <paramref name="timeout"/>. Throws <see cref="OnlineException"/> with a message for the player.
-        /// </summary>
+        /// <summary>Connects to the first address of the endpoint that works. Throws an <see cref="OnlineException"/> if none does in time.</summary>
         public static async Task<OnlineConnection> ConnectAsync(OnlineEndpoint endpoint, TimeSpan timeout, CancellationToken ct)
         {
             var target = await endpoint.ResolveAsync().ConfigureAwait(false);
@@ -185,9 +174,8 @@ namespace MHK.Online
         }
 
         /// <summary>
-        /// Sends a request of <paramref name="type"/> whose body <paramref name="body"/> writes (null: empty) and waits for
-        /// its response, at most <paramref name="timeout"/>. A lost connection or no answer in time throws
-        /// <see cref="OnlineException"/>. Any thread; completions continue on the caller's context.
+        /// Sends a request from any thread and waits for the response. The body can be null. Throws an
+        /// <see cref="OnlineException"/> if no answer comes in time.
         /// </summary>
         public Task<Response> RequestAsync(ushort type, Action<WireWriter> body, TimeSpan timeout)
         {
@@ -212,19 +200,17 @@ namespace MHK.Online
             return p.task.Task;
         }
 
-        /// <summary>Sends a notify (never answered). False when the connection already ended.</summary>
+        /// <summary>Sends a message that gets no answer. Returns false if the connection has ended.</summary>
         public bool Notify(ushort type, Action<WireWriter> body) => Enqueue(BuildFrame(FrameKind.Notify, type, 0, body));
 
-        /// <summary>Next push or the close notice, for the main thread to handle.</summary>
         public bool TryDequeue(out Incoming item) => incoming.TryDequeue(out item);
 
-        /// <summary>Closes the connection now (no close notice is queued). Pending requests fail.</summary>
+        /// <summary>Closes the connection and fails the open requests. <see cref="TryDequeue"/> does not report this end.</summary>
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
             End("Disconnected.");
-            // Both threads leave right away once the socket is closed and the queue completed.
             if (Thread.CurrentThread != reader) reader.Join(1000);
             if (Thread.CurrentThread != writer) writer.Join(1000);
             outgoing.Dispose();
@@ -262,13 +248,10 @@ namespace MHK.Online
             }
             catch (InvalidOperationException)
             {
-                // Completed by End, or disposed (ObjectDisposedException derives from it).
                 return false;
             }
         }
 
-        // First caller wins: closes the transport, stops the writer, fails what is pending and (unless disposed by the
-        // owner) tells the main thread why.
         void End(string reason)
         {
             if (Interlocked.Exchange(ref ended, 1) != 0) return;
@@ -279,7 +262,6 @@ namespace MHK.Online
             }
             catch (Exception)
             {
-                // Closing a broken TLS stream may throw; the socket below is what matters.
             }
             socket.Dispose();
             outgoing.CompleteAdding();
@@ -352,7 +334,6 @@ namespace MHK.Online
             switch (kind)
             {
                 case FrameKind.Response:
-                    // A late answer to a request that timed out finds nothing here and is dropped.
                     if (pending.TryRemove(id, out var p)) Complete(p, body);
                     return true;
                 case FrameKind.Push:
@@ -409,12 +390,11 @@ namespace MHK.Online
             }
         }
 
-        // Mono's SslStream reports a lost or closed connection as an AggregateException around the actual error.
+        /// <summary>Mono's SslStream wraps the error of a lost connection in an AggregateException.</summary>
         static bool IsConnectionError(Exception e) => e is AggregateException a
             ? a.Flatten().InnerExceptions.All(IsConnectionError)
             : e is IOException || e is SocketException || e is ObjectDisposedException;
 
-        // Keeps the connection alive; the answer only refreshes the receive time (no one waits for it).
         void SendPing()
         {
             var id = NextId();

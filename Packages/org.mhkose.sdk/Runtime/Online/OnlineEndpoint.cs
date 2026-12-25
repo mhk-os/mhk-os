@@ -8,28 +8,26 @@ using MHK.Core;
 namespace MHK.Online
 {
     /// <summary>
-    /// Address of the game server: <c>tls://host:port</c>, <c>tcp://host:port</c> (plaintext, local network only) or a
-    /// bare <c>host[:port]</c> (plaintext when the host qualifies, else TLS). The port defaults to
-    /// <see cref="Protocol.DefaultPort"/>. Passwords never cross the internet unencrypted: plaintext is refused unless
-    /// the host is localhost, a loopback, private or link-local address (names are resolved to check).
+    /// Address of the game server, such as <c>tls://host:port</c>. Unencrypted <c>tcp://</c> only works on the local
+    /// network, and an address without a scheme uses TLS for every other host.
     /// </summary>
     public sealed class OnlineEndpoint : IEquatable<OnlineEndpoint>
     {
         public enum Scheme { Tls, Tcp, Auto }
 
-        /// <summary>Release builds.</summary>
+        /// <summary>Server for release builds.</summary>
         public const string ReleaseServer = "tls://mhk-os.svit.ac:7350";
-        /// <summary>Editor and unstamped builds (<see cref="BuildInfo.Number"/> 0).</summary>
+        /// <summary>Server for the editor and for builds without a build number.</summary>
         public const string DevServer = "tcp://localhost:7350";
-        /// <summary>Command-line option naming the server; wins over <see cref="UserSettings.onlineServer"/>.</summary>
+        /// <summary>Command line option that sets the server and overrides the player's setting.</summary>
         public const string CommandLineOption = "-server";
 
         public Scheme Kind { get; }
-        /// <summary>Host name or IP literal (IPv6 without brackets).</summary>
+        /// <summary>Host name or IP address. An IPv6 address has no brackets.</summary>
         public string Host { get; }
         public int Port { get; }
 
-        /// <summary>Canonical text (<c>tls://host:port</c>, <c>tcp://host:port</c> or <c>host:port</c>); stored sessions are keyed by it.</summary>
+        /// <summary>The address in its standard form. Stored sessions use it as their key.</summary>
         public string Text { get; }
 
         OnlineEndpoint(Scheme kind, string host, int port)
@@ -46,13 +44,9 @@ namespace MHK.Online
         public override bool Equals(object obj) => Equals(obj as OnlineEndpoint);
         public override int GetHashCode() => Text.GetHashCode();
 
-        /// <summary>The built-in server of this build.</summary>
         public static string DefaultText(int buildNumber) => buildNumber == 0 ? DevServer : ReleaseServer;
 
-        /// <summary>
-        /// The server text in effect: the <c>-server</c> command-line option, else <paramref name="setting"/>
-        /// (<see cref="UserSettings.onlineServer"/>), else <see cref="DefaultText"/>.
-        /// </summary>
+        /// <summary>Returns the server from the command line, then from the setting, then the default one.</summary>
         public static string ConfiguredText(string setting, int buildNumber)
         {
             var option = CommandLine.Value(CommandLineOption);
@@ -61,10 +55,10 @@ namespace MHK.Online
             return DefaultText(buildNumber);
         }
 
-        /// <summary>Whether the server is set on the command line (the setting then has no effect).</summary>
+        /// <summary>Whether the command line sets the server, so the setting has no effect.</summary>
         public static bool FromCommandLine => !string.IsNullOrWhiteSpace(CommandLine.Value(CommandLineOption));
 
-        /// <summary>Parses <paramref name="text"/>; on failure <paramref name="error"/> says why (for the player).</summary>
+        /// <summary>On failure <paramref name="error"/> holds a message for the player.</summary>
         public static bool TryParse(string text, out OnlineEndpoint endpoint, out string error)
         {
             endpoint = null;
@@ -100,7 +94,6 @@ namespace MHK.Online
             return true;
         }
 
-        // host, host:port, [v6], [v6]:port, or a bare IPv6 literal (several colons, no port).
         static bool SplitAuthority(string s, out string host, out string port)
         {
             host = port = null;
@@ -135,7 +128,6 @@ namespace MHK.Online
         static bool ValidHost(string host)
         {
             if (host.Contains(":")) return IPAddress.TryParse(host, out var v6) && v6.AddressFamily == AddressFamily.InterNetworkV6;
-            // Digits and dots only: a full dotted IPv4 address (IPAddress also takes "10" or "127.1").
             if (host.Trim('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.').Length == 0)
                 return host.Split('.').Length == 4 && IPAddress.TryParse(host, out _);
             if (host.Length > 253) return false;
@@ -148,10 +140,7 @@ namespace MHK.Online
             return true;
         }
 
-        /// <summary>
-        /// Whether plaintext may be used with <paramref name="address"/>: loopback, 10/8, 172.16/12, 192.168/16,
-        /// 169.254/16, fc00::/7, fe80::/10 (IPv4-mapped IPv6 by its IPv4 address).
-        /// </summary>
+        /// <summary>Whether the address is this computer or on a private network, where unencrypted connections are allowed.</summary>
         public static bool IsLocal(IPAddress address)
         {
             if (IPAddress.IsLoopback(address)) return true;
@@ -166,7 +155,7 @@ namespace MHK.Online
             return b[0] == 10 || b[0] == 172 && (b[1] & 0xF0) == 16 || b[0] == 192 && b[1] == 168 || b[0] == 169 && b[1] == 254;
         }
 
-        /// <summary>The addresses to connect to and whether the connection is TLS (a bare host: plaintext only when local).</summary>
+        /// <summary>The IP addresses to connect to and whether to use TLS.</summary>
         public readonly struct Resolved
         {
             public readonly IPAddress[] addresses;
@@ -180,8 +169,8 @@ namespace MHK.Online
         }
 
         /// <summary>
-        /// Resolves the host (off the main thread) and applies the plaintext rule: every address of a plaintext host must
-        /// be local. Throws <see cref="OnlineException"/> with a message for the player.
+        /// Looks up the host. Throws an <see cref="OnlineException"/> if it is not found, or if <c>tcp://</c> is used for a
+        /// host that is not local.
         /// </summary>
         public async Task<Resolved> ResolveAsync()
         {
@@ -203,10 +192,10 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>A connection or request failed without an answer from the server; the message is for the player.</summary>
+    /// <summary>Thrown when the server can't be reached or does not answer. The message is for the player.</summary>
     public sealed class OnlineException : Exception
     {
-        /// <summary>Trying again cannot help (the address is refused by policy): no automatic reconnect.</summary>
+        /// <summary>Whether trying again is useless, so the game does not reconnect by itself.</summary>
         public bool Permanent { get; }
 
         public OnlineException(string message, bool permanent = false) : base(message) => Permanent = permanent;

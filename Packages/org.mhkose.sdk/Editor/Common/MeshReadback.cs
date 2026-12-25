@@ -7,10 +7,7 @@ using UnityEngine.Rendering;
 
 namespace MHK.Editor
 {
-    /// <summary>
-    /// Read-only snapshot of a mesh's data that works whether or not the mesh is Read/Write enabled
-    /// (<see cref="MeshUtility.AcquireReadOnlyMeshData(Mesh)"/>). Dispose after use.
-    /// </summary>
+    /// <summary>Reads the data of a mesh even when the mesh is not Read/Write enabled. Dispose it after use.</summary>
     public readonly struct MeshReadback : IDisposable
     {
         readonly Mesh.MeshDataArray array;
@@ -32,7 +29,7 @@ namespace MHK.Editor
             return native.ToArray();
         }
 
-        /// <summary>Vertex normals, empty without a normal attribute.</summary>
+        /// <summary>Empty when the mesh has no normals.</summary>
         public Vector3[] Normals()
         {
             if (!Has(VertexAttribute.Normal)) return Array.Empty<Vector3>();
@@ -41,7 +38,7 @@ namespace MHK.Editor
             return native.ToArray();
         }
 
-        /// <summary>Vertex tangents, empty without a tangent attribute.</summary>
+        /// <summary>Empty when the mesh has no tangents.</summary>
         public Vector4[] Tangents()
         {
             if (!Has(VertexAttribute.Tangent)) return Array.Empty<Vector4>();
@@ -50,7 +47,7 @@ namespace MHK.Editor
             return native.ToArray();
         }
 
-        /// <summary>Vertex colours as bytes, empty without a colour attribute.</summary>
+        /// <summary>Empty when the mesh has no vertex colours.</summary>
         public Color32[] Colors32()
         {
             if (!Has(VertexAttribute.Color)) return Array.Empty<Color32>();
@@ -59,7 +56,7 @@ namespace MHK.Editor
             return native.ToArray();
         }
 
-        /// <summary>Texture coordinates of <paramref name="channel"/> into <paramref name="uvs"/> (cleared, empty without that channel).</summary>
+        /// <summary>Clears the list first. It stays empty when the mesh has no such channel.</summary>
         public void GetUVs(int channel, List<Vector2> uvs)
         {
             uvs.Clear();
@@ -69,7 +66,6 @@ namespace MHK.Editor
             uvs.AddRange(native);
         }
 
-        /// <summary>Four-component texture coordinates of <paramref name="channel"/> into <paramref name="uvs"/>.</summary>
         public void GetUVs(int channel, List<Vector4> uvs)
         {
             uvs.Clear();
@@ -79,7 +75,6 @@ namespace MHK.Editor
             uvs.AddRange(native);
         }
 
-        /// <summary>Indices of submesh <paramref name="subMesh"/> (base vertex applied unless <paramref name="applyBaseVertex"/> is false).</summary>
         public int[] Indices(int subMesh, bool applyBaseVertex = true)
         {
             using var native = new NativeArray<int>(Data.GetSubMesh(subMesh).indexCount, Allocator.Temp);
@@ -87,7 +82,7 @@ namespace MHK.Editor
             return native.ToArray();
         }
 
-        /// <summary>Triangle indices of every triangle submesh in order, base vertex applied (like <see cref="Mesh.triangles"/>).</summary>
+        /// <summary>Triangle indices of all triangle submeshes in order, with the base vertex applied.</summary>
         public int[] Triangles()
         {
             var all = new List<int>();
@@ -100,7 +95,7 @@ namespace MHK.Editor
         public void Dispose() => array.Dispose();
     }
 
-    /// <summary>Temporarily Read/Write enabled mesh for in-place edits. Restores the flag on dispose.</summary>
+    /// <summary>Makes a mesh Read/Write enabled for edits in place and restores the flag on dispose.</summary>
     public readonly struct MeshWriteScope : IDisposable
     {
         const string ReadableProperty = "m_IsReadable";
@@ -108,7 +103,6 @@ namespace MHK.Editor
 
         MeshWriteScope(Mesh mesh) => this.mesh = mesh;
 
-        /// <summary>Makes <paramref name="mesh"/> readable until the scope ends (no-op for readable meshes).</summary>
         public static MeshWriteScope Open(Mesh mesh)
         {
             if (mesh == null || mesh.isReadable) return default;
@@ -116,7 +110,7 @@ namespace MHK.Editor
             return new MeshWriteScope(mesh);
         }
 
-        /// <summary>Sets the serialized Read/Write flag (no public setter exists).</summary>
+        /// <summary>Sets the serialized Read/Write flag, because Unity has no public setter for it.</summary>
         public static void SetReadable(Mesh mesh, bool readable)
         {
             using var so = new SerializedObject(mesh);

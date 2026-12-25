@@ -15,6 +15,9 @@ namespace MHK.UI
         const string UpdateClass = "src-update";
         const string SourceClass = "src-managed";
         const string LinkedClass = "src-linked";
+        const string DiscoverClass = "src-discover";
+        const string FeaturedClass = "mod-label-featured";
+        const string FlaggedClass = "mod-label-flagged";
 
         [SerializeField, Tooltip("Row of a source not installed yet (Templates/SourceRow.uxml).")]
         VisualTreeAsset sourceRowTemplate;
@@ -24,41 +27,54 @@ namespace MHK.UI
         string sourcePlaceholder = "github.com/owner/repository";
         [SerializeField, Tooltip("Error line when Paste finds no text on the clipboard.")]
         string clipboardEmpty = "The clipboard is empty.";
-        [SerializeField, Tooltip("Action button texts of a source not installed: before the download and after an error.")]
+        [SerializeField, Tooltip("Action button texts of a source not installed, before the download and after an error.")]
         string downloadText = "Download", retryText = "Retry";
         [SerializeField, Tooltip("Tooltip of the remove buttons.")]
         string removeTip = "Remove";
-        [SerializeField, Tooltip("Question of Remove on a source not installed yet. {0} = title or repository.")]
+        [SerializeField, Tooltip("Question of Remove on a source not installed yet. {0} is its title or repository.")]
         string removeSourceQuestion = "Remove {0} from the list?";
-        [SerializeField, Tooltip("Question of Remove on an installed item. {0} = title.")]
+        [SerializeField, Tooltip("Question of Remove on an installed item. {0} is its title.")]
         string removeInstalledQuestion = "Remove {0}? Its files are deleted.";
-        [SerializeField, Tooltip("Confirm texts of the remove questions: a source not installed yet (leaves the list), an installed item (deletes its files).")]
+        [SerializeField, Tooltip("Confirm button texts of the questions for a source not installed yet and for an installed item.")]
         string removeText = "Remove", deleteFilesText = "Delete";
-        [SerializeField, Tooltip("Tooltip of the GitHub link after the title. {0} = repository (owner/name).")]
+        [SerializeField, Tooltip("Tooltip of the GitHub link after the title. {0} is the owner and name of the repository.")]
         string githubTip = "Opens {0} on GitHub";
-        [SerializeField, Tooltip("Page the GitHub button opens. {0} = repository (owner/name).")]
+        [SerializeField, Tooltip("Page the GitHub button opens. {0} is the owner and name of the repository.")]
         string repoUrlFormat = "https://github.com/{0}";
         [SerializeField, Tooltip("State of a downloaded item the content has not loaded yet, and its tooltip.")]
         string downloadedText = "Downloaded", downloadedTip = "Apply loads it.";
         [SerializeField, Tooltip("Tooltip for an update waiting for Apply.")]
         string updatedTip = "Select Apply to load the update.";
-        [SerializeField, Tooltip("Check for Updates: its text, its text while the check runs, and its tooltip.")]
+        [SerializeField, Tooltip("Text of Check for Updates, its text while the check runs, and its tooltip.")]
         string checkText = "Check for Updates", checkingText = "Checking", checkTip = "Checks every mod and asset pack for a new release.";
         [SerializeField, Tooltip("Error line when Check for Updates could not reach GitHub.")]
         string checkOfflineText = "GitHub could not be reached. Check the internet connection.";
-        [SerializeField, Tooltip("Tooltip of Update All with several updates. {0} = number of items with an update.")]
+        [SerializeField, Tooltip("Tooltip of Update All with several updates. {0} is the number of items with an update.")]
         string updateAllTip = "Updates {0} items of this section.";
         [SerializeField, Tooltip("Tooltip of Update All with a single update.")]
         string updateOneTip = "Updates 1 item of this section.";
 
+        [SerializeField, Tooltip("Discover section texts of the button that searches again.")]
+        string refreshText = "Refresh", searchingText = "Searching";
+        [SerializeField, Tooltip("Labels of mods the administrators featured or flagged.")]
+        string featuredText = "Featured", harmfulText = "Harmful", inappropriateText = "Inappropriate";
+        [SerializeField, Tooltip("Tooltip of the Featured label.")]
+        string featuredTip = "Picked by the makers of the game.";
+        [SerializeField, Tooltip("Question before a flagged mod is used. {0} is the label and {1} the administrators' reason.")]
+        string flaggedQuestion = "This mod is flagged as {0}. {1}\nDo you want to continue?";
+        [SerializeField, Tooltip("Confirm button texts for a flagged mod.")]
+        string downloadFlaggedText = "Download Anyway", enableFlaggedText = "Enable Anyway";
+        [SerializeField, Tooltip("GitHub stars of a discovered mod. {0} is the number of stars.")]
+        string starsFormat = "{0} stars";
+
         readonly List<(string repo, VisualElement row, bool installedRow)> sourceViews = new();
+        readonly List<(ModSources.DiscoveredMod mod, VisualElement row)> discoverViews = new();
         string shownSources;
         TextField sourceInput;
         VisualElement sourceError;
         Button updateAll, checkUpdates;
         bool checkRequested;
 
-        /// <summary>Opens the Mods page at its Mods section (the download of the built-in mods and other mods).</summary>
         public static void OpenModsSection(MenuFlow flow)
         {
             section = Section.Mods;
@@ -79,6 +95,7 @@ namespace MHK.UI
             checkUpdates = OnClick("check-updates", CheckUpdates);
             ModSources.Changed += OnSourcesChanged;
             ModSources.RetryFailedChecks();
+            if (section == Section.Discover) ModSources.Discover(false);
             KeepRunningWhileDownloading();
         }
 
@@ -87,6 +104,7 @@ namespace MHK.UI
             ModSources.Changed -= OnSourcesChanged;
             BackgroundRun.Keep(this, false);
             sourceViews.Clear();
+            discoverViews.Clear();
             shownSources = null;
             sourceInput = null;
             sourceError = null;
@@ -96,32 +114,38 @@ namespace MHK.UI
 
         ModSources.Kind SectionKind => section == Section.AssetPacks ? ModSources.Kind.AssetPack : ModSources.Kind.Mod;
 
-        // A source belongs to the shown section, or to both while its kind is unknown (before its first check).
         bool InSection(ModSources.Source s) => s.kind == SectionKind || s.kind == ModSources.Kind.Unknown;
 
+        /// <summary>Check for Updates stays enabled during a check so that a gamepad keeps its focus.</summary>
         void ShowTools()
         {
+            var discover = section == Section.Discover;
             var count = 0;
             foreach (var s in ModSources.All)
                 if (Updatable(s)) count++;
-            var updates = count > 0;
-            var checking = ModSources.Checking;
+            var updates = count > 0 && !discover;
+            var checking = discover ? ModSources.Discovering : ModSources.Checking;
             var focused = updateAll.focusController?.focusedElement;
             updateAll.SetVisible(updates);
             checkUpdates.SetVisible(!updates);
             if (focused == updateAll && !updates) FocusLater(checkUpdates);
             else if (focused == checkUpdates && updates) FocusLater(updateAll);
             updateAll.tooltip = count == 1 ? updateOneTip : string.Format(updateAllTip, count);
-            checkUpdates.SetText("check-updates-label", checking ? checkingText : checkText);
+            checkUpdates.SetText("check-updates-label", discover ? checking ? searchingText : refreshText : checking ? checkingText : checkText);
             checkUpdates.EnableInClassList("checking", checking);
-            checkUpdates.tooltip = checking ? null : checkTip;
+            checkUpdates.tooltip = checking || discover ? null : checkTip;
+            if (discover) ShowSourceError(checking ? null : ModSources.DiscoveryError);
             if (checkRequested && !checking) CheckFinished();
             ShowApply();
         }
 
-        // Stays focusable while the check runs (only looks disabled), so a gamepad keeps its place.
         void CheckUpdates()
         {
+            if (section == Section.Discover)
+            {
+                ModSources.Discover(true);
+                return;
+            }
             if (ModSources.Checking) return;
             ShowSourceError(null);
             checkRequested = ModSources.CheckAll();
@@ -141,7 +165,8 @@ namespace MHK.UI
 
         Button ToolButton() => updateAll.resolvedStyle.display != DisplayStyle.None ? updateAll : checkUpdates;
 
-        bool Updatable(ModSources.Source s) => InSection(s) && s.installed && s.state == ModSources.State.UpdateAvailable;
+        bool Updatable(ModSources.Source s) =>
+            InSection(s) && s.installed && s.state == ModSources.State.UpdateAvailable && !ModSources.IsFlagged(s.repo);
 
         VisualElement FirstTool() => ToolButton();
 
@@ -157,7 +182,8 @@ namespace MHK.UI
         {
             if (e.target is not VisualElement from) return;
             var inTools = from.parent != null && from.parent.ClassListContains("src-tools");
-            if (e.direction == NavigationMoveEvent.Direction.Up) Navigate(e, from, inTools ? sourceInput : SelectedChip());
+            if (e.direction == NavigationMoveEvent.Direction.Up)
+                Navigate(e, from, inTools && section != Section.Discover ? sourceInput : SelectedChip());
             else if (e.direction == NavigationMoveEvent.Direction.Down)
                 Navigate(e, from, !inTools ? ToolButton() : list.childCount > 0 ? FirstRowButton() : null);
         }
@@ -209,15 +235,83 @@ namespace MHK.UI
             shownSources = SourcesKey();
         }
 
+        void FillDiscovered()
+        {
+            foreach (var mod in ModSources.Discovered)
+            {
+                var row = UiTree.Spawn<VisualElement>(sourceRowTemplate, list);
+                if (row == null) break;
+                row.AddToClassList(DiscoverClass);
+                BindSourceRow(row, mod.repo);
+                discoverViews.Add((mod, row));
+                ShowDiscovered(row, mod);
+            }
+            shownSources = SourcesKey();
+        }
+
+        void ShowDiscovered(VisualElement row, ModSources.DiscoveredMod mod)
+        {
+            var source = ModSources.Find(mod.repo);
+            if (source != null) ShowSource(row, source);
+            else
+            {
+                row.SetText("src-action-label", downloadText);
+                row.Q("src-state").SetVisible(false);
+                ShowLabel(row, mod.repo);
+            }
+            row.SetText("src-title", mod.title);
+            var details = row.Q<Label>("src-details");
+            if (source == null) InfoChips.Set(details, mod.repo);
+            if (mod.stars > 0) InfoChips.AddFormat(details, starsFormat, mod.stars);
+            var text = row.Q<Label>("src-text");
+            text.text = mod.description;
+            text.SetVisible(!string.IsNullOrEmpty(mod.description));
+        }
+
+        void ShowLabel(VisualElement row, string repo)
+        {
+            var label = row.Q<Label>("mod-label");
+            var kind = ModSources.LabelOf(repo);
+            label.SetVisible(kind != ModLabel.None);
+            label.text = LabelText(kind);
+            label.tooltip = kind == ModLabel.Featured ? featuredTip : ModSources.FlagReason(repo);
+            label.EnableInClassList(FeaturedClass, kind == ModLabel.Featured);
+            label.EnableInClassList(FlaggedClass, ModSources.IsFlagged(repo));
+        }
+
+        string LabelText(ModLabel label) => label switch
+        {
+            ModLabel.Featured => featuredText,
+            ModLabel.Harmful => harmfulText,
+            ModLabel.Inappropriate => inappropriateText,
+            _ => null,
+        };
+
+        void AskIfFlagged(VisualElement from, string repo, string confirmText, Action use)
+        {
+            if (!ModSources.IsFlagged(repo))
+            {
+                use();
+                return;
+            }
+            var label = LabelText(ModSources.LabelOf(repo)).ToLowerInvariant();
+            ConfirmPrompt.Show(from, string.Format(flaggedQuestion, label, ModSources.FlagReason(repo)), confirmText, use);
+        }
+
         string SourcesKey()
         {
             var key = new StringBuilder();
+            if (section == Section.Discover)
+            {
+                key.Append(ModSources.Discovering);
+                foreach (var m in ModSources.Discovered) key.Append('|').Append(m.repo);
+                return key.ToString();
+            }
             foreach (var s in ModSources.All)
                 if (InSection(s)) key.Append(s.repo).Append(s.installed ? '+' : '-').Append(s.packId).Append('|');
             return key.ToString();
         }
 
-        // Installed by the last content load. A download since then shows as a source row until Apply loads it.
         static bool Loaded(ModSources.Source s)
         {
             if (s.kind == ModSources.Kind.AssetPack)
@@ -233,10 +327,11 @@ namespace MHK.UI
 
         void BindSourceRow(VisualElement row, string repo)
         {
-            row.Q<Button>("src-action").clicked += () =>
+            var action = row.Q<Button>("src-action");
+            action.clicked += () =>
             {
                 Click();
-                Install(repo);
+                AskIfFlagged(action, repo, downloadFlaggedText, () => Install(repo));
             };
             BindGitHub(row.Q<Button>("src-github"), repo);
             ModSourceTexts.BindPause(row.Q("src-progress"), repo, Click);
@@ -247,10 +342,11 @@ namespace MHK.UI
         {
             var source = SourceOf(packId);
             if (source == null) return;
-            row.Q<Button>("mod-update").clicked += () =>
+            var update = row.Q<Button>("mod-update");
+            update.clicked += () =>
             {
                 Click();
-                Install(source.repo);
+                AskIfFlagged(update, source.repo, downloadFlaggedText, () => Install(source.repo));
             };
             BindGitHub(row.Q<Button>("mod-github"), source.repo);
             row.AddToClassList(LinkedClass);
@@ -298,7 +394,8 @@ namespace MHK.UI
             if (size != null) InfoChips.Add(details, null, size);
             var state = row.Q("src-state");
             sourceTexts.ShowState(state, source);
-            if (source.installed && !ModSourceTexts.InProgress(source)) ShowAwaitingLoad(state);
+            ShowLabel(row, source.repo);
+            if (source.installed && !Loaded(source) && !ModSourceTexts.InProgress(source)) ShowAwaitingLoad(state);
             sourceTexts.ShowProgress(row.Q("src-progress"), source);
             var retry = !source.installed && source.state is ModSources.State.Offline or ModSources.State.Error;
             var action = row.Q<Button>("src-action");
@@ -312,7 +409,6 @@ namespace MHK.UI
             remove.SetEnabled(!ModSourceTexts.Busy(source));
         }
 
-        // An install the content has not loaded yet.
         void ShowAwaitingLoad(VisualElement state)
         {
             InfoChips.Set(state.Q<Label>(), downloadedText);
@@ -324,10 +420,10 @@ namespace MHK.UI
             state.tooltip = downloadedTip;
         }
 
-        // An installed item from a source, once a check told its state: the state with the installed commit, Update and Remove.
         void ShowInstalled(VisualElement row, ModSources.Source source)
         {
             var known = source.state != ModSources.State.Unknown;
+            ShowLabel(row, source.repo);
             row.Q("mod-status").SetVisible(known);
             var state = row.Q("mod-source");
             sourceTexts.ShowState(state, source);
@@ -363,14 +459,13 @@ namespace MHK.UI
                 if (installedRow) ShowInstalled(row, s);
                 else ShowSource(row, s);
             }
+            foreach (var (mod, row) in discoverViews) ShowDiscovered(row, mod);
             ShowTools();
         }
 
-        // Downloads and installs are requests the main thread advances every frame: an unfocused window would stop them
-        // until it is focused again, so the open page keeps the game running while one runs.
+        /// <summary>Downloads only advance while frames run, so the game must keep running without focus.</summary>
         void KeepRunningWhileDownloading() => BackgroundRun.Keep(this, sourceInput != null && ModSources.AnyDownloading);
 
-        // A source not installed yet only leaves the list, an installed item is deleted with its files.
         void AskRemove(Button remove, string repo)
         {
             Click();
@@ -396,7 +491,6 @@ namespace MHK.UI
             await install;
         }
 
-        // Every update downloads at once, each row shows its own progress. A failed one leaves the others running (its row shows the error).
         void UpdateAll()
         {
             var repos = new List<string>();

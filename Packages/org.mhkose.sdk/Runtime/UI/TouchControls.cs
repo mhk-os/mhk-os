@@ -8,10 +8,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// On-screen touch controls (TouchControls.uxml) built from the player's layout (<see cref="UserSettings.uiLayout"/>),
-    /// multi-touch aware, writing <see cref="VirtualKartInput"/> for the configured player. A finger that holds the look-back
-    /// button and slides onto an item button uses the item to the rear. The respawn button greys out while the kart's own
-    /// respawn does nothing (<see cref="Kart.RespawnAvailable"/>). Replays keep only pause and camera.
+    /// On-screen touch controls built from the player's layout. Sliding from the look back button onto the item button uses
+    /// the item to the rear.
     /// </summary>
     public class TouchControls : RaceLayer
     {
@@ -19,7 +17,6 @@ namespace MHK.UI
         {
             public TouchControlElement element;
             public readonly HashSet<int> pointers = new();
-            // Joystick: deflection per axis after the dead zone (-1..1, y up). Wheel: turn and the finger's last angle.
             public Vector2 stick;
             public float wheelDegrees, fingerDegrees;
             public bool fingerAngleKnown;
@@ -28,21 +25,19 @@ namespace MHK.UI
             public bool Analog => Type is TouchControlType.Joystick or TouchControlType.Wheel;
         }
 
-        [SerializeField, Tooltip("Local player whose virtual kart input the controls drive.")]
+        [SerializeField, Tooltip("Local player that the controls drive.")]
         int playerIndex;
-        [SerializeField, Tooltip("Steering wheel turn either way (degrees) that gives full steering lock.")]
+        [SerializeField, Tooltip("Degrees the steering wheel turns either way to reach full lock.")]
         float wheelLockDegrees = 90f;
-        [SerializeField, Tooltip("Joystick knob travel from the centre, as a share of the joystick's size.")]
+        [SerializeField, Tooltip("How far the joystick knob moves from the centre, as a share of the joystick's size.")]
         float stickTravel = 0.3f;
-        [SerializeField, Tooltip("Wheel: finger distance from the centre (share of the size) below which the wheel ignores the finger's angle.")]
+        [SerializeField, Tooltip("Distance from the wheel's centre, as a share of its size, within which the finger does not turn it.")]
         float wheelHubShare = 0.12f;
-        [SerializeField, Tooltip("Seconds after a touch on the controls in which mouse and pen presses count as the copy of that " +
-                                 "touch some platforms and the Device Simulator also send, and are ignored.")]
+        [SerializeField, Tooltip("Seconds after a touch in which mouse and pen presses are ignored. Some platforms also send every touch as a mouse press.")]
         float touchEchoSeconds = 0.5f;
 
         readonly List<Control> controls = new();
         float lastTouchTime = float.NegativeInfinity;
-        // The kart these controls drive, once it has spawned, and whether its respawn button shows as available.
         Kart own;
         bool respawnShown;
 
@@ -117,9 +112,7 @@ namespace MHK.UI
         void OnDown(Control c, int pointerId, Vector2 local)
         {
             if (IsEcho(pointerId)) return;
-            // A joystick or wheel follows one finger.
             if (c.Analog && c.Pressed) return;
-            // Pause, camera and headlights act once per press of the control, not once per pointer on it.
             var first = !c.Pressed;
             c.pointers.Add(pointerId);
             c.element.CapturePointer(pointerId);
@@ -135,9 +128,6 @@ namespace MHK.UI
             Apply();
         }
 
-        // Look back and item with one finger: the look-back button keeps the finger (pointer capture), and while it lies on
-        // an item button, wherever the layout puts the two, that item is pressed by it too, so the item is used to the rear.
-        // Sliding off lets go of the item again.
         void SlideOverItems(int pointerId, Vector2 panelPosition)
         {
             for (var i = 0; i < controls.Count; i++)
@@ -156,10 +146,9 @@ namespace MHK.UI
             }
         }
 
-        // One tap can reach the controls twice: as a touch and as the mouse click the platform (or the Device Simulator)
-        // also makes of it. The UI input drops that copy only when both arrive in the same frame, so a later one would
-        // press the control again (pause toggled back, a second camera switch or item). A mouse or pen press while a finger
-        // holds a control or shortly after a touch is such a copy.
+        /// <summary>
+        /// True for a mouse or pen press that copies a touch. Some platforms send both, which would press a control twice.
+        /// </summary>
         bool IsEcho(int pointerId)
         {
             var now = Time.unscaledTime;
@@ -181,7 +170,6 @@ namespace MHK.UI
         void OnRelease(Control c, int pointerId)
         {
             if (!c.pointers.Remove(pointerId)) return;
-            // A finger slid from look-back onto an item button lets go of both.
             if (c.Type == TouchControlType.LookBack)
                 for (var i = 0; i < controls.Count; i++)
                     if (controls[i].Type == TouchControlType.Item) OnRelease(controls[i], pointerId);
@@ -218,7 +206,6 @@ namespace MHK.UI
             c.stick = new Vector2(DeadZone(knob.x / travel, deadZone), DeadZone(-knob.y / travel, deadZone));
         }
 
-        // Panel y points down, so the angle grows clockwise: turning the wheel clockwise steers right.
         void TrackWheel(Control c, Vector2 fromCentre, float hub)
         {
             if (fromCentre.sqrMagnitude < hub * hub) return;

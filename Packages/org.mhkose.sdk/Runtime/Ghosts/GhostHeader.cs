@@ -3,55 +3,46 @@ using UnityEngine;
 
 namespace MHK.Ghosts
 {
-    /// <summary>
-    /// Ghost metadata: who drove what where, the result, and the versions of the rules, track variant and kart it was
-    /// recorded with (ghosts of other versions never count as records).
-    /// </summary>
+    /// <summary>Describes a ghost's driver, track, kart, result and the versions it was recorded with.</summary>
     [Serializable]
     public sealed class GhostHeader
     {
-        /// <summary>Unique id of this run.</summary>
+        /// <summary>Unique id of this run, 32 hex characters.</summary>
         public string id;
-        /// <summary>Commit of the recording game (<see cref="Core.BuildInfo.Commit"/>, version plus commit or a build number in older ghosts): a label only.</summary>
+        /// <summary>Commit of the recording game. Only a label, older ghosts have a version or build number here.</summary>
         public string gameBuild;
-        /// <summary>Rules version of the recording build (<see cref="Core.RulesVersion.Current"/>).</summary>
         public int rulesVersion;
         public string playerName;
-        /// <summary>Stable id of the recording player (<see cref="Core.UserSettings.playerId"/>).</summary>
+        /// <summary>The recording player's <see cref="Core.UserSettings.playerId"/>.</summary>
         public string playerId;
-        /// <summary>Recording date, UTC ticks.</summary>
         public long dateUtcTicks;
         public string trackId;
         public string trackPackId;
-        /// <summary>Commit of the track's pack (<see cref="Modding.ContentPack.version"/>, a version in older ghosts): a label only.</summary>
+        /// <summary>Commit of the track's pack. Only a label, older ghosts have a version here.</summary>
         public string trackPackVersion;
-        /// <summary>Content version of the driven track variant (<see cref="Modding.TrackVariant.ContentVersion"/>).</summary>
+        /// <summary>Content version of the track variant.</summary>
         public int trackVersion;
-        /// <summary>Key of the driven track variant (<see cref="Modding.TrackVariant.Key"/>, "" = the track's default).</summary>
+        /// <summary>Key of the track variant, empty for the track's default.</summary>
         public string variant = "";
         public string kartId;
-        /// <summary>Content version of the kart (<see cref="Modding.KartDefinition.contentVersion"/>).</summary>
+        /// <summary>Content version of the kart.</summary>
         public int kartVersion;
         public string characterId;
-        /// <summary><see cref="Core.Difficulty"/> (engine class) index.</summary>
+        /// <summary>The engine class as a <see cref="Core.Difficulty"/> value.</summary>
         public int engineClass;
-        /// <summary>Its label at recording time (e.g. "100cc").</summary>
         public string engineClassLabel;
         public int laps;
-        /// <summary>Physics tick of the recording (s).</summary>
+        /// <summary>Length of a physics tick in seconds.</summary>
         public float tickSeconds;
-        /// <summary>The kart's speed scale (forward speed in original MHK2 units = forward speed ÷ this).</summary>
+        /// <summary>The kart's speed scale. Dividing the forward speed by it gives the original game's speed units.</summary>
         public float speedScale = 1f;
-        /// <summary>Race time at the finish line (s from GO).</summary>
+        /// <summary>Race time at the finish line in seconds.</summary>
         public float finishTime;
-        /// <summary>Lap times (s), in order.</summary>
+        /// <summary>Lap times in seconds.</summary>
         public float[] lapTimes = Array.Empty<float>();
-        /// <summary>Recorded ticks (filled when written / read).</summary>
+        /// <summary>Number of recorded ticks, set when the ghost is written or read.</summary>
         public int frameCount;
-        /// <summary>
-        /// What the driver wore. Purely visual, a ghost shows the ones whose packs are loaded. Files of games before
-        /// cosmetics have none.
-        /// </summary>
+        /// <summary>What the driver wore. Cosmetics whose pack is not loaded are not shown.</summary>
         public System.Collections.Generic.List<Cosmetics.CosmeticChoice> cosmetics = new();
 
         public DateTime Date => new(dateUtcTicks, DateTimeKind.Utc);
@@ -68,8 +59,8 @@ namespace MHK.Ghosts
         }
 
         /// <summary>
-        /// Race time (s from GO) at which the kart crossed the line ending lap <paramref name="lap"/> (1-based), from the
-        /// finish time and the lap times (the first lap starts at the first crossing, after the run-up from the grid).
+        /// Race time in seconds at the end of a lap, counted from 1. It counts back from the finish because the first lap
+        /// time leaves out the drive from the grid to the line.
         /// </summary>
         public float LapEndTime(int lap)
         {

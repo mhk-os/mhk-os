@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Keyboard keys. Code fills ctl-list with one row per action (samples: the default keys). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="ControlRow" src="/Assets/MHK/UI/Menu/Templates/ControlRow.uxml" />
     <ui:VisualElement name="page" class="menu-page">

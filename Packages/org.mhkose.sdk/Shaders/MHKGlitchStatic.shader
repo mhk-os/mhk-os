@@ -1,5 +1,3 @@
-// Stripes of TV static around a jammed kart (MHK.Karts.KartGlitch): a camera-facing quad shows horizontal rows of snow,
-// some rows on and some off, a new pattern for every seed. The rows fade towards the quad's oval edge.
 Shader "MHK/GlitchStatic"
 {
     Properties
@@ -55,7 +53,6 @@ Shader "MHK/GlitchStatic"
                 float rowCoord = i.uv.y * _GlitchStatic.z;
                 float row = floor(rowCoord);
                 float3 r = Hash3(float3(row, seed, 2.3));
-                // About a third of the rows show, each a little thinner than its slot and shifted sideways.
                 half on = step(0.62, r.x) * step(abs(frac(rowCoord) - 0.5), 0.2 + 0.25 * r.y);
                 float x = i.uv.x + (r.z - 0.5) * 0.3;
                 half snow = Hash3(float3(floor(x * _GlitchStatic.w), row, seed)).x;

@@ -9,13 +9,11 @@ using UnityEngine;
 
 namespace MHK.Assets
 {
-    /// <summary>Kind of a replaceable asset.</summary>
     public enum GameAssetKind { Texture, Audio }
 
     /// <summary>
-    /// Replaceable textures and sounds by virtual path (&lt;packId&gt;/&lt;path inside the pack&gt;). The winning file
-    /// comes from the enabled asset packs (highest first), else the owning mod's loose Assets folder, else the bundled
-    /// asset. Textures are replaced in place during content load, sounds resolve through <see cref="Audio"/>.
+    /// Textures and sounds that asset packs can replace. Each has a virtual path, which is the pack id followed by the path
+    /// inside the pack. Textures are replaced on load, but sounds have to go through <see cref="Audio"/>.
     /// </summary>
     public static partial class GameAssets
     {
@@ -23,16 +21,13 @@ namespace MHK.Assets
 
         [AutoStaticsCleanup] static readonly Dictionary<string, List<string>> pathLists = new();
 
-        /// <summary>
-        /// Editor only: the project's replaceable assets (project packs and the game have no built index there). Null in
-        /// players. Set by the editor, so it survives play-mode entry.
-        /// </summary>
+        /// <summary>The project's replaceable assets. Set by the editor, null in builds.</summary>
         [NoAutoStaticsCleanup] public static IEditorAssetSource EditorSource { get; set; }
 
-        /// <summary>After a content (re)load applied the overrides of the asset packs and loose files.</summary>
+        /// <summary>Raised when a content load has finished replacing textures and sounds.</summary>
         public static event Action Reloaded;
 
-        /// <summary>Virtual path of <paramref name="asset"/>, null when it is not a replaceable pack asset.</summary>
+        /// <summary>The virtual path of an asset, null if it can't be replaced.</summary>
         public static string PathOf(UnityEngine.Object asset)
         {
             if (asset == null) return null;
@@ -41,8 +36,7 @@ namespace MHK.Assets
         }
 
         /// <summary>
-        /// Every virtual path of <paramref name="kind"/> in a loaded pack's <paramref name="folder"/> (relative to the pack,
-        /// e.g. "Music/"), plus the new files asset packs add under any &lt;packId&gt;/<paramref name="folder"/>.
+        /// Virtual paths of all assets in a folder of any pack, such as "Music/". Includes music that asset packs add.
         /// </summary>
         public static IReadOnlyList<string> Paths(GameAssetKind kind, string folder)
         {
@@ -65,23 +59,21 @@ namespace MHK.Assets
             if (seen.Add(WithoutExtension(path))) list.Add(path);
         }
 
-        /// <summary>The clip to play for <paramref name="clip"/>: its loaded replacement, else the clip itself. Call wherever a clip is played or assigned.</summary>
+        /// <summary>The replacement of a clip, or the clip itself if there is none. Call it wherever a clip is played or assigned.</summary>
         public static AudioClip Audio(AudioClip clip) => AudioOverrides.Resolve(clip);
 
         /// <summary>
-        /// Loads the sound at <paramref name="path"/>: the winning file (streamed when <paramref name="stream"/>, for music),
-        /// else the packed clip. Null when nothing exists at the path. GameAssets owns the clip (do not destroy it): file
-        /// clips stay cached per path until the next content reload, the oldest are released unless an AudioSource holds them.
+        /// Loads the sound at a virtual path, null if there is none. Don't destroy the clip. It is cached, and may be released
+        /// once no AudioSource holds it.
         /// </summary>
         public static Awaitable<AudioClip> LoadAudioAsync(string path, bool stream, CancellationToken ct) =>
             AudioOverrides.LoadAsync(path, stream, ct);
 
-        /// <summary>Length in seconds of the sound at <paramref name="path"/> (0 when none), without keeping the clip loaded.</summary>
+        /// <summary>Length of a sound in seconds, 0 if there is none.</summary>
         public static Awaitable<float> DurationAsync(string path, CancellationToken ct) => AudioOverrides.DurationAsync(path, ct);
 
         /// <summary>
-        /// Readable title of <paramref name="path"/>: the file name without extension and without a leading
-        /// "&lt;packId&gt;_" and a trailing "music" word, separators as spaces, words capitalised ("mhk2/Music/mhk2_egypt_music.ogg" is "Egypt").
+        /// Makes a readable title from a file name. "mhk2/Music/mhk2_egypt_music.ogg" becomes "Egypt".
         /// </summary>
         public static string Title(string path)
         {
@@ -115,7 +107,7 @@ namespace MHK.Assets
                 : name;
         }
 
-        /// <summary>Kind of the file at <paramref name="path"/> by its extension, null when it is neither an image nor a sound.</summary>
+        /// <summary>Goes by the file extension. Null for anything that isn't a supported image or sound.</summary>
         public static GameAssetKind? KindOf(string path)
         {
             var ext = Path.GetExtension(path);
@@ -144,16 +136,14 @@ namespace MHK.Assets
         internal static void RaiseReloaded() => Reloaded?.Invoke();
     }
 
-    /// <summary>Editor only: the project's replaceable assets, for packs that have no built <see cref="PackAssetIndex"/>.</summary>
+    /// <summary>Replaceable assets of the open project, which has no built <see cref="PackAssetIndex"/>.</summary>
     public interface IEditorAssetSource
     {
-        /// <summary>Virtual path of a project asset, null when it is not replaceable.</summary>
+        /// <summary>The virtual path of a project asset, null if it can't be replaced.</summary>
         string PathOf(UnityEngine.Object asset);
 
-        /// <summary>Virtual paths of every replaceable project texture and sound.</summary>
         IReadOnlyList<string> Paths();
 
-        /// <summary>The project asset at a virtual path, null when none.</summary>
         UnityEngine.Object Load(string path);
     }
 }

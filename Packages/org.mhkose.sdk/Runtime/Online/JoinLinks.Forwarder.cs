@@ -8,11 +8,7 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// Single-instance hand-over of join links on desktop: the running game listens on a loopback port, a second
-    /// instance started with a link sends it there (one line <c>MHKOS-LINK url</c>, answered <c>OK</c>) and quits.
-    /// Only well-formed join links are taken; nothing else is read from the socket.
-    /// </summary>
+    /// <summary>Passes a join link from a newly started game to the one that is already running, over a local port.</summary>
     public static class JoinLinkForwarder
     {
         const string Command = "MHKOS-LINK ";
@@ -21,7 +17,7 @@ namespace MHK.Online
         const int ConnectTimeoutMs = 400;
         const int IoTimeoutMs = 1500;
 
-        /// <summary>Sends <paramref name="url"/> to a game listening on <paramref name="port"/>: true when it took the link.</summary>
+        /// <summary>Returns true if a running game accepted the link.</summary>
         public static bool TryForward(string url, int port)
         {
             try
@@ -42,10 +38,7 @@ namespace MHK.Online
             }
         }
 
-        /// <summary>
-        /// Takes links of later instances on <paramref name="port"/> (loopback only) and passes each to
-        /// <paramref name="onLink"/> on a background thread. Null when the port is taken (another game listens).
-        /// </summary>
+        /// <summary>Calls <paramref name="onLink"/> on a background thread for every link. Returns null if the port is in use.</summary>
         public static Listener Listen(int port, Action<string> onLink)
         {
             try
@@ -74,7 +67,7 @@ namespace MHK.Online
             return count == MaxLine ? null : Encoding.UTF8.GetString(bytes, 0, count).TrimEnd('\r');
         }
 
-        /// <summary>A running listener; dispose to stop it.</summary>
+        /// <summary>Receives links until it is disposed.</summary>
         public sealed class Listener : IDisposable
         {
             readonly TcpListener socket;

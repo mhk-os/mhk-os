@@ -7,10 +7,7 @@ using UnityEngine.Rendering;
 
 namespace MHK.Editor.Optimization
 {
-    /// <summary>
-    /// A source mesh read once (Read/Write not required): raw vertex streams copied byte for byte into chunks, the
-    /// triangles of all submeshes in submesh order and their world-space XZ centroids.
-    /// </summary>
+    /// <summary>Reads a mesh once and builds smaller meshes from parts of it. Vertex data is copied unchanged.</summary>
     internal sealed class ChunkSourceMesh
     {
         VertexAttributeDescriptor[] attributes;
@@ -21,11 +18,10 @@ namespace MHK.Editor.Optimization
         public int triangleCount, usedVertices;
         public float[] centroidX, centroidZ;
         public float minX, maxX, minZ, maxZ;
-        // Per-vertex scratch: visit stamp (vertex counting) and chunk index (building).
         int[] stamp, remap;
         int generation;
 
-        /// <summary>Reads <paramref name="mesh"/> under <paramref name="localToWorld"/>, null with <paramref name="error"/> when it cannot be chunked.</summary>
+        /// <summary>Returns null with an error when the mesh cannot be chunked.</summary>
         public static ChunkSourceMesh Read(Mesh mesh, Matrix4x4 localToWorld, out string error)
         {
             using var array = MeshUtility.AcquireReadOnlyMeshData(mesh);
@@ -131,7 +127,6 @@ namespace MHK.Editor.Optimization
             }
         }
 
-        /// <summary>Distinct vertices used by <paramref name="tris"/>.</summary>
         public int CountVertices(List<int> tris)
         {
             generation++;
@@ -147,7 +142,7 @@ namespace MHK.Editor.Optimization
             return count;
         }
 
-        /// <summary>Splits <paramref name="tris"/> in order into runs using at most <paramref name="maxVertices"/> vertices each.</summary>
+        /// <summary>Splits the triangles in order into groups that each use at most the given number of vertices.</summary>
         public List<List<int>> Pack(List<int> tris, int maxVertices)
         {
             var runs = new List<List<int>> { new() };
@@ -173,10 +168,7 @@ namespace MHK.Editor.Optimization
             return runs;
         }
 
-        /// <summary>
-        /// Mesh of <paramref name="tris"/> (ascending) with only the vertices they use and one UInt16 submesh per source
-        /// submesh that occurs, listed in <paramref name="subMeshes"/>. Throws when a chunk cannot be built.
-        /// </summary>
+        /// <summary>Builds a mesh from the triangles, which must be in ascending order. Throws when that fails.</summary>
         public Mesh Build(List<int> tris, string name, out List<int> subMeshes)
         {
             var chunkIndices = RemapTriangles(tris, out var used, out subMeshes, out var subMeshStarts);

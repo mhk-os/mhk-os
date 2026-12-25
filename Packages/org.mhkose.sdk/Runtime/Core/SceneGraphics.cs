@@ -5,16 +5,13 @@ using UnityEngine.Rendering.Universal;
 
 namespace MHK.Core
 {
-    /// <summary>Per-object graphics options on the loaded scenes: light shadow types and the base cameras' anti-aliasing and renderer.</summary>
+    /// <summary>Applies graphics settings to the lights and cameras of the loaded scenes.</summary>
     public static partial class SceneGraphics
     {
         [AutoStaticsCleanup] static readonly Dictionary<Light, LightShadows> authoredShadows = new();
         [NoAutoStaticsCleanup] static readonly List<Light> deadLights = new();
 
-        /// <summary>
-        /// Directional lights get none, hard or soft shadows by level, point and spot lights keep their authored shadows
-        /// only on High. Lights authored without shadows never get any.
-        /// </summary>
+        /// <summary>Point and spot lights only keep their shadows on High. Lights made without shadows never get any.</summary>
         public static void ApplyLights(ShadowLevel level, bool urp)
         {
             ForgetDestroyedLights();
@@ -34,14 +31,11 @@ namespace MHK.Core
             }
         }
 
-        /// <summary>
-        /// The shadows <paramref name="light"/> was authored with, before the graphics settings turned them off or changed
-        /// their type (its current shadows for a light not seen yet).
-        /// </summary>
+        /// <summary>Shadows a light had before the graphics settings changed them.</summary>
         public static LightShadows AuthoredShadows(Light light) =>
             authoredShadows.TryGetValue(light, out var authored) ? authored : light.shadows;
 
-        /// <summary>FXAA (needs the camera's post-processing pass) and the renderer index on every base camera.</summary>
+        /// <summary>Turns on post-processing together with FXAA, which needs it.</summary>
         public static void ApplyCameras(bool fxaa, int renderer)
         {
             foreach (var cam in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include))

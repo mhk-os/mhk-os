@@ -8,36 +8,32 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>What the server said about a downloaded ghost (its leaderboard row when it was downloaded).</summary>
+    /// <summary>What the leaderboard said about a ghost when it was downloaded.</summary>
     [Serializable]
     public sealed class OnlineGhostInfo
     {
-        /// <summary>The ghost file's header id (<see cref="GhostHeader.id"/>), the key of the cache.</summary>
+        /// <summary>The id from the ghost file's header.</summary>
         public string ghostId;
         public long runId;
         public long boardId;
-        /// <summary>Account name of the uploader: the name the ghost shows (the file's own player name is not trusted).</summary>
+        /// <summary>Account name of the uploader. The ghost shows it because the name in the file can be faked.</summary>
         public string username;
         public string country;
         public string trackId;
         public int finishMs;
-        /// <summary>Distinct accounts that reported the run when it was downloaded.</summary>
+        /// <summary>Number of accounts that reported the run.</summary>
         public int flags;
-        /// <summary>When it was stored (UTC ticks), for evicting the oldest downloads.</summary>
+        /// <summary>When the ghost was stored, in UTC ticks. The oldest ones are deleted first.</summary>
         public long storedTicks;
     }
 
-    /// <summary>
-    /// Ghosts downloaded from the server: <c>Ghosts/Online/&lt;ghostId&gt;.mhkghost</c> plus <c>index.json</c> with
-    /// their <see cref="OnlineGhostInfo"/>. Not the player's own records: the local store finds them by id for races and
-    /// replays but does not list them with a track's ghosts. Main thread only.
-    /// </summary>
+    /// <summary>Keeps downloaded ghosts on disk. Use it only on the main thread.</summary>
     public static partial class OnlineGhostCache
     {
-        /// <summary>Sub-folder of <see cref="DataPaths.Ghosts"/>; on players' disks, never rename.</summary>
+        /// <summary>Folder inside <see cref="DataPaths.Ghosts"/>. Players already have it, so never rename it.</summary>
         public const string FolderName = "Online";
         const string IndexFile = "index.json";
-        /// <summary>Downloads kept; the oldest go first beyond this.</summary>
+        /// <summary>Most ghosts to keep. The oldest ones are deleted when there are more.</summary>
         public const int MaxEntries = 1000;
 
         [Serializable]
@@ -50,10 +46,10 @@ namespace MHK.Online
 
         public static string Folder => Path.Combine(DataPaths.Ghosts, FolderName);
 
-        /// <summary>The cached file of <paramref name="ghostId"/> (it may not exist).</summary>
+        /// <summary>Returns the path a ghost has in the cache, even if it is not there.</summary>
         public static string PathFor(string ghostId) => Path.Combine(Folder, SafeId(ghostId) + GhostFile.Extension);
 
-        /// <summary>The cached ghost <paramref name="ghostId"/>: true when both its file and its info are present.</summary>
+        /// <summary>Returns true only if both the file and its info exist.</summary>
         public static bool TryGet(string ghostId, out OnlineGhostInfo info)
         {
             info = null;
@@ -61,10 +57,7 @@ namespace MHK.Online
             return Entries.TryGetValue(ghostId, out info) && File.Exists(PathFor(ghostId));
         }
 
-        /// <summary>Every cached ghost (also those whose file went missing).</summary>
-        public static IEnumerable<OnlineGhostInfo> All => Entries.Values;
-
-        /// <summary>Stores a downloaded ghost file and its info, replacing an older copy, then evicts beyond <see cref="MaxEntries"/>.</summary>
+        /// <summary>Stores a ghost, replaces an older copy of it, and deletes the oldest ghosts over the limit.</summary>
         public static void Store(OnlineGhostInfo info, byte[] file)
         {
             if (info == null || string.IsNullOrEmpty(info.ghostId)) throw new ArgumentException("ghost id missing", nameof(info));
@@ -75,7 +68,7 @@ namespace MHK.Online
             Save();
         }
 
-        /// <summary>Updates the info of a cached ghost (e.g. a newer flag count) without touching its file.</summary>
+        /// <summary>Replaces the info of a cached ghost and leaves its file alone.</summary>
         public static void Update(OnlineGhostInfo info)
         {
             if (info == null || !Entries.ContainsKey(info.ghostId)) return;
@@ -156,7 +149,7 @@ namespace MHK.Online
             }
         }
 
-        // Header ids are 32 hex characters; anything else (a hostile server) must not escape the folder.
+        /// <summary>Ids come from the server, so this keeps them from pointing outside the folder.</summary>
         static string SafeId(string id)
         {
             var chars = id.ToCharArray();

@@ -3,20 +3,16 @@ using System.Collections.Generic;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// Request 27 (SyncAchievements): progress to merge into the logged-in account. Counters carry deltas, maxima and
-    /// set items merge by maximum and union, unlocks keep the earliest time. Empty = only fetch the totals.
-    /// </summary>
+    /// <summary>Progress to merge into the logged-in account. An empty request only fetches the totals.</summary>
     public sealed class SyncAchievementsRequest
     {
         public const int MaxStat = 64, MaxId = 96, MaxItem = 96;
-        /// <summary>Counters, and maxima, of one request.</summary>
+        /// <summary>Limit for the counters and, separately, for the maxima of one request.</summary>
         public const int MaxStats = 256;
         public const int MaxSets = 64, MaxSetItems = 2000, MaxUnlocked = 2000;
 
         public readonly List<(string stat, uint delta)> counters = new();
         public readonly List<(string stat, uint value)> maxima = new();
-        /// <summary>Items to add to each set.</summary>
         public readonly List<(string stat, List<string> items)> sets = new();
         public readonly List<(string id, DateTimeOffset at)> unlocked = new();
 
@@ -41,12 +37,12 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Response to SyncAchievements: the account's totals after the merge (whole sets, every unlock).</summary>
+    /// <summary>All achievement progress of the account after a sync.</summary>
     public sealed class AchievementTotals
     {
-        /// <summary>Counters, maxima and set stats an account keeps together.</summary>
+        /// <summary>Most stats of all kinds that an account can have.</summary>
         public const int MaxAccountStats = 500;
-        /// <summary>Set items an account keeps over all its sets.</summary>
+        /// <summary>Most set items an account can have over all its sets.</summary>
         public const int MaxAccountSetItems = 5000;
         public const int MaxAccountUnlocked = 2000;
 
@@ -71,7 +67,6 @@ namespace MHK.Online
         public static AchievementTotals Read(WireReader r)
         {
             var m = new AchievementTotals();
-            // String, u64.
             var count = r.ListCount(MaxAccountStats, 1 + 8);
             for (var i = 0; i < count; i++) m.counters.Add((r.String(SyncAchievementsRequest.MaxStat), r.U64()));
             AchievementWire.ReadValues(r, m.maxima, MaxAccountStats);
@@ -81,7 +76,7 @@ namespace MHK.Online
         }
     }
 
-    /// <summary>Request 28 (AchievementShares, no login): how many players unlocked these achievements; empty = every one.</summary>
+    /// <summary>Asks how many players unlocked these achievements. An empty list asks for all of them.</summary>
     public sealed class AchievementSharesRequest
     {
         public const int MaxIds = 2000;
@@ -93,20 +88,9 @@ namespace MHK.Online
             w.ListCount(ids.Count, MaxIds);
             foreach (var id in ids) w.String(id, SyncAchievementsRequest.MaxId);
         }
-
-        public static AchievementSharesRequest Read(WireReader r)
-        {
-            var m = new AchievementSharesRequest();
-            var count = r.ListCount(MaxIds, 1);
-            for (var i = 0; i < count; i++) m.ids.Add(r.String(SyncAchievementsRequest.MaxId));
-            return m;
-        }
     }
 
-    /// <summary>
-    /// Response to AchievementShares: accounts that synced any achievement data (<see cref="players"/>) and how many of
-    /// them unlocked each achievement (ids nobody unlocked may be left out).
-    /// </summary>
+    /// <summary>How many of the players with synced progress unlocked each achievement. Ids nobody unlocked can be missing.</summary>
     public sealed class AchievementShareCounts
     {
         public uint players;
@@ -126,7 +110,6 @@ namespace MHK.Online
         public static AchievementShareCounts Read(WireReader r)
         {
             var m = new AchievementShareCounts { players = r.U32() };
-            // String, u32.
             var count = r.ListCount(AchievementSharesRequest.MaxIds, 1 + 4);
             for (var i = 0; i < count; i++) m.shares.Add((r.String(SyncAchievementsRequest.MaxId), r.U32()));
             return m;
@@ -148,7 +131,6 @@ namespace MHK.Online
 
         public static void ReadValues(WireReader r, List<(string stat, uint value)> list, int max)
         {
-            // String, u32.
             var count = r.ListCount(max, 1 + 4);
             for (var i = 0; i < count; i++) list.Add((r.String(SyncAchievementsRequest.MaxStat), r.U32()));
         }
@@ -166,7 +148,6 @@ namespace MHK.Online
 
         public static void ReadSets(WireReader r, List<(string stat, List<string> items)> list, int maxSets, int maxItems)
         {
-            // String, item count.
             var count = r.ListCount(maxSets, 1 + 1);
             for (var i = 0; i < count; i++)
             {
@@ -190,7 +171,6 @@ namespace MHK.Online
 
         public static void ReadUnlocks(WireReader r, List<(string id, DateTimeOffset at)> list, int max)
         {
-            // String, i64.
             var count = r.ListCount(max, 1 + 8);
             for (var i = 0; i < count; i++) list.Add((r.String(SyncAchievementsRequest.MaxId), r.Time()));
         }

@@ -5,13 +5,10 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Cross-fades a picture element through a list of pictures (a cup's track previews). The element's own background
-    /// and a fade layer on top of it (USS class <see cref="LayerClass"/>, its opacity transition is the fade) take turns.
-    /// </summary>
+    /// <summary>Fades a picture element through a list of pictures.</summary>
     public sealed class ImageCycle
     {
-        /// <summary>USS class of the fade layer (MHKMenu.uss: fills the element, opacity transition, <c>.shown</c> = opaque).</summary>
+        /// <summary>USS class of the fade layer. Its opacity transition in MHKMenu.uss is the fade.</summary>
         public const string LayerClass = "image-fade";
         const string ShownClass = "shown";
 
@@ -27,23 +24,21 @@ namespace MHK.UI
             host.Add(layer);
         }
 
-        /// <summary>Index of the picture shown now.</summary>
         public int Index { get; private set; }
 
-        /// <summary>Shows <c>list[start]</c> at once (no fade) and cycles through <paramref name="list"/> from there.</summary>
+        /// <summary>Shows the picture at <paramref name="start"/> without a fade.</summary>
         public void Show(IReadOnlyList<Texture2D> list, int start = 0)
         {
             pictures = list;
             Index = list.Count > 0 ? Mathf.Abs(start) % list.Count : 0;
             var picture = list.Count > 0 ? list[Index] : null;
-            // Both layers get the picture: a fade still running from the previous list then changes nothing visible.
             host.SetImage(picture);
             layer.SetImage(picture);
             layerShown = false;
             layer.RemoveFromClassList(ShownClass);
         }
 
-        /// <summary>Fades to the next picture (nothing with fewer than two).</summary>
+        /// <summary>Fades to the next picture. Does nothing with fewer than two.</summary>
         public void Step()
         {
             if (pictures.Count < 2) return;

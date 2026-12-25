@@ -6,58 +6,53 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
+    /// <summary>Direction in which a straight shot is fired.</summary>
     public enum ProjectileAim
     {
-        [Tooltip("Along the shooter's facing, including its pitch and roll (MHK3 froster / shrinker beams, TINcan rocket).")] KartForward,
-        [Tooltip("Along the racing line the shooter follows (the alternative route or shortcut it is on, else the main " +
-                 "line), the way the kart faces (against the track's direction when it drives the wrong way), including " +
-                 "slope (MHK Extra fireworks rocket).")] TrackDirection,
+        [Tooltip("The way the kart points, including its tilt.")] KartForward,
+        [Tooltip("Along the racing line, in the direction the kart is facing.")] TrackDirection,
     }
 
-    /// <summary>
-    /// Weightless shot that flies in a straight 3D line, slowing down with its deceleration, and dies on solid geometry
-    /// (unless it passes through the world) or at the end of its lifetime. It can pierce karts and starts at a held
-    /// <see cref="HeldProjectileAim"/> visual when there is one.
-    /// </summary>
+    /// <summary>Fires a shot that flies in a straight line and hits karts in its way. Gravity does not affect it.</summary>
+    [AddComponentMenu("MHK/Powerups/Straight Projectile")]
     public class StraightProjectile : ProjectileBehaviour, INetProjectile
     {
         const float SegmentEpsilon = 1e-8f;
         const float MinCorrectSpeedSqr = 0.01f;
+        const float HitVfxHeight = 0.6f;
+        const float JoinDistance = 6f;
+        const float TangentSmoothing = 3f;
 
         [Header("Flight")]
+        [Tooltip("Direction in which the shot is fired. Looking back reverses it.")]
         public ProjectileAim aim = ProjectileAim.KartForward;
-        [Tooltip("Fly at least this much faster than the shooter's speed along the aim, so it is never overtaken (m/s, negative = off).")]
+        [Tooltip("The shot flies at least this many m/s faster than the kart that fired it. A negative value turns this off.")]
         public float minSpeedOverOwner = -1f;
-        [Tooltip("Spawn height above the kart origin, along the kart's up axis (m).")]
+        [Tooltip("Height in metres above the kart's origin at which the shot starts.")]
         [SerializeField] float launchHeight = 0.6f;
-        [Tooltip("Radius of the swept sphere that detects solid level geometry (m).")]
+        [Tooltip("Size of the shot when it hits walls and ground, as a radius in metres.")]
         [SerializeField] float collisionRadius = 0.15f;
-        [Tooltip("Fly through walls, props and terrain, ended only by its lifetime or a kart hit (MHK3 soap bubbles).")]
+        [Tooltip("Lets the shot fly through walls and ground. It then ends only on a kart or when its lifetime runs out.")]
         public bool passThroughWorld;
-        [Tooltip("Explode on loose props it flies into (crates) instead of passing through them (TINcan rocket).")]
+        [Tooltip("Makes the shot explode on loose props such as crates. When off, it flies through them.")]
         [SerializeField] bool explodeOnProps;
-        [Tooltip("Smoothing (m) of the racing-line tangent used by TrackDirection aiming.")]
-        public float trackTangentSmoothing = 3f;
 
         [Header("Hits")]
-        [Tooltip("Pass through karts and keep flying (each kart is hit at most once).")]
+        [Tooltip("Lets the shot fly on after hitting a kart. Each kart is hit at most once.")]
         [SerializeField] bool piercing;
-        [Tooltip("The shooter can be hit by its own projectile once this many seconds passed (negative = never).")]
+        [Tooltip("Seconds until the shot can hit the kart that fired it. A negative value means never.")]
         [SerializeField] float ownerImmunity = -1f;
 
         [Header("Presentation")]
-        [Tooltip("Spawned where a kart is hit.")]
+        [Tooltip("Effect prefab spawned at each kart that is hit.")]
         [SerializeField] GameObject hitVfx;
-        [Tooltip("Spawned where the projectile meets solid level geometry.")]
+        [Tooltip("Effect prefab spawned where the shot ends on a wall, the ground or a prop.")]
         [SerializeField] GameObject terrainVfx;
-        [Tooltip("Spawned when the lifetime runs out.")]
+        [Tooltip("Effect prefab spawned where the shot ends because its lifetime ran out.")]
         [SerializeField] GameObject expireVfx;
-        [Tooltip("Height above the kart origin at which kart-hit effects are spawned (m).")]
-        [SerializeField] float hitVfxHeight = 0.6f;
-        [Tooltip("Model child that starts at the held item (HeldProjectileAim) and glides onto the flight line (optional).")]
+        [Tooltip("Optional child with the model. It starts where the held item was and glides onto the flight path. Needs a " +
+                 "Held Projectile Aim on the held prefab.")]
         [SerializeField] Transform visual;
-        [Tooltip("Distance flown (m) over which the model glides from the held item onto the flight line.")]
-        [SerializeField] float joinDistance = 6f;
 
         Vector3 direction;
         bool launched, corrected;
@@ -72,22 +67,19 @@ namespace MHK.Powerups
             hitRadius = 1.2f;
         }
 
-        /// <summary>
-        /// Unit direction a shot of <paramref name="owner"/> flies with <paramref name="aim"/>, reversed when aiming
-        /// <paramref name="backwards"/>. Shared by the shot and its held preview.
-        /// </summary>
-        public static Vector3 AimDirection(Kart owner, ProjectileAim aim, float tangentSmoothing, bool backwards)
+        /// <summary>Unit direction of a shot. The held preview uses it too, so both point the same way.</summary>
+        public static Vector3 AimDirection(Kart owner, ProjectileAim aim, bool backwards)
         {
             var forward = owner.transform.forward;
             var dir = forward;
             if (aim == ProjectileAim.TrackDirection)
             {
-                var tangent = owner.Progress.LineTangent(tangentSmoothing);
+                var tangent = owner.Progress.LineTangent(TangentSmoothing);
                 if (TrackRuntime.TryGetMainPath(out var path) && owner.Progress.CurrentBranch == null)
                 {
                     var distance = owner.Progress.PathDistance;
-                    var gate = ItemSweep.Ahead(path, distance, tangentSmoothing, out _)
-                               ?? ItemSweep.Ahead(path, distance, -tangentSmoothing, out _);
+                    var gate = ItemSweep.Ahead(path, distance, TangentSmoothing, out _)
+                               ?? ItemSweep.Ahead(path, distance, -TangentSmoothing, out _);
                     if (gate != null) tangent = gate.transform.forward;
                 }
                 if (tangent.sqrMagnitude > 0.5f) dir = Vector3.Dot(tangent, forward) < 0f ? -tangent.normalized : tangent.normalized;
@@ -95,7 +87,6 @@ namespace MHK.Powerups
             return backwards ? -dir : dir;
         }
 
-        /// <summary>Orientation of a shot or held preview flying along <paramref name="direction"/>: rolled with the kart when aiming along it.</summary>
         public static Quaternion AimRotation(Kart owner, ProjectileAim aim, Vector3 direction) =>
             Quaternion.LookRotation(direction, aim == ProjectileAim.KartForward ? owner.transform.up : Vector3.up);
 
@@ -119,7 +110,7 @@ namespace MHK.Powerups
         protected internal override void OnNetHit(Kart victim)
         {
             if (!hitKarts.Add(victim) || piercing) return;
-            PowerupFx.Spawn(hitVfx, victim.transform.position + victim.transform.up * hitVfxHeight, hitSound, soundVolume);
+            PowerupFx.Spawn(hitVfx, victim.transform.position + victim.transform.up * HitVfxHeight, hitSound, soundVolume);
             BlastProps(transform.position);
             Vanish();
         }
@@ -127,10 +118,9 @@ namespace MHK.Powerups
         protected override void OnLaunch()
         {
             var t = Owner.transform;
-            direction = AimDirection(Owner, aim, trackTangentSmoothing, Context.backwards);
+            direction = AimDirection(Owner, aim, Context.backwards);
             transform.SetPositionAndRotation(t.position + t.up * launchHeight + direction * spawnDistance,
                 AimRotation(Owner, aim, direction));
-            // Original world speeds and lifetimes (not scaled with the karts' SpeedScale): shots fly their original range.
             if (minSpeedOverOwner >= 0f && Owner.Physics != null)
                 speed = Mathf.Max(speed, OwnerSpeedAlong(direction) + minSpeedOverOwner);
             launched = true;
@@ -140,7 +130,6 @@ namespace MHK.Powerups
             InterpolatePose();
         }
 
-        // The held copy above the shooter's head hides for the item's cooldown while the model glides from it.
         void StartAtHeldItem()
         {
             var inv = Owner.Inventory;
@@ -148,14 +137,14 @@ namespace MHK.Powerups
             if (visual == null || held == null || !held.TryGetComponent<HeldProjectileAim>(out _)) return;
             visualRest = visual.localPosition;
             joinOffset = held.position - transform.position;
-            joining = joinDistance > 0f;
+            joining = true;
             UpdateJoin();
             inv.HideHeldVisual(Context.definition != null ? Context.definition.useCooldown : 0f);
         }
 
         void UpdateJoin()
         {
-            var k = joining ? 1f - Mathf.SmoothStep(0f, 1f, flown / joinDistance) : 0f;
+            var k = joining ? 1f - Mathf.SmoothStep(0f, 1f, flown / JoinDistance) : 0f;
             visual.localPosition = visualRest + transform.InverseTransformVector(joinOffset * k);
             if (k <= 0f) joining = false;
         }
@@ -222,7 +211,7 @@ namespace MHK.Powerups
 
                 hitKarts.Add(k);
                 HitKart(k, hitEffect);
-                PowerupFx.Spawn(hitVfx, p + k.transform.up * hitVfxHeight, hitSound, soundVolume);
+                PowerupFx.Spawn(hitVfx, p + k.transform.up * HitVfxHeight, hitSound, soundVolume);
                 if (!piercing)
                 {
                     BlastProps(p);

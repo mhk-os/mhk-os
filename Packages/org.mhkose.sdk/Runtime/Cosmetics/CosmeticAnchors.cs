@@ -5,20 +5,14 @@ using UnityEngine;
 namespace MHK.Cosmetics
 {
     /// <summary>
-    /// Where cosmetics sit on one seated driver, measured once from its meshes in the pose it has when it is spawned, so
-    /// every character wears the same hat without settings of its own. The head is the bone that carries most of the
-    /// top quarter of the driver (with the bones below it, such as eyes, ears or a comb). A hat sits on top of the head
-    /// and is scaled to its width. Body items hang from the back of the neck, at the head bone's joint, on the bone that
-    /// carries the back there. Drivers without a readable skinned mesh fall back to their bounds. The back below the neck
-    /// is measured too, as a field of depths seen from behind, and what a cape stays out of (<see cref="Obstacles"/>)
-    /// once a cape asks for it.
+    /// Finds where hats and back items go on a driver by measuring its meshes in the pose it spawns in. Drivers without a
+    /// readable skinned mesh are measured by their bounds.
     /// </summary>
     public sealed class CosmeticAnchors
     {
         /// <summary>
-        /// A place on the driver, stored in the space of the bone that carries it so it follows the animation. The
-        /// rotation is upright in the kart's frame of the measured pose, the width is the head's or the back's in
-        /// metres of that frame.
+        /// A place on the driver, in the space of a bone so that it follows the animation. The width of the head or back is in
+        /// metres.
         /// </summary>
         public readonly struct Anchor
         {
@@ -26,7 +20,7 @@ namespace MHK.Cosmetics
             public readonly Vector3 position;
             public readonly Quaternion rotation;
             public readonly float width;
-            /// <summary>Length in bone space of one metre in the kart's frame.</summary>
+            /// <summary>Length of one metre in bone space.</summary>
             public readonly float frameToBone;
 
             public Anchor(Transform bone, Vector3 position, Quaternion rotation, float width, float frameToBone)
@@ -41,30 +35,18 @@ namespace MHK.Cosmetics
             public bool IsSet => bone != null;
         }
 
-        // Share of the driver's height whose vertices pick the head bone, the share of them it must carry, the share of
-        // the area they cover from above its own vertices must cover, and the cells across the grid that measures it.
         const float HeadBand = 0.25f, HeadShare = 0.5f, FootprintShare = 0.6f;
         const int FootprintCells = 16;
-        // A hat sits at this percentile of the head's heights, centred on the top part of the head (share of its height),
-        // between these low and high percentiles of that part's sideways and front to back extent.
         const float TopPercentile = 0.95f, CapShare = 0.25f, CapEdge = 0.05f;
-        // Neck height of a driver whose head is no bone of its own (share of the driver's height), and the band around the
-        // neck that measures the back (share of the height).
         const float NeckHeight = 0.68f, NeckBand = 0.06f;
-        // The middle column (half width as a share of the head's width), the percentile of its depths that is the back,
-        // the depth of the slab at the back (share of the head's width) and the range of body widths (shares of it).
         const float ColumnShare = 0.5f, BackPercentile = 0.1f, SlabDepthShare = 0.3f, MinBodyShare = 0.8f, MaxBodyShare = 1.3f;
-        // Rows of the back's field from the neck down to the lowest vertex, its columns across the back and the columns
-        // more to each side, so a cape wider than the back does not swing round into the driver's sides. A surface behind
-        // the neck holds the cape only within this many degrees from straight down below the neck.
         const int BackRows = 16, BackColumns = 12, SideColumns = 3;
         const float MaxBackAngle = 60f;
-        // The six faces of a box as corners of BoundsUtil.Corner (bit 0 = +x, bit 1 = +y, bit 2 = +z), round each face.
+        /// <summary>Corner numbers must match <see cref="Core.BoundsUtil.Corner"/>.</summary>
         static readonly (int, int, int, int)[] BoxFaces =
         {
             (0, 2, 6, 4), (1, 3, 7, 5), (0, 1, 5, 4), (2, 3, 7, 6), (0, 1, 3, 2), (4, 5, 7, 6),
         };
-        // Fallbacks of a driver without skinned meshes, as shares of its bounds.
         const float FallbackHeadWidth = 0.5f, FallbackBackWidth = 0.6f;
         const float MinScale = 1e-6f;
 
@@ -86,16 +68,13 @@ namespace MHK.Cosmetics
             this.centre = centre;
         }
 
-        /// <summary>What a cape on this driver stays out of, its back and the kart, measured at the first call.</summary>
+        /// <summary>What a cape on this driver stays out of. Measured on the first call.</summary>
         public ClothObstacles Obstacles => obstacles ??= ClothObstacles.Measure(frame, driver, backProfile, centre);
 
-        /// <summary>The kart's frame the anchors were measured in.</summary>
         public Transform Frame => frame;
 
         /// <summary>
-        /// The deepest point of the driver's back (frame z) between the heights <paramref name="bottom"/> and
-        /// <paramref name="top"/> (frame y), within the back's width, as the field of the back below the neck measures it.
-        /// Infinity where it is not measured.
+        /// Z of the rearmost point of the driver's back between two heights, in kart space. Infinity if nothing was measured there.
         /// </summary>
         public float BackDepth(float bottom, float top)
         {
@@ -115,12 +94,11 @@ namespace MHK.Cosmetics
             return deepest;
         }
 
-        /// <summary>The anchor of <paramref name="slot"/>.</summary>
         public Anchor Of(CosmeticSlot slot) => slot == CosmeticSlot.Hat ? Head : Back;
 
         /// <summary>
-        /// Measures the driver below <paramref name="driver"/> (the instantiated driver prefab) in the space of
-        /// <paramref name="frame"/> (the kart, whose +y is up and +z forward). Null when it draws nothing.
+        /// Measures a spawned driver in the space of the kart, which is <paramref name="frame"/>. Null if the driver has nothing
+        /// visible.
         /// </summary>
         public static CosmeticAnchors Measure(Transform frame, Transform driver)
         {
@@ -133,8 +111,6 @@ namespace MHK.Cosmetics
             return TryRendererBounds(frame, driver, out var b) ? FromBounds(frame, driver, b) : null;
         }
 
-        // Baked vertices of the readable skinned meshes in the frame's space, each with the bone that moves it most, and
-        // their triangles as three indices into points each.
         static void CollectSkinned(Transform frame, Transform driver, List<Vector3> points, List<Transform> bones, List<int> triangles)
         {
             var baked = new Mesh { name = "Cosmetic anchors" };
@@ -149,11 +125,9 @@ namespace MHK.Cosmetics
                     var skinBones = skin.bones;
                     var weights = mesh.boneWeights;
                     if (skinBones.Length == 0 || weights.Length != mesh.vertexCount) continue;
-                    // Baked with the renderer's scale, the renderer's matrix brings it to world space (as AfterimageTrail does).
                     skin.BakeMesh(baked, true);
                     baked.GetVertices(vertices);
                     var toFrame = frame.worldToLocalMatrix * skin.transform.localToWorldMatrix;
-                    // Index in points of each vertex, -1 for one left out.
                     var remap = new int[vertices.Count];
                     for (var i = 0; i < vertices.Count; i++)
                     {
@@ -188,8 +162,6 @@ namespace MHK.Cosmetics
             }
         }
 
-        // Frame-space corners of the triangles of the driver's rigid parts (mesh renderers that ride a bone, such as the
-        // body panels and wheel of a TINcan robot), three per triangle. A mesh that is not readable counts as its bounds.
         static void CollectRigid(Transform frame, Transform driver, List<Vector3> corners)
         {
             var vertices = new List<Vector3>();
@@ -215,7 +187,6 @@ namespace MHK.Cosmetics
             }
         }
 
-        // The twelve triangles of a box in mesh space, brought to the frame by toFrame.
         static void AddBox(Matrix4x4 toFrame, Bounds box, List<Vector3> corners)
         {
             var c = new Vector3[8];
@@ -244,14 +215,12 @@ namespace MHK.Cosmetics
             var height = maxY - minY;
             var head = HeadBone(driver, points, bones, maxY - HeadBand * height);
             MeasureHead(points, bones, head, out var top, out var headWidth);
-            // Rigs put the head bone's joint at the neck, where a cape is tied.
             var neck = head != driver ? frame.InverseTransformPoint(head.position).y : minY + NeckHeight * height;
             var back = BackAnchor(frame, points, bones, Spine(driver, head), top.x, headWidth, neck, NeckBand * height);
             var profile = default(ClothObstacles.BackProfile);
             if (back.IsSet)
             {
                 var neckDepth = frame.InverseTransformPoint(back.bone.TransformPoint(back.position)).z;
-                // The back is the skin's and the rigid parts' together, since a robot's body panels ride its bones unskinned.
                 var corners = new List<Vector3>(triangles.Count);
                 foreach (var index in triangles) corners.Add(points[index]);
                 CollectRigid(frame, driver, corners);
@@ -260,16 +229,10 @@ namespace MHK.Cosmetics
             return new CosmeticAnchors(frame, driver, ToBone(frame, head, top, headWidth), back, profile, sum / points.Count);
         }
 
-        // The back below the neck as the rearmost surface of the driver's triangles in each cell of BackRows rows from the
-        // neck down to the lowest vertex and columns across the back, SideColumns more to each side. Triangles rather
-        // than vertices count, so a low-poly plate or tank on a robot's back holds the cape off however few vertices it
-        // has, and the wheel behind a driver that is a vehicle does too. Three rules keep the cape from hovering far off
-        // a back. A cell further back than both its neighbours along the row takes the depth of the nearer of them, so a
-        // spike one cell thin (an antenna, a feather, a strap hanging down) does not count, while a part as low as one row
-        // but wider still does. Nothing counts further behind the neck depth than MaxBackAngle from straight down below
-        // the neck allows, so a big tail holds the cape no further back than a steep slope from the neck. And a cell
-        // without a surface takes the depth of the nearest surface in its row within SideColumns cells, else nothing
-        // holds the cloth there.
+        /// <summary>
+        /// Measures the back below the neck. Thin spikes such as antennas are ignored and big tails are limited, so the cape
+        /// doesn't hover far behind the driver.
+        /// </summary>
         static ClothObstacles.BackProfile BackField(List<Vector3> corners, float centre, float half, float bottom, float neck, float neckDepth)
         {
             if (neck <= bottom || half <= 0f) return default;
@@ -277,7 +240,6 @@ namespace MHK.Cosmetics
             var cell = 2f * half / BackColumns;
             var side = SideColumns * cell;
             var rowHeight = (neck - bottom) / BackRows;
-            // The raster sees the driver from behind, with x across, y down from the neck and the value how far back (-z).
             var raster = new ClothObstacles.Raster(centre - half - side, 0f, cell, rowHeight, columns, BackRows);
             Vector3 Seen(Vector3 p) => new(p.x, neck - p.y, -p.z);
             for (var t = 0; t + 2 < corners.Count; t += 3)
@@ -305,7 +267,6 @@ namespace MHK.Cosmetics
                 {
                     var left = c - d >= 0 ? kept[r * columns + c - d] : float.NegativeInfinity;
                     var right = c + d < columns ? kept[r * columns + c + d] : float.NegativeInfinity;
-                    // Of two surfaces as near, the one less far back.
                     nearest = float.IsNegativeInfinity(left) ? right : float.IsNegativeInfinity(right) ? left : Mathf.Min(left, right);
                 }
                 depths[r * columns + c] = float.IsNegativeInfinity(nearest) ? float.PositiveInfinity : -nearest;
@@ -313,10 +274,10 @@ namespace MHK.Cosmetics
             return new ClothObstacles.BackProfile(neck, bottom, centre, half, side, columns, depths);
         }
 
-        // The deepest bone that carries (itself or through the bones below it) at least half of the vertices above
-        // bandBottom and most of the area they cover seen from above (cells of a grid). That is the head rather than one
-        // of its eyes or dense glasses on it, and rather than the spine it hangs from. Hands raised beside the head cover
-        // little area, so they do not keep the head from being picked.
+        /// <summary>
+        /// Finds the deepest bone that moves most of the top of the driver. It must also cover most of the area seen from above,
+        /// or an eye or a pair of glasses could be picked.
+        /// </summary>
         static Transform HeadBone(Transform driver, List<Vector3> points, List<Transform> bones, float bandBottom)
         {
             float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
@@ -367,9 +328,6 @@ namespace MHK.Cosmetics
             return depth;
         }
 
-        // The hat sits at a high percentile of the head's heights rather than at its highest point, so a thin comb or
-        // tuft does not lift it off the head. It is centred on the extent of the head's top part rather than on the mean
-        // of its vertices, which a detailed face would pull forward, and it is as wide as the head's upper half.
         static void MeasureHead(List<Vector3> points, List<Transform> bones, Transform head, out Vector3 top, out float width)
         {
             var heights = new List<float>();
@@ -400,7 +358,6 @@ namespace MHK.Cosmetics
             width = right - left;
         }
 
-        // Halfway between the CapEdge percentiles of values (sorted in place).
         static float MidExtent(List<float> values)
         {
             values.Sort();
@@ -408,8 +365,6 @@ namespace MHK.Cosmetics
             return 0.5f * (values[(int)(CapEdge * last)] + values[(int)((1f - CapEdge) * last)]);
         }
 
-        // The head bone and the bones it hangs from (neck, chest, spine, hips). Arms, legs, tails and wings branch off
-        // this chain.
         static HashSet<Transform> Spine(Transform driver, Transform head)
         {
             var spine = new HashSet<Transform>();
@@ -417,11 +372,6 @@ namespace MHK.Cosmetics
             return spine;
         }
 
-        // Body items hang from the back of the neck. Only vertices the spine chain moves count, so the arms reaching for
-        // the wheel and any tail stay out of the measure, and a column below the head keeps out the rest of a wide body.
-        // The back is a low percentile of the column's depths, so a spike behind it does not move it. The width is the
-        // body's in a slab at the back, kept within a range of the head's width, and the slab's most common bone carries
-        // them. A driver whose spine moves nothing there measures all its vertices.
         static Anchor BackAnchor(Transform frame, List<Vector3> points, List<Transform> bones, HashSet<Transform> spine, float centre,
             float headWidth, float neck, float band)
         {

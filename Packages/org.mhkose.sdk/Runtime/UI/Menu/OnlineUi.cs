@@ -9,28 +9,22 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Shared bits of the online pages: short names of mod sets ("MHK", "MHK + TINcan", "MHK 2"), the settings of a lobby as
-    /// <see cref="InfoChips"/>, ping bars and engine class names.
-    /// </summary>
+    /// <summary>Helpers shared by the online pages.</summary>
     public static class OnlineUi
     {
-        /// <summary>The four original games: together they are "MHK".</summary>
+        /// <summary>A set with all of these is shown as "MHK".</summary>
         static readonly string[] BaseGames = { "mhk2", "mhk3", "mhke", "mhkt" };
 
-        // Short names of the known packs; other packs use their title.
         static readonly Dictionary<string, string> ShortNames = new(StringComparer.OrdinalIgnoreCase)
         {
             { "mhk2", "MHK 2" }, { "mhk3", "MHK 3" }, { "mhke", "MHK Extra" }, { "mhkt", "MHK Thunder" }, { "tincan", "TINcan" },
         };
 
-        /// <summary>Most pack names a set name lists before it becomes "N mods".</summary>
+        /// <summary>A set with more names is shown as a number of mods.</summary>
         const int MaxNamedPacks = 2;
 
         /// <summary>
-        /// Fills <paramref name="container"/> (a <c>.tabs</c> row) with segmented chips (icon, label, tooltip; a null icon
-        /// = label only) with exactly one <c>.selected</c>; picking one moves the selection and calls <paramref name="onPick"/>.
-        /// Left / Right move between them like any row of buttons.
+        /// Fills the container with a row of buttons of which one is selected. A null icon shows only the label.
         /// </summary>
         public static List<Button> Segmented(VisualElement container, IReadOnlyList<(string icon, string text, string tip)> items, int selected,
             Action<int> onPick)
@@ -66,14 +60,10 @@ namespace MHK.UI
             return buttons;
         }
 
-        /// <summary>Short name of one pack: "MHK 2", "TINcan", else its title.</summary>
         public static string PackName(string packId) =>
             ShortNames.TryGetValue(packId ?? "", out var name) ? name : UiText.GameName(packId);
 
-        /// <summary>
-        /// Short name of a set of packs: the four original games are "MHK", others are added by name ("MHK + TINcan"),
-        /// more than two names become "N mods". <see cref="SetTooltip"/> lists them all.
-        /// </summary>
+        /// <summary>Short name of a set of packs, such as "MHK + TINcan" or "3 mods".</summary>
         public static string SetName(IReadOnlyList<string> packs) => string.Join(" + ", SetNames(packs));
 
         public static void PackChips(VisualElement parent, IReadOnlyList<string> packs) =>
@@ -92,7 +82,7 @@ namespace MHK.UI
             return names;
         }
 
-        /// <summary>Every pack of the set by name, one per line (tooltips).</summary>
+        /// <summary>Full names of the packs, one per line.</summary>
         public static string SetTooltip(IReadOnlyList<string> packs)
         {
             var names = new List<string>();
@@ -108,23 +98,21 @@ namespace MHK.UI
             return false;
         }
 
-        /// <summary>Name of engine class <paramref name="engineClass"/> (GameConfig.difficulties), empty outside them.</summary>
+        /// <summary>Empty for an unknown engine class.</summary>
         public static string EngineClassName(int engineClass)
         {
             var classes = GameRoot.Instance.Config.difficulties;
             return engineClass >= 0 && engineClass < classes.Length ? classes[engineClass].label : "";
         }
 
-        /// <summary>Engine classes there are (GameConfig.difficulties), at least one.</summary>
         public static int EngineClassCount => Math.Max(1, GameRoot.Instance.Config.difficulties.Length);
 
-        /// <summary>Races of the mode end at the finish line (race sets and championships), so laps and the finish rules apply.</summary>
+        /// <summary>True for modes that end at the finish line, which use the lap count and finish rules.</summary>
         public static bool RacesToLine(RoomMode mode) => mode is RoomMode.RaceSet or RoomMode.Championship;
 
-        /// <summary>Knocked out karts drive on as ghosts in the mode (battles and Last Man Standing).</summary>
+        /// <summary>True for modes where knocked out karts drive on as ghosts.</summary>
         public static bool HasGhosts(RoomMode mode) => mode is RoomMode.BattleSet or RoomMode.LastManStandingSet;
 
-        /// <summary>Icon and name of a lobby mode (a championship's cup, or its own track count).</summary>
         public static (string icon, string text) Mode(RoomSettings s) => s.mode switch
         {
             RoomMode.BattleSet => ("swords", "Battles"),
@@ -136,7 +124,7 @@ namespace MHK.UI
 
         static string TrackCount(int n) => n == 1 ? "1 track" : n.ToString(CultureInfo.InvariantCulture) + " tracks";
 
-        /// <summary>Online races use each track's laps. A vote, an empty list or different counts have no single default.</summary>
+        /// <summary>Returns 0 when the laps differ between the tracks or are not known yet.</summary>
         public static int DefaultLaps(RoomSettings room, ContentRegistry content)
         {
             if (room.mode != RoomMode.Championship) return 0;
@@ -152,11 +140,10 @@ namespace MHK.UI
             return laps;
         }
 
-        /// <summary>Laps of a room as a short text, automatic when the count varies or is not known yet.</summary>
+        /// <summary>0 is shown as automatic.</summary>
         public static string LapsText(int laps) =>
             laps == 0 ? "Auto laps" : laps == 1 ? "1 lap" : laps.ToString(CultureInfo.InvariantCulture) + " laps";
 
-        /// <summary>Seconds as a short duration, "45 s", "2 min" or "1 min 30 s".</summary>
         public static string Duration(int seconds)
         {
             var minutes = seconds / 60;
@@ -166,7 +153,7 @@ namespace MHK.UI
             return rest == 0 ? text : text + " " + rest.ToString(CultureInfo.InvariantCulture) + " s";
         }
 
-        /// <summary>Name of a lobby's cup, "Championship" when it is not loaded.</summary>
+        /// <summary>Returns "Championship" when the cup is not loaded.</summary>
         public static string CupName(string cupId)
         {
             var cup = GameRoot.Instance.Content.Get<Modding.CupDefinition>(cupId);
@@ -174,9 +161,8 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// The rules of a lobby as chips into <paramref name="row"/> (cleared first). Every lobby shows mode,
-        /// engine class, laps (races to the line only), items and AI. <paramref name="detailed"/> (private rooms) adds the
-        /// finish rules, the ghosts' items, the track pick and the races per set.
+        /// Shows the rules of a lobby as chips. <paramref name="detailed"/> adds the rules that only private rooms can
+        /// change.
         /// </summary>
         public static void SettingsChips(VisualElement row, RoomSettings s, bool detailed, int? defaultLaps = null)
         {
@@ -224,29 +210,23 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>The AI chip of a lobby: how many computer drivers fill free slots at most (<see cref="RoomSettings.maxAi"/>).</summary>
         public static VisualElement AiChip(VisualElement row, int maxAi, bool iconOnly = false) =>
             InfoChips.Add(row, "smart_toy", iconOnly ? null : maxAi > 0 ? "AI " + maxAi.ToString(CultureInfo.InvariantCulture) : "No AI",
                 maxAi > 0 ? $"Computer drivers fill free places, up to {maxAi} per race." : "Humans only, no computer drivers.",
                 maxAi > 0 ? InfoChipState.Normal : InfoChipState.Off);
 
-        /// <summary>Ping as signal bars: the icon name for <paramref name="ms"/> (0 = unknown).</summary>
+        /// <summary>A ping of 0 means unknown.</summary>
         public static string PingIcon(int ms) => ms <= 0 ? "signal_cellular_alt_1_bar" : ms <= 80 ? "signal_cellular_alt" : ms <= 160 ? "signal_cellular_alt_2_bar" : "signal_cellular_alt_1_bar";
 
-        /// <summary>Ping state: good up to 80 ms, bad above 160 ms.</summary>
         public static InfoChipState PingState(int ms) => ms <= 0 ? InfoChipState.Off : ms <= 80 ? InfoChipState.Good : ms <= 160 ? InfoChipState.Normal : InfoChipState.Bad;
 
-        /// <summary>
-        /// The packs' logos in fixed-size boxes (<c>.pack-logo</c>, scaled to fit, equal gaps): logos come in different image
-        /// sizes. A pack without a logo (or not loaded) shows the extension icon.
-        /// </summary>
+        /// <summary>Shows the logo of each pack, or an icon for packs without one.</summary>
         public static void FillLogos(VisualElement row, IReadOnlyList<string> packs)
         {
             row.Clear();
             foreach (var id in packs) row.Add(Logo(FindPack(id), id));
         }
 
-        /// <summary>One logo box (<see cref="FillLogos"/>).</summary>
         public static VisualElement Logo(ContentPack pack, string packId)
         {
             var logo = new VisualElement { pickingMode = PickingMode.Ignore, tooltip = UiText.GameName(packId) };
@@ -256,7 +236,7 @@ namespace MHK.UI
             return logo;
         }
 
-        /// <summary>The loaded pack <paramref name="id"/> (case-insensitive), null when not loaded.</summary>
+        /// <summary>Ignores case. Null when the pack is not loaded.</summary>
         public static ContentPack FindPack(string id)
         {
             foreach (var p in GameRoot.Instance.Content.Packs)
@@ -264,10 +244,7 @@ namespace MHK.UI
             return null;
         }
 
-        /// <summary>
-        /// Icon and name of a player's device (<c>LobbyMember.platform</c>, <c>RaceSlot.platform</c>): a computer for Windows,
-        /// macOS and Linux, a phone for Android and iOS, no icon (null) when unknown.
-        /// </summary>
+        /// <summary>The icon is null for an unknown device.</summary>
         public static (string icon, string name) PlatformIcon(int platform) => platform switch
         {
             1 => ("computer", "Windows"),
@@ -279,20 +256,18 @@ namespace MHK.UI
         };
 
         /// <summary>
-        /// Keyboard / gamepad moves on the whole screen <paramref name="root"/> (footer included): the nearest focusable element
-        /// whose centre lies beyond the focused element's edge, nearest row (or column) first, then the least sideways, without
-        /// wrapping around. The default navigation only takes elements straight in line, wraps around, and is thrown off by
-        /// grown (scaled) selected chips and cards. <paramref name="route"/> may decide first: it returns where to go, null for
-        /// the nearest, or the element itself to stay. Text fields keep Left / Right for the caret until it reaches their edge,
-        /// the text field of a number input (<see cref="NumberInput"/>) leaves them to the input, which steps its value.
+        /// Moves the focus to the nearest element without wrapping around. <paramref name="route"/> can return another
+        /// target first, the element itself to stay or null for the nearest.
         /// </summary>
         public static void Spatial(VisualElement root, Func<VisualElement, NavigationMoveEvent.Direction, VisualElement> route = null)
         {
-            // Text fields move the focus themselves (wrapping around) before the event bubbles up: their moves are taken on
-            // the way down, every other one on the way up (after controls such as SettingChoice used Left / Right).
             root.RegisterCallback<NavigationMoveEvent>(e => Move(e, true), TrickleDown.TrickleDown);
             root.RegisterCallback<NavigationMoveEvent>(e => Move(e, false));
 
+            /// <summary>
+            /// Text fields move the focus themselves before the event bubbles up, so they are handled on the way down and
+            /// everything else on the way up.
+            /// </summary>
             void Move(NavigationMoveEvent e, bool fields)
             {
                 if (e.target is not VisualElement from || e.direction is NavigationMoveEvent.Direction.None
@@ -319,7 +294,6 @@ namespace MHK.UI
             }
         }
 
-        // Unscaled rectangle on the panel (layout in the parent's space: a grown selected card keeps its grid cell).
         static Rect Rect(VisualElement v) => v.parent != null ? v.parent.LocalToWorld(v.layout) : v.worldBound;
 
         static VisualElement Nearest(VisualElement root, VisualElement from, NavigationMoveEvent.Direction d)
@@ -333,8 +307,6 @@ namespace MHK.UI
             {
                 var c = Rect(v);
                 if (c.width <= 0f || c.height <= 0f) return;
-                // Ahead: the candidate starts beyond the focused element's far edge (a quarter of the smaller size of overlap
-                // allowed: grid rows may overlap a little).
                 var ahead = vertical ? (sign > 0 ? c.yMin - f.yMax : f.yMin - c.yMax) : (sign > 0 ? c.xMin - f.xMax : f.xMin - c.xMax);
                 if (ahead < -0.25f * (vertical ? Mathf.Min(f.height, c.height) : Mathf.Min(f.width, c.width))) return;
                 var gap = Mathf.Max(0f, ahead);
@@ -352,11 +324,11 @@ namespace MHK.UI
             return best;
         }
 
-        /// <summary>The element takes the focus now (shown, enabled, focusable).</summary>
+        /// <summary>False for hidden or disabled elements.</summary>
         public static bool CanFocus(VisualElement v) =>
             v != null && v.panel != null && v.canGrabFocus && v.resolvedStyle.display != DisplayStyle.None && v.resolvedStyle.visibility == Visibility.Visible;
 
-        /// <summary>The selected chip of a <see cref="Segmented"/> row, else its first.</summary>
+        /// <summary>The first chip when none is selected.</summary>
         public static VisualElement SelectedChip(VisualElement row) => row.Q(className: "selected") ?? (row.childCount > 0 ? row[0] : null);
     }
 }

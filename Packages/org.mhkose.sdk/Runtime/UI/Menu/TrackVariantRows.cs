@@ -7,11 +7,8 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Variant picker of a track: one setting row (Templates/SettingRow.uxml, a <see cref="SettingChoice"/>) per modifier
-    /// the track offers with two or more options (<see cref="TrackVariants"/>), titled with the modifier's name, valued with
-    /// its options' names. <see cref="Show"/> picks one variant; <see cref="ShowSetup"/> edits a custom championship race
-    /// (<see cref="CustomRaceSetup"/>) whose rows offer Random after the options. Rows are added to a container that may
-    /// hold other rows too, at its end or before a given child; only the picker's own are removed.
+    /// Setting rows for the options of a track, such as its weather. Used to pick one variant or to edit a race of a custom
+    /// championship.
     /// </summary>
     public sealed class TrackVariantRows
     {
@@ -26,25 +23,22 @@ namespace MHK.UI
         CustomRaceSetup setup;
         string randomText;
 
-        /// <summary>The picked variant, null until <see cref="Show"/> ran for a track (and while a setup is shown).</summary>
+        /// <summary>Null before <see cref="Show"/> and while a race setup is edited.</summary>
         public TrackVariant Variant { get; private set; }
 
-        /// <summary>The shown track has a modifier to pick (some row is shown).</summary>
         public bool HasRows => rows.Count > 0;
 
-        /// <summary>The first row's value button, null without rows.</summary>
+        /// <summary>Null without rows.</summary>
         public Button FirstButton => rows.Count > 0 ? rows[0].Q<Button>() : null;
 
-        /// <summary>The player picked another option: the new variant.</summary>
         public event Action<TrackVariant> Changed;
 
-        /// <summary>The player picked another option (or Random) of the shown setup, which is already updated.</summary>
+        /// <summary>The setup is already updated when this is raised.</summary>
         public event Action<CustomRaceSetup> SetupChanged;
 
         /// <summary>
-        /// Rows go into <paramref name="container"/>, before its child <paramref name="before"/> when given (else at the
-        /// end), built from <paramref name="rowTemplate"/> (SettingRow.uxml); <paramref name="host"/> (the screen root)
-        /// holds their open lists, <paramref name="click"/> plays the click sound.
+        /// Rows go before <paramref name="before"/>, or at the end when it is null. <paramref name="host"/> is the screen
+        /// root that holds open lists.
         /// </summary>
         public TrackVariantRows(VisualElement container, VisualElement host, VisualTreeAsset rowTemplate, Action click,
                                 VisualElement before = null)
@@ -56,7 +50,7 @@ namespace MHK.UI
             this.before = before;
         }
 
-        /// <summary>Shows the rows of <paramref name="track"/> with variant <paramref name="key"/> picked (the track's default when it does not offer it).</summary>
+        /// <summary>Uses the track's default when it does not have the variant <paramref name="key"/>.</summary>
         public void Show(TrackDefinition track, string key)
         {
             Clear();
@@ -65,10 +59,7 @@ namespace MHK.UI
             AddRows();
         }
 
-        /// <summary>
-        /// Shows the rows of <paramref name="track"/> editing <paramref name="raceSetup"/> in place: each row offers the
-        /// modifier's options and last <paramref name="randomText"/> (the modifier is rolled when the championship starts).
-        /// </summary>
+        /// <summary>Edits <paramref name="raceSetup"/> in place. Each row also offers a random choice.</summary>
         public void ShowSetup(TrackDefinition track, CustomRaceSetup raceSetup, string randomText)
         {
             Clear();
@@ -79,7 +70,6 @@ namespace MHK.UI
             AddRows();
         }
 
-        /// <summary>Removes the rows; <see cref="Variant"/> becomes null.</summary>
         public void Clear()
         {
             foreach (var row in rows) row.RemoveFromHierarchy();
@@ -116,7 +106,6 @@ namespace MHK.UI
                     i => modifier.Options[i].DisplayName, i => Pick(modifierIndex, i), null, click);
                 return;
             }
-            // Random is the value after the options.
             var raceSetup = setup;
             new SettingChoice(row, host, () => options + 1, () => raceSetup.PickOf(modifier) is var pick && pick >= 0 ? pick : options,
                 i => i < options ? modifier.Options[i].DisplayName : randomText, i =>

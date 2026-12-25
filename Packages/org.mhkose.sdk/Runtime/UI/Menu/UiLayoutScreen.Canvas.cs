@@ -9,7 +9,6 @@ namespace MHK.UI
     {
         enum Drag { None, Move, Resize, Pinch }
 
-        // Handle sides in drawing order: -1 = left / top edge, 1 = right / bottom edge, 0 = the middle.
         static readonly Vector2Int[] HandleSides =
         {
             new(-1, -1), new(0, -1), new(1, -1), new(1, 0), new(1, 1), new(0, 1), new(-1, 1), new(-1, 0),
@@ -126,8 +125,6 @@ namespace MHK.UI
 
         Vector2 ScreenPoint(Vector2 panelPosition) => screen.WorldToLocal(panelPosition);
 
-        // The picked element keeps the pointer where it overlaps others. Touch controls lie over the HUD, of overlapping
-        // HUD elements the smallest wins.
         Item HitTest(Vector2 at)
         {
             if (picked != null && RectOf(picked).Contains(at)) return picked;
@@ -224,8 +221,6 @@ namespace MHK.UI
             SetRect(picked, rect, ScaleOf(picked));
         }
 
-        // Edge handles scale one axis and snap the dragged edge. Corner handles (and every handle of a touch control) scale
-        // both axes by the same factor. The opposite edge or corner stays where it is.
         void ResizeTo(Vector2 at)
         {
             if (startRect.width <= 0f || startRect.height <= 0f) return;
@@ -373,7 +368,6 @@ namespace MHK.UI
             e.StopPropagation();
         }
 
-        // Direction keys and the D-pad move the picked element while the race screen has the focus, Tab picks the next.
         void OnFrameNavigate(NavigationMoveEvent e)
         {
             var move = e.direction switch

@@ -7,15 +7,14 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>Copies export files (audio, pictures) into the project and registers definitions in their pack.</summary>
+    /// <summary>Copies sounds and pictures of an export into the project and adds definitions to their pack.</summary>
     public static class ImportAssets
     {
         const float MusicVorbisQuality = 0.6f;
 
-        /// <summary>Folder of a pack asset.</summary>
         public static string PackFolder(ContentPack pack) => AssetPaths.DirectoryOf(pack);
 
-        /// <summary>Copies an external file to <paramref name="dest"/> (when its content differs), imports it and returns the asset path.</summary>
+        /// <summary>Copies the file only when its content differs. Returns the asset path.</summary>
         public static string CopyIn(string srcFile, string dest)
         {
             AssetPaths.EnsureFolder(AssetPaths.DirectoryOf(dest));
@@ -29,9 +28,7 @@ namespace MHK.Editor.Modding.Import
         }
 
         /// <summary>
-        /// Copies an export audio file in with the <see cref="AudioImportRules"/> and returns the clip (null when missing).
-        /// While nothing is at <paramref name="dest"/>, a clip of the same kind with the same bytes the pack already has
-        /// is used instead (<see cref="PackImportScope"/>).
+        /// Returns null when the file is missing. If the pack already has the same sound, that one is used.
         /// </summary>
         public static AudioClip ImportAudio(string srcFile, string dest, bool music)
         {
@@ -55,7 +52,6 @@ namespace MHK.Editor.Modding.Import
             return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
         }
 
-        /// <summary>Copies an export picture in as a high-quality UI texture (no mipmaps) and returns it.</summary>
         public static Texture2D ImportPicture(string srcFile, string dest)
         {
             if (string.IsNullOrEmpty(srcFile) || !File.Exists(srcFile)) return null;
@@ -72,9 +68,8 @@ namespace MHK.Editor.Modding.Import
         }
 
         /// <summary>
-        /// The picture named by a JSON <paramref name="entry"/> (relative to <paramref name="dir"/>), else by
-        /// <paramref name="pattern"/> (relative to the export folder, {0} = the id without its pack). Null when neither
-        /// names an existing file.
+        /// Uses the picture named in the JSON entry, or the pattern when there is no entry. Null when neither file
+        /// exists.
         /// </summary>
         public static Texture2D ImportEntryOrPattern(string dir, string entry, string pattern, ExportImportSettings s, string id, string dest)
         {
@@ -83,10 +78,7 @@ namespace MHK.Editor.Modding.Import
             return file != null ? ImportPicture(Path.GetFullPath(file), dest) : null;
         }
 
-        /// <summary>
-        /// Sets the serialized identity fields of a definition (id, display name, source game). A display name already
-        /// set is kept, so a reimport keeps the English names given by hand.
-        /// </summary>
+        /// <summary>Keeps a display name that is already set, so names edited by hand survive another import.</summary>
         public static void SetIdentity(ContentDefinition def, string id, string displayName, string sourceGame)
         {
             var so = new SerializedObject(def);
@@ -97,7 +89,6 @@ namespace MHK.Editor.Modding.Import
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        /// <summary>Adds <paramref name="def"/> to the pack's content once (the pack only changes when its list does).</summary>
         public static void AddToPack(ContentPack pack, ContentDefinition def)
         {
             var changed = pack.content.RemoveAll(c => c == null) > 0;

@@ -3,10 +3,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Race HUD speedometer: a Painter2D arc gauge with the speed digits in the centre. The plate, track and ticks are
-    /// drawn once per resize, <see cref="SetSpeed"/> only repaints the fill layer when the shown integer changes.
-    /// </summary>
+    /// <summary>Arc gauge of the race HUD with the speed in the centre.</summary>
     [UxmlElement]
     public partial class HudSpeedometer : VisualElement
     {
@@ -67,7 +64,7 @@ namespace MHK.UI
             fillLayer.MarkDirtyRepaint();
         }
 
-        /// <summary>Touch controls on (<c>.touch</c>): smaller gauge, above the steering buttons by default.</summary>
+        /// <summary>Uses the smaller gauge that sits above the steering buttons.</summary>
         [UxmlAttribute]
         public bool TouchMode
         {
@@ -79,7 +76,7 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>Shown speed (km/h), set through <see cref="SetSpeed"/>.</summary>
+        /// <summary>Speed in km/h.</summary>
         [UxmlAttribute]
         public int Speed
         {
@@ -87,7 +84,7 @@ namespace MHK.UI
             set => SetSpeed(value);
         }
 
-        /// <summary>Speed at the end of the scale (km/h).</summary>
+        /// <summary>Speed at the end of the scale in km/h.</summary>
         [UxmlAttribute]
         public float MaxKmh
         {
@@ -102,13 +99,14 @@ namespace MHK.UI
             }
         }
 
-        /// <summary>Shows <paramref name="kmh"/> (absolute, rounded), no-op when unchanged.</summary>
+        /// <summary>
+        /// The sign is ignored. Also works before the element is in a panel, because UXML sets the speed that early.
+        /// </summary>
         public void SetSpeed(int kmh)
         {
             if (kmh < 0) kmh = -kmh;
             if (kmh == shownSpeed) return;
             shownSpeed = kmh;
-            // The UXML speed attribute sets this while the tree is cloned, before it is in a panel.
             if (panel == null) digits.text = kmh.ToString(System.Globalization.CultureInfo.InvariantCulture);
             else digits.SetText(kmh);
             UpdateHot();

@@ -5,10 +5,7 @@ using UnityEngine;
 
 namespace MHK.Editor.UI
 {
-    /// <summary>
-    /// Play mode live reload: a (re)imported UXML makes every bound screen re-clone its layout and bind again
-    /// (all screens, so templates are covered). USS changes apply on their own.
-    /// </summary>
+    /// <summary>Rebuilds all open screens in play mode when a UXML file changes. Unity applies USS changes itself.</summary>
     public class UiLiveReload : AssetPostprocessor
     {
         static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)

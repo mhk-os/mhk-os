@@ -9,9 +9,8 @@ using UnityEngine.UIElements;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// Dev mods folders: folders with built mods (e.g. a mod project's Builds/Mods) that play mode loads before the
-    /// installed mods, to test what ships. Kept in the editor preferences (Preferences ▸ MHK Mods), players take
-    /// <c>-mods &lt;folder&gt;</c> instead. A folder with one subfolder per platform loads the editor platform's one.
+    /// Folders with built mods that play mode loads before the installed mods, so you can test the files that will
+    /// ship. The list is in the preferences under MHK Mods and is not part of the project.
     /// </summary>
     [InitializeOnLoad]
     public static class DevModFolders
@@ -22,19 +21,19 @@ namespace MHK.Editor.Modding
 
         static DevModFolders() => ModLoader.EditorModFolders = () => Folders;
 
-        /// <summary>The folders in search order (absolute paths).</summary>
+        /// <summary>Absolute paths in search order.</summary>
         public static IReadOnlyList<string> Folders
         {
             get => EditorPrefs.GetString(PrefKey, "").Split('\n', StringSplitOptions.RemoveEmptyEntries);
             set => EditorPrefs.SetString(PrefKey, string.Join("\n", value.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct()));
         }
 
-        /// <summary>Adds <paramref name="folder"/> (made absolute) at the end of the list.</summary>
+        /// <summary>Stores the absolute path of the folder.</summary>
         public static void Add(string folder) => Folders = Folders.Append(Path.GetFullPath(folder)).ToList();
 
-        /// <summary>Removes <paramref name="folder"/> from the list.</summary>
         public static void Remove(string folder) => Folders = Folders.Where(f => f != folder).ToList();
 
+        /// <summary>Adds a folder with built mods. Play mode loads the mods in it before the installed ones.</summary>
         [MenuItem(MenuRoot + "Add Folder...", priority = 41)]
         static void AddMenu()
         {
@@ -42,9 +41,11 @@ namespace MHK.Editor.Modding
             if (!string.IsNullOrEmpty(folder)) Add(folder);
         }
 
+        /// <summary>Opens the preferences with the list of dev mods folders.</summary>
         [MenuItem(MenuRoot + "Edit...", priority = 42)]
         static void EditMenu() => SettingsService.OpenUserPreferences(PreferencesPath);
 
+        /// <summary>Removes all folders from the list of dev mods folders. The folders themselves are kept.</summary>
         [MenuItem(MenuRoot + "Clear", priority = 43)]
         static void ClearMenu() => Folders = Array.Empty<string>();
 

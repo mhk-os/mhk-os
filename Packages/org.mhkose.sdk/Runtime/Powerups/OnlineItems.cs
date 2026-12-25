@@ -10,14 +10,8 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Items in an online race (<see cref="OnlineRace"/>): the server arbitrates item boxes, item uses and hits. A pickup
-    /// waits for ItemGranted; uses are announced (ItemUse) and replayed by the others (ItemUsed, fast-forwarded to the
-    /// current tick). Each client simulates the uses and reports only its own shots and drops. Each client decides
-    /// the hits on its own kart (HitTaken) and only reports those it sees on other humans (HitSeen). AI karts run on the
-    /// AI host, which reports their pickups, uses, hits, eliminations and finishes like its own kart's
-    /// (<see cref="IsReported"/>); everywhere else they are stand-ins following its states (<see cref="IsMirror"/>) whose
-    /// inventory the server's events keep. Battle eliminations and collapsing bridges are shared here too. Offline nothing
-    /// here is active.
+    /// Items in online races. The server gives out the items, every client simulates all uses, and each client decides
+    /// which hits land on the karts it reports.
     /// </summary>
     public static partial class OnlineItems
     {
@@ -27,10 +21,9 @@ namespace MHK.Powerups
         [AutoStaticsCleanup] static readonly Dictionary<int, Vector3> remoteVelocity = new();
         [AutoStaticsCleanup] static uint offlineSalt;
 
-        /// <summary>Items are arbitrated by the server in the running race.</summary>
+        /// <summary>True while the server decides about the items of the running race.</summary>
         public static bool Active => race != null && race == OnlineRace.Current;
 
-        // RaceLoaded must use exactly the table that handles pickups, including inactive boxes.
         internal static IReadOnlyList<ItemBox> Boxes => boxes;
         internal static IReadOnlyList<CollapsingBridge> Bridges => bridges;
 
@@ -40,7 +33,6 @@ namespace MHK.Powerups
             if (problem != null) return problem;
             problem = StableOrder.Resolve(bridges, b => b.gameplayId, plan.bridges, b => b.id, "bridge", out var orderedBridges);
             if (problem != null) return problem;
-            // Publish both maps together. No pickup or trigger can observe a partially mapped scene.
             for (var i = 0; i < orderedBoxes.Length; i++)
             {
                 boxes[i] = orderedBoxes[i];
@@ -54,10 +46,7 @@ namespace MHK.Powerups
             return null;
         }
 
-        /// <summary>
-        /// Starts arbitration for <paramref name="r"/> once its track and karts are loaded (call before sending RaceLoaded):
-        /// collects the scene objects for plan resolution and listens to the race's pushes.
-        /// </summary>
+        /// <summary>Call it once the track and karts are loaded, but before <see cref="RaceLoaded"/> is sent.</summary>
         public static void Begin(OnlineRace r)
         {
             Stop();
@@ -72,7 +61,6 @@ namespace MHK.Powerups
             ticker.race = r;
         }
 
-        /// <summary>Ends arbitration (the race ended or a new one begins).</summary>
         internal static void Stop()
         {
             if (!ReferenceEquals(race, null) && race != null)
@@ -87,35 +75,24 @@ namespace MHK.Powerups
             ResetUses();
         }
 
-        /// <summary>Ends arbitration if it runs for <paramref name="r"/> (its race object goes away).</summary>
         internal static void StopFor(OnlineRace r)
         {
             if (ReferenceEquals(race, r)) Stop();
         }
 
-        /// <summary>
-        /// The kart's item events go to the server from this client: the local racer's kart, or an AI kart while this
-        /// client is the AI host. Remote racers' stand-ins and mirrored AI karts are not.
-        /// </summary>
+        /// <summary>True for the karts this client reports to the server. These are its own kart and the computer drivers it hosts.</summary>
         public static bool IsReported(Kart k) => Active && k != null && !k.IsRemote && (!race.IsAiKart(k) || race.IsAiHost);
 
-        /// <summary>
-        /// An AI kart another client hosts: a stand-in following the host's states. It never takes boxes, uses items or
-        /// takes hits by itself; the server's ItemGranted and ItemUsed keep its inventory, so a takeover goes on with it.
-        /// </summary>
+        /// <summary>True for a computer driver hosted by another client. It must never take or use items by itself.</summary>
         public static bool IsMirror(Kart k) => Active && k != null && !race.IsAiHost && race.IsAiKart(k);
 
         static Kart LocalKart => race.KartOf(race.LocalSlot);
 
-        // The slot field of a notify about k: none for the local kart, the AI kart's slot for a hosted one.
         static int NotifySlot(Kart k) => race.IsAiKart(k) ? race.SlotOf(k) : RaceProtocol.NoSlot;
 
         static ContentRegistry Content => GameRoot.Instance.Content;
 
-        /// <summary>
-        /// Velocity of <paramref name="k"/>: a remote racer's as its latest state says (its stand-in is kinematic), else
-        /// its body's.
-        /// </summary>
+        /// <summary>Velocity in m/s. For a remote racer it comes from the latest reported state.</summary>
         public static Vector3 VelocityOf(Kart k)
         {
             if (k == null) return Vector3.zero;
@@ -123,10 +100,7 @@ namespace MHK.Powerups
             return Active && remoteVelocity.TryGetValue(race.SlotOf(k), out var v) ? v : Vector3.zero;
         }
 
-        /// <summary>
-        /// Seed of the random choices of powerup use <paramref name="usage"/> (scattered hazards): online the race seed
-        /// and the use id, so every client scatters alike; offline a per-session salt and the use.
-        /// </summary>
+        /// <summary>Seed for the random choices of one use. Online it is the same on every client.</summary>
         public static uint SeedOf(int usage)
         {
             uint seed;
@@ -160,14 +134,9 @@ namespace MHK.Powerups
             }
         }
 
-        // ---- Item boxes -------------------------------------------------------------------------------------------
-
         static ItemBox BoxOf(int id) => id >= 0 && id < boxes.Count ? boxes[id] : null;
 
-        /// <summary>
-        /// A reported kart (<see cref="IsReported"/>) touched an arbitrated item box: asks the server for an item and starts
-        /// the roulette. False when the kart cannot take one now or is not reported from here (the box stays).
-        /// </summary>
+        /// <summary>Asks the server for an item and starts the roulette. False when the kart can't take one, so the box stays.</summary>
         internal static bool RequestPickup(ItemBox box, Kart k)
         {
             if (box.NetId < 0 || !k.Inventory.CanReceive || !IsReported(k)) return false;
@@ -182,7 +151,6 @@ namespace MHK.Powerups
 
         internal static void ForgetMotion(int slot) => remoteVelocity.Remove(slot);
 
-        // Drop any pre-host velocity sample and undo predictions that may never get a reply after handover.
         internal static void StopHosting(Kart k, int slot)
         {
             ForgetMotion(slot);
@@ -205,8 +173,6 @@ namespace MHK.Powerups
             });
         }
 
-        // Box state and inventory have separate clocks. A delayed grant can still
-        // hide a different box without replacing a newer item in this slot.
         static void OnGranted(ItemGranted m)
         {
             if (m.requestId == 0 || m.revision == 0) return;
@@ -271,9 +237,7 @@ namespace MHK.Powerups
             if (Active && box != null && box.GivesPowerups()) box.RestoreDeadline(freeAtTick);
         }
 
-        // ---- Battles and bridges ----------------------------------------------------------------------------------
-
-        /// <summary>A reported kart is out of the battle (health below 1): tells the others who knocked it out.</summary>
+        /// <summary>Tells the server that a kart is out of the battle and who knocked it out.</summary>
         internal static void SendEliminatedSelf(Kart k)
         {
             if (!IsReported(k)) return;
@@ -283,8 +247,6 @@ namespace MHK.Powerups
             });
         }
 
-        // Battles and online Last Man Standing. The server says a kart is out (its own client reported it in a battle, or
-        // the server decided the lap's knockout), and it drives on as a ghost.
         static void OnEliminated(Eliminated m)
         {
             var k = race.KartOf(m.slot);
@@ -294,7 +256,7 @@ namespace MHK.Powerups
             else if (current.LastManStanding != null) current.LastManStanding.EliminateShared(k);
         }
 
-        /// <summary>The local kart set <paramref name="bridge"/> off at <paramref name="tick"/>; the server's first trigger wins.</summary>
+        /// <summary>Tells the server that the local kart set off a bridge. The first report it gets counts.</summary>
         internal static void SendBridgeTrigger(CollapsingBridge bridge, int tick)
         {
             if (bridge.NetId < 0) return;
@@ -307,7 +269,7 @@ namespace MHK.Powerups
         }
     }
 
-    /// <summary>Per-step work of <see cref="OnlineItems"/> (projectile reports, ended uses); lives on the online race object.</summary>
+    /// <summary>Calls <see cref="OnlineItems.Tick"/> every physics step. It must run after all powerups.</summary>
     [DefaultExecutionOrder(1100)]
     sealed class OnlineItemsTicker : MonoBehaviour
     {

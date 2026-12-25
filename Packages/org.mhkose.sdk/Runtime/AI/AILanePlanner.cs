@@ -6,13 +6,7 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Lane choice of a computer driver: the MHK2 centre band with its wobble, item boxes (a character special box
-    /// preferred), a lined-up shot, speed pads, a missile yield, berths around melee holders, kart traffic
-    /// (<see cref="AIPassPlanner"/>: passing, or flattening a shrunk kart), a dodge out of a rammer's way
-    /// (<see cref="AIRamThreat"/>), planted traps, track hazards coming along the road (<see cref="TrackHazard.aiAvoids"/>)
-    /// and finally a lane free of walls and props.
-    /// </summary>
+    /// <summary>Picks the lane a computer driver takes around traffic and hazards or towards item boxes.</summary>
     internal sealed class AILanePlanner
     {
         const float WobbleRate = 0.2f, WobbleAmplitude = 0.3f;
@@ -20,15 +14,11 @@ namespace MHK.AI
         const float SlowLaneChange = 0.8f, FastLaneChange = 1.2f, LaneToleranceShare = 0.1f;
         const float YieldLeftLane = 0.8f, YieldRightLane = 0.2f;
         const float PickupReachShare = 0.7f, PickupDistanceCost = 0.2f;
-        // A box with the character's special costs this share of a normal one: preferred when about as easy to reach.
         const float SpecialShare = 0.5f;
         const float PadLaneReach = 3.5f, MinPadAlignment = 0.7f, PadTangentSmoothing = 4f;
         const float HazardMargin = 0.6f;
-        // Seconds of closing in on a track hazard the drivers look ahead for it, from the least to the most precise.
         const float MinHazardWarning = 0.8f, MaxHazardWarning = 1.6f;
-        // The berth they give a track hazard, which still counts that far behind them so they stay clear as it passes.
         const float TrackHazardMargin = 1.4f, TrackHazardBeside = 5f;
-        // A track hazard faster than this (m/s) within 60 degrees of the kart's heading or its reverse runs along the road.
         const float MinAlongSpeed = 1f, AlongShare = 0.5f;
         const float MeleeEdge = 0.15f, MeleeLead = 1.2f, MaxMeleeLead = 20f;
 
@@ -42,7 +32,6 @@ namespace MHK.AI
         readonly float noiseSeed;
         readonly float laneRate;
         float time;
-        // The last plan's lane wish, the road width it was planned for and whether it was urgent.
         float wish, wishWidth = MinRoadWidth;
         bool wishUrgent;
 
@@ -54,7 +43,6 @@ namespace MHK.AI
             this.line = line;
             this.feelers = feelers;
             this.rams = rams;
-            // Rolled once per driver and race (the roll seed is new every race).
             var seekFlatten = AIRolls.Roll01(rollSeed ^ AIRolls.FlattenSalt, 0) < difficulty.aiFlattenSeekChance;
             laneRate = Mathf.Lerp(SlowLaneChange, FastLaneChange, difficulty.aiPrecision);
             traffic = new AIPassPlanner(line, feelers, seekFlatten, laneRate, laneU < AILanes.Centre ? -1f : 1f, ClearOfHazards);
@@ -63,25 +51,22 @@ namespace MHK.AI
             Lane = wish = laneU;
         }
 
-        /// <summary>Planned lane (relative to the racing line, 0.5 = on it) the steering follows.</summary>
+        /// <summary>0.5 is on the racing line.</summary>
         public float Lane { get; private set; }
 
-        /// <summary>Half width (m) of the kart's chassis, set once its collider is known.</summary>
+        /// <summary>Metres, set once the kart's collider is known.</summary>
         public float KartHalfWidth { get; set; }
 
-        /// <summary>Speed (m/s) that keeps the kart behind a kart ahead it cannot pass, infinity when the way is free.</summary>
+        /// <summary>Speed in m/s that keeps the kart behind one it can't pass. Infinite when the way is free.</summary>
         public float FollowSpeed => traffic.FollowSpeed;
         public float SteerAhead => traffic.SteerAhead;
 
-        /// <summary>Advances the clock of the lane wobble by one physics step.</summary>
+        /// <summary>Advances the lane wobble.</summary>
         public void Advance(float dt) => time += dt;
 
         /// <summary>
-        /// Picks the lane wish in priority order, with traps last because bumping a kart beats driving onto a mine. Then it
-        /// takes the freest lane the feelers found. <see cref="Glide"/> moves the lane towards it. <paramref name="roadShift"/> converts
-        /// lanes to road lanes, <paramref name="capSpeed"/> is the speed the kart would drive at without traffic and
-        /// <paramref name="dt"/> the time since the last plan. Returns the distance to the first wall or solid body in the
-        /// chosen lane (<see cref="AIFeelers.Range"/> when none).
+        /// Returns the metres to the first wall in the chosen lane. <paramref name="capSpeed"/> is the speed the kart
+        /// would drive without traffic.
         /// </summary>
         public float Plan(Kart kart, float speed, float capSpeed, float dt, float roadShift, GameConfig cfg)
         {
@@ -102,7 +87,6 @@ namespace MHK.AI
             return clear;
         }
 
-        // Reject a passing side that this driver would immediately dodge out of. The same per-object rolls apply.
         bool ClearOfHazards(Kart kart, float speed, float range, float roadShift, float lane)
         {
             var dodge = false;
@@ -116,11 +100,9 @@ namespace MHK.AI
             return AvoidTrackHazards(kart, speed, range, roadShift, lane, ref urgent);
         }
 
-        /// <summary>Moves the lane one physics step of <paramref name="dt"/> towards the last <see cref="Plan"/>'s wish.</summary>
+        /// <summary>Moves the lane towards the last planned one. Runs every physics step, also between plans.</summary>
         public void Glide(float dt, GameConfig cfg) => Glide(wish, wishWidth, wishUrgent, traffic.Engaged, dt, cfg);
 
-        // Speed pads only while nothing ahead needs braking (capSpeed at top speed): a boost into a bend is braked away
-        // or carries the kart into the wall.
         float Wish(Kart kart, float range, float roadShift, float capSpeed)
         {
             var wobble = (Mathf.PerlinNoise(noiseSeed, time * WobbleRate) - 0.5f) * WobbleAmplitude * (1f - difficulty.aiPrecision);
@@ -137,7 +119,6 @@ namespace MHK.AI
             return desired;
         }
 
-        // Even a perfect driver still passes a blocker, dodges traps and yields to threats.
         float SeekWake(Kart kart, float range, float desired)
         {
             var leader = kart.Slipstream.Aim;
@@ -150,9 +131,6 @@ namespace MHK.AI
             return Mathf.Lerp(desired, at.Lane, Mathf.Lerp(0.35f, 1f, skill));
         }
 
-        // Small lane wishes are ignored (not when keeping clear of a kart) and lane changes glide, so frame-to-frame lane
-        // picks don't make the kart weave. On a narrow road the tolerance shrinks with its width: there a small offset
-        // already costs the racing line.
         void Glide(float desired, float width, bool urgent, bool exact, float dt, GameConfig cfg)
         {
             if (!urgent && !exact && Mathf.Abs(desired - Lane) * width < Mathf.Min(cfg.aiLaneTolerance, LaneToleranceShare * width)) desired = Lane;
@@ -166,8 +144,6 @@ namespace MHK.AI
             return inv != null && inv.CanReceive && !inv.Rolling && PowerupRoller.ItemsEnabled;
         }
 
-        // Empty karts seek normal boxes; a held ordinary item can still be upgraded at a character-special box when
-        // pickups may replace it. Both use the same reachability, lane steering and obstacle avoidance below.
         bool FindPickup(Kart kart, float range, out float lane)
         {
             lane = Lane;
@@ -193,7 +169,6 @@ namespace MHK.AI
             return best < float.MaxValue;
         }
 
-        // costShare scales the cost of reaching the box (below 1: a preferred box).
         void ConsiderPickup(Vector3 p, Vector3 kartPos, float range, float costShare, ref float best, ref float lane)
         {
             if ((p - kartPos).sqrMagnitude > range * range) return;
@@ -208,7 +183,6 @@ namespace MHK.AI
 
         bool SeesThrough(IPlantedHazard fake) => AIRolls.Once(rollSeed ^ AIRolls.FakeSalt, fake) < difficulty.aiAvoidFakeBoxChance;
 
-        // Nearest speed pad ahead along the road, close to the planned lane, that the driver notices (its precision, per pad and lap).
         bool FindSpeedPad(Kart kart, float range, float desired, out float lane)
         {
             lane = desired;
@@ -251,12 +225,6 @@ namespace MHK.AI
             return u;
         }
 
-        // Every driver steers out of the lane of a track hazard ahead, seen as far as the kart and the hazard close in on
-        // each other within the driver's warning time (a train coming the other way is seen from much further). One that
-        // runs along the road, such as a train on a railroad, is passed at the road's edge on the kart's side of it (the
-        // other edge when that side is too narrow), so a kart off its lane still clears it. The side compares road lanes,
-        // as the racing line swings across the road between the kart and the hazard in a bend. For a crossing hazard,
-        // aim past the lane it will occupy when the kart gets there.
         float AvoidTrackHazards(Kart kart, float speed, float range, float roadShift, float u, ref bool urgent)
         {
             var hazards = TrackHazard.Avoided;
@@ -315,8 +283,6 @@ namespace MHK.AI
             return left + shift >= AILanes.DodgeMin ? left : right;
         }
 
-        // Keeps the item's reach plus the kart's half width sideways from opponents holding a melee item, a plain lane
-        // preference that kart, trap and wall avoidance override.
         float AvoidMelee(Kart kart, float speed, float width, float roadShift, float u)
         {
             var all = Kart.All;
@@ -351,8 +317,6 @@ namespace MHK.AI
             return AIRolls.PerLap(rollSeed ^ AIRolls.MeleeSalt, other, kart.Progress.Lap) < difficulty.aiAvoidHammerChance;
         }
 
-        // Out of the way of the opponent about to ram the kart (AIRamThreat), urgently: the danger distance beside where it
-        // would meet the kart, on the kart's side of it. Overrides passing, not trap and wall avoidance.
         float AvoidRam(float width, float roadShift, float u, ref bool urgent)
         {
             if (rams.Rammer == null) return u;
@@ -364,8 +328,6 @@ namespace MHK.AI
             return BerthLane(r, otherU, half) - roadShift;
         }
 
-        // Road lane beside a melee holder or a rammer: the side it is on unless that runs out of road, else as far out as
-        // the road allows.
         static float BerthLane(float r, float otherU, float half)
         {
             var right = otherU + half;

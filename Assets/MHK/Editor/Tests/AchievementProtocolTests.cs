@@ -5,10 +5,9 @@ using NUnit.Framework;
 
 namespace MHK.Tests
 {
-    /// <summary>The achievement messages against the bytes the Go codec writes (internal/proto achievements_test.go) and round trips.</summary>
+    /// <summary>Checks the achievement messages against bytes written by the server's code in internal/proto.</summary>
     public class AchievementProtocolTests
     {
-        // TestAchievementBytes: counters c=1, maxima m=2, sets s={i}, unlocked u at 3 ms.
         const string SyncHex = "0101630100000001016d020000000101730101690101750300000000000000";
 
         [Test]
@@ -57,7 +56,6 @@ namespace MHK.Tests
             var m = new SyncAchievementsRequest();
             for (var i = 0; i <= SyncAchievementsRequest.MaxStats; i++) m.counters.Add(("c", 1));
             Assert.Throws<ArgumentException>(() => Hex(m.Write));
-            // 257 counters announced: over the limit before the list is read.
             Assert.Throws<WireFormatException>(() => SyncAchievementsRequest.Read(Reader("8102")));
         }
 

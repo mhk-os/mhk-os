@@ -3,10 +3,7 @@ using UnityEngine;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Runs <see cref="Pass"/> in LateUpdate after the race camera moved (execution order after the default), so screen
-    /// anchors placed from world points (name tags) use this frame's camera and do not trail it.
-    /// </summary>
+    /// <summary>Runs an action after the race camera has moved, so name tags do not trail behind it.</summary>
     [DefaultExecutionOrder(1000)]
     [AddComponentMenu("")]
     public sealed class HudLatePass : MonoBehaviour

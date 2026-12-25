@@ -7,8 +7,8 @@ using UnityEngine;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// Racing-line tools of the inspectors and the importers. Node lists are in the path's local space and paths are
-    /// assumed unscaled (distances equal world metres).
+    /// Editing tools for racing lines. They work in the local space of the line and expect its transform to be
+    /// unscaled.
     /// </summary>
     public static class TrackPathTools
     {
@@ -27,13 +27,13 @@ namespace MHK.Editor.Tracks
         const float NodeMergeToleranceMetres = 0.25f;
         const string MergeRoutesLabel = "Merge chained routes";
         const string NewRouteLabel = "New alternative route";
-        /// <summary>Child of the main racing line that holds the alternative routes.</summary>
+        /// <summary>Name of the child object of the main racing line that holds the alternative routes.</summary>
         public const string RoutesGroup = "Routes";
         const string RouteNamePrefix = "Route ";
         const float NewRouteMinMetres = 40f;
         const float NewRouteLapFraction = 0.02f;
 
-        /// <summary>Rotates a closed node list so <paramref name="index"/> becomes node 0 and the only finish node.</summary>
+        /// <summary>Makes the node the finish line and the first node of the closed line.</summary>
         public static void MakeFinish(List<TrackPath.Node> nodes, int index)
         {
             if (nodes.Count == 0) return;
@@ -50,8 +50,8 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Replaces the key checkpoints of <paramref name="runtime"/>'s main path with nodes at 25, 50 and 75 % of the lap,
-        /// moved off every alternative-route section and away from the finish so every route passes every checkpoint.
+        /// Places three checkpoints around the lap where no alternative route can bypass them. Existing checkpoints are
+        /// removed.
         /// </summary>
         public static void PlaceKeyCheckpoints(TrackRuntime runtime)
         {
@@ -69,10 +69,9 @@ namespace MHK.Editor.Tracks
             runtime.InvalidateLines();
         }
 
-        /// <summary>Removes every key checkpoint flag of a path.</summary>
         public static void ClearCheckpoints(TrackPath path) => path.SetNodes(NodesWithoutCheckpoints(path));
 
-        /// <summary>Moves the first and last node of an alternative route onto the main line (nearest points).</summary>
+        /// <summary>Moves both ends of an alternative route to the nearest points on the main line.</summary>
         public static void SnapRouteEnds(TrackPath main, TrackPath route)
         {
             if (main == null || route == null || route.Count < 2) return;
@@ -87,13 +86,12 @@ namespace MHK.Editor.Tracks
             route.SetNodes(nodes);
         }
 
-        /// <summary>Reverses the node order of an alternative route: it is driven from its first node to its last.</summary>
+        /// <summary>Turns the driving direction of a route round.</summary>
         public static void Reverse(TrackPath route) => route.SetNodes(route.Nodes.Reverse().ToList());
 
         /// <summary>
-        /// Creates an alternative route (undoable): an open racing line in the main line's Routes group that forks off
-        /// the main line at <paramref name="fromDistance"/> and rejoins it a little further on, ready to be dragged
-        /// where the route goes. Returns it.
+        /// Creates a short route that leaves the main line at the given distance in metres and joins it again further
+        /// on. Its nodes can then be dragged into place.
         /// </summary>
         public static TrackPath CreateRoute(TrackRuntime runtime, float fromDistance)
         {
@@ -122,7 +120,6 @@ namespace MHK.Editor.Tracks
             return route;
         }
 
-        // "Route n" after the highest number in the group.
         static string NextRouteName(Transform group)
         {
             var highest = 0;
@@ -133,9 +130,8 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Joins alternative routes split where they pass over or under the main line: route B starts within
-        /// <paramref name="maxGap"/> m of route A's end and both junction neighbours lie over <paramref name="minHeight"/> m
-        /// off the main line. A keeps its nodes followed by B's, B is destroyed. Returns the number of joins.
+        /// Joins routes that were split where they cross above or below the main line. Distances are in metres. Returns
+        /// the number of joins.
         /// </summary>
         public static int MergeChainedRoutes(TrackRuntime runtime, float maxGap = DefaultChainMaxGapMetres, float minHeight = DefaultChainMinHeightMetres)
         {
@@ -151,9 +147,7 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Narrows single-node width spikes of the racing line and every route: a node wider than <paramref name="minSpike"/> m
-        /// and <paramref name="factor"/> times the median of the <paramref name="window"/> nodes on each side gets that
-        /// median. Returns the number of nodes changed.
+        /// Narrows single nodes that are much wider than the nodes around them. Returns the number of nodes changed.
         /// </summary>
         public static int ClampWidthSpikes(TrackRuntime runtime, float factor = DefaultWidthSpikeFactor,
                                            float minSpike = DefaultWidthSpikeMinMetres, int window = DefaultWidthSpikeWindow)
@@ -168,7 +162,6 @@ namespace MHK.Editor.Tracks
             return changed;
         }
 
-        /// <summary>Checks a track's racing lines. See <see cref="TrackIssue"/> for the severities.</summary>
         public static List<TrackIssue> Validate(TrackRuntime runtime) => TrackPathValidator.Validate(runtime);
 
         static float Length(IReadOnlyList<TrackPath.Node> nodes)

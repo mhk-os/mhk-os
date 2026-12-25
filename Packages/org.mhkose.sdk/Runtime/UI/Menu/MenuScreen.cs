@@ -7,16 +7,14 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// One main-menu screen (child of <see cref="MenuFlow"/>), bound to its UXML page by element name. A Button named
-    /// <c>back</c> and the cancel action go back. A setting row (Templates/SettingRow.uxml) is a <see cref="SettingChoice"/> or a link (<see cref="BindLink"/>).
-    /// A page with a turntable area (<see cref="FrameShowcaseIn"/>) turns the turntable when the area is dragged, and a
-    /// button in the area (the hanger) is reached from the page's go button in the footer.
+    /// Base class of the main menu's screens. A button named <c>back</c> and the cancel action return to the previous
+    /// screen.
     /// </summary>
     public abstract class MenuScreen : UiScreen
     {
-        [SerializeField, Tooltip("Keep the 3D driver showcase visible behind this screen.")]
+        [SerializeField, Tooltip("Keeps the driver and kart visible behind this screen.")]
         protected bool showcaseVisible = true;
-        [SerializeField, Tooltip("Back button and the cancel action (Escape, gamepad B) return to the previous screen.")]
+        [SerializeField, Tooltip("Lets the back button and the cancel key return to the previous screen.")]
         protected bool allowBack = true;
 
         MenuFlow flow;
@@ -33,7 +31,7 @@ namespace MHK.UI
         protected static ContentRegistry Content => GameRoot.Instance.Content;
         protected static UserSettings Settings => GameRoot.Instance.Settings;
 
-        /// <summary>Element focused when the screen opens (default: the first visible button that is not a chip).</summary>
+        /// <summary>Element focused when the screen opens. When null it is the first visible button that is not a chip.</summary>
         protected VisualElement FocusTarget { get; set; }
 
         protected override bool ReadyToBind => Flow != null && Flow.Current == this && GameRoot.Instance != null;
@@ -68,7 +66,7 @@ namespace MHK.UI
 
         void OnCancel(NavigationCancelEvent e) => GoBack();
 
-        /// <summary>The Back button and the cancel action: returns to the previous screen. A screen may ask first.</summary>
+        /// <summary>Override it to ask the player first.</summary>
         protected virtual void GoBack() => Flow.Back();
 
         void OnFocusIn(FocusInEvent e)
@@ -76,9 +74,6 @@ namespace MHK.UI
             if (e.target is VisualElement v && footer != null && !footer.Contains(v) && v != showcaseButton) lastBodyFocus = v;
         }
 
-        // Down from the lowest element of the page goes to the footer and Up from the footer comes back, instead of the
-        // default wrap-around (centred panels have nothing straight above the footer buttons). Up from the go button in
-        // the footer goes to the turntable area's button, which goes down to it again and left back to the page.
         void OnNavigate(NavigationMoveEvent e)
         {
             if (e.target is not VisualElement from) return;
@@ -104,7 +99,6 @@ namespace MHK.UI
             from.focusController?.IgnoreEvent(e);
         }
 
-        // The button of the footer's right side (Next, Start!), null without one.
         VisualElement GoButton => footer?.Q(className: "footer-right") is { } right ? FirstButton(right) : null;
 
         bool FocusableBelow(VisualElement from)
@@ -132,7 +126,7 @@ namespace MHK.UI
 
         protected void Click() => Flow.Click();
 
-        /// <summary>Button <paramref name="name"/> runs <paramref name="action"/> (after the click sound unless <paramref name="click"/> is false).</summary>
+        /// <summary>Plays the click sound before the action unless <paramref name="click"/> is false.</summary>
         protected Button OnClick(string name, Action action, bool click = true)
         {
             var b = Q<Button>(name);
@@ -144,20 +138,15 @@ namespace MHK.UI
             return b;
         }
 
-        /// <summary>Shows or hides the element <paramref name="name"/> (setting rows that do not apply to the mode, ...).</summary>
         protected void SetVisible(string name, bool visible) => Q<VisualElement>(name).SetVisible(visible);
 
-        /// <summary>The first button of the page footer, null without one (or before the page is bound).</summary>
+        /// <summary>Null without a footer or before the page is bound.</summary>
         protected VisualElement FooterButton => footer != null ? FirstButton(footer) : null;
 
-        /// <summary>The shown button in the turntable area (the hanger), null without one.</summary>
+        /// <summary>Null when the turntable area has no visible button.</summary>
         protected VisualElement ShowcaseButton => showcaseButton != null && showcaseButton.resolvedStyle.display != DisplayStyle.None ? showcaseButton : null;
 
-        /// <summary>
-        /// Stands the 3D turntable in <paramref name="area"/> (the page's turntable area, null does nothing) whenever its
-        /// layout changes, so it fills the free part of the page whatever the screen's aspect. Dragging the area (not a
-        /// button in it) turns the turntable.
-        /// </summary>
+        /// <summary>Keeps the turntable inside this part of the page. Dragging the area turns it.</summary>
         protected void FrameShowcaseIn(VisualElement area)
         {
             if (area == null) return;
@@ -202,7 +191,6 @@ namespace MHK.UI
             EndShowcaseDrag();
         }
 
-        // The drag ends with the pointer's release, a lost capture or the page closing. The turntable keeps the throw.
         void EndShowcaseDrag()
         {
             if (showcasePointer < 0) return;
@@ -211,15 +199,13 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// Setting row <paramref name="rowName"/> choosing one of <paramref name="count"/> values (<see cref="SettingChoice"/>):
-        /// <paramref name="index"/> is the current one, <paramref name="text"/> and the optional tooltip <paramref name="tip"/>
-        /// describe a value, <paramref name="select"/> applies one (after the click sound unless <paramref name="click"/> is false).
+        /// Binds a setting row to values given by index. <paramref name="click"/> plays the click sound before a change.
         /// </summary>
         protected SettingChoice BindChoice(string rowName, Func<int> count, Func<int> index, Func<int, string> text,
             Action<int> select, Func<int, string> tip = null, bool click = true) =>
             new(Q<VisualElement>(rowName), Root, count, index, text, select, tip, click ? Click : (Action)null);
 
-        /// <summary>Setting row <paramref name="rowName"/> choosing a value of the enum <typeparamref name="T"/> in declaration order (text: the value's name unless given).</summary>
+        /// <summary>Binds a setting row to the values of an enum in declaration order.</summary>
         protected SettingChoice BindChoice<T>(string rowName, Func<T> get, Action<T> set, Func<T, string> text = null,
             Func<T, string> tip = null, bool click = true) where T : struct, Enum
         {
@@ -229,7 +215,7 @@ namespace MHK.UI
                 tip != null ? i => tip(values[i]) : (Func<int, string>)null, click);
         }
 
-        /// <summary>Setting row <paramref name="rowName"/> showing <paramref name="value"/> whose button opens another screen (<paramref name="open"/>).</summary>
+        /// <summary>Binds a setting row that opens another screen.</summary>
         protected Button BindLink(string rowName, string value, Action open)
         {
             var row = Q<VisualElement>(rowName);
@@ -244,7 +230,7 @@ namespace MHK.UI
             return button;
         }
 
-        /// <summary>Slider <paramref name="name"/> starts at <paramref name="value"/>. Changes call <paramref name="set"/> and apply the audio settings.</summary>
+        /// <summary>Every change also applies the audio settings.</summary>
         protected Slider BindSlider(string name, float value, Action<float> set)
         {
             var slider = Q<Slider>(name);
@@ -257,14 +243,14 @@ namespace MHK.UI
             return slider;
         }
 
-        /// <summary>Scrolls <paramref name="scroll"/> so the focused direct child of <paramref name="list"/> stays visible.</summary>
+        /// <summary>Works for direct children of <paramref name="list"/> only.</summary>
         protected static void KeepFocusedInView(ScrollView scroll, VisualElement list) =>
             list.RegisterCallback<FocusInEvent>(e =>
             {
                 if (e.target is VisualElement child && child.parent == list) scroll.ScrollTo(child);
             });
 
-        /// <summary>Focuses <paramref name="e"/> on the next frame (after a list was refilled). Null does nothing.</summary>
+        /// <summary>Focuses the element on the next frame, for example after a list was refilled.</summary>
         protected static void FocusLater(VisualElement e) => e?.schedule.Execute(e.Focus);
     }
 }

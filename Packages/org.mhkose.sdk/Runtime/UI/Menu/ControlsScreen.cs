@@ -7,21 +7,18 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Keyboard keys (Controls.uxml): one row per gameplay action with two key slots, rebound with Input System
-    /// interactive rebinding. A key already used elsewhere swaps places. Saved as overrides in <see cref="UserSettings.keyBindings"/>.
-    /// </summary>
+    /// <summary>Page to change the keyboard keys. A key that is already used swaps places with the old one.</summary>
     public class ControlsScreen : MenuScreen
     {
-        /// <summary>One listed action: its keyboard bindings (plain ones, or the parts of one composite side).</summary>
+        /// <summary>One action in the list with its keyboard keys.</summary>
         [Serializable]
         public class ActionRow
         {
-            [Tooltip("Row caption.")]
+            [Tooltip("Name shown in the row.")]
             public string label;
-            [Tooltip("Action in the 'Kart' map of the controls asset.")]
+            [Tooltip("Action in the Kart map of the controls asset.")]
             public string action;
-            [Tooltip("Composite part to list (negative / positive of the steering axis). Empty = the action's plain bindings.")]
+            [Tooltip("Side of the steering axis, negative or positive. Leave empty for normal actions.")]
             public string part;
 
             public ActionRow(string label, string action, string part = "")
@@ -36,12 +33,11 @@ namespace MHK.UI
         const string ActionMap = "Kart";
         const int SlotsPerRow = 2;
 
-        [SerializeField, Tooltip("Gameplay actions asset (MHKControls) whose keyboard bindings are listed. Each listed action needs two " +
-                                 "keyboard bindings (an empty path = a free slot).")]
+        [SerializeField, Tooltip("Input asset with the gameplay actions. Each listed action needs two keyboard bindings, and one with an empty path is a free slot.")]
         InputActionAsset controls;
-        [SerializeField, Tooltip("One action row (Templates/ControlRow.uxml: label ctl-action, key buttons ctl-key-0 / ctl-key-1).")]
+        [SerializeField, Tooltip("Row of one action (Templates/ControlRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("Listed actions, top to bottom.")]
+        [SerializeField, Tooltip("Listed actions from top to bottom.")]
         ActionRow[] rows =
         {
             new("Steer left", "Steer", "negative"),
@@ -56,15 +52,15 @@ namespace MHK.UI
             new("Camera", "Camera"),
             new("Headlights", "Headlights"),
         };
-        [SerializeField, Tooltip("Key slot text while it waits for a key.")]
+        [SerializeField, Tooltip("Text of a key slot while it waits for a key.")]
         string listeningText = "Press a key…";
-        [SerializeField, Tooltip("Key slot text without a key.")]
+        [SerializeField, Tooltip("Text of a key slot without a key.")]
         string emptyText = "—";
-        [SerializeField, Tooltip("Put before numpad key names when the keyboard layout names them like main keys (\"-\" → \"Num -\").")]
+        [SerializeField, Tooltip("Added before the names of numpad keys that the keyboard layout names like the main keys.")]
         string numpadPrefix = "Num ";
-        [SerializeField, Tooltip("Seconds after a key was taken during which menu keys (Enter, Esc, arrows) are ignored.")]
+        [SerializeField, Tooltip("Seconds after a key was set in which menu keys are ignored.")]
         float menuKeyCooldown = 0.3f;
-        [SerializeField, Tooltip("Question of Reset to defaults, and its confirm button text.")]
+        [SerializeField, Tooltip("Question when resetting the keys and the text of its button.")]
         string resetQuestion = "Reset every key to its default?", resetText = "Reset";
 
         sealed class Slot
@@ -82,7 +78,6 @@ namespace MHK.UI
 
         void Reset() => showcaseVisible = false;
 
-        /// <summary>A key is being captured, or was just captured (its key press must not drive the menu).</summary>
         bool CapturingKeys => rebind != null || Time.unscaledTime < rebindEnd + menuKeyCooldown;
 
         protected override void Bind()
@@ -147,13 +142,13 @@ namespace MHK.UI
 
         void RegisterCaptureGuards()
         {
-            // Trickle-down on the root runs before MenuScreen's bubble-up cancel handler, so stopping here keeps the screen open.
             Root.RegisterCallback<KeyDownEvent>(SwallowWhileCapturing, TrickleDown.TrickleDown);
             Root.RegisterCallback<NavigationCancelEvent>(SwallowWhileCapturing, TrickleDown.TrickleDown);
             Root.RegisterCallback<NavigationSubmitEvent>(SwallowWhileCapturing, TrickleDown.TrickleDown);
             Root.RegisterCallback<NavigationMoveEvent>(SwallowWhileCapturing, TrickleDown.TrickleDown);
         }
 
+        /// <summary>Has to run on the way down at the root, before the menu screen handles cancel.</summary>
         void SwallowWhileCapturing(EventBase e)
         {
             if (CapturingKeys) e.StopImmediatePropagation();
@@ -177,7 +172,7 @@ namespace MHK.UI
 
         void StartRebind(Slot slot)
         {
-            if (CapturingKeys && rebind == null) return; // the key that just finished a rebind clicked the slot again
+            if (CapturingKeys && rebind == null) return;
             Click();
             StopRebind();
             var oldPath = slot.action.bindings[slot.binding].effectivePath;
@@ -220,7 +215,7 @@ namespace MHK.UI
         void ResolveConflicts(Slot slot, string oldPath)
         {
             var newPath = slot.action.bindings[slot.binding].effectivePath;
-            SetPath(slot, newPath); // drops the override when the new key is the default one
+            SetPath(slot, newPath);
             foreach (var other in slots)
             {
                 if (other == slot) continue;
@@ -237,7 +232,6 @@ namespace MHK.UI
             else slot.action.ApplyBindingOverride(slot.binding, path ?? "");
         }
 
-        // Equal paths, the same key (paths may name a key by its label), or an either-side modifier and one of its sides.
         static bool SameKey(string a, string b)
         {
             if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
@@ -284,7 +278,6 @@ namespace MHK.UI
             }
         }
 
-        // Keyboard layouts name numpad keys like the main ones ("-"), so they get a prefix.
         static bool IsNumpad(Slot s) => s.action.bindings[s.binding].effectivePath.Contains("/numpad", StringComparison.OrdinalIgnoreCase);
     }
 }

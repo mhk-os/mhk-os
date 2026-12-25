@@ -1,7 +1,6 @@
 #ifndef MHK_LIT_INPUT_INCLUDED
 #define MHK_LIT_INPUT_INCLUDED
 
-// Material properties and texture sampling shared by every MHK/Lit pass (one UnityPerMaterial layout for the SRP Batcher).
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
 CBUFFER_START(UnityPerMaterial)
@@ -36,10 +35,6 @@ SAMPLER(sampler_FlipbookArray);
 TEXTURE2D(_GlowMap);
 SAMPLER(sampler_GlowMap);
 
-// One shared frame for the kart and skinned driver: vertices settle into the same pool, not individual mesh pivots.
-// Origin.w is strength; Up.w is full height; Right.w is spread; Forward.w is wave amplitude; Heat.w is elapsed time.
-// The fully melted pool keeps 1 - MHK_MELT_SAG of its height: with the Extra boil's two-thirds visual scale the kart
-// ends at half its normal height instead of flat on the road.
 #define MHK_MELT_SAG 0.25
 float3 MHKMeltPosition(float3 positionWS)
 {
@@ -67,7 +62,6 @@ float3 MHKMeltNormal(float3 normalWS)
 {
     UNITY_BRANCH
     if (_MeltOrigin.w <= 0.0) return normalWS;
-    // Inverse-transpose of the main pooling/sag scale. The small boiling ripples keep the mesh's smooth normals.
     float spread = 1.0 + _MeltOrigin.w * _MeltRight.w;
     float3 horizontal = normalWS - _MeltUp.xyz * dot(normalWS, _MeltUp.xyz);
     return normalize(horizontal / spread + _MeltUp.xyz * dot(normalWS, _MeltUp.xyz) / (1.0 - MHK_MELT_SAG * _MeltOrigin.w));
@@ -80,9 +74,6 @@ float3 MHKGlitchHash(float3 p)
     return frac((p.xxy + p.yxx) * p.zyx);
 }
 
-// Jammed TV picture (KartGlitch). _Glitch.x is strength, y the seed of the shown glitch frame, z bands per metre, w the
-// widest tear (m). _GlitchOrigin.xyz is the kart's position. Horizontal bands of the model tear sideways on screen, and
-// the whole model stretches a little up or sideways about the origin, a new pattern for every seed.
 float3 MHKGlitchPosition(float3 positionWS)
 {
     UNITY_BRANCH
@@ -97,8 +88,6 @@ float3 MHKGlitchPosition(float3 positionWS)
     return positionWS + float3(0.0, up - delta.y, 0.0) + right * (across + tear);
 }
 
-// Static and colour fringes of the torn bands, scanlines over the rest of the jammed model. The band of a fragment is
-// taken before the stretch of MHKGlitchPosition, so fringes line up with the tears.
 half3 MHKGlitchColor(half3 col, float4 positionCS, float3 positionWS)
 {
     UNITY_BRANCH
@@ -125,7 +114,6 @@ float2 MHKUV(float2 uv)
     return TRANSFORM_TEX(uv, _BaseMap) + _UVScroll.xy * _Time.y;
 }
 
-// Flipbook frames come from the shader clock: no per-frame CPU work, materials stay shared and batched.
 half4 MHKSampleBase(float2 uv)
 {
     #if defined(_FLIPBOOK)
@@ -136,11 +124,6 @@ half4 MHKSampleBase(float2 uv)
     #endif
 }
 
-// The texture projected along the world axes (_TRIPLANAR), each projection weighted by how squarely the surface faces
-// it, so steep ground and cliffs keep the texture's proportions instead of smearing it down the slope. Seen from above
-// it is the world grid (x, z) / _TriplanarScale, the grid the generated ground's own UVs follow, and on the side views
-// the texture's v runs up the face. Gradients are taken before the branches, so mips stay right where a projection
-// is left out.
 half4 MHKSampleTriplanar(float3 positionWS, half3 normalWS)
 {
     float3 p = positionWS / max(_TriplanarScale, 0.01);

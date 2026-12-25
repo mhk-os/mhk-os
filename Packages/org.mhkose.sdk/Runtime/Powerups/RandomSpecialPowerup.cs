@@ -9,23 +9,17 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// TINcan's question mark can. The user gets the special powerup of another driver at random, put into the item slot
-    /// with a new roulette like a box item, and uses it later. In a battle only the can itself loads, the special it gives
-    /// can be used as soon as the roulette stops. The draw covers the specials of every driver of the race's
-    /// content (<see cref="CollectPool"/>), never the user's own special or another random special. Without one the kart
-    /// gets a random item box roll. Online the server draws and grants it (RaceLoaded.specialPool), and the roulette spins
-    /// from the use until its answer arrives.
+    /// Swaps the item for the special powerup of another driver, picked at random. If there is none to pick, the kart gets
+    /// a random powerup.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Random Special Powerup")]
     public partial class RandomSpecialPowerup : PowerupBehaviour
     {
-        [Tooltip("One-shot at the kart when the can is opened.")]
+        [Tooltip("Played at the kart when the item is used.")]
         [SerializeField] AudioClip revealSound;
 
-        // Shared scratch list of the specials of one draw.
         [AutoStaticsCleanup] static readonly List<PowerupDefinition> pool = new();
 
-        // The inventory clears the used can right after the launch. Online the roulette starts now and waits for the
-        // server's ItemGranted. Offline the give waits for the first step, when the can is gone.
         protected override void OnLaunch()
         {
             if (Owner == null || (Owner.Inventory.Held == Context.definition && Owner.Inventory.Charges > 1))
@@ -39,6 +33,7 @@ namespace MHK.Powerups
             Remove();
         }
 
+        /// <summary>The inventory clears the used item right after the launch, so the new one can only be given here.</summary>
         protected override void Step(float dt)
         {
             if (Owner != null && !Owner.Eliminated && !Owner.IsRemote)
@@ -61,9 +56,8 @@ namespace MHK.Powerups
         }
 
         /// <summary>
-        /// Fills <paramref name="into"/> with the specials a random special may turn into, sorted by id. These are the
-        /// enabled specials of every loaded character in <paramref name="session"/>, never a random special
-        /// itself. With <paramref name="lobbyPacks"/> (online) both the character and its special must be lobby content.
+        /// Collects the specials that can be picked, sorted by id. With <paramref name="lobbyPacks"/> only the content of
+        /// those packs counts.
         /// </summary>
         public static void CollectPool(ContentRegistry content, IReadOnlyList<string> lobbyPacks, GameSession session, List<PowerupDefinition> into)
         {
@@ -80,7 +74,6 @@ namespace MHK.Powerups
             into.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         }
 
-        /// <summary>Using <paramref name="def"/> grants a random special, as its use prefab carries this behaviour.</summary>
         public static bool IsRandomSpecial(PowerupDefinition def) =>
             def != null && def.usePrefab != null && def.usePrefab.GetComponent<RandomSpecialPowerup>() != null;
     }

@@ -41,7 +41,7 @@ namespace MHK.Tests
                 new TrackPath.Node { position = new Vector3(200, 0, 0) },
             });
             cfg = ScriptableObject.CreateInstance<GameConfig>();
-            cfg.aiItemMinHoldSeconds = 30f; // Only the box deadline should fire during these short approaches.
+            cfg.aiItemMinHoldSeconds = 30f;
             cfg.aiItemUseBeforeBoxes = 16f;
             kart = root.AddComponent<Kart>();
             Invoke(kart, "Awake");
@@ -80,7 +80,6 @@ namespace MHK.Tests
             var pickups = new float[6];
             for (var i = 0; i < pickups.Length; i++)
             {
-                // A fresh copy of the same item, with no intervening empty inventory tick.
                 Set(kart.Inventory, nameof(PowerupInventory.Received), i + 1);
                 pickups[i] = DropLead(driver);
                 Assert.That(pickups[i], Is.InRange(cfg.aiItemUseBeforeBoxes, 30f));

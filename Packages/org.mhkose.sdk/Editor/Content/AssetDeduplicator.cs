@@ -14,13 +14,11 @@ using UnityEngine.Rendering;
 namespace MHK.Editor.Content
 {
     /// <summary>
-    /// Merges duplicate assets inside one content pack folder: textures and audio clips with identical bytes and import
-    /// settings, then materials that render the same (<see cref="MaterialKey"/>). References are repointed to the
-    /// survivor, which keeps its GUID and moves to "&lt;pack&gt;/Shared/&lt;kind&gt;" when the copies lived in different folders.
+    /// Merges duplicate textures, sounds and materials inside one content pack folder. The copy that stays keeps its
+    /// GUID and moves to the pack's Shared folder when the duplicates were in different folders.
     /// </summary>
     public static class AssetDeduplicator
     {
-        /// <summary>Asset kinds <see cref="Deduplicate"/> merges.</summary>
         [Flags]
         public enum Kinds
         {
@@ -30,7 +28,6 @@ namespace MHK.Editor.Content
             All = Textures | Audio | Materials,
         }
 
-        /// <summary>Outcome of one run.</summary>
         public sealed class Result
         {
             public int groups, removed;
@@ -49,6 +46,10 @@ namespace MHK.Editor.Content
         static readonly Regex GuidLine = new(@"^guid: [0-9a-f]{32}\r?\n", RegexOptions.Multiline | RegexOptions.Compiled);
         static readonly Regex NameLine = new(@"^  m_Name: .*\r?\n", RegexOptions.Multiline | RegexOptions.Compiled);
 
+        /// <summary>
+        /// Merges identical textures, sounds and materials in the folder of each selected content pack and points all
+        /// references to the copy that stays.
+        /// </summary>
         [MenuItem("MHK/Content/Deduplicate Selected Pack Assets")]
         static void DeduplicateSelected()
         {
@@ -60,11 +61,8 @@ namespace MHK.Editor.Content
         static bool DeduplicateSelectedValidate() => Selection.objects.OfType<ContentPack>().Any();
 
         /// <summary>
-        /// Merges the duplicate <paramref name="kinds"/> under <paramref name="packFolder"/> ("Assets/Mods/TINcan").
-        /// Textures and audio go first, so materials that only differed by a texture copy merge too. With
-        /// <paramref name="only"/> (asset paths with forward slashes, Unicode NFC: what an import added) only those copies
-        /// go: another file of the group survives where it is when it sits in a copy's folder or
-        /// <paramref name="keepElsewhere"/> accepts it (null: any), other files are left alone.
+        /// Merges the duplicates under the pack folder. When a set of paths is given, only those files can be removed,
+        /// and files that were there before stay where they are.
         /// </summary>
         public static Result Deduplicate(string packFolder, Kinds kinds = Kinds.All, IReadOnlyCollection<string> only = null,
                                          Func<string, bool> keepElsewhere = null)
@@ -77,11 +75,7 @@ namespace MHK.Editor.Content
             return result;
         }
 
-        /// <summary>
-        /// Identity of what a material renders: shader, render state, keywords and property values (a property it does
-        /// not store reads as the shader's default), not its name. Material variants and materials without a shader: their
-        /// serialized text without the name.
-        /// </summary>
+        /// <summary>Text that is equal for materials that render the same, whatever their names are.</summary>
         public static string MaterialKey(Material m)
         {
             var shader = m.shader;
@@ -141,13 +135,14 @@ namespace MHK.Editor.Content
                 .Where(f => !IsBakedLighting(f))
                 .OrderBy(f => f, StringComparer.Ordinal);
 
-        // Lightmaps and shadowmasks sit next to their scene's LightingData, which references them in binary.
+        /// <summary>
+        /// Lightmaps are never merged, because the lighting data refers to them in a binary file that cannot be
+        /// rewritten.
+        /// </summary>
         static bool IsBakedLighting(string path) =>
             File.Exists(AssetPaths.DirectoryOf(path) + "/" + LightingDataFile) ||
             AssetImporter.GetAtPath(path) is TextureImporter { textureType: TextureImporterType.Lightmap or TextureImporterType.Shadowmask };
 
-        // The added copies of a group behind the file that survives: one that was there before (in a copy's folder or
-        // accepted by keepElsewhere), else the first copy. Null when nothing goes.
         static List<string> Restrict(List<string> group, IReadOnlyCollection<string> only, Func<string, bool> keepElsewhere)
         {
             var copies = group.Where(only.Contains).ToList();
@@ -170,7 +165,6 @@ namespace MHK.Editor.Content
                 plan.Add(group);
             }
             if (plan.Count == 0) return true;
-            // References to pack assets only live in the pack (mods are self-contained), which may sit in Packages/.
             if (!AssetReferences.Repoint(map, out var changed, packFolder))
             {
                 result.error = $"{kind}: a scene that references duplicates is open in the editor; close it and run again";
@@ -184,7 +178,6 @@ namespace MHK.Editor.Content
                 result.removed += group.Count - 1;
                 result.bytesRemoved += group.Skip(1).Sum(p => new FileInfo(p).Length);
                 AssetDatabase.DeleteAssets(group.Skip(1).ToArray(), failed);
-                // A file that was there before stays where the mod keeps it.
                 if (only == null || only.Contains(group[0])) MoveToShared(packFolder, group, kind);
             }
             if (failed.Count > 0) Debug.LogWarning("[Dedupe] could not delete: " + string.Join(", ", failed));

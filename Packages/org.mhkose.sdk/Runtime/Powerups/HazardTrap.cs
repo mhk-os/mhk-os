@@ -6,50 +6,49 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Track hazard (oil slick, banana, mine, slime, fake item box, x-field...) that applies <see cref="effect"/> to karts
-    /// driving over it, its owner too once <see cref="PowerupBehaviour.OwnerHazardImmunity"/> has passed. Lives in a use
-    /// prefab (waits for an <see cref="ILandingPowerup"/> to land) or directly in a track scene.
+    /// Gives a status effect to karts that drive over it. Put it in a track scene, or on a use prefab with a
+    /// <see cref="PlacementPowerup"/> that drops or throws it.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Hazard Trap")]
     public class HazardTrap : PowerupBehaviour, IPlantedHazard
     {
         const float TriggerHeight = 2f;
         const float MinCloseTime = 0.01f;
 
+        [Tooltip("Status effect given to a kart that drives into the hazard.")]
         [SerializeField] StatusEffectDefinition effect;
-        [Tooltip("Hits karts whose centre comes within this distance (m, horizontally), unless hitModelFootprint is on.")]
+        [Tooltip("Horizontal distance in metres at which a kart's centre is hit. Not used with Hit Model Footprint.")]
         [SerializeField] float radius = 1.2f;
-        [Tooltip("Hit area = the model: hits a kart whose chassis touches the trap's meshes seen from above (x-field " +
-                 "plate, measured once it has landed) instead of using radius.")]
+        [Tooltip("Hits every kart whose chassis touches the hazard's model seen from above. Use it for long or flat models.")]
         [SerializeField] bool hitModelFootprint;
-        [Tooltip("Number of karts it affects before disappearing (0 = unlimited).")]
+        [Tooltip("Number of hits before the hazard disappears. 0 means no limit.")]
         [SerializeField] int maxHits = 1;
-        [Tooltip("Seconds until the hazard disappears on its own (0 = never).")]
+        [Tooltip("Seconds until the hazard disappears on its own. 0 means never.")]
         [SerializeField] float lifetime = 60f;
-        [Tooltip("Seconds after landing before the hazard hits anyone: a visible arming (pair it with armSound). 0 = it " +
-                 "hits at once, so a kart right behind the dropper is caught.")]
+        [Tooltip("Seconds after landing before the hazard can hit a kart. With 0 it hits at once.")]
         [SerializeField] float armDelay;
-        [Tooltip("Scale-in time after landing (black hole opening).")]
+        [Tooltip("Seconds the model takes to grow to full size after landing.")]
         [SerializeField] float growTime;
-        [Tooltip("After the last hit, shrink away over this time instead of vanishing.")]
+        [Tooltip("Seconds the model takes to shrink away after the last hit. With 0 it vanishes at once.")]
         [SerializeField] float closeTime;
+        [Tooltip("Effect prefab spawned at the hazard each time it hits a kart.")]
         [SerializeField] GameObject triggerVfx;
-        [Tooltip("Same kart cannot be hit again for this many seconds (for multi-hit hazards).")]
+        [Tooltip("Seconds before the hazard can hit the same kart again.")]
         [SerializeField] float rehitCooldown = 2f;
-        [Tooltip("Looks like an item box (a fake box placed in a track scene). Traps of powerup family 'decoy' count " +
-                 "as well. Computer drivers that do not see through it drive into it like into a real box.")]
+        [Tooltip("Makes computer drivers take the hazard for an item box and drive into it, unless they see through the trick. " +
+                 "Powerups of the family 'decoy' always do this.")]
         [SerializeField] bool looksLikeItemBox;
 
         [Header("Sounds")]
-        [Tooltip("Loop while the hazard lies on the track (from landing until it is used up, closes or expires).")]
+        [Tooltip("Loop played while the hazard lies on the track.")]
         [SerializeField] Audio.LoopSound idleLoop = new();
-        [Tooltip("One-shot when the hazard becomes active, armDelay seconds after landing (e.g. a mine arming).")]
+        [Tooltip("Played when the hazard becomes active after its Arm Delay.")]
         [SerializeField] AudioClip armSound;
-        [Tooltip("One-shot when a kart drives into it and gets the effect (MHK2 PFP_hit / PXF_hit).")]
+        [Tooltip("Played when a kart drives into the hazard.")]
         [SerializeField] AudioClip triggerSound;
-        [Tooltip("One-shot instead of triggerSound when the kart is protected (shield, blue light) and refuses the effect " +
-                 "(MHK2 PFP_dissolve). Empty = triggerSound.")]
+        [Tooltip("Played when the kart is protected and refuses the effect. If empty, Trigger Sound plays.")]
         [SerializeField] AudioClip refusedSound;
-        [Tooltip("One-shot when the hazard disappears because its lifetime ran out.")]
+        [Tooltip("Played when the hazard disappears because its lifetime ran out.")]
         [SerializeField] AudioClip expireSound;
 
         float age, activeAge, closing = -1f;
@@ -172,7 +171,6 @@ namespace MHK.Powerups
 
         protected internal override float NetHitReach => HitRadius;
 
-        // Another client saw this hazard hit a racer: it counts here as well, so it is used up alike everywhere.
         protected internal override void OnNetHit(Kart victim)
         {
             if (closing >= 0f || InFlight || (victim == lastVictim && age - lastHitAge < rehitCooldown)) return;
@@ -183,8 +181,6 @@ namespace MHK.Powerups
             if (maxHits > 0 && hits >= maxHits) UsedUp();
         }
 
-        // The last kart it may catch drove into it. It closes when it has a closing time, or else vanishes at once and
-        // only its trigger effect (triggerVfx) is left where it lay.
         void UsedUp()
         {
             Effects.EffectLoopSound.Stop(ref loop);
@@ -195,7 +191,7 @@ namespace MHK.Powerups
         void MeasureFootprint()
         {
             var s = transform.lossyScale;
-            if (hitModelFootprint && (s.x == 0f || s.z == 0f)) return; // growing in from zero: measure next frame
+            if (hitModelFootprint && (s.x == 0f || s.z == 0f)) return;
             footprintMeasured = true;
             if (!hitModelFootprint) return;
             var toLocal = transform.worldToLocalMatrix;
@@ -213,13 +209,12 @@ namespace MHK.Powerups
                     max = Vector2.Max(max, new Vector2(c.x, c.z));
                 }
             }
-            if (min.x > max.x) return; // no meshes: keep the radius
+            if (min.x > max.x) return;
             footprintCentre = (min + max) * 0.5f;
             footprintHalfSize = (max - min) * 0.5f;
             hasFootprint = true;
         }
 
-        // Separating-axis test of the kart's chassis box and the trap's footprint, seen from above.
         bool TouchesFootprint(Kart k)
         {
             var chassis = k.Physics.Chassis;

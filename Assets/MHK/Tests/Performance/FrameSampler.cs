@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace MHK.Tests.Performance
 {
-    /// <summary>Frame and render statistics of a measured stretch of frames (one JSON line in the test log).</summary>
+    /// <summary>Results of one measurement, written to the test log as one line of JSON.</summary>
     [Serializable]
     public class FrameStats
     {
@@ -19,27 +19,24 @@ namespace MHK.Tests.Performance
         public float seconds;
         public float fps;
         public float frameMsP50, frameMsP95, frameMsMax;
-        /// <summary>Busy time of the main thread, render thread and GPU per frame (ms), -1 when the platform does not report it.</summary>
+        /// <summary>Milliseconds per frame. -1 when the platform does not report the value.</summary>
         public float cpuMainMs = -1f, cpuRenderMs = -1f, gpuMs = -1f;
-        /// <summary>Highest per-frame render counts (shadow passes included), -1 when not reported (release players).</summary>
+        /// <summary>Highest value in any frame. -1 when not reported, as in release players.</summary>
         public int setPassCalls = -1, triangles = -1;
-        /// <summary>Most particles alive at once.</summary>
         public int particles;
         /// <summary>
-        /// Realtime point and spot lights shading a pixel, averaged over the frames. Each lit light counts the share of the
-        /// screen within its range (<see cref="TrackLights.ScreenShare"/>), kart headlights aside. 0 outside a race.
+        /// Average number of point and spot lights that light a pixel, without the headlights of karts. 0 outside a
+        /// race.
         /// </summary>
         public float lightsPerPixel;
         public int renderHeight;
-        /// <summary>Quality level rendered with (a desktop run stands in the PC level for a phone's Mobile one).</summary>
         public string qualityLevel;
         public string platform;
     }
 
     /// <summary>
-    /// Records frame times, the profiler's render counters, the particles alive and the realtime lights shading the race
-    /// camera's pixels over the frames between <see cref="Begin"/> and <see cref="End"/> (call <see cref="Sample"/> once
-    /// per frame). Render counters come from the editor and development players only.
+    /// Measures frame times and render work. Call <see cref="Sample"/> once per frame between <see cref="Begin"/> and
+    /// <see cref="End"/>. Only the editor and development players report render counters.
     /// </summary>
     public sealed class FrameSampler : IDisposable
     {
@@ -64,7 +61,6 @@ namespace MHK.Tests.Performance
             cpuMain = Start("CPU Main Thread Frame Time");
             cpuRender = Start("CPU Render Thread Frame Time");
             gpu = Start("GPU Frame Time");
-            // The scenes' lights, taken now as finding them every frame would cost the frames measured.
             lights.Clear();
             foreach (var light in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include))
                 if (TrackLights.IsBudgeted(light) && light.GetComponentInParent<KartHeadlights>(true) == null) lights.Add(light);
@@ -88,7 +84,6 @@ namespace MHK.Tests.Performance
             maxParticles = Math.Max(maxParticles, alive);
         }
 
-        /// <summary>The statistics since <see cref="Begin"/> of <paramref name="device"/> playing with <paramref name="graphics"/>.</summary>
         public FrameStats End(string scenario, DeviceProfile device, GraphicsOptions graphics)
         {
             var seconds = Time.realtimeSinceStartup - started;
@@ -128,7 +123,6 @@ namespace MHK.Tests.Performance
             gpu.Dispose();
         }
 
-        // Finds the counter by name in whatever category the platform files it under; invalid when it has none.
         static ProfilerRecorder Start(string name)
         {
             var handles = new List<ProfilerRecorderHandle>();
@@ -159,7 +153,7 @@ namespace MHK.Tests.Performance
             if (r.Valid && r.Count > 0) max = Math.Max(max, (int)r.LastValue);
         }
 
-        // Frame timing counters report nanoseconds, 0 until the platform has a measurement.
+        /// <summary>Unity reports nanoseconds, and 0 until it has a measurement.</summary>
         static void AddMs(ProfilerRecorder r, ref double sum, ref int count)
         {
             if (!r.Valid || r.Count == 0 || r.LastValue <= 0) return;

@@ -5,10 +5,7 @@ using MHK.Karts;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// Power start: the first throttle press of each kart during the countdown (with auto-accelerate also the item
-    /// button, <see cref="Input.PlayerKartDriver"/>), judged at GO against <see cref="GameConfig.powerStartWindow"/>.
-    /// </summary>
+    /// <summary>Rewards karts that press the throttle at the right moment of the countdown and punishes the others that pressed.</summary>
     sealed class PowerStart
     {
         const float ThrottleThreshold = 0.1f;
@@ -21,7 +18,7 @@ namespace MHK.Race
 
         public void Clear() => pressedAt.Clear();
 
-        /// <summary>Records the first press of every kart once the countdown is below the ignore threshold.</summary>
+        /// <summary>Records the first press of every kart. Very early presses are ignored.</summary>
         public void Sample(IReadOnlyList<Kart> karts, float countdown, GameConfig cfg, DifficultySettings difficulty)
         {
             if (countdown > cfg.powerStartIgnoreAbove) return;
@@ -35,7 +32,6 @@ namespace MHK.Race
             if (k.Driver == null) return 0f;
             if (k.Driver is AIKartDriver)
             {
-                // The original never initialised the AI start mode, here better AIs nail the power start more often.
                 var skilled = (k.RacerIndex * SkillHashPrime % 100) / 100f < difficulty.aiPrecision * AiSkillShare;
                 return skilled && countdown <= AiPressAt ? 1f : 0f;
             }
@@ -44,7 +40,7 @@ namespace MHK.Race
             return input.throttle;
         }
 
-        /// <summary>Applies the power start or power fail effect of <paramref name="k"/>, if it pressed.</summary>
+        /// <summary>Does nothing for a kart that never pressed.</summary>
         public void Apply(Kart k, GameConfig cfg)
         {
             if (!pressedAt.TryGetValue(k, out var at)) return;

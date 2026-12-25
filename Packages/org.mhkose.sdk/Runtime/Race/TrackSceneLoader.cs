@@ -4,21 +4,15 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// Loads a track scene next to the Race scene and makes it the active scene, so its lighting settings (ambient,
-    /// fog, skybox) apply; overlay scenes of the track's variant load the same way without becoming active. Players load
-    /// from the build's scene list or a loaded mod scene bundle, the editor also loads any project scene, so tracks work in
-    /// play mode without a build list entry.
-    /// </summary>
+    /// <summary>Loads track and overlay scenes on top of the Race scene. In the editor, tracks don't need to be in the build list.</summary>
     public static class TrackSceneLoader
     {
-        /// <summary>Unity reports load progress 0..0.9 until the scene is activated.</summary>
+        /// <summary>Unity reports at most this progress until the scene is activated.</summary>
         const float ActivationProgress = 0.9f;
 
         /// <summary>
-        /// Loads <paramref name="path"/> additively, as the active scene when <paramref name="activate"/>.
-        /// <paramref name="done"/> gets the loaded scene (invalid on failure), <paramref name="progress"/> (optional) the
-        /// load progress 0..1 every frame until then.
+        /// Loads a scene additively. The callback gets an invalid scene when loading fails. An active scene also brings its
+        /// lighting settings.
         /// </summary>
         public static IEnumerator Load(string path, System.Action<Scene> done, System.Action<float> progress = null, bool activate = true)
         {
@@ -66,7 +60,7 @@ namespace MHK.Race
             done(scene);
         }
 
-        /// <summary>The <see cref="TrackRuntime"/> of a loaded track scene, null when it has none.</summary>
+        /// <summary>Returns null when the scene has no track root.</summary>
         public static TrackRuntime Find(Scene scene)
         {
             if (!scene.IsValid()) return null;

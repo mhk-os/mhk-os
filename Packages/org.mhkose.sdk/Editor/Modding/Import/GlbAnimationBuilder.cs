@@ -5,10 +5,7 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// Generic looping animation clips (30 fps) from glTF animations: translation, rotation and scale channels with
-    /// LINEAR, STEP or CUBICSPLINE keys, quaternion signs kept continuous and duplicate key times turned into jumps.
-    /// </summary>
+    /// <summary>Turns glTF animations into looping Unity animation clips.</summary>
     static class GlbAnimationBuilder
     {
         const float ClipFrameRate = 30f;
@@ -19,7 +16,6 @@ namespace MHK.Editor.Modding.Import
         static readonly float[] RotationSign = { 1f, -1f, -1f, 1f };
         static readonly float[] ScaleSign = { 1f, 1f, 1f };
 
-        /// <summary>Builds the clip of animation <paramref name="index"/> and stores it in the model and library.</summary>
         public static void Import(GlbImport g, JObject anim, int index)
         {
             var animName = GlbReader.Str(anim["name"]) ?? $"animation{index}";
@@ -117,7 +113,6 @@ namespace MHK.Editor.Modding.Import
             }
         }
 
-        // Keeps the quaternion sign continuous so component-wise interpolation takes the short way.
         static void KeepHemisphere(float[,] val, float[,] inT, float[,] outT, int k)
         {
             var dot = 0f;
@@ -131,7 +126,6 @@ namespace MHK.Editor.Modding.Import
             }
         }
 
-        // A duplicate key time becomes an instant jump just after its predecessor.
         static (float[] times, bool[] jump) StrictlyIncreasing(float[] times)
         {
             var t = new float[times.Length];

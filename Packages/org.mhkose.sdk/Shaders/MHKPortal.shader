@@ -6,8 +6,6 @@ Shader "MHK/Portal"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry-10" }
         Pass
         {
-            // Clamp depth after rasterization. Clamping clip Z per vertex puts the middle of a tilted
-            // window behind the far plane as soon as its rim passes behind the eye.
             ZClip Off
             HLSLPROGRAM
             #pragma vertex vert

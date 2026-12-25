@@ -11,24 +11,15 @@ using UnityEngine.SceneManagement;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// Scales an imported track scene uniformly about the world origin, so its proportions to the (fixed-size) karts
-    /// change: geometry, collision, props, zones, start grid, racing lines with their widths, lights, sound ranges, fog
-    /// (optional: a game-wide fog in metres stays as it is), far clip and kill height. Item boxes keep their size and their
-    /// height above the ground, racing lines stay unscaled (their nodes move instead, <see cref="TrackPathTools"/> assumes
-    /// unscaled paths), and a camera-centred sky dome (<see cref="FollowCameraPosition"/>) is left alone. Particle systems
-    /// in local scaling mode keep their size.
-    /// Lighting must be baked again afterwards (probes and lightmap texel density follow the new size).
+    /// Scales a whole track around the world origin while karts and item boxes keep their size. Racing lines are scaled
+    /// by moving their nodes, because their transforms must stay unscaled. Bake the lighting again afterwards.
     /// </summary>
     public static class TrackScaler
     {
         const string UndoLabel = "Scale track";
-        // The ground of an item box is searched from this far (m) above its root (box roots may sit below the road surface,
-        // ItemBoxAppearance.trackHeight) down to this far below it. Boxes without ground are scaled like any other point.
         const float BoxGroundProbeUp = 1f;
         const float BoxGroundProbeDown = 20f;
 
-        // Serialized distances (m) of track components, scaled with the track. CollapsingBridge.fallAcceleration scales too,
-        // so its pieces fall the scaled depth in the same time.
         static readonly (System.Type type, string[] properties)[] Distances =
         {
             (typeof(TrackRuntime), new[] { "killHeight", "fallDepth", "farClip", "renderDistance" }),
@@ -40,9 +31,8 @@ namespace MHK.Editor.Tracks
         };
 
         /// <summary>
-        /// Scales the track in <paramref name="scene"/> by <paramref name="factor"/> (undoable, the scene is marked dirty
-        /// and left unsaved) and returns a summary for the log. <paramref name="scaleFog"/> off keeps the fog distances and
-        /// density (a fog shared by all tracks of a game).
+        /// Scales the track with undo support and leaves the scene unsaved. Fog can be kept as it is when all tracks of
+        /// a game share it. Returns a summary for the log.
         /// </summary>
         public static string Scale(Scene scene, float factor, bool scaleFog)
         {
@@ -74,7 +64,7 @@ namespace MHK.Editor.Tracks
             foreach (var path in paths) ScalePath(path, factor);
             foreach (var c in components) ScaleDistances(c, factor);
             foreach (var zone in components.OfType<TrackZone>().Where(z => z.pushFalloff))
-                TrackPathUndo.Record(zone, UndoLabel, z => z.value *= factor); // value / distance is the push speed
+                TrackPathUndo.Record(zone, UndoLabel, z => z.value *= factor);
             foreach (var light in components.OfType<Light>())
                 TrackPathUndo.Record(light, UndoLabel, l =>
                 {
@@ -98,7 +88,6 @@ namespace MHK.Editor.Tracks
                    $"below, fog {(scaleFog ? "scaled" : "kept")}). Bake its lighting again.";
         }
 
-        // Item boxes below the scaled roots with their world position and height above the ground (null = none found).
         static List<(Transform box, Vector3 position, float? clearance)> MeasureBoxes(List<GameObject> roots, int groundMask)
         {
             Physics.SyncTransforms();
@@ -114,8 +103,6 @@ namespace MHK.Editor.Tracks
             return boxes;
         }
 
-        // A racing line keeps unit scale: the outermost path below the scaled roots cancels the scale and every transform
-        // below it (the routes under the main line) moves out instead; the nodes of every path move out and widen.
         static void ScalePath(TrackPath path, float factor)
         {
             var parent = path.transform.parent;
@@ -140,7 +127,6 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        // Fog of the active scene: linear distances scale, exponential densities shrink.
         static void ScaleFog(float factor)
         {
             Undo.RecordObject(Unsupported.GetRenderSettings(), UndoLabel);

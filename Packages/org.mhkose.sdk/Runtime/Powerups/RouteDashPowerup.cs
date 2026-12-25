@@ -6,56 +6,43 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// Viper's phase dash. The user's kart moves along the racing line it is on for <see cref="duration"/> seconds
-    /// at a constant speed, turned to the line's direction and kept at its side offset well inside the road. On an
-    /// alternative route it follows the route to its join and goes on along the main line, and on the main line it never
-    /// takes a shortcut. Afterwards the driver has the kart back and it rolls on along the line. The dash effect makes
-    /// the kart a ghost or zaps karts it passes as its data says. Only a kart simulated here is moved. Elsewhere the
-    /// use only shows the effect and ends after the duration.
-    /// </summary>
-    [DefaultExecutionOrder(100)] // after Kart and KartEffects, so it has the last word on the body's velocity before the physics step
+    /// <summary>Drives the user's kart along the racing line at high speed for a moment, then hands it back to the driver.</summary>
+    [DefaultExecutionOrder(100)]
+    [AddComponentMenu("MHK/Powerups/Route Dash Powerup")]
     public class RouteDashPowerup : PowerupBehaviour
     {
-        // Metres of line over which the dash direction and the side vector are smoothed.
         const float TangentSmoothing = 3f;
-        // Ground is searched from this high above the line point down to this far below it (m).
         const float ProbeAbove = 2.5f;
         const float ProbeBelow = 4f;
-        // Surfaces in the probed column (roofs, bridges, the road) and the restart just under each one.
         const int ProbeLayers = 3;
         const float ProbeStepBelow = 0.05f;
         const float MinGroundNormalY = 0.6f;
-        // The kart rides 1 cm above its rest height, as on the start grid (KartPhysics.PlaceOnGround).
         const float RideLift = 0.01f;
-        // Smoothing rate × alignTime. After alignTime about 5 % of a turn or side move is left.
         const float AlignSettle = 3f;
-        // Along-line allowance (m) when locating the kart on its line at the launch.
         const float LocateAllowance = 3f;
-        // Line metres per metre driven at the kept side offset (curves) stay within these.
         const float MinStretch = 0.5f;
         const float MaxStretch = 2f;
         const float MinMove = 1e-4f;
         const float MinTime = 0.01f;
 
         [Header("Dash")]
-        [Tooltip("Seconds the dash moves the kart along the racing line.")]
+        [Tooltip("Seconds the dash lasts.")]
         [SerializeField, Min(0f)] float duration = 1f;
-        [Tooltip("Speed along the line in world m/s. The HUD shows m/s × 3.6 as km/h, so 41.7 reads 150 km/h.")]
+        [Tooltip("Speed of the dash in m/s. Multiply it by 3.6 to get the km/h shown in the race.")]
         [SerializeField, Min(0f)] float speed = 41.7f;
-        [Tooltip("Share of the dash speed the kart keeps when the driver has it back.")]
+        [Tooltip("Share of the dash speed the kart keeps when the dash ends.")]
         [SerializeField, Range(0f, 1f)] float exitSpeedShare = 0.75f;
-        [Tooltip("Seconds in which the kart turns to the line's direction and settles on the ground and its side offset.")]
+        [Tooltip("Seconds the kart takes to line up with the racing line at the start.")]
         [SerializeField, Min(0f)] float alignTime = 0.1f;
-        [Tooltip("Distance (m) the kart keeps from the road edge. Its side offset from the line is clamped to the road width less this on either side.")]
+        [Tooltip("Smallest distance in metres between the kart's centre and the edge of the road.")]
         [SerializeField, Min(0f)] float edgeMargin = 1.5f;
-        [Tooltip("Effect on the user for the dash (ghost, an aura that zaps karts it passes). Removed when the dash ends. Empty = none.")]
+        [Tooltip("Optional status effect the user has during the dash.")]
         [SerializeField] StatusEffectDefinition dashEffect;
         internal StatusEffectDefinition DashEffect => dashEffect;
         internal float DashDuration => duration;
 
         [Header("Sounds")]
-        [Tooltip("One-shot at the kart when the dash starts.")]
+        [Tooltip("Played at the kart when the dash starts.")]
         [SerializeField] AudioClip startSound;
         [Tooltip("Loop that follows the kart during the dash.")]
         [SerializeField] LoopSound dashLoop = new();
@@ -64,12 +51,9 @@ namespace MHK.Powerups
         bool carrying, ended, wasDetecting;
         TrackRuntime track;
         TrackPath line;
-        // Index of the alternative route the dash follows, -1 on the main line.
         int routeIndex = -1;
         float lineDistance;
-        // 1 along the line's nodes, -1 against them (a battle kart facing the other way).
         int direction = 1;
-        // Side offset (m, + = right of the line) the kart had and the one it is moved to now.
         float keptLateral, lateral;
         float lift, stretch = 1f, restHeight;
         Vector3 groundNormal = Vector3.up;
@@ -77,7 +61,6 @@ namespace MHK.Powerups
         bool rejoined;
         Effects.EffectLoopSound loop;
 
-        // Moves its owner through the physics step, so a remote use cannot be caught up step by step.
         protected internal override bool FastForwards => false;
 
         protected override void OnLaunch()
@@ -96,7 +79,6 @@ namespace MHK.Powerups
             Release(false);
         }
 
-        // A respawn has put the kart back on the track already, so the dash lets go of it where it is.
         void OnOwnerRespawned(Kart k)
         {
             if (ended) return;
@@ -121,7 +103,6 @@ namespace MHK.Powerups
             return Owner.Progress != null && Owner.Progress.Finished;
         }
 
-        // The line the racer is on (an alternative route or the main line) and where on it the kart is.
         bool TryTakeLine()
         {
             track = TrackRuntime.Current;
@@ -139,8 +120,6 @@ namespace MHK.Powerups
             return true;
         }
 
-        // Races always run along the line's nodes (a reverse variant turns the nodes round). In a battle the kart dashes
-        // the way it faces.
         int DashDirection()
         {
             var race = RaceManager.Current;
@@ -159,7 +138,6 @@ namespace MHK.Powerups
             groundNormal = body.rotation * Vector3.up;
             lastRail = Rail();
             if (!FindGround(lastRail, out var ground, out _)) ground = lastRail;
-            // The kart may start in the air or a little off the ground. That height fades out over the align time.
             lift = body.position.y - (ground + groundNormal * (restHeight + RideLift)).y;
             wasDetecting = body.detectCollisions;
             physics.Suspended = true;
@@ -177,7 +155,6 @@ namespace MHK.Powerups
             var gate = ItemSweep.Ahead(line, lineDistance, direction * metres, out var approach);
             if (gate != null && gate.TryCrossing(body.position, body.position + gate.transform.forward * metres, out _))
             {
-                // With collisions suspended the kart cannot receive the normal trigger callback.
                 gate.Transport(Owner);
                 groundNormal = gate.PortalRotation * groundNormal;
                 lastRail = gate.ThroughPortal(lastRail);
@@ -205,7 +182,6 @@ namespace MHK.Powerups
                 body.MoveRotation(Quaternion.Slerp(body.rotation, Quaternion.LookRotation(forward, groundNormal), settle));
         }
 
-        // Moves along the line. At the end of an alternative route the kart goes on along the main line from the join.
         void Advance(float metres)
         {
             lineDistance += direction * metres;
@@ -220,13 +196,10 @@ namespace MHK.Powerups
             line = track.MainPath;
             routeIndex = -1;
             lineDistance = line.WrapDistance(join + direction * beyond);
-            // The route's end lies across the main line from the join, so only the side offset changes there.
             keptLateral = lateral = LateralOf(Owner.Physics.Body.position);
             rejoined = true;
         }
 
-        // Off the line's centre a curve is longer or shorter than the line. The line metres per step follow what the
-        // last step really moved, so the kart keeps its speed.
         void MeasureStretch(Vector3 rail, float dt)
         {
             var moved = (rail - lastRail).magnitude;
@@ -235,8 +208,6 @@ namespace MHK.Powerups
             lastRail = rail;
         }
 
-        // The drivable surface in a column through the line point closest to its height, so a roof or a bridge never
-        // wins against the road the line is on. None over gaps and drops, where the kart follows the line.
         bool FindGround(Vector3 point, out Vector3 ground, out Vector3 normal)
         {
             ground = point;
@@ -265,8 +236,6 @@ namespace MHK.Powerups
             Remove();
         }
 
-        // Ends the dash effect and the loop, and gives the kart back with the physics as the dash found them. Driving on,
-        // it rolls along the line at the exit speed instead of stopping dead.
         void Release(bool driveOn)
         {
             if (ended) return;

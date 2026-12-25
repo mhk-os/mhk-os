@@ -4,24 +4,14 @@ using UnityEngine;
 
 namespace MHK.Cosmetics
 {
-    /// <summary>
-    /// Puts cosmetics on a driver at its measured anchors (<see cref="CosmeticAnchors"/>). Each model hangs on the bone of
-    /// its anchor, upright in the kart's frame of the measured pose, scaled from its <see cref="CosmeticDefinition.fitWidth"/>
-    /// to the driver's head or shoulders and shifted by its <see cref="CosmeticDefinition.offset"/> at that scale. Hats
-    /// also take the driver's own fit (<see cref="CharacterDefinition.hatOffset"/>, hatTilt and hatScale). Capes
-    /// get the driver's obstacles (<see cref="CosmeticAnchors.Obstacles"/>).
-    /// </summary>
+    /// <summary>Puts cosmetics on a driver and scales them to fit its head or back.</summary>
     public static class CosmeticDresser
     {
-        // Limits of the fit to a driver, so a measurement gone wrong never makes a hat vanish or swallow the kart.
         const float MinFit = 0.4f, MaxFit = 3f;
-        // Room (m in the kart's frame) between a rigid body item and the driver's back, the slices of its height that are
-        // fitted to the back, and the furthest it tilts back to follow a back that slopes away below the neck (degrees).
         const float BackGap = 0.01f;
         const int BackSlices = 8;
         const float MaxBackTilt = 40f;
 
-        /// <summary>Whether <paramref name="character"/> wears cosmetics of its own (<see cref="CharacterDefinition.ownCosmetics"/>).</summary>
         public static bool HasOwn(CharacterDefinition character)
         {
             if (character == null) return false;
@@ -31,9 +21,8 @@ namespace MHK.Cosmetics
         }
 
         /// <summary>
-        /// Dresses the driver of <paramref name="anchors"/> in <paramref name="choices"/>, one cosmetic per slot (the first
-        /// of a slot wins), then in the own cosmetics of <paramref name="character"/> in the slots still empty. Ids that are
-        /// not loaded, and cosmetics without a model, are skipped. The models take the layer of the bone they hang on.
+        /// Dresses the driver in <paramref name="choices"/> and fills empty slots with the character's usual cosmetics. The first
+        /// choice for a slot wins, and cosmetics that aren't loaded are skipped.
         /// </summary>
         public static void Dress(CosmeticAnchors anchors, IReadOnlyList<CosmeticChoice> choices, CharacterDefinition character, ContentRegistry content)
         {
@@ -47,7 +36,6 @@ namespace MHK.Cosmetics
                 if (own != null) TryWear(anchors, own, own.defaultColor, taken, character);
         }
 
-        /// <summary>Takes off every cosmetic below <paramref name="driver"/>.</summary>
         public static void Undress(Transform driver)
         {
             if (driver == null) return;
@@ -67,8 +55,7 @@ namespace MHK.Cosmetics
             if (definition.slot == CosmeticSlot.Body && cloths.Length == 0) FitToBack(anchors, model);
         }
 
-        // A rigid body item rests with its top front edge on the back below the neck, then tilts back around that edge until
-        // its front clears the back over its whole height, so it lies on a back that leans forward or a round body.
+        /// <summary>Rests the top front edge of a back item on the driver's back, then tilts it until it clears the rest.</summary>
         static void FitToBack(CosmeticAnchors anchors, GameObject model)
         {
             var frame = anchors.Frame;
@@ -108,7 +95,6 @@ namespace MHK.Cosmetics
             return found;
         }
 
-        // fit is the driver's own hat fit (null for other items and drivers without one).
         static GameObject Wear(CosmeticAnchors.Anchor anchor, CosmeticDefinition definition, Color32 color, CharacterDefinition fit)
         {
             var size = definition.fitWidth > 0f && anchor.width > 0f ? Mathf.Clamp(anchor.width / definition.fitWidth, MinFit, MaxFit) : 1f;

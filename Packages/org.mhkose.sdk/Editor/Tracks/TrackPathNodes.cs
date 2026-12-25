@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>The selected racing-line node and the node edits shared by the TrackPath inspector and scene tool.</summary>
+    /// <summary>Holds the selected racing line node and the edits that the inspector and the scene tool share.</summary>
     internal static class TrackPathNodes
     {
         const float OpenEndExtensionMetres = 5f;
@@ -14,7 +14,7 @@ namespace MHK.Editor.Tracks
         static TrackPath owner;
         static int selected = -1;
 
-        /// <summary>Raised after a selection change or an edit, so the inspector repaints.</summary>
+        /// <summary>Raised when the selection or a node changes.</summary>
         public static event Action Changed;
 
         public static int Selected(TrackPath path) => path == owner ? selected : -1;
@@ -32,14 +32,14 @@ namespace MHK.Editor.Tracks
             SceneView.RepaintAll();
         }
 
-        /// <summary>Undoable edit of <paramref name="path"/> followed by a repaint of the inspector and Scene views.</summary>
+        /// <summary>Supports undo and repaints the inspector and the Scene views.</summary>
         public static void Edit(TrackPath path, string label, Action<TrackPath> change)
         {
             TrackPathUndo.Edit(path, label, change);
             Repaint();
         }
 
-        /// <summary>Node 0 of a closed path is the finish line and never deletable.</summary>
+        /// <summary>Node 0 of a closed line is the finish line and can never be deleted.</summary>
         public static bool CanDelete(TrackPath path, int index) =>
             path.closed ? path.Count > 3 && index != 0 : path.Count > 2;
 
@@ -50,12 +50,15 @@ namespace MHK.Editor.Tracks
             Select(path, Mathf.Min(index, path.Count - 1));
         }
 
+        /// <summary>
+        /// A node next to node 0 on the far side of the loop is added at the end of the list, because node 0 must stay
+        /// the finish line.
+        /// </summary>
         public static void InsertNear(TrackPath path, int index, bool after)
         {
             var n = path.Count;
             var node = NewNodeNear(path, index, after);
             var at = after ? index + 1 : index;
-            // Between the last node and node 0 of a loop: append, so node 0 stays the finish line.
             if (path.closed && ((after && index == n - 1) || (!after && index == 0))) at = n;
             Edit(path, "Insert racing-line node", p => p.InsertNode(at, node));
             Select(path, at);

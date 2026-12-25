@@ -10,13 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// Props of track.json ("props"): models with optional animation (<see cref="PropAnimator"/>), colliders, kinematic
-    /// or dynamic bodies, <see cref="TrackHazard"/>s ("crusher", "hazard", "squash") and looping 3D sounds.
-    /// </summary>
+    /// <summary>Builds the moving and loose props of an imported track with their collision and sounds.</summary>
     public static class TrackPropBuilder
     {
-        /// <summary>Builds the Props group under <paramref name="root"/> (after the Collision group).</summary>
+        /// <summary>Run this after the collision is built, because props outside of it are left out.</summary>
         public static void Build(TrackImportContext c, Transform root)
         {
             var propRoot = ImportHierarchy.CreateChild(root, "Props");
@@ -33,7 +30,6 @@ namespace MHK.Editor.Modding.Import
             }
         }
 
-        // Loose physics props outside the track's collision would fall forever (export glitches: a crate 2 km away).
         static Bounds? CollisionBoundsXZ(Transform root)
         {
             var colRoot = root.Find(TrackRuntime.CollisionGroup);
@@ -67,13 +63,11 @@ namespace MHK.Editor.Modding.Import
             var dynamic = ExportJson.B(p["dynamic"]);
             var animated = clip != null && !dynamic ? AttachAnimator(inst, m, clip, p, collides) : null;
             if (animated == null) ImportHierarchy.StripAnimation(inst);
-            // The scene shows the clip's first frame, the pose PropAnimator plays at race time 0.
             else clip.SampleAnimation(inst, 0f);
             if (ExportJson.B(p["invisible"]))
                 foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) Object.DestroyImmediate(r);
             if (ExportJson.Str(p["sound"]) is { } sound)
             {
-                // A moving emitter's loop follows its animated node (the instance root stays at the track origin).
                 var host = animated != null ? AnimatedNodes(inst.transform, m, clip).FirstOrDefault() : null;
                 TrackAudioBuilder.AddLoopSound(c, host != null ? host.gameObject : inst, sound, p);
             }
@@ -101,7 +95,6 @@ namespace MHK.Editor.Modding.Import
             animated.clip = clip;
             animated.alternates = collides ? Array.Empty<AnimationClip>() : m.clips.Values.Where(a => a != clip).ToArray();
             animated.pingPong = ExportJson.Str(p["post"]) == "oscillate";
-            // Moving obstacles keep the original's timing, scenery may start anywhere in its loop.
             animated.randomizeStart = !collides && ExportJson.B(p["statist"]);
             return animated;
         }
@@ -157,7 +150,6 @@ namespace MHK.Editor.Modding.Import
             return (hazard, effectId);
         }
 
-        // The original collision shape sits on the node's origin or the export's centre (AddComponent would fit it to the mesh).
         static void AddShapeCollider(GameObject go, JObject col)
         {
             var shape = ExportJson.Str(col?["shape"]);
@@ -179,7 +171,7 @@ namespace MHK.Editor.Modding.Import
                     go.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
         }
 
-        // The root never matches: it is the model's wrapper, renamed after the prop, often named like its single node.
+        /// <summary>The root is left out, because it often has the same name as the animated node inside it.</summary>
         static List<Transform> AnimatedNodes(Transform root, GlbModel m, AnimationClip clip)
         {
             var result = new List<Transform>();

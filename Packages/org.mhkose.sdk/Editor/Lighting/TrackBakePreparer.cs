@@ -13,7 +13,10 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>Prepare step of <see cref="TrackLightBaker"/>: lights, static classification, lightmap UVs and scales, probes.</summary>
+    /// <summary>
+    /// Prepares a track scene for <see cref="TrackLightBaker"/> by setting up lights, static renderers, lightmap UVs
+    /// and light probes.
+    /// </summary>
     internal static class TrackBakePreparer
     {
         const string RendererUndo = "Prepare renderer";
@@ -43,7 +46,6 @@ namespace MHK.Editor.Lighting
             }
         }
 
-        /// <summary>See <see cref="TrackLightBaker.PrepareScene"/>.</summary>
         public static TrackBakeReport Prepare(Scene scene, bool regenerateLightmapUVs)
         {
             var settings = TrackBakeSettings.Load();
@@ -91,7 +93,9 @@ namespace MHK.Editor.Lighting
             return indirect != null ? indirect.sunShadowStrength : settings.ShadowStrength;
         }
 
-        // Loaded scenes count only an enabled component, scene files any reference to its script.
+        /// <summary>
+        /// In a scene that is not loaded, a disabled component counts too, because only the file is searched.
+        /// </summary>
         internal static bool UsesBakedIndirect(string scenePath)
         {
             var loaded = SceneManager.GetSceneByPath(scenePath);
@@ -136,8 +140,6 @@ namespace MHK.Editor.Lighting
             {
                 Undo.RecordObject(light, "Prepare light");
                 var mode = BakeMode(light, report.bakedIndirect);
-                // Baked lights are occluded in the bake only with shadows (free at runtime). A directional light baked
-                // before (fill light of a scene that no longer bakes indirect light) is an unshadowed realtime fill again.
                 if (mode == LightmapBakeType.Baked && light.shadows == LightShadows.None) light.shadows = LightShadows.Soft;
                 else if (mode == LightmapBakeType.Realtime && light.type == LightType.Directional && light.lightmapBakeType == LightmapBakeType.Baked)
                     light.shadows = LightShadows.None;
@@ -199,7 +201,10 @@ namespace MHK.Editor.Lighting
             return statics;
         }
 
-        // One atlas at the lowest texel density. A larger single surface would pull the whole track's density down.
+        /// <summary>
+        /// Largest surface area that fits one lightmap at the lowest texel density. One larger surface would lower the
+        /// density of the whole track.
+        /// </summary>
         static double MaxBakeableArea(TrackBakeSettings settings) =>
             Math.Pow((settings.LightmapSize - 2 * settings.Padding) / (double)settings.TexelDensityRange.x, 2);
 
@@ -212,7 +217,10 @@ namespace MHK.Editor.Lighting
             report.dynamicRenderers++;
         }
 
-        // Glass and static surfaces casting no shadows let baked-indirect light through. Glowing ones stay baked.
+        /// <summary>
+        /// True for glass and for static surfaces without shadows, which must not block baked light. Glowing ones are
+        /// still baked.
+        /// </summary>
         static bool IsPassThrough(Renderer renderer, Transform root) =>
             renderer is MeshRenderer see && NeverMoves(see, root) &&
             (IsTransparent(see) || (see.shadowCastingMode == ShadowCastingMode.Off &&
@@ -335,8 +343,10 @@ namespace MHK.Editor.Lighting
             return maxScale;
         }
 
-        // The lightmapper sees alpha-clipped holes only on materials tagged cutout, reading _MainTex and _Color (MHK/Lit
-        // keeps hidden copies), and treats back faces of cull-off materials as valid surfaces only when double-sided.
+        /// <summary>
+        /// The lightmapper only sees holes in materials tagged as cut-out and reads _MainTex and _Color. It ignores
+        /// back faces unless the material is double-sided for global illumination.
+        /// </summary>
         static void SyncLightmapperCopies(Material m)
         {
             var tag = m.IsKeywordEnabled(MHKLitIds.AlphaTestKeyword) ? CutoutRenderType : "";

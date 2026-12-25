@@ -4,17 +4,13 @@ using UnityEngine;
 namespace MHK.Race
 {
     /// <summary>
-    /// Main-line minimap split into driven segments by reciprocal portal pairs. Construct once after applying the
-    /// track variant, with <see cref="TrackRuntime.MainPath"/> and <see cref="TrackRuntime.Portals"/>. The racing
-    /// line must cross both trigger planes, with the finish outside the skipped strips. Exit frames sit at the
-    /// opposite triggers. A one-way portal or a pair away from the main line does not cut the map.
+    /// Splits the main line into separate minimap pages at portals that lead both ways. Create it after the track variant
+    /// was applied.
     /// </summary>
     public sealed class TrackMinimap
     {
-        // Cumulative distances round differently when projected back onto the cut.
         const float PlaneTolerance = 0.001f;
 
-        // Fractional node indices let a cut fall between two nodes, even on the closing edge of the lap.
         readonly struct Cut
         {
             public readonly float node, distance;
@@ -31,20 +27,19 @@ namespace MHK.Race
         readonly List<(Cut entry, Cut exit)> transfers;
         readonly Bounds[] bounds;
 
-        /// <summary>Number of map pages in lap order. Page zero includes the grid on both sides of the finish.</summary>
+        /// <summary>Number of pages, in lap order. The first one contains the finish line and the grid.</summary>
         public int SegmentCount => transfers?.Count ?? 1;
 
-        /// <summary>Only the uncut main line joins its last point back to its first.</summary>
+        /// <summary>True when there is a single page whose last point joins its first.</summary>
         public bool Closed => transfers == null;
 
-        /// <summary>Builds the map of a closed main line. Rebuild if its nodes or portal placements change.</summary>
+        /// <summary>Create a new map when the nodes or portals change.</summary>
         public TrackMinimap(TrackPath main, IReadOnlyList<TrackZone> portals)
         {
             path = main;
             for (var i = 0; i < portals.Count; i++)
             {
                 var gate = portals[i];
-                // Only the inbound member crosses in lap order. Reversing the path swaps the two roles.
                 if (!FindCut(gate, false, out var entry)) continue;
                 for (var j = 0; j < portals.Count; j++)
                 {
@@ -84,14 +79,13 @@ namespace MHK.Race
             return false;
         }
 
-        // Unroll the final stretch before node zero, so a grid crossing isn't a page change.
         float Start(int segment) => segment == 0 ? transfers[^1].exit.node - path.Count : transfers[segment - 1].exit.node;
 
-        /// <summary>Number of points to draw, including both gate intersections on an open segment.</summary>
+        /// <summary>Number of points to draw for a page.</summary>
         public int PointCount(int segment) => Closed ? path.Count :
             Mathf.CeilToInt(transfers[segment].entry.node) - Mathf.FloorToInt(Start(segment)) + 1;
 
-        /// <summary>World-space point in driving order. Draw consecutive points, never join separate segments.</summary>
+        /// <summary>World position of a point on a page, in driving order.</summary>
         public Vector3 GetPoint(int segment, int index)
         {
             if (Closed) return path.GetNodePosition(index);
@@ -118,15 +112,10 @@ namespace MHK.Race
             return box;
         }
 
-        /// <summary>
-        /// Map page for a kart or marker's world position, or -1 between the planes of a skipped transfer.
-        /// Use the kart's physical position, not the camera or the lap counter. Does not allocate.
-        /// </summary>
+        /// <summary>Page for a world position, or -1 between the two ends of a portal.</summary>
         public int SegmentAt(Vector3 position)
         {
             if (Closed) return 0;
-            // Separated landscapes usually have just one candidate. At gates, overlapping roads and off-road
-            // positions, resolve against the height-aware racing line instead of guessing from the boxes.
             var candidate = -1;
             for (var i = 0; i < bounds.Length; i++)
             {

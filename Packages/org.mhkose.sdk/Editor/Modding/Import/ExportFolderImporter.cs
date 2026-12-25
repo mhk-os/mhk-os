@@ -9,15 +9,15 @@ using UnityEngine;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// <b>MHK ▸ Modding ▸ Import Export Folder…</b>: imports a converter export (work/EXPORT_CONTRACT.md) into a mod pack.
-    /// Scans tracks/, characters/ and karts/ and hands each folder to <see cref="TrackImporter"/> or
-    /// <see cref="ExportCharacterImporter"/>. Run it with an <see cref="ExportImportSettings"/> asset selected to re-import.
-    /// </summary>
+    /// <summary>Imports converted game content from an export folder into a mod pack.</summary>
     public static class ExportFolderImporter
     {
         const string MenuPath = "MHK/Modding/Import Export Folder…";
 
+        /// <summary>
+        /// Imports the tracks, characters and karts of an export folder into a mod pack. It saves the import settings
+        /// as an asset, and running the command with that asset selected imports the folder again.
+        /// </summary>
         [MenuItem(MenuPath, priority = 10)]
         static void ImportMenu()
         {
@@ -58,7 +58,10 @@ namespace MHK.Editor.Modding.Import
             return settings;
         }
 
-        /// <summary>Imports everything <paramref name="s"/> selects into its pack.</summary>
+        /// <summary>
+        /// Imports into the pack from the settings. A track, character or kart that fails is logged and the rest is
+        /// still imported.
+        /// </summary>
         public static void Import(ExportImportSettings s)
         {
             if (s.pack == null || !Directory.Exists(s.exportFolder))
@@ -69,7 +72,6 @@ namespace MHK.Editor.Modding.Import
             s.ApplyDefaultAssets();
             var folder = ImportAssets.PackFolder(s.pack);
             var errors = 0;
-            // The folders TrackImportContext, ExportCharacterImporter and TrackAudioBuilder write to.
             var importerFolders = new[] { "Tracks", "Characters", "Karts", "Audio" }.Select(f => $"{folder}/{f}").ToList();
             using var scope = new PackImportScope(folder, importerFolders);
             if (s.karts) errors += ImportEach(s, "karts", "kart.json", "kart", d => ExportCharacterImporter.ImportKart(d, s));
@@ -80,8 +82,6 @@ namespace MHK.Editor.Modding.Import
             Debug.Log($"[Import] {s.exportFolder} → '{s.pack.packId}': {s.pack.content.Count} definitions" + (errors > 0 ? $", {errors} failed (see errors above)." : "."), s.pack);
         }
 
-        // Only what this import wrote: a re-import of one track leaves the rest of the pack as it is. Files it rewrote in
-        // place stay too (their names matter, e.g. to the lighting profiles' glow patterns).
         static void OptimizePack(ContentPack pack, PackImportScope scope)
         {
             var folder = ImportAssets.PackFolder(pack);

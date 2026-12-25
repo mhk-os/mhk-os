@@ -4,28 +4,27 @@ using UnityEngine;
 
 namespace MHK.Editor.Optimization
 {
-    /// <summary>Outcome of <see cref="MeshChunker.ChunkScene"/> for one scene.</summary>
+    /// <summary>What <see cref="MeshChunker.ChunkScene"/> did to one scene.</summary>
     public sealed class MeshChunkReport
     {
-        /// <summary>One chunked renderer.</summary>
         public sealed class Entry
         {
-            /// <summary>Hierarchy path of the chunked object below the Visual group.</summary>
+            /// <summary>Path of the object below the Visual group.</summary>
             public string sourceName;
             public string meshName;
-            /// <summary>The source mesh asset (destroyed when <see cref="sourceMeshRemoved"/>).</summary>
+            /// <summary>Destroyed when <see cref="sourceMeshRemoved"/> is true.</summary>
             public Mesh sourceMesh;
             public string libraryPath;
             public int vertices, triangles;
-            /// <summary>Source vertices referenced by at least one triangle.</summary>
+            /// <summary>Vertices that at least one triangle uses.</summary>
             public int usedVertices;
-            /// <summary>Larger horizontal world-space extent (m), the quadtree root's side.</summary>
+            /// <summary>Longer horizontal side of the mesh in metres.</summary>
             public float extent;
             public int leafCount;
             public float minLeafSize, maxLeafSize;
             public int chunkCount, chunkVertices, chunkTriangles;
             public int minChunkTriangles, maxChunkTriangles;
-            /// <summary>Components left on the original object (now the chunks' parent).</summary>
+            /// <summary>Components left on the original object, which is now the parent of the chunks.</summary>
             public List<string> keptComponents = new();
             public bool sourceMeshRemoved;
             public string sourceMeshNote = "kept: the scene has not been saved and checked yet";
@@ -33,9 +32,9 @@ namespace MHK.Editor.Optimization
 
         public string scenePath;
         public readonly List<Entry> chunked = new();
-        /// <summary>Candidates and near-candidates left unchanged, as "path: reason".</summary>
+        /// <summary>Meshes left unchanged, each with the reason.</summary>
         public readonly List<string> skipped = new();
-        /// <summary>Renderers ignored without a report line (too small and too few triangles).</summary>
+        /// <summary>Number of renderers left out of the report because they are small.</summary>
         public int ignored;
 
         public override string ToString()

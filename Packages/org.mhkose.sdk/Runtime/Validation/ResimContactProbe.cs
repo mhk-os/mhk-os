@@ -2,15 +2,11 @@ using UnityEngine;
 
 namespace MHK.Validation
 {
-    /// <summary>
-    /// Notes whether a re-simulated kart's chassis hit a wall: chassis contacts with walls are where PhysX makes small
-    /// state differences grow, so what a re-simulation shows after one says nothing about the recorded inputs. Ground
-    /// contacts (a chassis grazing the road) do not count.
-    /// </summary>
+    /// <summary>Notes when a simulated kart hits a wall. After that the simulation is no longer reliable enough to compare.</summary>
     [AddComponentMenu("")]
     public class ResimContactProbe : MonoBehaviour
     {
-        /// <summary>Contact normals flatter than this (|y|) are walls, as for <see cref="Karts.KartPhysics.WallMaxNormalY"/>.</summary>
+        /// <summary>Must match <see cref="Karts.KartPhysics.WallMaxNormalY"/>.</summary>
         const float WallMaxNormalY = 0.6f;
 
         public bool Touched { get; set; }

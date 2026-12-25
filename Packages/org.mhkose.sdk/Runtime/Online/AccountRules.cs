@@ -2,20 +2,17 @@ using System;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// The server's username and password rules (docs/protocol.md, accounts), checked before sending so the player gets
-    /// a clear message without a round trip. The server enforces them anyway.
-    /// </summary>
+    /// <summary>Checks usernames and passwords before they are sent. The rules have to match the server's.</summary>
     public static class AccountRules
     {
         public const int MinUsername = 3, MaxUsername = 20;
         public const int MinPassword = 8, MaxPassword = 128;
 
         static readonly string[] Reserved = { "admin", "administrator", "moderator", "mod", "system", "server", "root", "mhk", "mhkos", "mhk-os", "anonymous" };
-        // Names of the anonymous accounts that keep a deleted account's runs.
+        /// <summary>The server gives this prefix to accounts that keep the runs of deleted accounts.</summary>
         const string AnonymousPrefix = "anon-";
 
-        /// <summary>Why <paramref name="username"/> cannot be registered or chosen as a new name, or null when it follows the rules.</summary>
+        /// <summary>Returns why the username can't be used, or null if it is fine.</summary>
         public static string CheckUsername(string username)
         {
             username ??= "";
@@ -32,7 +29,7 @@ namespace MHK.Online
             return null;
         }
 
-        /// <summary>Why <paramref name="password"/> cannot be used for <paramref name="username"/>, or null when it follows the rules.</summary>
+        /// <summary>Returns why the password can't be used for this username, or null if it is fine.</summary>
         public static string CheckPassword(string password, string username)
         {
             password ??= "";
@@ -44,7 +41,7 @@ namespace MHK.Online
             return null;
         }
 
-        /// <summary>Whether a login may be attempted at all (the server checks the rest).</summary>
+        /// <summary>Returns why a login can't be sent, or null if it can. The server checks the rest.</summary>
         public static string CheckLogin(string username, string password)
         {
             if (string.IsNullOrWhiteSpace(username)) return "Enter your username.";
@@ -56,7 +53,6 @@ namespace MHK.Online
 
         static bool IsLetterOrDigit(char c) => c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9';
 
-        // Unicode code points of s, -1 when it holds a lone surrogate (cannot be sent as UTF-8).
         static int CodePoints(string s)
         {
             var count = 0;

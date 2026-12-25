@@ -7,10 +7,7 @@ using UnityEngine;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>
-    /// Inspector for <see cref="TrackPath"/> racing lines: node fields, insert and delete, finish line, checkpoint and
-    /// validation tools. Scene handles live in <see cref="TrackPathTool"/>. Every edit is undoable.
-    /// </summary>
+    /// <summary>Inspector of racing lines with node fields, checkpoint tools and validation.</summary>
     [CustomEditor(typeof(TrackPath))]
     public class TrackPathEditor : UnityEditor.Editor
     {
@@ -114,7 +111,6 @@ namespace MHK.Editor.Tracks
             : route >= 0 ? $"Alternative route {route}"
             : "Alternative route (not used yet)";
 
-        // Why a racing line does nothing in races, null when it is in use.
         string RoleProblem(TrackPath path, bool isMain, int route)
         {
             if (runtime == null) return "Races only use racing lines below the track's TrackRuntime: move it there.";
@@ -208,7 +204,6 @@ namespace MHK.Editor.Tracks
                 if (GUILayout.Button("Validate track")) issues = TrackPathTools.Validate(rt);
         }
 
-        /// <summary>Validation results as help boxes (shared with the TrackRuntime inspector).</summary>
         public static void DrawIssues(List<TrackIssue> list)
         {
             if (list == null) return;

@@ -5,7 +5,7 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Powerups
 {
-    /// <summary>One ground capture of a <see cref="MolehillMound"/> and the material showing it (null capture: fallback mapping).</summary>
+    /// <summary>A picture of the ground and the material that shows it. The capture is null when none could be taken.</summary>
     sealed class MoundLook
     {
         public GroundCapture capture;
@@ -19,7 +19,7 @@ namespace MHK.Powerups
         }
     }
 
-    /// <summary>A cross-section of the mound being drawn this frame, front to back.</summary>
+    /// <summary>One cross-section of the mound.</summary>
     struct MoundRow
     {
         public Vector3 normal;
@@ -28,7 +28,7 @@ namespace MHK.Powerups
         public MoundLook look;
     }
 
-    /// <summary>Turns the mound's surface grid into a mesh with one submesh and material per ground capture.</summary>
+    /// <summary>Builds the mesh of a mound, with one submesh per picture of the ground.</summary>
     sealed class MoundMesh
     {
         readonly List<Vector3> verts = new();
@@ -51,14 +51,13 @@ namespace MHK.Powerups
 
         public void Destroy() => Object.Destroy(Mesh);
 
-        /// <summary>Surface points (row-major, <paramref name="count"/> or more) the caller fills before <see cref="Build"/>.</summary>
+        /// <summary>Buffer for the surface points, row by row. Fill it before calling <see cref="Build"/>. It can be longer than asked for.</summary>
         public Vector3[] Grid(int count)
         {
             if (grid.Length < count) grid = new Vector3[count];
             return grid;
         }
 
-        /// <summary>Rebuilds the mesh from the grid of <paramref name="liveRows"/> × <paramref name="vertsAcross"/> points.</summary>
         public void Build(List<MoundRow> liveRows, List<Vector3> ground, int vertsAcross, IReadOnlyList<MoundLook> looks, float uvPerMetre)
         {
             rows = liveRows;
@@ -73,7 +72,6 @@ namespace MHK.Powerups
             Upload(looks);
         }
 
-        /// <summary>Assigns one material per look (or <paramref name="fallback"/>) when they changed.</summary>
         public void SyncMaterials(MeshRenderer meshRenderer, IReadOnlyList<MoundLook> looks, Material fallback)
         {
             var changed = false;
@@ -91,8 +89,6 @@ namespace MHK.Powerups
             if (changed) meshRenderer.sharedMaterials = materials;
         }
 
-        // Each quad uses the capture of the row nearer the head, so where the ridge passes from one capture to the
-        // next the row behind is emitted twice (once per capture).
         void EmitRows()
         {
             var rowLook = rows[0].look;
@@ -109,7 +105,6 @@ namespace MHK.Powerups
             }
         }
 
-        // Row `ahead` is in front of row `behind`, right = increasing vertex index.
         void AddQuads(List<int> quads, int ahead, int behind)
         {
             for (var v = 0; v + 1 < across; v++)

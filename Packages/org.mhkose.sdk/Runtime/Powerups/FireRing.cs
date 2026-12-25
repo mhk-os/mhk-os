@@ -8,76 +8,65 @@ using UnityEngine.Rendering;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// A ring of fire lit on the ground (Pumpkin's grenade: spawned by <see cref="ExplosiveCharge"/>) that spreads out to
-    /// <see cref="radius"/>, burns there for a while and dies down. Every kart its band touches catches
-    /// <see cref="effect"/>, once per kart. It follows the ground piece by piece and goes out where it meets a wall, a
-    /// drop or steep ground. Simulated in physics steps from its lighting, so every online client spreads it alike; drawn
-    /// as a procedural band of flames (first material) over a glowing strip on the ground (second material).
+    /// Lights a ring of fire that spreads over the ground and burns the karts it touches. Use its prefab as the Ground Fire
+    /// of an <see cref="ExplosiveCharge"/>.
     /// </summary>
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+    [AddComponentMenu("MHK/Powerups/Fire Ring")]
     public class FireRing : PowerupBehaviour
     {
         const float StartRadius = 0.3f;
-        // Rise between two steps of a piece above which the ground in between counts as a wall (m).
         const float WallClearance = 0.75f;
-        // A kart's origin may lie this far below the ground interpolated between two pieces (bumps) and still touch (m).
         const float TouchBelow = 1f;
-        // The inner row of flames stands this far inside the outer one (m), shifted by half a flame.
         const float InnerRowInset = 0.35f;
-        // Share of the flame height of the inner row.
         const float InnerRowHeight = 0.75f;
-        // Seconds the flames take to shoot up when lit.
         const float FlareTime = 0.15f;
         const float FlickerPhasePerPiece = 1.7f;
         const int QuadsPerPiece = 3;
 
         [Header("Spread")]
-        [Tooltip("Radius the ring spreads out to from where it was lit (m). Read by computer drivers as the reach of the " +
-                 "item that leaves it.")]
+        [Tooltip("Radius in metres to which the ring spreads.")]
         public float radius = 11f;
-        [Tooltip("Seconds the ring takes to spread to its radius: fast at first, slowing down towards the end.")]
+        [Tooltip("Seconds the ring takes to spread to its full radius.")]
         [SerializeField, Min(0.05f)] float spreadTime = 1f;
-        [Tooltip("Seconds it keeps burning at its full radius after spreading.")]
+        [Tooltip("Seconds the ring keeps burning at its full radius.")]
         [SerializeField, Min(0f)] float burnTime = 1.5f;
-        [Tooltip("Seconds the flames take to die down at the end. They burn nobody any more.")]
+        [Tooltip("Seconds the flames take to die down at the end. They no longer burn karts then.")]
         [SerializeField, Min(0.05f)] float fadeTime = 0.5f;
-        [Tooltip("Pieces the ring is made of around. Each follows the ground on its own and goes out where it meets a " +
-                 "wall, a drop or ground steeper than maxSlope.")]
+        [Tooltip("Number of pieces that make up the ring. Each piece goes out on its own when it meets a wall or a drop.")]
         [SerializeField, Range(16, 96)] int pieces = 48;
-        [Tooltip("Ground steeper than this puts the fire out there (degrees).")]
+        [Tooltip("Steepest ground in degrees that the fire can spread over.")]
         [SerializeField, Range(0f, 90f)] float maxSlope = 50f;
-        [Tooltip("The ground is searched from this far above the ring's plane (m)...")]
+        [Tooltip("How far in metres the ground can rise above the starting point before the fire goes out.")]
         [SerializeField, Min(0f)] float probeUp = 2f;
-        [Tooltip("...down to this far below it. Without ground under where it is lit, no fire is left at all (m).")]
+        [Tooltip("How far in metres the ground can drop below the starting point before the fire goes out.")]
         [SerializeField, Min(0f)] float probeDown = 4f;
+        [Tooltip("Layers the fire can burn on.")]
         [SerializeField] LayerMask groundMask = ~0;
 
         [Header("Burn")]
-        [Tooltip("Hostile effect given to a kart the band touches (a burn). Each kart meets the fire once: a kart that is " +
-                 "protected (shield, ghost, respawn), still reeling from a hit (the blast's) or the user within " +
-                 "GameConfig.ownerHazardImmunity of the lighting is spared for good.")]
+        [Tooltip("Status effect given to a kart that touches the fire. Each kart is burnt at most once, and karts that are " +
+                 "still suffering from another hit are spared.")]
         [SerializeField] StatusEffectDefinition effect;
-        [Tooltip("A kart touches the band when its centre comes this close to the middle of the band (m, along the " +
-                 "ground): half the band plus about half a kart.")]
+        [Tooltip("Distance in metres between a kart's centre and the flames at which the kart is burnt.")]
         [SerializeField, Min(0f)] float touchDistance = 1.6f;
-        [Tooltip("Karts higher than this above the burning ground are not touched (m).")]
+        [Tooltip("Largest height in metres above the ground at which a kart is burnt.")]
         [SerializeField, Min(0f)] float touchHeight = 2f;
 
         [Header("Look")]
-        [Tooltip("Height of the flames (m). First material: a flame texture, one flame per piece, V upwards; vertex " +
-                 "colours fade it.")]
+        [Tooltip("Height of the flames in metres. They use the first material of the Mesh Renderer.")]
         [SerializeField, Min(0f)] float flameHeight = 1.8f;
         [Tooltip("Share by which each flame is randomly taller or shorter.")]
         [SerializeField, Range(0f, 0.9f)] float flameHeightVariation = 0.35f;
-        [Tooltip("Share by which the flame heights flicker.")]
+        [Tooltip("Share by which the height of the flames flickers.")]
         [SerializeField, Range(0f, 0.5f)] float flicker = 0.12f;
-        [Tooltip("Flickers per second.")]
+        [Tooltip("Number of flickers per second.")]
         [SerializeField, Min(0f)] float flickerFrequency = 7f;
-        [Tooltip("Width of the glowing strip on the ground (m). Second material: V across the strip; vertex colours fade it.")]
+        [Tooltip("Width in metres of the glow on the ground. It uses the second material of the Mesh Renderer.")]
         [SerializeField, Min(0f)] float bandWidth = 1.6f;
-        [Tooltip("Height above the ground the fire is drawn at, against z-fighting (m).")]
+        [Tooltip("Height in metres above the ground at which the fire is drawn. Raise it if the glow flickers with the ground.")]
         [SerializeField, Min(0f)] float lift = 0.05f;
-        [Tooltip("One-shot where the fire is lit.")]
+        [Tooltip("Played where the fire is lit.")]
         [SerializeField] AudioClip igniteSound;
 
         readonly HashSet<Kart> touched = new();
@@ -96,7 +85,6 @@ namespace MHK.Powerups
 
         protected internal override float NetHitReach => spread + touchDistance;
 
-        // Another client's racer caught fire here (or another part's hit was confirmed): it has met the fire.
         protected internal override void OnNetHit(Kart victim) => touched.Add(victim);
 
         protected override void OnLaunch()
@@ -146,7 +134,6 @@ namespace MHK.Powerups
             if (age < BurnEnd) TouchKarts();
         }
 
-        // Moves every burning piece out to radius r over the ground; a piece that meets a wall, a drop or steep ground goes out.
         void Spread(float r)
         {
             spread = r;
@@ -180,7 +167,6 @@ namespace MHK.Powerups
                 var k = karts[i];
                 if (!IsTangible(k) || touched.Contains(k) || !Touches(k.transform.position)) continue;
                 touched.Add(k);
-                // Immunity counts from the lighting: a ring thrown ahead spreads towards its user.
                 if ((k == Owner && age < OwnerHazardImmunity) || k.Effects.HasHostileEffect) continue;
                 HitKart(k, effect);
             }
@@ -206,7 +192,6 @@ namespace MHK.Powerups
             vertices = new Vector3[n];
             colors = new Color32[n];
             var uvs = new Vector2[n];
-            // The materials are self-lit; the shader still needs a normal.
             var normals = new Vector3[n];
             System.Array.Fill(normals, Vector3.up);
             var flames = new int[pieces * 2 * 6];
@@ -242,8 +227,6 @@ namespace MHK.Powerups
         int InnerQuad(int s) => OuterQuad(s) + 4;
         int BandQuad(int s) => OuterQuad(s) + 8;
 
-        // Quad vertices: 0 = start bottom/inner, 1 = end bottom/inner, 2 = start top/outer, 3 = end top/outer; V runs
-        // up the flames and across the strip.
         static void SetQuadUvs(Vector2[] uvs, int q, float uStart, float uEnd)
         {
             uvs[q] = new Vector2(uStart, 0f);
@@ -258,7 +241,6 @@ namespace MHK.Powerups
             tris[t + 3] = q + 1; tris[t + 4] = q + 2; tris[t + 5] = q + 3;
         }
 
-        // The pieces drawn between their last two steps; flames shoot up when lit and die down at the end.
         void LateUpdate()
         {
             if (mesh != null) Draw();

@@ -4,13 +4,10 @@ namespace MHK.Karts
 {
     public partial class KartPhysics
     {
-        /// <summary>Steering input beyond ±this counts as a pressed steering key.</summary>
+        /// <summary>Steering beyond this counts as a pressed key.</summary>
         public const float SteerDeadzone = 0.01f;
         const float ReverseEngageSpeed = 0.1f;
 
-        // MHK2's key input model, the same for players and computer drivers (AIKeys): steering, throttle and brake are
-        // keys. A held steering key turns the wheel towards full lock at steeringSpeed, a released one returns at
-        // steeringRestSpeed, throttle and brake ramp at accelerationSpeed / brakeSpeed.
         void UpdateInput(in KartInput input, float dt)
         {
             var p = profile;
@@ -47,6 +44,10 @@ namespace MHK.Karts
             BrakeAmount = Mathf.Clamp01(brakeOut);
         }
 
+        /// <summary>
+        /// Reverse also has to engage at a slightly negative speed, or a kart pushed back by a wall could never
+        /// reverse.
+        /// </summary>
         void PressBrakeKey(KartPhysicsProfile p, float vFwd, float dt, ref float throttle, ref float brakeOut)
         {
             if (Reversing)
@@ -57,7 +58,6 @@ namespace MHK.Karts
             }
             brakeOut = Mathf.Min(1f, brakeOut + dt * p.brakeSpeed);
             throttle = 0f;
-            // MHK2 requires 0 ≤ v < 0.1: a kart pushed back by a wall (v slightly < 0) never engaged reverse.
             if (vFwd < ReverseEngageSpeed) { Reversing = true; Gear = 0; }
         }
 

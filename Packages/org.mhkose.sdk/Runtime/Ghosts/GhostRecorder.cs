@@ -9,13 +9,12 @@ using UnityEngine;
 namespace MHK.Ghosts
 {
     /// <summary>
-    /// Records a kart's ghost: one <see cref="GhostFrame"/> per physics tick from GO plus visual events. Runs after kart,
-    /// effects and progress each step (execution order 1000), and keeps recording <see cref="GameConfig.ghostTailSeconds"/> past the finish.
+    /// Records a kart's run as a ghost, from the start signal until shortly after the finish. It has to run after the kart,
+    /// its effects and its progress in each physics step.
     /// </summary>
     [DefaultExecutionOrder(1000)]
     public class GhostRecorder : MonoBehaviour
     {
-        // A jump larger than this (m) beyond the velocity's reach is a teleport even without a respawn event.
         const float TeleportSlack = 2f;
         const float TeleportReachTicks = 2f;
 
@@ -26,10 +25,9 @@ namespace MHK.Ghosts
         bool recording, cutPending;
         float stopAt = -1f;
 
-        /// <summary>Recorded ticks.</summary>
         public int FrameCount => frames.Count;
 
-        /// <summary>Adds a recorder to <paramref name="target"/> and listens to its events (events before GO count as at GO).</summary>
+        /// <summary>Adds a recorder to the kart. It collects visual events right away and frames after <see cref="Begin"/>.</summary>
         public static GhostRecorder Attach(Kart target, RaceManager raceManager)
         {
             var r = target.gameObject.AddComponent<GhostRecorder>();
@@ -59,7 +57,7 @@ namespace MHK.Ghosts
             kart.Visual.PoseSnapped -= OnPoseSnapped;
         }
 
-        /// <summary>At GO (after the start signal's power start or stall was applied): records tick 0 and starts.</summary>
+        /// <summary>Records tick 0. Call it at the start signal, after the power start or stall was applied.</summary>
         public void Begin()
         {
             frames.Clear();
@@ -69,7 +67,6 @@ namespace MHK.Ghosts
             frames.Add(Capture());
         }
 
-        /// <summary>Stops recording (the tail ran out, or the race ended).</summary>
         public void Stop() => recording = false;
 
         void FixedUpdate()
@@ -145,7 +142,6 @@ namespace MHK.Ghosts
             return k;
         }
 
-        // Stamped with the race time they show at (physics step: the tick, frame: between ticks).
         void AddEvent(GhostEvent e)
         {
             if (frames.Count > 0 && !recording) return;
@@ -160,7 +156,7 @@ namespace MHK.Ghosts
         void OnEffectApplied(StatusEffectDefinition def, Kart source) => AddEvent(new GhostEvent { kind = GhostEventKind.EffectApplied, effectId = def.Id });
         void OnEffectEnded(StatusEffectDefinition def) => AddEvent(new GhostEvent { kind = GhostEventKind.EffectEnded, effectId = def.Id });
 
-        /// <summary>The recording with <paramref name="header"/>: frames copied, events in time order (stable, so same-instant events keep their order).</summary>
+        /// <summary>Copies the recording and sets the header's frame count. Events at the same time keep their order.</summary>
         public GhostData Build(GhostHeader header)
         {
             var data = new GhostData { header = header, frames = frames.ToArray(), events = events.OrderBy(e => e.time).ToList() };

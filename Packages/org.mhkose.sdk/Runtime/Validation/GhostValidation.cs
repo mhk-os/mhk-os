@@ -13,23 +13,21 @@ using Debug = UnityEngine.Debug;
 namespace MHK.Validation
 {
     /// <summary>
-    /// Time trials: validates every ghost of the race or replay (<see cref="TimeTrialRun.Ghosts"/>) with a
-    /// <see cref="KartValidator"/>, a few seconds ahead of its playback and within a per-frame time budget, flags each
-    /// problem on the ghost (<see cref="GhostPlayer.Flag"/>) when the playback reaches it, and reports downloaded runs of
-    /// other players to the server once per reason.
+    /// Checks the ghosts of a time trial for cheating while they play. Problems are shown on the ghost, and those in
+    /// downloaded runs are reported to the server.
     /// </summary>
     [AddComponentMenu("")]
     public class GhostValidation : MonoBehaviour
     {
-        /// <summary>Validation work per frame (ms); one item (a few samples or one re-simulated tick) may run over it.</summary>
+        /// <summary>Milliseconds of work per frame.</summary>
         const double BudgetMs = 1.2;
-        /// <summary>Validation work done at once while the race loads (ms).</summary>
+        /// <summary>Milliseconds of work done at once while the race loads.</summary>
         const double LoadBudgetMs = 50;
-        /// <summary>Validation tries to stay this far ahead of each ghost's playback (s).</summary>
+        /// <summary>Seconds that the checks try to stay ahead of each ghost.</summary>
         const float LeadSeconds = 4f;
         const float BaseResimInterval = 3f;
         const int GhostsPerResimInterval = 8;
-        /// <summary>Relative difference of a ghost's recorded speed scale from the local one that is a broken (or edited) recording.</summary>
+        /// <summary>Largest relative difference between a ghost's recorded speed scale and the local one.</summary>
         const float SpeedScaleTolerance = 1e-4f;
 
         sealed class Entry
@@ -94,7 +92,6 @@ namespace MHK.Validation
             var interval = BaseResimInterval * Mathf.Max(1f, ghosts.Count / (float)GhostsPerResimInterval);
             foreach (var ghost in ghosts)
                 if (ghost != null && ghost.Data != null && ghost.Data.frames.Length > 1) Add(ghost, interval);
-            // A head start while the race still loads, which also compiles every check before the first raced frame.
             if (entries.Count > 0)
             {
                 watch.Restart();
@@ -104,6 +101,7 @@ namespace MHK.Validation
                       $"ready in {(Time.realtimeSinceStartup - started) * 1000f:0} ms.");
         }
 
+        /// <summary>Uses this game's speed scale for the checks, because a cheater can edit the one in the file.</summary>
         void Add(GhostPlayer ghost, float resimInterval)
         {
             var data = ghost.Data;
@@ -113,7 +111,6 @@ namespace MHK.Validation
             var (checks, basis) = ChecksFor(h, kart);
             var sameContent = checks == ValidationChecks.All;
             if (!Mathf.Approximately(h.tickSeconds, Time.fixedDeltaTime)) checks &= ~ValidationChecks.Divergence;
-            // Never the file's speed scale: a speed hack would write its own into the header.
             var speedScale = root.Config.SpeedScale((Difficulty)h.engineClass);
             var profile = kart != null && kart.physics != null ? kart.physics : root.Config.defaultPhysics;
             var spec = KartSpec.ForEngineClass(profile, h.engineClass, speedScale);
@@ -122,7 +119,6 @@ namespace MHK.Validation
             if (h.lapTimes.Length == h.laps)
                 for (var lap = 0; lap <= h.laps; lap++) validator.ClaimLap(lap, h.LapEndTime(lap));
             var e = new Entry { ghost = ghost, data = data, validator = validator };
-            // Downloaded ghosts carry a run id; local ones are never reported.
             if (OnlineGhostCache.TryGet(h.id, out var info))
             {
                 e.runId = info.runId;
@@ -136,9 +132,8 @@ namespace MHK.Validation
         }
 
         /// <summary>
-        /// Checks a ghost gets and why. Physics checks need the local race to be what it drove: same rules version, this
-        /// race's track variant in the same content version, the same lap count, the kart installed in the same content
-        /// version. Anything else only gets the checks that need nothing but the samples.
+        /// Picks the checks for a ghost and gives the reason. The physics checks only make sense when the rules, track, laps and
+        /// kart are the same as in this race.
         /// </summary>
         (ValidationChecks checks, string basis) ChecksFor(GhostHeader h, KartDefinition kart)
         {
@@ -154,7 +149,6 @@ namespace MHK.Validation
             return (ValidationChecks.All, "same rules, track variant, laps and kart");
         }
 
-        // The player's own uploads are never reported.
         void OnFound(Entry e, Violation v)
         {
             Debug.Log($"[Validation] {e.data.header.playerName} ({e.data.header.id}): {v}");
@@ -176,7 +170,6 @@ namespace MHK.Validation
             ShowDue();
         }
 
-        // Ghosts that fall behind their lead first, then re-simulation, then more lead for everyone.
         void Work(double budgetMs)
         {
             while (watch.Elapsed.TotalMilliseconds < budgetMs)
@@ -210,7 +203,6 @@ namespace MHK.Validation
             return best;
         }
 
-        // A few ticks at a time, so the budget check stays fine-grained.
         void Advance(Entry e)
         {
             const int Chunk = 8;
@@ -245,7 +237,6 @@ namespace MHK.Validation
             };
         }
 
-        // Effects as the ghost replays them: a refreshing effect counts once, stacking ones per application.
         void Apply(Entry e, in GhostEvent ev)
         {
             if (ev.kind is not (GhostEventKind.EffectApplied or GhostEventKind.EffectEnded)) return;

@@ -18,7 +18,7 @@ namespace MHK.Modding
         static string PartInfoPath(string repo) => Path.Combine(DownloadFolder, Key(repo) + PartInfoExtension);
         static string Key(string repo) => repo.Replace('/', '_').ToLowerInvariant();
 
-        /// <summary>Which release asset a partial download belongs to. The ETag of its answer lets a resume ask for the same bytes (If-Range).</summary>
+        /// <summary>The release file a partial download belongs to. A resume sends the ETag to get the rest of the same file.</summary>
         [Serializable]
         sealed class PartInfo
         {
@@ -28,7 +28,7 @@ namespace MHK.Modding
             public bool Matches(Release r) => r != null && tag == r.tag && name == r.zipName && size == r.zipSize;
         }
 
-        /// <summary>Bytes of the kept partial download of the release <paramref name="s"/> would install, 0 when there is none.</summary>
+        /// <summary>Size of the partial download, 0 if there is none for the release an install would take.</summary>
         static long PartialBytes(Source s)
         {
             var info = ReadJson<PartInfo>(PartInfoPath(s.repo));
@@ -43,7 +43,6 @@ namespace MHK.Modding
             DeleteQuietly(PartInfoPath(repo));
         }
 
-        // Game start: downloads of sources no longer listed and files of older game versions go.
         static void PruneDownloads()
         {
             try
@@ -64,9 +63,6 @@ namespace MHK.Modding
             }
         }
 
-        // The zip goes to a partial file that a resume continues with an HTTP Range request (If-Range with the ETag of the
-        // first answer). A server that answers 200 instead of 206 sends everything again: the file starts over. No overall
-        // timeout (mods are hundreds of MB): a download that receives nothing for StallSeconds stops (Offline, bytes kept).
         static async Awaitable<string> DownloadAsync(Source s, Release release, CancellationToken ct)
         {
             Directory.CreateDirectory(DownloadFolder);
@@ -99,6 +95,10 @@ namespace MHK.Modding
             return path;
         }
 
+        /// <summary>
+        /// Has no overall time limit, because mods can be large. A download that receives nothing for a while stops and can be
+        /// continued later.
+        /// </summary>
         static async Awaitable ReceiveAsync(Source s, Release release, PartInfo info, FileStream file, long offset, CancellationToken ct)
         {
             using var r = Request(release.zipUrl, false);
@@ -155,10 +155,7 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>
-        /// Writes the answer behind the bytes already in the file. On the first bytes it looks at the answer: 206 must
-        /// continue at the file's end, 200 is the whole file (the file starts over), other answers are not written.
-        /// </summary>
+        /// <summary>Appends the answer to the partial file, or starts the file over if the server sends all of it again.</summary>
         sealed class ResumeHandler : DownloadHandlerScript
         {
             const int BufferBytes = 256 * 1024;
@@ -216,7 +213,6 @@ namespace MHK.Modding
                 return true;
             }
 
-            // "bytes 100-999/1000" starts at 100.
             static long StartOf(string contentRange)
             {
                 if (string.IsNullOrEmpty(contentRange)) return -1;

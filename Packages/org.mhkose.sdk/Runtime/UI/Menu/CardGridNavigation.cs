@@ -4,12 +4,11 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Arrow and stick moves in a wrapped grid of cards, by grid index. The panel's geometric navigation skips columns
-    /// there, since focused cards are scaled and neighbours overlap by the negative margins.
+    /// Moves through a grid of cards by index. The built-in navigation skips columns because the cards overlap.
     /// </summary>
     internal static class CardGridNavigation
     {
-        /// <summary>The card a move from <paramref name="card"/> of <paramref name="grid"/> reaches, null when it leaves the grid.</summary>
+        /// <summary>Null when the move leaves the grid.</summary>
         public static VisualElement Target(VisualElement grid, VisualElement card, NavigationMoveEvent.Direction direction)
         {
             var index = grid.IndexOf(card);
@@ -25,7 +24,6 @@ namespace MHK.UI
             return next >= 0 && next < grid.childCount ? grid[next] : null;
         }
 
-        /// <summary>Whether <paramref name="card"/> is the last card of its row in <paramref name="grid"/>.</summary>
         public static bool EndsRow(VisualElement grid, VisualElement card)
         {
             var index = grid.IndexOf(card);
@@ -33,7 +31,7 @@ namespace MHK.UI
             return index == grid.childCount - 1 || index % columns == columns - 1;
         }
 
-        /// <summary>Focuses <paramref name="target"/> (null keeps the focus) and ends the move.</summary>
+        /// <summary>Focuses the target and ends the move. Null keeps the focus.</summary>
         public static void Move(NavigationMoveEvent e, VisualElement target)
         {
             target?.Focus();
@@ -41,7 +39,6 @@ namespace MHK.UI
             if (e.target is VisualElement from) from.focusController?.IgnoreEvent(e);
         }
 
-        // A partial last row means down from a column it lacks goes to its last card.
         static int Below(VisualElement grid, int index, int columns)
         {
             var below = index + columns;

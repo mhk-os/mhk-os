@@ -4,8 +4,8 @@ using System.IO;
 namespace MHK.Ghosts
 {
     /// <summary>
-    /// Channel primitives of the ghost format: values quantised to integers, stored as zig-zag varints of their first or
-    /// second differences, so smooth motion becomes runs of tiny numbers that GZip packs well.
+    /// Stores one value per tick as rounded integers. The file holds zig-zag varints of their first or second differences,
+    /// which GZip packs well.
     /// </summary>
     static class GhostChannelCodec
     {
@@ -17,7 +17,7 @@ namespace MHK.Ghosts
             WriteChannel(w, q, 1);
         }
 
-        /// <summary>Decodes with double division (positions and velocities use float division: keep both as they are).</summary>
+        /// <summary>Divides as double, while positions, rotations and velocities divide as float. Changing either changes the decoded values.</summary>
         public static void ReadScalar(BinaryReader r, long[] q, int n, Action<int, float> set, float scale)
         {
             ReadChannel(r, q, 1);

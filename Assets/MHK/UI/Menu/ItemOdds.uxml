@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Powerup switches by game or mod. Use preview-off on the page to preview a race without powerups. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Template name="ItemOddsGroup" src="/Assets/MHK/UI/Menu/Templates/ItemOddsGroup.uxml" />
     <ui:Template name="ItemOddsRow" src="/Assets/MHK/UI/Menu/Templates/ItemOddsRow.uxml" />

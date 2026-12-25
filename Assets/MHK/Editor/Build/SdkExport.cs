@@ -10,21 +10,27 @@ using UnityEngine;
 
 namespace MHK.Editor.Build
 {
-    /// <summary>
-    /// Game project only: refreshes what the SDK carries for mod projects. The project settings kit (copies of the game's
-    /// settings), the core index (ids and GUIDs of the game's and the core content's definitions) and the core references
-    /// package (org.mhkose.sdk.corerefs: one stub per core content definition with the real asset's GUID and fileID).
-    /// </summary>
+    /// <summary>Updates the parts of the SDK that are made from the game project.</summary>
     public static class SdkExport
     {
         public const string CoreRefsPackage = "org.mhkose.sdk.corerefs";
-        /// <summary>Folder of the generated core references package inside the SDK (not imported: the stubs share GUIDs with the game's assets).</summary>
+        /// <summary>
+        /// Unity must not import this folder, because the placeholders have the same GUIDs as the game's assets.
+        /// </summary>
         public const string CoreRefsFolder = PackReferences.FolderName + "/" + CoreRefsPackage;
         const string MenuRoot = "MHK/SDK/";
 
+        /// <summary>
+        /// Copies the game's current project settings into the SDK, where mod projects take them from. It is only
+        /// available in the game project.
+        /// </summary>
         [MenuItem(MenuRoot + "Update Project Settings Kit", priority = 20)]
         static void UpdateKitMenu() => UpdateProjectSettingsKit();
 
+        /// <summary>
+        /// Writes placeholders for the base content and updates the content list in the SDK, so mods can refer to it.
+        /// It is only available in the game project.
+        /// </summary>
         [MenuItem(MenuRoot + "Export Core References...", priority = 21)]
         static void ExportMenu()
         {
@@ -36,10 +42,9 @@ namespace MHK.Editor.Build
         [MenuItem(MenuRoot + "Export Core References...", true)]
         static bool GameOnly() => SdkPaths.IsGameProject;
 
-        /// <summary>The core references package in the SDK (CoreRefs~/org.mhkose.sdk.corerefs).</summary>
         public static string DefaultCoreRefsFolder => Path.Combine(SdkPaths.ResolvedRoot, CoreRefsFolder);
 
-        /// <summary>Copies the game's settings files, the kit's player settings and Assets/Settings (with metas) into the SDK's project settings kit.</summary>
+        /// <summary>Replaces the settings files and Assets/Settings in the kit.</summary>
         public static void UpdateProjectSettingsKit()
         {
             AssetDatabase.SaveAssets();
@@ -63,8 +68,8 @@ namespace MHK.Editor.Build
         }
 
         /// <summary>
-        /// Writes the core references package into <paramref name="folder"/> (replacing an earlier export) and the SDK's
-        /// core index. Refuses folders Unity imports into this project, where the stubs would clash with the real assets.
+        /// Replaces an earlier export and updates the SDK's content list. Refuses folders that this project imports,
+        /// because the GUIDs would clash.
         /// </summary>
         public static bool ExportCoreReferences(string folder)
         {
@@ -84,7 +89,6 @@ namespace MHK.Editor.Build
             return written == stubs.Count;
         }
 
-        // The game's own packs (builtin) and the shipped core content, each with the id of its top-level pack.
         static List<(ContentPack pack, string root, bool builtin)> CorePacks()
         {
             var builtin = ContentPackAssets.TopLevel(ContentPackAssets.BuiltinPacks()).Select(r => (r, true));

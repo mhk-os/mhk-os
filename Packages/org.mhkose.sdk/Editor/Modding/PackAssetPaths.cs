@@ -8,15 +8,15 @@ using UnityEditor;
 namespace MHK.Editor.Modding
 {
     /// <summary>
-    /// Which textures and sounds are replaceable and their virtual paths ("&lt;packId&gt;/&lt;path inside the pack's
-    /// folder&gt;", the folder of the pack asset). Assets of the game outside every pack use the pack id "game".
+    /// Finds the textures and sounds that players can replace and gives each one a path made of the pack id and its
+    /// path inside the pack.
     /// </summary>
     public static class PackAssetPaths
     {
-        /// <summary>Pack id of the player's own assets (game UI, SDK shared assets).</summary>
+        /// <summary>Pack id for assets that belong to the game itself.</summary>
         public const string GamePackId = "game";
 
-        // Game project folders of the player's own assets and their virtual folder under "game/", most specific first.
+        /// <summary>The first matching folder wins, so more specific folders must come first.</summary>
         static readonly (string folder, string virtualFolder)[] GameRoots =
         {
             ("Assets/MHK/", ""),
@@ -27,10 +27,10 @@ namespace MHK.Editor.Modding
         static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg" };
         static readonly string[] AudioExtensions = { ".wav", ".ogg", ".mp3" };
 
-        /// <summary>Folder of a pack whose sounds all ship (the music library), referenced or not.</summary>
+        /// <summary>Folder in a pack whose sounds always ship, even when nothing uses them.</summary>
         public const string MusicFolder = "Music";
 
-        /// <summary>A pack folder (asset path ending in '/') and its pack id.</summary>
+        /// <summary>The folder path ends with a slash.</summary>
         public readonly struct PackFolder
         {
             public readonly string folder;
@@ -43,13 +43,12 @@ namespace MHK.Editor.Modding
             }
         }
 
-        /// <summary>The folders of <paramref name="packs"/> and the packs they include, deepest first.</summary>
+        /// <summary>Folders of the packs and the packs they include, with the deepest first.</summary>
         public static List<PackFolder> Folders(IEnumerable<ContentPack> packs) =>
             packs.SelectMany(p => p.SelfAndIncluded()).Distinct()
                 .Select(p => new PackFolder(AssetPaths.DirectoryOf(p) + "/", p.packId.ToLowerInvariant()))
                 .OrderByDescending(f => f.folder.Length).ToList();
 
-        /// <summary>Asset paths of the sounds in the <see cref="MusicFolder"/> of each of <paramref name="packs"/>.</summary>
         public static IEnumerable<string> MusicFiles(IEnumerable<PackFolder> packs)
         {
             foreach (var p in packs)
@@ -60,11 +59,7 @@ namespace MHK.Editor.Modding
             }
         }
 
-        /// <summary>
-        /// Whether the asset at <paramref name="assetPath"/> ships as a loose file: a texture imported from a PNG or JPG
-        /// file that the runtime can decode, or a sound imported from a WAV, OGG or MP3 file. Generated textures (lightmaps,
-        /// probes, atlases, render textures, sub-assets) never are.
-        /// </summary>
+        /// <summary>True for sounds and plain pictures that the game can load from their source file.</summary>
         public static bool IsReplaceable(string assetPath)
         {
             var ext = Path.GetExtension(assetPath).ToLowerInvariant();
@@ -73,19 +68,15 @@ namespace MHK.Editor.Modding
             return AssetImporter.GetAtPath(assetPath) is TextureImporter t && IsReplaceableTexture(t);
         }
 
-        /// <summary>Whether <paramref name="assetPath"/> is a replaceable texture (else a sound).</summary>
-        public static bool IsTexture(string assetPath) => Array.IndexOf(ImageExtensions, Path.GetExtension(assetPath).ToLowerInvariant()) >= 0;
-
-        // Only plain 2D images reload from a file in place. Sprites keep rects in texture pixels, normal maps and single
-        // channel textures are re-encoded by the importer, lightmaps and cookies come from bakes: those stay packed.
+        /// <summary>
+        /// Sprites and normal maps are left out, because the game cannot load them from a plain image file. The same
+        /// goes for lightmaps and single channel textures.
+        /// </summary>
         static bool IsReplaceableTexture(TextureImporter t) =>
             t.textureShape == TextureImporterShape.Texture2D &&
             (t.textureType == TextureImporterType.Default || t.textureType == TextureImporterType.GUI);
 
-        /// <summary>
-        /// Virtual path of the asset at <paramref name="assetPath"/>: under the deepest of <paramref name="packs"/>, else
-        /// (game project only) under "game/", else null (a package asset of a mod project, stays packed).
-        /// </summary>
+        /// <summary>Null for assets outside every pack and outside the game's folders.</summary>
         public static string VirtualPath(string assetPath, IReadOnlyList<PackFolder> packs)
         {
             foreach (var p in packs)
@@ -94,7 +85,7 @@ namespace MHK.Editor.Modding
             return GamePath(assetPath);
         }
 
-        /// <summary>The "game/..." path of an asset of the player, null outside the game's folders.</summary>
+        /// <summary>Null for assets outside the game's folders.</summary>
         public static string GamePath(string assetPath)
         {
             foreach (var (folder, virtualFolder) in GameRoots)
@@ -106,14 +97,11 @@ namespace MHK.Editor.Modding
             return null;
         }
 
-        /// <summary>The folders of the project's packs that are not the game's own (shipped and project mods), deepest first.</summary>
-        public static List<PackFolder> ProjectFolders() => Folders(ContentPackAssets.ShippedPacks().Concat(ProjectModPacks.All()));
-
-        /// <summary>Virtual path of the project asset at <paramref name="assetPath"/> (play mode in the editor), null when it is not replaceable.</summary>
+        /// <summary>Null when the asset cannot be replaced.</summary>
         public static string ProjectPath(string assetPath, IReadOnlyList<PackFolder> folders) =>
             IsReplaceable(assetPath) ? VirtualPath(assetPath, folders) : null;
 
-        /// <summary>A replaceable asset of a build: its asset path, virtual path and the scenes that alone use it.</summary>
+        /// <summary>A replaceable asset. The scenes are only filled in when nothing else uses it.</summary>
         public readonly struct Item
         {
             public readonly string assetPath;
@@ -129,9 +117,8 @@ namespace MHK.Editor.Modding
         }
 
         /// <summary>
-        /// The replaceable assets that <paramref name="sharedRoots"/> (pack assets, Resources) and <paramref name="scenes"/>
-        /// use, sorted by virtual path. An asset only scenes use lists them. Two assets on the same path (case-insensitive)
-        /// are an error: the first one is kept, the other stays packed.
+        /// Finds the replaceable assets of a build, sorted by path. When two assets have the same path, the second one
+        /// is logged as an error and left out.
         /// </summary>
         public static List<Item> Collect(IEnumerable<string> sharedRoots, IEnumerable<string> scenes, IReadOnlyList<PackFolder> packs)
         {
@@ -157,8 +144,10 @@ namespace MHK.Editor.Modding
             return byPath.Values.OrderBy(e => e.path, StringComparer.Ordinal).ToList();
         }
 
-        // Definitions refer to their scenes (track and track overlay scene references), which would make every scene asset
-        // shared: the walk stops at scene files, the scenes are walked on their own.
+        /// <summary>
+        /// Stops at scene files. Definitions refer to their scenes, and following them would make every asset of a
+        /// scene count as shared.
+        /// </summary>
         static HashSet<string> WithoutScenes(IEnumerable<string> roots)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);

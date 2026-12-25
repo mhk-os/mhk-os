@@ -6,10 +6,7 @@ using UnityEngine;
 
 namespace MHK.Ghosts
 {
-    /// <summary>
-    /// Header block of a ghost file (format <see cref="GhostFile.FormatVersion"/>). Fields in a fixed order, then the
-    /// cosmetics the driver wore when there are any. Games before cosmetics stop reading before them.
-    /// </summary>
+    /// <summary>Reads and writes the header block of a ghost file. The order of the fields is part of the format.</summary>
     static class GhostHeaderCodec
     {
         const int MaxLaps = 10000;
@@ -77,8 +74,7 @@ namespace MHK.Ghosts
             return h;
         }
 
-        // A count byte, then each id and its colour as four bytes (r, g, b, a). Only content ids are written, and nothing
-        // at all without cosmetics, so the file stays what servers and games before cosmetics accept.
+        /// <summary>Writes nothing when there are no cosmetics, so older games and servers accept the file.</summary>
         static void WriteCosmetics(BinaryWriter w, List<CosmeticChoice> cosmetics)
         {
             var worn = new List<CosmeticChoice>(CosmeticWire.MaxCosmetics);

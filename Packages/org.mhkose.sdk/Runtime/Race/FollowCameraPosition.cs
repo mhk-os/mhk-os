@@ -2,37 +2,32 @@ using UnityEngine;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// Keeps a sky dome centred on the camera without rotation, placing its painted horizon at eye level and shrinking
-    /// it inside the far clip plane.
-    /// </summary>
-    [DefaultExecutionOrder(1000)] // after the cameras have moved (ChaseCamera.LateUpdate)
+    /// <summary>Keeps a sky dome centred on the camera.</summary>
+    /// <remarks>Must run after the cameras have moved.</remarks>
+    [DefaultExecutionOrder(1000)]
+    [AddComponentMenu("MHK/Track/Follow Camera Position")]
     public class FollowCameraPosition : MonoBehaviour
     {
-        [Tooltip("Followed transform, empty = the main camera.")]
+        [Tooltip("Object to follow. If empty, it follows the main camera.")]
         [SerializeField] Transform target;
-        [Tooltip("Follow vertical camera movement too. Off: the object keeps its own height and size.")]
+        [Tooltip("Follows the camera up and down too. When off, the object keeps its height and size and the settings below have no effect.")]
         [SerializeField] bool followHeight = true;
-        [Tooltip("Height of the dome's painted horizon as a fraction of its shell's height (0 = lowest point, 1 = top), " +
-                 "placed at the camera's eye level. Negative = the dome's pivot at the eye, as modelled.")]
+        [Tooltip("Where the horizon is painted on the dome, from 0 at its lowest point to 1 at the top. It is placed at eye level. A negative value puts the dome's pivot there.")]
         [Range(-1f, 1f)]
         [SerializeField] float horizon = -1f;
-        [Tooltip("The shell's lowest point is kept at least this many degrees below the camera's horizon, so no " +
-                 "background colour shows between the dome and the horizon.")]
+        [Tooltip("Keeps the lower edge of the dome at least this many degrees below eye level, so no gap shows at the horizon.")]
         [Range(0f, 30f)]
         [SerializeField] float lowerEdgeBelowHorizon = 2f;
-        [Tooltip("Shrink the dome around the eye when its farthest point is beyond this fraction of the camera's far " +
-                 "clip distance (0 = never). It looks the same from the eye, but is no longer clipped.")]
+        [Tooltip("Shrinks the dome so that it fits within this share of the camera's view distance. It looks the same from the camera. Zero turns this off.")]
         [Range(0f, 1f)]
         [SerializeField] float farClipFill = 0.9f;
-        [Tooltip("Parts at least this wide (fraction of the widest part) form the dome's shell, smaller parts (a sun " +
-                 "flare) only count for the far-clip fit.")]
+        [Tooltip("Parts narrower than this share of the widest part, such as a sun flare, are ignored when the horizon is placed.")]
         [Range(0f, 1f)]
         [SerializeField] float shellMinWidth = 0.5f;
 
         Vector3 baseScale;
         Vector3 originalPosition;
-        Bounds shell, all; // renderers' bounds relative to the pivot at baseScale: dome shell, every part
+        Bounds shell, all;
         bool measured;
         Transform cameraOwner;
         Camera targetCamera;
@@ -82,18 +77,16 @@ namespace MHK.Race
             return targetCamera;
         }
 
-        /// <summary>Restores the scene placement if this legacy follower ran before conversion to a world sky.</summary>
+        /// <summary>Puts the object back where the scene had it.</summary>
         public void RestorePlacement()
         {
             if (!measured) return;
             transform.localPosition = originalPosition;
             transform.localScale = baseScale;
+            measured = false;
         }
 
-        /// <summary>
-        /// Places the object for an eye at <paramref name="eye"/>, <paramref name="farClip"/> &lt;= 0 skips the
-        /// far-clip fit.
-        /// </summary>
+        /// <summary>Places the object for a camera position. A far clip of 0 or less leaves its size alone.</summary>
         public void Place(Vector3 eye, float farClip)
         {
             if (!measured) Measure();
@@ -115,7 +108,6 @@ namespace MHK.Race
             transform.position = eye + offset * scale;
         }
 
-        // Pivot height relative to the eye, in the dome's unshrunk units.
         float PivotHeight()
         {
             var min = shell.min;

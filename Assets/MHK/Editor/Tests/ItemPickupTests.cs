@@ -118,12 +118,12 @@ namespace MHK.Tests
         public void OnlineGridAndUnsentPickupNeverGiveALocalItemOrLockTheBox()
         {
             race.Session.online = true;
-            Step(first); // Grid spawned before OnlineItems.Begin.
+            Step(first);
             AttachOnline();
             Set(race, nameof(RaceManager.Phase), RacePhase.Countdown);
             Step(first);
             Go();
-            Step(first); // The race is ending, so Notify cannot enqueue the request.
+            Step(first);
             Assert.IsTrue(first.Available);
             Assert.IsFalse(Inventory.Rolling);
             Assert.IsTrue(Inventory.CanReceive);
@@ -346,7 +346,6 @@ namespace MHK.Tests
                     boxId = RaceProtocol.UseGrantBox, requestId = use, revision = 2, powerupId = item.Id, charges = 3,
                     tick = used, usableAtTick = (uint)(used + Roulette),
                 });
-                // The server confirms the inventory after every use, which must not cut the roulette short.
                 Push(new MHK.Online.Inventory
                 {
                     boxId = RaceProtocol.UseGrantBox, lastPickup = 1, lastUseId = use, revision = 3, powerupId = item.Id,

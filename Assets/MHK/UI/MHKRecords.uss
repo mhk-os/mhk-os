@@ -1,4 +1,3 @@
-/* Time trials, player rankings and reports */
 .i-history { background-image: url("Icons/history.png"); }
 .i-search { background-image: url("Icons/search.png"); }
 .i-toggle_on { background-image: url("Icons/toggle_on.png"); }
@@ -12,7 +11,6 @@
 .trk-local.anim { transition-delay: 80ms; }
 .records-side.anim, .trk-global.anim, .fr-side.anim { transition-delay: 115ms; }
 
-/* Circuit times */
 .records-browser { align-items: stretch; }
 .records-browser > .panel.records-panel { width: 58%; padding: 14px; }
 .rec-toolbar { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-shrink: 0; }
@@ -67,7 +65,6 @@
 .records-panel .rec-driver { margin-right: 8px; }
 .records-panel .rec-driver .driver-icon, .rec-class-driver .driver-icon { width: 36px; height: 36px; }
 
-/* Focused circuit */
 .panel.records-ghosts.records-side { margin-left: 16px; align-self: stretch; max-height: none; padding: 14px; }
 .rec-picture {
     flex-grow: 1; flex-shrink: 1; flex-basis: 210px; min-height: 0;
@@ -126,7 +123,6 @@
 .mhk-button.trk-reports { display: none; }
 .preview-mod .mhk-button.trk-reports { display: flex; }
 
-/* Track, class, variant and version */
 .trk-browser { flex-grow: 1; flex-shrink: 1; min-height: 0; }
 .panel.trk-toolbar { flex-direction: column; align-items: stretch; padding: 10px 12px; margin-bottom: 14px; flex-shrink: 0; }
 .trk-head { padding: 0 10px 0 0; margin-bottom: 6px; }
@@ -176,7 +172,6 @@
 .trk-pick-clear:hover .icon, .trk-pick-clear:focus .icon { -unity-background-image-tint-color: var(--pit-ink); }
 .trk-pick-clear:disabled { display: none; }
 
-/* Ghost and online columns */
 .trk-columns { flex-direction: row; flex-grow: 1; flex-shrink: 1; min-height: 0; align-items: stretch; }
 .panel.trk-local { width: 40%; flex-shrink: 1; margin-right: 14px; padding: 12px; }
 .panel.trk-global { flex-grow: 1; flex-shrink: 1; flex-basis: 0; padding: 12px; }
@@ -197,7 +192,6 @@
     border-radius: 10px 3px 10px 3px; background-color: var(--pit-ink); font-size: 18px; color: var(--pit-paper);
 }
 
-/* Race picks */
 .ghost-list-records .ghost-row, .lb-row {
     flex-direction: row; align-items: center; flex-shrink: 0; margin: 3px 0; padding-right: 4px;
     border-radius: 14px 4px 14px 4px; background-color: var(--mhk-white);
@@ -261,7 +255,6 @@ TemplateContainer.sample-uploaded > .ghost-row .ghost-uploaded { display: flex; 
 TemplateContainer.sample-uploaded > .ghost-row .ghost-upload { display: none; }
 .lb-state.trk-empty { flex-grow: 1; }
 
-/* Search and leaderboard */
 .lb-filters { flex-direction: row; align-items: center; flex-wrap: wrap; margin: 0 -6px 6px 0; flex-shrink: 0; }
 .lb-filters .lb-search-box { flex-basis: 220px; min-width: 0; }
 .lb-search-box {
@@ -352,7 +345,6 @@ TemplateContainer.sample-uploaded > .ghost-row .ghost-upload { display: none; }
 .lb-list-reports .lb-sub { display: flex; }
 .lb-list-reports .lb-row.selected .lb-main { background-color: var(--pit-gold); }
 
-/* Loading, empty and offline states */
 .lb-state { display: none; flex-grow: 1; align-items: center; justify-content: center; padding: 18px; }
 .preview-state .lb-state { display: flex; }
 .preview-state .trk-global .trk-scroll, .preview-state .lb-mine, .preview-state .fr-list-panel .trk-scroll { display: none; }
@@ -362,7 +354,6 @@ TemplateContainer.sample-uploaded > .ghost-row .ghost-upload { display: none; }
 .lb-pager { flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 6px; }
 .lb-range { min-width: 148px; -unity-font-definition: var(--font-bold); font-size: 19px; color: var(--pit-ink); -unity-text-align: middle-center; }
 
-/* Player standings */
 .pl-toolbar .pl-heading-icon, .pr-header .icon.pr-head-icon { width: 32px; height: 32px; margin-right: 6px; -unity-background-image-tint-color: var(--pit-gold); }
 .pl-panel .pl-toolbar .pl-search-box { margin-left: auto; margin-right: 0; }
 .pl-row .pl-main { min-height: 70px; padding: 6px 12px; }
@@ -385,7 +376,6 @@ TemplateContainer.sample-uploaded > .ghost-row .ghost-upload { display: none; }
 .pl-row.mine .pl-score, TemplateContainer.sample-mine .pl-score { color: var(--pit-mint); }
 .pl-row.mine .pl-score-icon, TemplateContainer.sample-mine .pl-score-icon { -unity-background-image-tint-color: var(--pit-mint); }
 
-/* One player's runs */
 .pr-header .trk-section-title { color: var(--pit-paper); font-size: 32px; }
 .pr-header .pr-note { font-size: 16px; color: var(--mhk-gray-100); }
 .pr-header .player-rank { color: var(--pit-ink); background-color: var(--pit-gold); font-size: 21px; border-radius: 9px 3px 9px 3px; }
@@ -402,7 +392,6 @@ TemplateContainer.sample-uploaded > .ghost-row .ghost-upload { display: none; }
 .pr-row .lb-sub { -unity-font-definition: var(--font-bold); font-size: 20px; color: var(--pit-ink); }
 .pr-row .lb-name { font-size: 16px; color: var(--mhk-gray-600); }
 
-/* Report details */
 .panel.fr-list-panel { width: 58%; flex-shrink: 1; margin-right: 14px; padding: 12px; }
 .panel.fr-side { flex-grow: 1; flex-shrink: 1; flex-basis: 0; padding: 14px; }
 .fr-list-panel .trk-section-icon { -unity-background-image-tint-color: var(--mhk-bad-ink); }

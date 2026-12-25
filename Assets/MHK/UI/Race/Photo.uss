@@ -1,7 +1,3 @@
-/* Photo mode (Photo.uxml, PhotoMode): the race picture with a close button at the top right and a dark glass hint bar at
- * the bottom centre, the photo preview over the pause scrim (.hud-pause, .hud-pause-column from MHKHud.uss) and the
- * shutter flash. The preview and the other hint groups are hidden here; code shows them inline (preview classes on photo:
- * preview-photo, preview-pad, preview-touch). */
 .photo-root { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 .photo-surface { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 .photo-chrome { position: absolute; left: 0; right: 0; top: 0; bottom: 0; justify-content: space-between; align-items: center; padding: 18px 22px 22px 22px; }

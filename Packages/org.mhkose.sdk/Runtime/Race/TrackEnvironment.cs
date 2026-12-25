@@ -9,27 +9,15 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Race
 {
-    /// <summary>
-    /// Applies the environment settings of a variant's overlays (<see cref="TrackOverlay"/>) to the loaded track scene: its
-    /// sun and fill lights, ambient light, fog, camera background, baked light, sky textures and turned textures, and in a
-    /// variant that lights up (<see cref="TrackVariant.LightsUp"/>) its windows and lamps. Overlays
-    /// apply in the order given (modifier order), each on top of the result of the ones before. Changed materials are
-    /// replaced by copies, assets are never edited. The returned <see cref="State"/> restores everything (editor previews)
-    /// or only frees the copies.
-    /// </summary>
+    /// <summary>Applies the light, fog and sky settings of a variant's overlays to the loaded track scene. Materials are copied, so assets never change.</summary>
     public static class TrackEnvironment
     {
-        // Materials (or their textures) of windows, lamps and signs, by their English or German names. A wall of a lit
-        // alley (lichtergasse) is no lamp, so "lichter" counts only as a word of its own.
         static readonly Regex LitName = new(@"fenster|window|scheibe|lampe|lamp|leuchtmittel|laterne|lantern|leucht|lichterkette|neon|(?<![a-z])lichter(?![a-z])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        // Frames, shutters, sills, poles, housings and the like of those, which stay as they are.
         static readonly Regex UnlitName = new(@"rahmen|frame|blende|shutter|bank|sill|holz|wood|black|schwarz|metal|pole|mast|pfahl|stange|gehaeuse|housing|sockel",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        // A lit material draws its texture at full strength (MHK/Lit _Emission) in this warm tint.
         static readonly Color LitTint = new(1f, 0.86f, 0.6f, 1f);
 
-        /// <summary>What <see cref="Apply"/> changed, to put it back.</summary>
         public sealed class State
         {
             internal readonly List<(Light light, Color color, float intensity)> lights = new();
@@ -44,7 +32,7 @@ namespace MHK.Race
             internal bool fog;
             internal FogMode fogMode;
 
-            /// <summary>The first cover map of the overlays (what covers the track for wet options), null when none has one.</summary>
+            /// <summary>The first cover map among the overlays, null when none has one.</summary>
             public TrackCoverMap Cover { get; internal set; }
 
             /// <summary>Puts every changed value back and frees the material copies.</summary>
@@ -62,7 +50,6 @@ namespace MHK.Race
                     b.intensity = intensity;
                     if (b.isActiveAndEnabled) b.Apply();
                 }
-                // Last change first: a renderer changed twice (sky, then a flipped texture) ends as it was.
                 for (var i = renderers.Count - 1; i >= 0; i--)
                 {
                     var (r, materials, enabled) = renderers[i];
@@ -86,7 +73,7 @@ namespace MHK.Race
                 Release();
             }
 
-            /// <summary>Frees the material copies (the race's track scene is unloading).</summary>
+            /// <summary>Only frees the material copies. Use it when the track scene unloads anyway.</summary>
             public void Release()
             {
                 foreach (var m in copies)
@@ -99,11 +86,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>
-        /// Applies <paramref name="overlays"/> (in order, each with the option it belongs to) to <paramref name="trackScene"/>
-        /// whose gameplay root is <paramref name="runtime"/>. <paramref name="variant"/> decides sky entries that require an
-        /// option (null: those never apply).
-        /// </summary>
+        /// <summary>Applies the overlays in the given order, each on top of the ones before.</summary>
         public static State Apply(Scene trackScene, TrackRuntime runtime, IReadOnlyList<(TrackOverlay overlay, TrackOptionDefinition option)> overlays,
             TrackVariant variant)
         {
@@ -143,9 +126,6 @@ namespace MHK.Race
             return state;
         }
 
-        // The sun is the shadowed directional light that is not fully baked (as the light baker picks it; players only know
-        // the bake's output), the other directional lights are fill lights. Shadows as authored: the graphics settings may
-        // have turned them off.
         static void FindLights(Scene scene, out Light sun, out List<Light> fills)
         {
             sun = null;
@@ -177,7 +157,6 @@ namespace MHK.Race
             }
         }
 
-        // Runs with the track scene active: RenderSettings are the active scene's.
         static void ApplySceneSettings(TrackOverlay overlay)
         {
             switch (overlay.ambient.mode)
@@ -222,9 +201,6 @@ namespace MHK.Race
             }
         }
 
-        // Every renderer of the track scene drawing a material an overlay lists in flipTextures gets a copy whose texture is
-        // turned by 180° (tiling and offset mirrored on both axes) and whose UV scroll runs the other way. A material listed
-        // by two overlays turns twice: back as it was.
         static void ApplyFlips(Scene scene, IReadOnlyList<(TrackOverlay overlay, TrackOptionDefinition option)> overlays, State state)
         {
             var flips = new List<Material>();
@@ -271,9 +247,6 @@ namespace MHK.Race
             }
         }
 
-        // Every MHK/Lit material of the track scene named as a window, lamp or sign (LitName, not UnlitName) is replaced by a
-        // copy that draws its texture at full strength in a warm tint, so lit windows and lamps stand out in the dark.
-        // Sky domes, effects already self-lit and additive glows (light cones) are left alone.
         static void LightUp(Scene scene, State state)
         {
             var sky = new HashSet<Renderer>(SkyRenderers(scene));
@@ -302,7 +275,6 @@ namespace MHK.Race
             }
         }
 
-        // The lit copy of a window or lamp material, null for any other.
         static Material Lit(Material m)
         {
             if (m.shader == null || m.shader.name != MHKLitIds.ShaderName || m.GetFloat(MHKLitIds.Emission) >= 0.5f) return null;
@@ -316,8 +288,6 @@ namespace MHK.Race
             return copy;
         }
 
-        // Per sky material, the matching entry that wins: one requiring a selected option beats one without, a later
-        // overlay beats an earlier one. Hidden renderers are switched off when every material of theirs is hidden.
         static void ApplySky(Scene scene, IReadOnlyList<(TrackOverlay overlay, TrackOptionDefinition option)> overlays, TrackVariant variant, State state)
         {
             var made = new Dictionary<(Material, SkyTexture), Material>();

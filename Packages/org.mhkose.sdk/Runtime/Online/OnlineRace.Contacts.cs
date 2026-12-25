@@ -16,7 +16,7 @@ namespace MHK.Online
         readonly Dictionary<(int attacker, int victim, int use), int> contactReports = new();
         uint lastContactSequence;
 
-        /// <summary>Checks the effective providers of the selected packs before ready-up.</summary>
+        /// <summary>Returns why a powerup in these packs can't be used online, empty if all of them can.</summary>
         public static string ContactProblem(ContentRegistry content, IReadOnlyList<string> packs)
         {
             foreach (var def in content.Effective)
@@ -33,7 +33,6 @@ namespace MHK.Online
                 (packs == null || ContentManifests.IsLobbyContent(content, e, packs));
         }
 
-        // Fixed pickups and unique character specials need not occur in the weighted pool.
         void BuildContactRules(RaceLoaded loaded)
         {
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -49,7 +48,7 @@ namespace MHK.Online
             foreach (var id in ids)
             {
                 var item = GameRoot.Instance.Content.Get<PowerupDefinition>(id);
-                if (item == null) continue; // a fixed box can also apply a status directly
+                if (item == null) continue;
                 if (!TryBuildRule(item, out var rule))
                 {
                     loaded.problem = $"Unsupported contact capability for {id}";
@@ -168,8 +167,7 @@ namespace MHK.Online
         internal bool IsContactEffect(StatusEffectDefinition effect) => IsContactSource(effect) || contactReactions.Contains(effect.Id);
         internal bool IsShrinkSource(StatusEffectDefinition effect) => shrinkSources.Contains(effect.Id);
 
-        // No local damage prediction. A report that beats the corresponding UDP sample may be
-        // repeated while the karts still overlap. Only the server can spend a contact window.
+        /// <summary>Asks the server to decide a contact. The damage must only be applied when its answer arrives.</summary>
         internal void ReportContact(Kart attacker, Kart victim, int use)
         {
             if (use == 0 || LocalLeft || attacker.Eliminated || victim.Eliminated || victim.Effects.IsProtected || victim.Effects.RunOverActive) return;
@@ -204,8 +202,6 @@ namespace MHK.Online
             var initial = IsShrinkSource(effect);
             if (!initial && m.victimSlot != m.attackerSlot) contactReports[(m.attackerSlot, m.victimSlot, m.useId)] = int.MaxValue;
             if (initial && victim.IsRemote) OnlineItems.ConfirmProjectile(m.victimSlot, m.useId, victim);
-            // A re-delivered decision never runs the damage path twice. The original shrinking
-            // shot and a later run-over may legitimately carry the same use id.
             if (!victim.IsRemote && m.damage > 0)
             {
                 victim.Effects.LastAttacker = attacker;

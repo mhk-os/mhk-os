@@ -3,97 +3,102 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
+    /// <summary>Another pack that a pack needs in online races.</summary>
     [System.Serializable]
     public struct GameplayDependency
     {
+        [Tooltip("Pack Id of the other pack.")]
         public string packId;
+        [Tooltip("Gameplay Version the other pack must have.")]
         [Min(1)] public int version;
     }
 
-    /// <summary>
-    /// A mod: a named bundle of content definitions. The original games ship as the 'core' mod exactly like third-party
-    /// mods (an <c>.mhkmod</c> AssetBundle in the build's mods folder, see <see cref="ModLoader"/>) and can be disabled.
-    /// </summary>
+    /// <summary>A mod, or a part of one. It lists the content that the mod adds to the game.</summary>
     [CreateAssetMenu(menuName = "MHK/Content Pack", fileName = "ContentPack")]
     public class ContentPack : ScriptableObject
     {
-        [Tooltip("Unique pack id, also the id namespace of its content (e.g. 'mhk2').")]
+        [Tooltip("Unique id of the pack. The ids of its content should start with it, for example mymod.track1.")]
         public string packId;
+        [Tooltip("Name shown in the Mods screen.")]
         public string title;
+        [Tooltip("Who made the pack.")]
         public string author;
-        [Tooltip("Commit of the repository the pack was built from, written by the mod build. Leave it empty in the project.")]
+        [Tooltip("Commit the pack was built from. The mod build fills it in, so leave it empty.")]
         public string version;
-        [Min(1), Tooltip("Bump this for changes to simulation or the meaning of an online event. Keep it for art, sound and platform builds.")]
+        [Min(1), Tooltip("Raise this when a change affects how races play out. Leave it alone for new art or sounds.")]
         public int gameplayVersion = 1;
-        [Tooltip("Other packs this pack needs to race, with their exact gameplay versions. Omit optional cosmetics.")]
+        [Tooltip("Other packs this one needs to race online. Leave out optional cosmetics.")]
         public List<GameplayDependency> gameplayDependencies = new();
+        [Tooltip("Text about the pack for the Mods screen.")]
         [TextArea] public string description;
-        [Tooltip("Default place in the mod load order: a higher value is higher in the Mods screen list and replaces content " +
-                 "with the same id of the mods below (logged at load). The player can reorder mods.")]
+        [Tooltip("Where the mod starts in the load order. If two mods use the same content id, the one with the higher number " +
+                 "wins. Players can change the order.")]
         public int loadOrder;
-        [Tooltip("Packs bundled inside this one (a mod made of several packs, e.g. 'core' = the packs of the original " +
-                 "games). They load, enable and disable together with it and are not listed separately.")]
+        [Tooltip("Packs that are part of this one. They are switched on and off together with it and don't show up in the " +
+                 "Mods screen.")]
         public List<ContentPack> includes = new();
-        [Tooltip("The pack's logo in the mods list (the game's own logo on the title and loading screens is " +
-                 "GameConfig.gameLogo).")]
+        [Tooltip("Logo shown in the Mods screen.")]
         public Texture2D logo;
-        [Tooltip("Optional menu theme of this pack (a file in the pack's Music folder). The default main menu playlist " +
-                 "plays the menu theme of every loaded pack.")]
+        [Tooltip("Song added to the default main menu playlist. The file must be in the pack's Music folder.")]
         public AudioClip menuMusic;
-        [Tooltip("Optional UI click sound.")]
+        [Tooltip("Sound of clicking a menu button.")]
         public AudioClip uiClick;
-        [Tooltip("Item box look on the tracks of this game (tracks whose source game is this pack id). No model = the item " +
-                 "box's own look (the game's default).")]
+        [Tooltip("Look of the item boxes on tracks that have this pack as their Source Game. Leave the model empty for the " +
+                 "default look.")]
         public Powerups.ItemBoxAppearance itemBoxLook = new();
 
-        [Header("Default race sounds (used when karts/tracks don't define their own)")]
-        [Tooltip("Use this pack's default sounds for content whose own pack has none (the reference game).")]
+        [Header("Default race sounds")]
+        [Tooltip("Other packs that are missing a sound use the one from this pack first.")]
         public bool preferredDefaults;
+        [Tooltip("Looping engine sound for karts that have none.")]
         public AudioClip engineLoop;
-        [Tooltip("Skid / drift loop while the kart slides: volume = skid intensity, the same rule that draws the skid marks " +
-                 "(MHK2 CAL_brake).")]
+        [Tooltip("Looping sound of skidding tyres. It gets louder the more the kart slides.")]
         public AudioClip skidLoop;
-        [Tooltip("Hard collision (MHK2 CAL_crash).")]
+        [Tooltip("Sound of a hard collision.")]
         public AudioClip crashSound;
-        [Tooltip("Played on a kart when it is put back on the track (MHK2 CAL_respawn). Each kart plays the sound of " +
-                 "its own game, then the driver's (a driver without a kart counts as the kart).")]
+        [Tooltip("Sound of a kart coming back onto the track.")]
         public AudioClip respawnSound;
-        [Tooltip("Played on a kart when it starts to fall (drop geometry, a hole), in place of the fall reaction's own " +
-                 "sound (MHK2 CAL_drop). Each kart plays the sound of its own game, then the driver's.")]
+        [Tooltip("Sound of a kart falling off the track or into a hole. It replaces the sound of the fall effect.")]
         public AudioClip fallSound;
-        [Tooltip("Played on a kart when it is squashed flat (crushers, stompers, a train, a falling weight), in place of " +
-                 "the squashing effect's own sound. Each driver hears the sound of the character's game, then the kart's.")]
+        [Tooltip("Sound of a kart being squashed. The driver's pack is asked first, then the kart's. It replaces the sound of " +
+                 "the effect unless the effect has Own Squash Sound turned on.")]
         public AudioClip squashSound;
+        [Tooltip("Sound of a kart landing after a jump.")]
         public AudioClip landSound;
+        [Tooltip("Sound played for each number of the countdown.")]
         public AudioClip countdownSound;
+        [Tooltip("Sound played when the race starts.")]
         public AudioClip goSound;
+        [Tooltip("Sound of driving through an item box.")]
         public AudioClip itemPickupSound;
-        [Tooltip("Light collision / wall scrape (MHK2 CAL_scratch: 0.75 to 1× the crash threshold).")]
+        [Tooltip("Sound of a light bump or scrape. Crash Sound is used if this is empty.")]
         public AudioClip scratchSound;
-        [Tooltip("Loop while driving on offroad ground without its own surface sound, louder with speed (MHK2 UGSAND).")]
+        [Tooltip("Looping sound of driving off the road. It gets louder with speed. Surfaces with a sound of their own " +
+                 "don't use it.")]
         public AudioClip offroadLoop;
-        [Tooltip("Crowd cheer when a human player crosses the finish line in the top three (MHK2 RACE_finish, 2D, once).")]
+        [Tooltip("Cheering crowd when a player finishes in the top three.")]
         public AudioClip finishCheerSound;
-        [Tooltip("Crowd boos when a human player finishes fourth or worse or is knocked out (MHK2 RACE_failure, 2D, once).")]
+        [Tooltip("Booing crowd when a player finishes below third place or is knocked out.")]
         public AudioClip finishBooSound;
 
+        [Tooltip("Everything the pack adds to the game. Content that isn't in this list doesn't load.")]
         public List<ContentDefinition> content = new();
 
-        [Header("Build stamp (written by the mod build)")]
-        [Tooltip("Mod API level (ModSdk.ApiLevel) of the SDK the mod's bundles were built with: the game loads only mods with its own level. 0 in the project and in bundles built before the level existed (they count as level 1).")]
+        [Header("Build stamp")]
+        [Tooltip("API level of the SDK that built the mod. The game only loads mods with a matching level. It is 0 in the project.")]
         public int sdkApi;
-        [Tooltip("Commit of the SDK (org.mhkose.sdk) the mod's bundles were built with. Empty in the project and in bundles built before the stamp existed.")]
+        [Tooltip("Commit of the SDK that built the mod. It is empty in the project.")]
         public string sdkVersion;
-        [Tooltip("Unity version that built the mod's bundles.")]
+        [Tooltip("Unity version that built the mod.")]
         public string unityVersion;
-        [Tooltip("Platform the bundles were built for, a BuildTarget name such as StandaloneOSX or Android.")]
+        [Tooltip("Platform the mod was built for, such as StandaloneOSX or Android.")]
         public string buildTarget;
-        [Tooltip("Replaceable textures and sounds of the bundle with their paths, set by the mod build on the bundle's root pack. Empty in the project.")]
+        [Tooltip("List of the textures and sounds that players can replace. The mod build creates it.")]
         public MHK.Assets.PackAssetIndex assetIndex;
 
         /// <summary>
-        /// Resolves a default asset (sound, UI click): the <paramref name="owner"/> pack's own one (the track's or
-        /// kart's game), else the one of a pack marked <see cref="preferredDefaults"/>, else the first loaded pack that has one.
+        /// Finds a shared asset such as a sound. Looks in <paramref name="owner"/> first, then in packs with
+        /// <see cref="preferredDefaults"/>, then in any other pack.
         /// </summary>
         public static T Find<T>(IEnumerable<ContentPack> packs, System.Func<ContentPack, T> pick, ContentPack owner = null) where T : Object
         {
@@ -113,7 +118,6 @@ namespace MHK.Modding
             return fallback;
         }
 
-        /// <summary>This pack and all packs it includes, depth first (each pack once).</summary>
         public IEnumerable<ContentPack> SelfAndIncluded()
         {
             var seen = new HashSet<ContentPack>();
@@ -128,7 +132,6 @@ namespace MHK.Modding
             }
         }
 
-        /// <summary>Definition count of this pack and everything it includes.</summary>
         public int TotalContentCount
         {
             get
@@ -145,7 +148,6 @@ namespace MHK.Modding
                 if (c is T t) yield return t;
         }
 
-        /// <summary>Definitions of type <typeparamref name="T"/> in this pack and every pack it includes.</summary>
         public IEnumerable<T> GetAllIncluded<T>() where T : ContentDefinition
         {
             foreach (var p in SelfAndIncluded())

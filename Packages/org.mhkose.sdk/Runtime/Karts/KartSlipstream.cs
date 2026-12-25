@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>A kart earns one burst by following the same moving kart for a full second.</summary>
+    /// <summary>Gives a kart a burst of speed after it follows another kart for a while.</summary>
     public sealed class KartSlipstream
     {
         public const string EffectId = "game.slipstream";
@@ -44,7 +44,7 @@ namespace MHK.Karts
             Charge = 0f;
         }
 
-        // Read every pose before any driver steps. A remote body is kinematic, so use the speed StepRemote received.
+        /// <summary>Has to run for every kart before any of them moves.</summary>
         internal void Sample(Kart kart, bool racing, StatusEffectDefinition boost)
         {
             var physics = kart.Physics;
@@ -68,7 +68,6 @@ namespace MHK.Karts
             }
             var body = physics.Body;
             var p = body.position;
-            // Portals keep velocity. They still break both ends of a wake, even if the pair travels together.
             var jumped = cut || moving && (p - position).sqrMagnitude > CutDistance * CutDistance;
             cut = false;
             position = p;
@@ -101,7 +100,6 @@ namespace MHK.Karts
             if (next == null) return;
             ticks = Mathf.Min(ticks + 1, chargeTicks);
             Charge = (float)ticks / chargeTicks;
-            // A stand-in can show the wind building. Only its owner launches, and sends the actual effect to everyone.
             if (ticks < chargeTicks || remote) return;
             Boosting = kart.Effects.Apply(boost, kart);
             if (Boosting) cooldown = cooldownTicks;
@@ -131,7 +129,6 @@ namespace MHK.Karts
                 var side = Mathf.Abs(Vector3.Dot(delta, lead.right));
                 var inside = distanceSq <= MaxGap * MaxGap && side <= Mathf.Lerp(NearWidth, FarWidth, Mathf.InverseLerp(MinGap, MaxGap, gap));
                 if (!inside && (!seek || inWake || side > SeekWidth || gap < 6f)) continue;
-                // Stay with a valid leader in a pack. Otherwise take the closest reachable wake, ties in grid order.
                 var cost = inside && other == Leader ? 0f : distanceSq;
                 if ((inside == inWake && cost >= best) || !ClearRoad(position, lead.position, gap, mask)) continue;
                 Aim = other;
@@ -146,7 +143,6 @@ namespace MHK.Karts
         {
             var lift = Vector3.up * SightHeight;
             if (Physics.Linecast(from + lift, to + lift, mask, QueryTriggerInteraction.Ignore)) return false;
-            // An even number of segments always checks the middle, including short jumps.
             var count = 2 * Mathf.CeilToInt(gap / (2f * ProbeSpacing));
             for (var i = 1; i < count; i++)
             {
@@ -158,7 +154,6 @@ namespace MHK.Karts
             return true;
         }
 
-        // Keep the last shape for the brief fade-out. A broken draft never blossoms into a tunnel.
         internal void UpdateWind(float dt)
         {
             if (Boosting || Charge > 0f)

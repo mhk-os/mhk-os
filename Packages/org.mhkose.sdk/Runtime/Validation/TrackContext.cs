@@ -8,26 +8,24 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Validation
 {
-    /// <summary>Track features at a point that explain motion the kart's own physics cannot (<see cref="TrackContext.Classify"/>).</summary>
+    /// <summary>Things on the track that can move a kart in ways its own physics cannot.</summary>
     [Flags]
     public enum TrackRegion
     {
         None = 0,
-        /// <summary>Near a speed pad.</summary>
+        /// <summary>Speed pads.</summary>
         Boost = 1,
-        /// <summary>Near a push zone (conveyor belt, fan): the position drifts without velocity.</summary>
+        /// <summary>Push zones, which move karts without changing their velocity.</summary>
         Push = 2,
-        /// <summary>Near something that moves (animated or physics props, hazards): not in the static copy.</summary>
+        /// <summary>Moving props and hazards, which are missing from the copy of the track.</summary>
         Mover = 4,
-        /// <summary>In a collapsing bridge's corridor.</summary>
+        /// <summary>Collapsing bridges.</summary>
         Bridge = 8,
     }
 
     /// <summary>
-    /// What a kart validator needs to know about the loaded track: its racing line, the track features that move karts
-    /// (speed pads, push zones, movers, collapsing bridges) and a local physics scene holding copies of the static
-    /// collision geometry (shared meshes, no renderers). Geometry queries and re-simulations run in that scene, so they
-    /// never see karts, ghosts, items or props in motion and never disturb the race. One per loaded track.
+    /// Copy of the track's fixed colliders in a physics scene of its own, used to check runs without disturbing the race.
+    /// Create one per loaded track and dispose it afterwards.
     /// </summary>
     public sealed class TrackContext : IDisposable
     {
@@ -37,13 +35,12 @@ namespace MHK.Validation
         const int OverlapCapacity = 32;
 
         public TrackRuntime Track { get; }
-        /// <summary>The local physics scene of the static copy.</summary>
+        /// <summary>The physics scene with the copy.</summary>
         public PhysicsScene Physics { get; }
-        /// <summary>Static geometry that blocks karts (<see cref="TrackRuntime.ObstacleMask"/>).</summary>
         public int ObstacleMask { get; }
-        /// <summary>Magnitude of the world gravity (m/s²).</summary>
+        /// <summary>Strength of gravity in m/s².</summary>
         public float Gravity { get; }
-        /// <summary>Copied colliders.</summary>
+        /// <summary>Number of copied colliders.</summary>
         public int ColliderCount { get; private set; }
 
         readonly Scene scene;
@@ -66,11 +63,7 @@ namespace MHK.Validation
             Physics = scene.GetPhysicsScene();
         }
 
-        /// <summary>
-        /// Builds the context of <paramref name="track"/> (a loaded track scene) with the overlay scenes of the running race's
-        /// variant (<see cref="RaceManager.OverlayScenes"/>). <paramref name="template"/>: the race kart's physics, whose
-        /// inspector settings re-simulation karts take.
-        /// </summary>
+        /// <summary>Copies the track and the race's overlay scenes. Simulated karts take their settings from the template.</summary>
         public static TrackContext Create(TrackRuntime track, KartPhysics template)
         {
             var ctx = new TrackContext(track, template);
@@ -121,7 +114,7 @@ namespace MHK.Validation
             else if (zone.kind == TrackZoneKind.Push)
             {
                 b.Expand(2f * PushMargin);
-                pushes.Add((b, zone.pushFalloff ? zone.pushMaxSpeed : Mathf.Min(Mathf.Abs(zone.value), zone.pushMaxSpeed)));
+                pushes.Add((b, zone.pushFalloff ? TrackZone.MaxPushSpeed : Mathf.Min(Mathf.Abs(zone.value), TrackZone.MaxPushSpeed)));
             }
         }
 
@@ -204,7 +197,6 @@ namespace MHK.Validation
             copy.hasModifiableContacts = c.hasModifiableContacts;
         }
 
-        /// <summary>Track features around <paramref name="position"/>.</summary>
         public TrackRegion Classify(Vector3 position)
         {
             var r = TrackRegion.None;
@@ -219,7 +211,7 @@ namespace MHK.Validation
             return r;
         }
 
-        /// <summary>Strongest push-zone drift (m/s) around <paramref name="position"/>, 0 outside them.</summary>
+        /// <summary>Speed in m/s of the strongest push zone at a point, or 0.</summary>
         public float PushSpeedAt(Vector3 position)
         {
             var speed = 0f;
@@ -228,7 +220,7 @@ namespace MHK.Validation
             return speed;
         }
 
-        /// <summary>Distance from <paramref name="origin"/> straight down to static geometry within <paramref name="maxDistance"/>.</summary>
+        /// <summary>The distance is infinite when there is no ground within the limit.</summary>
         public bool GroundBelow(Vector3 origin, float maxDistance, out float distance)
         {
             var hit = Physics.Raycast(origin, Vector3.down, out var h, maxDistance, ObstacleMask, QueryTriggerInteraction.Ignore);
@@ -236,10 +228,7 @@ namespace MHK.Validation
             return hit;
         }
 
-        /// <summary>
-        /// The first face of static geometry steeper than <paramref name="wallMaxNormalY"/> (or with a wall surface) on the
-        /// way from <paramref name="from"/> to <paramref name="to"/>, front faces only.
-        /// </summary>
+        /// <summary>Finds the first wall on the way between two points. Faces seen from behind don't count.</summary>
         public bool WallBetween(Vector3 from, Vector3 to, float wallMaxNormalY, out RaycastHit hit)
         {
             var d = to - from;
@@ -251,7 +240,7 @@ namespace MHK.Validation
             return surface != null && surface.kind == SurfaceKind.Wall;
         }
 
-        /// <summary>Deepest penetration (m) of the chassis box of <paramref name="spec"/> at the given pose into static geometry.</summary>
+        /// <summary>How many metres deep the chassis is inside the track at a pose.</summary>
         public float ChassisPenetration(Vector3 position, Quaternion rotation, KartSpec spec)
         {
             var centre = position + rotation * spec.chassisCentre;
@@ -271,10 +260,10 @@ namespace MHK.Validation
             return deepest;
         }
 
-        /// <summary>Builds the re-simulation kart of <paramref name="spec"/> now (while the race loads), not on its first window.</summary>
+        /// <summary>Builds the simulated kart early, while the race loads.</summary>
         public void Prepare(KartSpec spec) => KartFor(spec).SetActive(false);
 
-        /// <summary>The re-simulation kart of <paramref name="spec"/>, active; every other one is deactivated.</summary>
+        /// <summary>Activates the simulated kart for these physics and deactivates all others.</summary>
         internal ResimKart KartFor(KartSpec spec)
         {
             ResimKart found = null;
@@ -301,7 +290,7 @@ namespace MHK.Validation
         }
     }
 
-    /// <summary>A stripped kart (rigidbody, chassis, <see cref="KartPhysics"/>) in a <see cref="TrackContext"/>'s physics scene.</summary>
+    /// <summary>A kart with nothing but physics, used for simulations.</summary>
     internal sealed class ResimKart
     {
         public readonly KartPhysics physics;

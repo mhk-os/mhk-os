@@ -1,6 +1,6 @@
 namespace MHK.Core
 {
-    /// <summary>Layer indices of ProjectSettings/TagManager and the masks built from them.</summary>
+    /// <summary>Layer numbers and masks. They must match ProjectSettings/TagManager.</summary>
     public static class GameLayers
     {
         public const int Default = 0;
@@ -9,11 +9,11 @@ namespace MHK.Core
         public const int Track = 9;
         public const int Item = 10;
         public const int Hidden = 11;
-        /// <summary>The main menu's own 3D objects (showcase, fade quad), drawn only by the menu camera.</summary>
+        /// <summary>3D objects of the main menu, drawn only by the menu camera.</summary>
         public const int Menu = 12;
         /// <summary>
-        /// Track scenery without colliders that the race camera skips beyond the track's render distance
-        /// (<see cref="Race.TrackRuntime.renderDistance"/>), where the fog hides it. Never the ground or the sky.
+        /// Scenery without colliders that the race camera hides beyond the render distance. Never use it for the ground
+        /// or the sky.
         /// </summary>
         public const int Scenery = 13;
 

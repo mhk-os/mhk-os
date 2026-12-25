@@ -7,23 +7,13 @@ using UnityEngine.SceneManagement;
 namespace MHK.Race
 {
     /// <summary>
-    /// Keeps the realtime point and spot lights of the running race's track within the light budget of the graphics
-    /// tier. Forward+ shades a pixel once for every light whose range reaches it, so a light costs every pixel its range
-    /// covers on screen. The 56 lanterns of Booo! reach 75 m and shaded most pixels 6 to 16 times. On the Low and Medium
-    /// tiers the lights brightest at the race camera stay lit each frame until the screen shares of their ranges add up
-    /// to the tier's lights per pixel. The others fade out and are turned off, and High keeps them all. Baked lights and
-    /// lights turned off in the scene are left alone, and kart headlights (KartHeadlights) keep their own budget. The
-    /// race's end lights everything again.
+    /// Fades out the track's less important point and spot lights on low and medium graphics, so that only a few of them
+    /// light each pixel. Baked lights and kart headlights are left alone.
     /// </summary>
     public static partial class TrackLights
     {
-        // Lights shading a pixel on average, the screen shares of the lit lights' ranges summed. Each costs about as much
-        // as a fifth of Booo!'s unlit frame. Booo! looks the same with 4 of its lanterns lit, and with 2 the karts and the
-        // road ahead keep their red light.
         const float LowTierLightsPerPixel = 2f, MediumTierLightsPerPixel = 4f;
         const float FadeSeconds = 0.4f;
-        // A lit light keeps its place until another light is this much nearer (for its brightness), so lights at the edge
-        // of the budget do not swap back and forth.
         const float KeepFactor = 1.2f;
         const float MinDistanceSq = 1f;
 
@@ -40,17 +30,14 @@ namespace MHK.Race
         [AutoStaticsCleanup] static bool limited;
         [NoAutoStaticsCleanup] static readonly Plane[] planes = new Plane[6];
 
-        // Brightest first. A comparer object, as sorting with a delegate would allocate every frame.
+        /// <summary>Sorts the brightest first. Sorting with a delegate would allocate every frame.</summary>
         sealed class ByScore : IComparer<Lamp>
         {
             public static readonly ByScore Instance = new();
             public int Compare(Lamp a, Lamp b) => b.score.CompareTo(a.score);
         }
 
-        /// <summary>
-        /// Takes the realtime point and spot lights of <paramref name="track"/> and <paramref name="overlays"/> into the
-        /// budget. Call when the variant's overlays have loaded, before the karts spawn.
-        /// </summary>
+        /// <summary>Collects the lights of the scenes. Call it after the overlays have loaded and before the karts spawn.</summary>
         public static void Begin(Scene track, IReadOnlyList<Scene> overlays)
         {
             End();
@@ -58,7 +45,7 @@ namespace MHK.Race
             for (var i = 0; i < overlays.Count; i++) Collect(overlays[i]);
         }
 
-        /// <summary>Lights every light of the race's track as the scene had it and forgets them.</summary>
+        /// <summary>Turns all collected lights back on and forgets them.</summary>
         public static void End()
         {
             ShowAll();
@@ -66,7 +53,7 @@ namespace MHK.Race
             visible.Clear();
         }
 
-        /// <summary>Per frame, lights what the race camera sees best within the tier's budget and fades the other lights.</summary>
+        /// <summary>Call this once per frame.</summary>
         public static void Tick()
         {
             if (lamps.Count == 0) return;
@@ -74,10 +61,7 @@ namespace MHK.Race
             Tick(race != null ? race.RaceCamera : null, LightsPerPixel, Time.unscaledDeltaTime);
         }
 
-        /// <summary>
-        /// One step of <see cref="Tick()"/> seen from <paramref name="cam"/>, with <paramref name="lightsPerPixel"/> as the
-        /// budget (0 lights every light) and <paramref name="deltaTime"/> seconds of fading.
-        /// </summary>
+        /// <summary>Updates the lights as seen from a camera. A budget of 0 turns every light on.</summary>
         public static void Tick(Camera cam, float lightsPerPixel, float deltaTime)
         {
             if (lamps.Count == 0) return;
@@ -101,7 +85,7 @@ namespace MHK.Race
             }
         }
 
-        /// <summary>Whether the budget counts <paramref name="light"/>: a point or spot light that is not baked.</summary>
+        /// <summary>Whether this is a point or spot light that is not baked.</summary>
         public static bool IsBudgeted(Light light)
         {
             if (light.type is not (LightType.Point or LightType.Spot)) return false;
@@ -109,7 +93,7 @@ namespace MHK.Race
             return !(baking.isBaked && baking.lightmapBakeType == LightmapBakeType.Baked);
         }
 
-        /// <summary>Share of <paramref name="cam"/>'s screen within the range of <paramref name="light"/>, as the budget counts it (0 to 1).</summary>
+        /// <summary>Share of the screen that the light's range covers, from 0 to 1.</summary>
         public static float ScreenShare(Camera cam, Light light)
         {
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
@@ -117,8 +101,6 @@ namespace MHK.Race
             return ScreenShare(cam, light.transform.position, light.range, view.position, view.forward, TanHalfFov(cam));
         }
 
-        // Ranks the lights in view by their brightness at the camera and keeps the best until the budget is spent. A light
-        // too wide for what is left gives its place to smaller ones further down.
         static void Choose(Camera cam, float budget)
         {
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
@@ -149,8 +131,6 @@ namespace MHK.Race
             }
         }
 
-        // Share of the screen within the light's range: 0 out of view, 1 with the camera inside the range (or the range
-        // reaching behind it). Else the range's disc on screen, cut to the screen's edges.
         static float ScreenShare(Camera cam, Vector3 centre, float range, Vector3 eye, Vector3 forward, float tanHalfFov)
         {
             for (var i = 0; i < planes.Length; i++)
@@ -197,7 +177,6 @@ namespace MHK.Race
             }
         }
 
-        // Fading by colour leaves the intensity to the light's own animation (LightFlicker).
         static void Show(Lamp lamp)
         {
             lamp.light.enabled = lamp.shown > 0f;

@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mhk="MHK.UI" editor-extension-mode="False">
-    <!-- Track, cup and music cards. The badge marks won cups and battle arenas. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Button class="card track-card">
         <ui:VisualElement class="track-window" picking-mode="Ignore">

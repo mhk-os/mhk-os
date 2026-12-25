@@ -2,23 +2,23 @@ using System;
 
 namespace MHK.Online
 {
-    /// <summary>Constants of the online protocol (docs/protocol.md in the server repository, the contract of both sides).</summary>
+    /// <summary>Constants of the online protocol. They have to match docs/protocol.md in the server repository.</summary>
     public static class Protocol
     {
-        /// <summary>Protocol revision this client speaks (Hello). Bumped for incompatible changes only.</summary>
+        /// <summary>Protocol revision of this client. Raise it only for incompatible changes.</summary>
         public const ushort Version = 10;
-        /// <summary>First field of Hello: the bytes "MHKO" read as a little-endian u32.</summary>
+        /// <summary>First field of Hello, the bytes "MHKO" as a little-endian u32.</summary>
         public const uint Magic = 0x4F4B484D;
         public const int DefaultPort = 7350;
 
-        /// <summary>Frame header after the length prefix: kind u8, type u16, id u32.</summary>
+        /// <summary>Size of the frame header after the length prefix. It holds the kind as u8, the type as u16 and the id as u32.</summary>
         public const int HeaderSize = 7;
-        /// <summary>Largest frame (after the length prefix) before login; the server closes on a longer one.</summary>
+        /// <summary>Largest frame before login, without the length prefix. A longer one closes the connection.</summary>
         public const int MaxFrameBeforeLogin = 64 * 1024;
-        /// <summary>Largest frame after login; a longer one closes the connection.</summary>
+        /// <summary>Largest frame after login. A longer one closes the connection.</summary>
         public const int MaxFrame = 16 * 1024 * 1024;
 
-        /// <summary>Clients ping this often; the server closes a connection silent for <see cref="IdleTimeout"/>.</summary>
+        /// <summary>How often a silent client pings. The server closes a connection that is silent for <see cref="IdleTimeout"/>.</summary>
         public static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(15);
         public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(45);
     }
@@ -26,109 +26,80 @@ namespace MHK.Online
     /// <summary>First header byte of a frame.</summary>
     public enum FrameKind : byte
     {
-        /// <summary>Client to server, answered by a <see cref="Response"/> with the same id.</summary>
+        /// <summary>Client to server. The <see cref="Response"/> has the same id.</summary>
         Request = 0,
-        /// <summary>Server to client: status, then the payload (Ok) or a message.</summary>
+        /// <summary>Server to client. A status comes first, followed by the payload if it is Ok and by a message otherwise.</summary>
         Response = 1,
-        /// <summary>Server to client, unasked (id 0).</summary>
+        /// <summary>Server to client without a request. The id is 0.</summary>
         Push = 2,
-        /// <summary>Client to server, never answered (id 0).</summary>
+        /// <summary>Client to server without an answer. The id is 0.</summary>
         Notify = 3,
     }
 
-    /// <summary>
-    /// Request types. Ranges: 1-15 connection, 16-63 accounts, 64-127 moderation, 128-255 time trials, leaderboards and
-    /// ghosts, 256-511 lobbies, 512-767 race control over TCP. A response carries the type of its request.
-    /// </summary>
+    /// <summary>Request types, which have to match the server. A response carries the type of its request.</summary>
     public static class MessageType
     {
-        public const ushort ConnectionFirst = 1, ConnectionLast = 15;
-        public const ushort AccountsFirst = 16, AccountsLast = 63;
-        public const ushort ModerationFirst = 64, ModerationLast = 127;
-        public const ushort TimeTrialsFirst = 128, TimeTrialsLast = 255;
-        public const ushort LobbiesFirst = 256, LobbiesLast = 511;
-        public const ushort RaceControlFirst = 512, RaceControlLast = 767;
-
-        /// <summary><see cref="HelloRequest"/> → <see cref="HelloOk"/>. First request of every connection.</summary>
+        /// <summary>First request of every connection.</summary>
         public const ushort Hello = 1;
-        /// <summary><see cref="PingRequest"/> → <see cref="PingResponse"/>.</summary>
         public const ushort Ping = 2;
         public const ushort RaceTelemetry = 3;
-        /// <summary><see cref="CredentialsRequest"/> → <see cref="Session"/>.</summary>
         public const ushort Register = 16;
-        /// <summary><see cref="CredentialsRequest"/> → <see cref="Session"/>.</summary>
         public const ushort Login = 17;
-        /// <summary><see cref="ResumeRequest"/> → <see cref="Session"/>.</summary>
         public const ushort Resume = 18;
-        /// <summary>Empty → empty. Revokes this connection's session, the connection stays open.</summary>
+        /// <summary>Revokes this connection's session. The connection stays open.</summary>
         public const ushort Logout = 19;
-        /// <summary><see cref="SetCountryRequest"/> → <see cref="Account"/>.</summary>
         public const ushort SetCountry = 20;
-        /// <summary>listed bool → empty. Needs login.</summary>
+        /// <summary>Sends one bool and needs a login.</summary>
         public const ushort SetProfileListed = 21;
-        /// <summary><see cref="PlayerListRequest"/> (with sort) → <see cref="PlayerPage"/> (listed accounts).</summary>
         public const ushort ListPlayers = 22;
-        /// <summary><see cref="GetProfilesRequest"/> → list of <see cref="PlayerSummary"/> with their playtimes.</summary>
         public const ushort GetProfiles = 23;
-        /// <summary>accountId u64 → <see cref="PlayerProfile"/>.</summary>
+        /// <summary>Sends an account id as u64.</summary>
         public const ushort GetProfile = 24;
-        /// <summary><see cref="PlayerListRequest"/> (no sort) → <see cref="PlayerPage"/> with the own row.</summary>
+        /// <summary>Sends a <see cref="PlayerListRequest"/> without a sort.</summary>
         public const ushort ScoreLeaderboard = 25;
-        /// <summary><see cref="DeleteAccountRequest"/> → empty. Needs login; the connection stays open, logged out.</summary>
+        /// <summary>Needs a login. The connection stays open and is logged out.</summary>
         public const ushort DeleteAccount = 26;
-        /// <summary><see cref="SyncAchievementsRequest"/> → <see cref="AchievementTotals"/>. Needs login.</summary>
         public const ushort SyncAchievements = 27;
-        /// <summary><see cref="AchievementSharesRequest"/> → <see cref="AchievementShareCounts"/>.</summary>
         public const ushort AchievementShares = 28;
-        /// <summary><see cref="ChangeUsernameRequest"/> → <see cref="Account"/> (renamed). Needs login.</summary>
         public const ushort ChangeUsername = 29;
 
-        /// <summary><see cref="IdRequest"/> (run, reason) → empty. Moderators only, like every type up to 127.</summary>
+        /// <summary>Only moderators may send this and the other types up to 127.</summary>
         public const ushort ModHideRun = 64;
-        /// <summary><see cref="IdRequest"/> (run) → empty.</summary>
         public const ushort ModUnhideRun = 65;
-        /// <summary><see cref="IdRequest"/> (account, reason) → empty. Revokes the account's sessions.</summary>
+        /// <summary>Also revokes the account's sessions.</summary>
         public const ushort ModDisableAccount = 66;
-        /// <summary><see cref="IdRequest"/> (account) → empty.</summary>
         public const ushort ModEnableAccount = 67;
-        /// <summary><see cref="ModListFlaggedRequest"/> → total, runs.</summary>
         public const ushort ModListFlagged = 68;
-        /// <summary><see cref="IdRequest"/> (run) → list of <see cref="RunReport"/>.</summary>
         public const ushort ModRunReports = 69;
-        /// <summary><see cref="IdRequest"/> (account) → <see cref="ModAccountInfo"/>.</summary>
         public const ushort ModGetAccount = 70;
-        /// <summary><see cref="IdPageRequest"/> (board, 0 = all) → total, hidden runs.</summary>
+        /// <summary>Sends an <see cref="IdPageRequest"/> with a board id, or 0 for every board.</summary>
         public const ushort ModListHidden = 71;
         public const ushort AdminTelemetry = 72;
 
-        /// <summary><see cref="ListBoardsRequest"/> → list of <see cref="BoardInfo"/>.</summary>
         public const ushort ListBoards = 128;
-        /// <summary><see cref="GetLeaderboardRequest"/> → <see cref="LeaderboardPage"/>.</summary>
         public const ushort GetLeaderboard = 129;
-        /// <summary><see cref="UploadRunRequest"/> → <see cref="UploadResult"/>.</summary>
         public const ushort UploadRun = 130;
-        /// <summary><see cref="IdRequest"/> (run) → <see cref="DownloadRunResponse"/>.</summary>
         public const ushort DownloadRun = 131;
-        /// <summary><see cref="ReportRunRequest"/> → flags u32.</summary>
+        /// <summary>The answer is the run's flag count as u32.</summary>
         public const ushort ReportRun = 132;
-        /// <summary>trackId string → list of <see cref="RunEntry"/> (the account's runs on the track).</summary>
+        /// <summary>Sends a track id. The answer lists the account's runs on that track.</summary>
         public const ushort MyRuns = 133;
-        /// <summary><see cref="IdPageRequest"/> (account) → total, the account's runs on every board.</summary>
+        /// <summary>Sends an <see cref="IdPageRequest"/> with an account id.</summary>
         public const ushort PlayerRuns = 134;
-        /// <summary><see cref="IdRequest"/> (run) → <see cref="RunHiddenInfo"/>. Moderators, or the run's owner.</summary>
+        /// <summary>Only moderators and the run's owner get an answer.</summary>
         public const ushort RunHiddenReason = 135;
     }
 
-    /// <summary>Push types: their own numbering in the ranges of <see cref="MessageType"/>.</summary>
+    /// <summary>Push types. They are numbered separately from <see cref="MessageType"/>.</summary>
     public static class PushType
     {
-        /// <summary><see cref="DisconnectPush"/>: the server is closing the connection.</summary>
+        /// <summary>The server is closing the connection.</summary>
         public const ushort Disconnect = 1;
-        /// <summary><see cref="Account"/>: the logged-in account changed on another connection (renamed).</summary>
+        /// <summary>The logged-in account was changed on another connection. The body is an <see cref="Account"/>.</summary>
         public const ushort AccountUpdated = 16;
     }
 
-    /// <summary>First field of every response. Anything but <see cref="Ok"/> is followed by a message for the player.</summary>
+    /// <summary>First field of every response. A message for the player follows unless it is <see cref="Ok"/>.</summary>
     public enum Status : ushort
     {
         Ok = 0,
@@ -139,28 +110,27 @@ namespace MHK.Online
         InvalidUsername = 5,
         InvalidPassword = 6,
         RateLimited = 7,
-        /// <summary>Disabled by a moderator; the message holds the reason.</summary>
+        /// <summary>A moderator disabled the account. The message holds the reason.</summary>
         AccountDisabled = 8,
-        /// <summary>Protocol revision differs: the game needs an update.</summary>
+        /// <summary>The protocol revision differs and the game needs an update.</summary>
         VersionMismatch = 9,
         NotFound = 10,
-        /// <summary>Logged in but not allowed (not a moderator, ...).</summary>
+        /// <summary>The account is logged in but lacks the permission.</summary>
         Forbidden = 11,
         TooLarge = 12,
         ServerError = 13,
-        /// <summary>The session token is unknown, expired or revoked: log in again.</summary>
+        /// <summary>The session token is no longer valid and the player has to log in again.</summary>
         SessionInvalid = 14,
-        /// <summary>Unknown message type.</summary>
+        /// <summary>The server does not know the message type.</summary>
         Unsupported = 15,
     }
 
-    /// <summary>Account role (u8).</summary>
+    /// <summary>Role of an account on the server.</summary>
     public enum AccountRole : byte
     {
         Player = 0,
-        /// <summary>Moderates in game (phase 2 and 3). Server administration is the server's command line.</summary>
         Moderator = 1,
-        /// <summary>Holds the anonymized runs of a deleted account ("anon-…", never logs in; rows say "Anonymous").</summary>
+        /// <summary>Holds the runs of a deleted account. It can't log in.</summary>
         Anonymous = 2,
     }
 }

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>A powerup in the race's random item boxes, weighted by its own position curve.</summary>
+    /// <summary>A powerup that random item boxes can give, with a weight that depends on the race position.</summary>
     public readonly struct ItemPoolEntry
     {
         public readonly PowerupDefinition powerup;
@@ -17,7 +17,7 @@ namespace MHK.Powerups
         public float WeightAt(float positionFraction) => powerup.WeightFor(positionFraction);
     }
 
-    /// <summary>Players choose which powerups can appear. The pack sets their relative weights at each place.</summary>
+    /// <summary>Decides which powerups can appear in a race. Players switch them on and off, and packs set how likely they are.</summary>
     public static class ItemOdds
     {
         public static bool Eligible(PowerupDefinition p) => p != null && !p.excludeFromItemBoxes;
@@ -25,7 +25,7 @@ namespace MHK.Powerups
         static bool Gives(ContentRegistry content, PowerupDefinition p, IReadOnlyList<string> lobbyPacks) =>
             Eligible(p) && (lobbyPacks == null || ContentManifests.IsLobbyContent(content, p, lobbyPacks));
 
-        /// <summary>List every box item in the selected packs. New items start enabled.</summary>
+        /// <summary>Lists every box item in the selected packs. Items missing from <paramref name="custom"/> are on.</summary>
         public static void Resolve(ContentRegistry content, IReadOnlyList<string> lobbyPacks, IReadOnlyList<PowerupOdds> custom, List<PowerupOdds> into)
         {
             into.Clear();
@@ -37,7 +37,7 @@ namespace MHK.Powerups
             }
         }
 
-        /// <summary>Resolves the player's switches and returns whether they saved a custom selection.</summary>
+        /// <summary>Returns whether the player has saved a selection of their own.</summary>
         public static bool PlayerOdds(ContentRegistry content, UserSettings settings, List<PowerupOdds> into)
         {
             Resolve(content, null, settings.ownItemOdds, into);
@@ -52,7 +52,7 @@ namespace MHK.Powerups
             return whenMissing;
         }
 
-        /// <summary>Zero when all listed items are off, regardless of game mode.</summary>
+        /// <summary>0 when every listed item is off.</summary>
         public static float Total(IReadOnlyList<PowerupOdds> odds)
         {
             var sum = 0f;
@@ -71,7 +71,7 @@ namespace MHK.Powerups
             return false;
         }
 
-        /// <summary>Fixed and character pickups need no entry in the random pool, but respect explicit switches.</summary>
+        /// <summary>Fixed and special powerups need no place in the random pool, but the player can still switch them off.</summary>
         internal static bool Allows(PowerupDefinition p, GameSession session, bool random = false)
         {
             if (p == null || (p.battleOnly && session?.mode != GameMode.Battle)) return false;
@@ -80,7 +80,7 @@ namespace MHK.Powerups
             return Enabled(session.powerupOdds, p.Id, !random || !session.online);
         }
 
-        /// <summary>Builds the same pool for local draws, the HUD and online weight samples.</summary>
+        /// <summary>Lists the powerups that random item boxes can give in this session. The server gets its weights from the same list.</summary>
         public static void BuildPool(ContentRegistry content, GameSession session, List<ItemPoolEntry> into)
         {
             into.Clear();

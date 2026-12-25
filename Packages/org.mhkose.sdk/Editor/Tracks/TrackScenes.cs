@@ -10,30 +10,27 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>When a scene tool saves the scene it worked on.</summary>
     public enum SceneSave
     {
         Never,
         IfDirty,
-        /// <summary>Only scenes the tool opened itself (an open scene keeps the user's unsaved state).</summary>
+        /// <summary>Leaves scenes alone that were already open, because they may hold unsaved changes of the user.</summary>
         IfDirtyAndOpenedHere,
         Always,
     }
 
-    /// <summary>Track scene queries and the open, act, save, close loops of the editor tools.</summary>
+    /// <summary>Finds track scenes and runs editor tools on them.</summary>
     public static class TrackScenes
     {
-        /// <summary>Every <see cref="TrackDefinition"/> asset in the project.</summary>
         public static IEnumerable<TrackDefinition> AllTracks() => EditorAssets.FindAll<TrackDefinition>();
 
-        /// <summary>Scene paths of every track definition, distinct and sorted.</summary>
         public static List<string> AllPaths() =>
             AllTracks().Where(t => t.scene.IsSet).Select(t => t.scene.Path).Distinct().OrderBy(p => p).ToList();
 
-        /// <summary>The <see cref="TrackRuntime"/> of a loaded scene, null when it has none.</summary>
+        /// <summary>Null when the scene has no track.</summary>
         public static TrackRuntime FindRuntime(Scene scene) => TrackSceneLoader.Find(scene);
 
-        /// <summary>Loaded scenes with a <see cref="TrackRuntime"/>.</summary>
+        /// <summary>Loaded scenes that contain a track.</summary>
         public static IEnumerable<Scene> Loaded()
         {
             for (var i = 0; i < SceneManager.sceneCount; i++)
@@ -43,10 +40,7 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        /// <summary>
-        /// Runs <paramref name="action"/> on every loaded track scene, marks each dirty and logs its non-null result,
-        /// then saves the assets. The scenes stay unsaved.
-        /// </summary>
+        /// <summary>Marks each scene as changed and logs the result unless it is null. The scenes stay unsaved.</summary>
         public static List<T> ForEachLoaded<T>(Func<Scene, T> action)
         {
             var results = new List<T>();
@@ -62,10 +56,7 @@ namespace MHK.Editor.Tracks
             return results;
         }
 
-        /// <summary>
-        /// Runs <paramref name="action"/> on the scene at <paramref name="path"/>, opening it additively when it is not
-        /// loaded and closing it again afterwards. <paramref name="save"/> decides whether the scene is saved.
-        /// </summary>
+        /// <summary>Opens the scene next to the others if it is not loaded and closes it again afterwards.</summary>
         public static T WithAdditive<T>(string path, Func<Scene, T> action, SceneSave save)
         {
             var scene = SceneManager.GetSceneByPath(path);
@@ -84,10 +75,8 @@ namespace MHK.Editor.Tracks
         }
 
         /// <summary>
-        /// Opens each scene of <paramref name="paths"/> alone and runs <paramref name="action"/> on it, with a cancelable
-        /// progress bar titled <paramref name="title"/>, then restores the previous scene setup (reloaded from disk).
-        /// Unsaved changes in open scenes are discarded: menus ask the user to save first. Returns the results of the
-        /// scenes processed before a cancel.
+        /// Opens each scene alone and restores the open scenes from disk at the end. Unsaved changes are lost, so ask
+        /// the user to save first. After a cancel, only the results so far are returned.
         /// </summary>
         public static List<T> RunSingle<T>(IList<string> paths, string title, Func<Scene, T> action, SceneSave save = SceneSave.Never)
         {
@@ -111,7 +100,6 @@ namespace MHK.Editor.Tracks
             return results;
         }
 
-        /// <summary>Runs <paramref name="action"/> with <paramref name="scene"/> as the active scene, then restores the previous one.</summary>
         public static void WithActive(Scene scene, Action action)
         {
             var active = SceneManager.GetActiveScene();
@@ -126,10 +114,7 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        /// <summary>
-        /// Points the <see cref="SceneReference"/> field <paramref name="field"/> of <paramref name="owner"/> at the scene
-        /// <paramref name="scenePath"/> (its asset and path; empty clears it), without undo.
-        /// </summary>
+        /// <summary>Sets a scene field without undo. An empty path clears it.</summary>
         public static void AssignScene(UnityEngine.Object owner, string field, string scenePath)
         {
             var so = new SerializedObject(owner);

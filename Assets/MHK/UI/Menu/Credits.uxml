@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Credits. Acknowledgments scroll independently of the fixed Back and Discord buttons. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement name="page" class="menu-page">
         <ui:VisualElement class="header anim pop">

@@ -12,11 +12,7 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Editor.Modding.Import
 {
-    /// <summary>
-    /// Collision of track.json ("collision": one entry per file with a default surface, "surfaces": material or texture
-    /// name to surface kind), merged per file and surface kind into double-sided mesh colliders with a
-    /// <see cref="TrackSurface"/> holding the kind's defaults.
-    /// </summary>
+    /// <summary>Builds the collision meshes of an imported track with one surface type each.</summary>
     public static class TrackCollisionBuilder
     {
         const MeshColliderCookingOptions Cooking = MeshColliderCookingOptions.CookForFasterSimulation | MeshColliderCookingOptions.EnableMeshCleaning |
@@ -28,7 +24,6 @@ namespace MHK.Editor.Modding.Import
             public readonly List<int> indices = new();
         }
 
-        /// <summary>Builds the Collision group under <paramref name="root"/>.</summary>
         public static void Build(TrackImportContext c, Transform root)
         {
             var colRoot = ImportHierarchy.CreateChild(root, TrackRuntime.CollisionGroup);
@@ -58,7 +53,6 @@ namespace MHK.Editor.Modding.Import
                     var mats = mf.TryGetComponent(out MeshRenderer mr) ? mr.sharedMaterials : Array.Empty<Material>();
                     using var data = MeshReadback.Of(mf.sharedMesh);
                     var verts = data.Vertices();
-                    // The instance sits at the track origin with the model's scale, like the Visual copy.
                     var toTrack = mf.transform.localToWorldMatrix;
                     for (var sm = 0; sm < data.SubMeshCount; sm++)
                     {
@@ -145,7 +139,6 @@ namespace MHK.Editor.Modding.Import
             return result;
         }
 
-        // Splits at the longest edge until no edge exceeds maxEdge (0 = off). Shared edges share a midpoint, so the surface stays closed.
         static void SplitLongTriangles(List<Vector3> v, List<int> tris, float maxEdge)
         {
             if (maxEdge <= 0f) return;
@@ -168,7 +161,6 @@ namespace MHK.Editor.Modding.Import
             }
         }
 
-        // Both halves go back into the queue with the same winding.
         static void SplitAtLongestEdge(List<Vector3> v, Dictionary<(int, int), int> midpoints, List<int> queue,
             int a, int b, int c, float ab, float bc, float ca)
         {

@@ -6,10 +6,7 @@ using UnityEngine.UIElements;
 namespace MHK.UI
 {
     /// <summary>
-    /// Kart.uxml puts the hovered or focused kart on the turntable. Pick one to choose a track or cup.
-    /// A driver that races without a kart gets the No kart first, shown with its portrait. For the online lobby
-    /// (<see cref="LobbyPick.Loadout"/>) it lists the lobby's karts and picking one sets the player's loadout and returns
-    /// to the lobby. The hanger beside the turntable opens the <see cref="CosmeticsScreen"/>.
+    /// Page to choose the kart. In an online lobby it lists only the lobby's karts and picking one returns to the lobby.
     /// </summary>
     public class KartScreen : CardGridScreen<KartDefinition>
     {
@@ -38,7 +35,6 @@ namespace MHK.UI
         protected override string GameName(string game) =>
             Selection.lobbyPick == LobbyPick.Loadout ? OnlineUi.PackName(game) : UiText.GameName(game);
 
-        // The No kart belongs to no game. It carries the game of the driver that races without a kart.
         protected override string CardTag(KartDefinition k) =>
             GameName(k.IsNoKart && Selection.character != null ? Selection.character.SourceGame : k.SourceGame);
 

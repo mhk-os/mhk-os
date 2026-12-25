@@ -10,12 +10,11 @@ using NUnit.Framework;
 namespace MHK.Tests
 {
     /// <summary>
-    /// The lobby protocol against the server: byte vectors the Go codec (internal/proto, the pinned vectors of
-    /// lobby_test.go) writes. Plus content ids, join links and the Android link filter.
+    /// Checks the lobby messages against bytes written by the server's code in internal/proto. It also covers content
+    /// ids and join links.
     /// </summary>
     public class LobbyProtocolTests
     {
-        // internal/proto lobby_test.go vectors (pinHex) written by the Go codec.
         const string SettingsHex = "016e" + "02" + "010170" + "02" + "03" + "00" + "01" + "0178" + "0000c842" + "09" + "0a" + "00" + "02" + "00"
                                    + "02" + "03612e62" + "03612e63" + "2d00" + "01" + "00" + "01";
         const string SummaryHex = "0100000000000000" + "01" + "00" + "0200" + "016e" + "01" + "010170" + "03" + "04" + "05" + "fbffffff"
@@ -24,7 +23,6 @@ namespace MHK.Tests
         const string HelloHex = "07000000" + "02" + "0467616d65" + "03616263" + "046d686b32" + "00";
         const string ManifestHex = "046d686b32" + "0163" + "07000000" + "02" + "01" + "096d686b322e726f6d65" + "03000000"
                                    + "07" + "0a6d686b322e6172656e61" + "01000000";
-        // Vote / StartRace body: trackId "t", variant "core.reverse".
         const string TrackChoiceHex = "0174" + "0c636f72652e72657665727365";
 
         [Test]
@@ -76,7 +74,6 @@ namespace MHK.Tests
             Assert.AreEqual(3, (int)RoomMode.LastManStandingSet);
             Assert.AreEqual(8, (int)ContentKind.RaceableArena);
             Assert.AreEqual(100, LobbyLimits.Laps);
-            // A Last Man Standing set with the longest wait round trips.
             s.mode = RoomMode.LastManStandingSet;
             s.finishWait = RoomSettings.MaxFinishWait;
             s.itemOdds.Add(new PowerupOdds("off", 0f));
@@ -133,7 +130,6 @@ namespace MHK.Tests
         [Test]
         public void LobbyStateAndResultsMatchGo()
         {
-            // The minimal state of lobby_test.go: everything empty or zero but one AI driver and the owner's cup.
             var stateHex = new string('0', 2 * 26) + "00" + new string('0', 2 * 18) + "00" + new string('0', 2 * 8) + "00" + "00" + "00" + "00" + "00"
                            + new string('0', 2 * 8) + "00" + "01" + "0163" + "016b" + "ffffffff" + "0163" + "01" + "0174";
             var state = LobbyState.Read(Reader(stateHex));
@@ -154,7 +150,6 @@ namespace MHK.Tests
             Assert.AreEqual(-1, state.aiDrivers[0].setPoints);
             Assert.IsTrue(state.RunsCup);
             CollectionAssert.AreEqual(new[] { "t" }, state.cupTrackIds);
-            // One vote (account 9 for "t" reversed) and the drawn track "t" reversed.
             state.votes.Add(new LobbyVote(9, "t", "core.reverse"));
             state.trackId = "t";
             state.variant = "core.reverse";

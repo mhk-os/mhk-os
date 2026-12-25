@@ -44,7 +44,6 @@ namespace MHK.Tests
             Applied.SetValue(null, options);
         }
 
-        // What GraphicsQuality.Apply does with the track's textures when the player changes an option.
         static void Change(GraphicsPreset preset)
         {
             Choose(preset);

@@ -10,15 +10,17 @@ using UnityEngine;
 namespace MHK.Editor.Build
 {
     /// <summary>
-    /// Stamps every player build with its commit (<see cref="BuildInfo.Commit"/>: Application.version "abc1234") and with
-    /// a build code (<see cref="BuildInfo.Number"/>, Android versionCode, macOS CFBundleVersion). The project gets its own
-    /// values back after the build, so a build writes nothing into tracked files.
+    /// Writes the commit and build code into each player build and restores the project's own values afterwards.
     /// </summary>
     public sealed class BuildStamp : IPreprocessBuildWithContext
     {
-        /// <summary>Command-line option with the commit of a CI build (else GITHUB_SHA, else the checkout's HEAD). The shipped mods get it too.</summary>
+        /// <summary>
+        /// Command-line option with the commit of a CI build. GITHUB_SHA or the checkout is used without it.
+        /// </summary>
         public const string CommitOption = ModBundleBuilder.CommitOption;
-        /// <summary>Command-line option with the store build code of a CI build (else the checkout's commit count), also <see cref="BuildInfo.Number"/>.</summary>
+        /// <summary>
+        /// Command-line option with the build code of a CI build. The number of commits is used without it.
+        /// </summary>
         public const string BuildCodeOption = "-mhkBuildCode";
         const string NumberFile = "Assets/Resources/" + BuildInfo.NumberResource + ".txt";
 
@@ -31,7 +33,6 @@ namespace MHK.Editor.Build
             if (context.IsPlayerBuild) Apply(context.Report.summary.platform);
         }
 
-        // The stamp of a build for target, undone by Restore.
         static void Apply(BuildTarget target)
         {
             Restore();
@@ -45,8 +46,10 @@ namespace MHK.Editor.Build
             Debug.Log($"[Build] Commit {id}, build code {code} ({target}).");
         }
 
-        // The build saves the project settings with the stamp in them. This runs after every other build callback (the
-        // Input System's preloaded asset too) has put its values back and saves them again.
+        /// <summary>
+        /// Must run after all other build callbacks have restored their values, because it saves the project settings
+        /// again.
+        /// </summary>
         sealed class Unstamp : IPostprocessBuildWithContext
         {
             public int callbackOrder => int.MaxValue;
@@ -77,7 +80,7 @@ namespace MHK.Editor.Build
             AssetDatabase.ImportAsset(NumberFile, ImportAssetOptions.ForceSynchronousImport);
         }
 
-        /// <summary>The short commit this build is made from, with "-dirty" when the checkout has uncommitted changes, "local" without git.</summary>
+        /// <summary>Short commit of the build, or "local" without git.</summary>
         public static string Commit()
         {
             var given = CommandLine.Value(CommitOption);
@@ -86,7 +89,7 @@ namespace MHK.Editor.Build
             return SourceCommit.Head() ?? "local";
         }
 
-        /// <summary>The build code and number: <see cref="BuildCodeOption"/>, else the commit count of the checkout, else 1.</summary>
+        /// <summary>1 when there is neither an option nor a git checkout.</summary>
         public static int BuildCode()
         {
             if (CommandLine.TryInt(BuildCodeOption, out var code) && code > 0) return code;

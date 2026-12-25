@@ -6,7 +6,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace MHK.Cameras
 {
-    // Flip each driving viewport once, after portals, sky and effects but before the HUD.
+    /// <summary>Mirrors the driving view of a camera. It has to run after portals, sky and effects and before the HUD.</summary>
     sealed class MirrorView : ScriptableRenderPass
     {
         readonly Camera primary;
@@ -44,7 +44,6 @@ namespace MHK.Cameras
             renderGraph.AddBlitPass(source, mirrored, new Vector2(-1f, 1f), Vector2.right,
                 filterMode: RenderGraphUtils.BlitFilterMode.ClampNearest, passName: "Mirror race view");
 
-            // Overlay cameras in a stack continue from the base camera's persistent colour attachment.
             if (frameData.Get<UniversalCameraData>().resolveFinalTarget) resources.cameraColor = mirrored;
             else renderGraph.AddBlitPass(mirrored, source, Vector2.one, Vector2.zero, passName: "Mirror camera stack");
         }

@@ -2,13 +2,12 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
-    /// <summary>Kind of track: a lap circuit or a battle arena.</summary>
+    /// <summary>What kind of track it is.</summary>
     public enum TrackLayout
     {
-        [Tooltip("Closed racing circuit with a start/finish line.")]
+        [Tooltip("A closed race track with a start and finish line.")]
         Circuit,
-        [Tooltip("Battle arena (Thunder Last Man Standing). Offered for battles, and for races too when an overlay gives it a " +
-                 "circuit course (core.circuit, TrackOptionRules.circuit).")]
+        [Tooltip("A battle arena. It can also host races if it offers a Track Option with Circuit turned on.")]
         Arena,
     }
 }

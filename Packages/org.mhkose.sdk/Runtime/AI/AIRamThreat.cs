@@ -5,17 +5,10 @@ using UnityEngine;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Opponents ramming a computer driver: karts with an active effect whose aura is hostile (TINcan ram, Thunder panzer)
-    /// on a course that brings them within the aura's reach of this kart in the next <see cref="LookSeconds"/>, both
-    /// keeping their velocities. The driving steers out of the way of the soonest one (lane choice, battle headings).
-    /// Each ram use is noticed with <see cref="DifficultySettings.aiAvoidRamChance"/>. A protected kart (shield, its own
-    /// ram) ignores rammers.
-    /// </summary>
+    /// <summary>Spots opponents about to ram a computer driver. Protected karts ignore them.</summary>
     internal sealed class AIRamThreat
     {
         const float LookSeconds = 2f, Margin = 0.5f;
-        // Headings are judged at least at this speed (m/s), so a slow kart still finds the way out.
         const float MinDodgeSpeed = 6f;
 
         readonly DifficultySettings difficulty;
@@ -28,14 +21,13 @@ namespace MHK.AI
             this.rollSeed = rollSeed;
         }
 
-        /// <summary>The opponent that would ram this kart soonest, null for none.</summary>
+        /// <summary>The opponent that would hit first, or null.</summary>
         public Kart Rammer { get; private set; }
-        /// <summary>Centre distance (m) to keep from <see cref="Rammer"/>: its aura's reach plus the kart's half width and a margin.</summary>
+        /// <summary>Metres to keep from the rammer's centre.</summary>
         public float Danger { get; private set; }
-        /// <summary>Sideways offset (m, + = right of the kart) at which <see cref="Rammer"/> would meet the kart.</summary>
+        /// <summary>Metres to the right of the kart where the rammer would meet it, negative for the left.</summary>
         public float Side { get; private set; }
 
-        /// <summary>Finds this physics step's rammer. <paramref name="halfWidth"/> is the kart's half width.</summary>
         public void Tick(Kart kart, float halfWidth)
         {
             Rammer = null;
@@ -63,10 +55,7 @@ namespace MHK.AI
             }
         }
 
-        /// <summary>
-        /// <paramref name="reach"/> (m) along the flat direction <paramref name="dir"/>, cut short where the kart at
-        /// <paramref name="from"/>, driving that way at <paramref name="speed"/>, would meet <see cref="Rammer"/>.
-        /// </summary>
+        /// <summary>Cuts <paramref name="reach"/> short where the kart would meet the rammer. Distances are in metres.</summary>
         public float Along(Vector3 from, Vector3 dir, float speed, float reach)
         {
             if (Rammer == null) return reach;
@@ -75,7 +64,6 @@ namespace MHK.AI
             return float.IsPositiveInfinity(t) ? reach : Mathf.Min(reach, speed * t);
         }
 
-        // The ram effect running on o (an active effect with a hostile aura) and the aura's reach (m), null for none.
         static KartEffects.ActiveEffect RamOf(Kart o, out float reach)
         {
             reach = 0f;
@@ -91,8 +79,6 @@ namespace MHK.AI
             return ram;
         }
 
-        // Seconds (flat) until points at p and q moving at v and w come within danger of each other, infinity when not
-        // within horizon. Already that close: 0 while still closing in, infinity while moving apart.
         static float ContactTime(Vector3 p, Vector3 v, Vector3 q, Vector3 w, float danger, float horizon)
         {
             var d = Flat(q - p);

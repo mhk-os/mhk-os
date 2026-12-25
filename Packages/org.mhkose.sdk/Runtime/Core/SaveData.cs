@@ -4,11 +4,7 @@ using MHK.Modding;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// Best lap and race time of one track, with the driver and kart that set them: races on the track's default variant
-    /// over its own lap count only (other variants and lap counts keep their records as time-trial ghosts). Kart ids are
-    /// empty in records set before karts were stored.
-    /// </summary>
+    /// <summary>Best lap and race of one track. Only races on the default variant with the usual laps count.</summary>
     [Serializable]
     public class TrackRecord
     {
@@ -21,20 +17,17 @@ namespace MHK.Core
         public string bestRaceKart;
     }
 
-    /// <summary>
-    /// Display name of a content id as it was last loaded, so records and ghosts of a pack that is disabled or removed
-    /// still show what they were set on.
-    /// </summary>
+    /// <summary>Remembers the name of content, so that records can still show it after its mod is removed.</summary>
     [Serializable]
     public class KnownContent
     {
         public string id;
         public string name;
-        /// <summary>Title of the source game (the pack with the definition's source id).</summary>
+        /// <summary>Title of the game the content comes from.</summary>
         public string game;
     }
 
-    /// <summary>Progress and records, persisted as JSON. Field names are JSON keys: never rename them.</summary>
+    /// <summary>The player's progress and records, saved as JSON. Field names are JSON keys, so never rename them.</summary>
     [Serializable]
     public class SaveData
     {
@@ -44,7 +37,7 @@ namespace MHK.Core
         public List<KnownContent> knownCharacters = new();
         public List<KnownContent> knownKarts = new();
 
-        /// <summary>The record of <paramref name="trackId"/>, created when missing.</summary>
+        /// <summary>Creates the record when it is missing.</summary>
         public TrackRecord GetRecord(string trackId)
         {
             var r = records.Find(x => x.trackId == trackId);
@@ -54,10 +47,7 @@ namespace MHK.Core
             return r;
         }
 
-        /// <summary>
-        /// Stores the names of every loaded track, character and kart (older saves get them on their first load).
-        /// Returns true when something changed and the save should be written.
-        /// </summary>
+        /// <summary>Stores the names of all loaded content. Returns true when the save has to be written.</summary>
         public bool RememberContent(ContentRegistry content)
         {
             var changed = Remember(knownTracks, content.All<TrackDefinition>(), content);
@@ -66,7 +56,7 @@ namespace MHK.Core
             return changed;
         }
 
-        /// <summary>The stored name of <paramref name="id"/> in <paramref name="list"/>, null when it was never loaded.</summary>
+        /// <summary>Null when the content was never loaded.</summary>
         public static KnownContent Find(List<KnownContent> list, string id) =>
             string.IsNullOrEmpty(id) ? null : list.Find(k => k.id == id);
 

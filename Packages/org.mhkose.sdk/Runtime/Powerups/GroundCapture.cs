@@ -9,10 +9,7 @@ using Object = UnityEngine.Object;
 
 namespace MHK.Powerups
 {
-    /// <summary>
-    /// Unlit top-down picture of the ground over an area, rendered once by a temporary orthographic camera. Geometry
-    /// laid on the ground uses it as texture via <see cref="UvAt"/>.
-    /// </summary>
+    /// <summary>A picture of the ground from above, used as a texture for things that lie on it.</summary>
     public sealed partial class GroundCapture
     {
         const float DepthMargin = 3f;
@@ -28,21 +25,19 @@ namespace MHK.Powerups
         Vector3 centre, axisX, axisZ;
         float sizeX, sizeZ, depth;
 
-        /// <summary>Texture coordinate of a world point (planar projection along the vertical).</summary>
         public Vector2 UvAt(Vector3 world)
         {
             var d = world - centre;
             return new Vector2(Vector3.Dot(d, axisX) / sizeX + 0.5f, Vector3.Dot(d, axisZ) / sizeZ + 0.5f);
         }
 
-        /// <summary>True when <paramref name="world"/> lies at least <paramref name="inset"/> metres inside the captured area (horizontally).</summary>
+        /// <summary>True when the point lies at least <paramref name="inset"/> metres inside the captured area. Height is ignored.</summary>
         public bool Contains(Vector3 world, float inset)
         {
             var d = world - centre;
             return Mathf.Abs(Vector3.Dot(d, axisX)) <= sizeX * 0.5f - inset && Mathf.Abs(Vector3.Dot(d, axisZ)) <= sizeZ * 0.5f - inset;
         }
 
-        /// <summary>Frees the texture.</summary>
         public void Release()
         {
             if (Texture == null) return;
@@ -52,9 +47,8 @@ namespace MHK.Powerups
         }
 
         /// <summary>
-        /// Renders the ground under <paramref name="points"/> (the highest one sets the clipping height) plus
-        /// <paramref name="margin"/> metres on every side, in a box aligned with the horizontal direction
-        /// <paramref name="axis"/>. Null when there is nothing to capture.
+        /// Renders the ground under the points plus a margin in metres. Anything more than <paramref name="clearance"/>
+        /// metres above the highest point is left out. Null when there is nothing to capture.
         /// </summary>
         public static GroundCapture Render(IReadOnlyList<Vector3> points, Vector3 axis, float margin, float metresPerTexel, int maxSize,
             int cullingMask, float clearance, Color clearColor)
@@ -62,8 +56,6 @@ namespace MHK.Powerups
             if (points == null || points.Count == 0) return null;
             var c = Frame(points, axis, margin, clearance);
             c.Texture = CreateTexture(c.sizeX, c.sizeZ, metresPerTexel, maxSize);
-            // Karts (their visuals and dust sit on the default layer) and powerup objects are not ground: hidden, so
-            // neither they nor their shadows end up in the picture. Everything else in the volume renders unlit.
             using (var scope = new RenderScope())
             {
                 foreach (var k in Kart.All) scope.Hide(k.transform);
@@ -116,7 +108,6 @@ namespace MHK.Powerups
             return texture;
         }
 
-        // World bounds of the captured volume, for picking the renderers to show unlit.
         Bounds Volume()
         {
             var volume = new Bounds(centre + Vector3.down * (depth * 0.5f), Vector3.zero);
@@ -157,7 +148,6 @@ namespace MHK.Powerups
             }
         }
 
-        // Everything is drawn fully self-lit, so shadows, depth and colour copies and post-processing are wasted work.
         static void SkipUnusedPasses(Camera cam)
         {
             var data = cam.GetUniversalAdditionalCameraData();
@@ -167,7 +157,7 @@ namespace MHK.Powerups
             data.renderPostProcessing = false;
         }
 
-        /// <summary>Hides renderers and makes MHK/Lit renderers fully self-lit (_Emission = 1) until disposed.</summary>
+        /// <summary>Hides renderers and shows the others without lighting until it is disposed.</summary>
         sealed class RenderScope : IDisposable
         {
             readonly List<Renderer> hidden = ListPool<Renderer>.Get();

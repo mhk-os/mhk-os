@@ -10,19 +10,15 @@ namespace MHK.UI
 {
     public partial class RaceHud
     {
-        /// <summary>
-        /// Time trial: hides the item slot and position, shows the split time against the reference ghost at every lap
-        /// line and name tags over the raced ghosts. A replay shows the replay plate instead.
-        /// </summary>
+        /// <summary>HUD parts of time trials, with split times, ghost name tags and the replay plate.</summary>
         sealed class TimeTrialView
         {
             const float SplitPopScale = 1.3f;
             const int SplitPopMs = 340;
             const float TagFallbackHeight = 1.2f, TagLift = 0.25f, TagMinForward = 1f, TagOpacityGain = 2f;
-            /// <summary>Seconds a tag shows the latest problem the ghost validation found.</summary>
+            /// <summary>Seconds a tag shows the latest problem found in the ghost.</summary>
             const float FlagShowSeconds = 4f;
 
-            /// <summary>Name tag of one ghost: name, warning badge with the problem count and the latest problem.</summary>
             sealed class Tag
             {
                 public GhostPlayer ghost;
@@ -62,7 +58,6 @@ namespace MHK.UI
                 tags.Clear();
             }
 
-            /// <summary>Follows the race's time trial (binds when it changes) and moves the ghost name tags.</summary>
             public void Tick(TimeTrialRun tt)
             {
                 if (tt != bound) BindRun(tt);
@@ -84,7 +79,6 @@ namespace MHK.UI
                 replayPlate.SetVisible(tt.IsReplay);
             }
 
-            // The ghosts load after the HUD binds: the plate and tags come once they are all spawned.
             void ShowGhosts(TimeTrialRun tt)
             {
                 ghostsShown = true;
@@ -155,8 +149,6 @@ namespace MHK.UI
                 UiAnim.Pop(splitRow, SplitPopScale, SplitPopMs);
             }
 
-            // Tags of the ghosts shown in full (the nearest few) and the reference; any ghost while its latest problem
-            // shows, at any distance. The others are on the minimap. Problems show to moderators only (like the server's flags).
             void UpdateTags()
             {
                 var race = hud.race;

@@ -7,15 +7,15 @@ using UnityEngine;
 namespace MHK.Effects
 {
     /// <summary>
-    /// Put on a status effect's <see cref="StatusEffectDefinition.attachedVfxPrefab"/>: spawns <see cref="prefab"/> at
-    /// every wheel of the kart, its +Z pointing out of the kart's side (MHK2 x-field: air hissing out of the popped
-    /// tyres). Karts without wheel transforms use the lower corners of their visual bounds.
+    /// Spawns an effect at every wheel of the kart, facing outwards. Put it on a status effect's attached effect
+    /// prefab.
     /// </summary>
+    [AddComponentMenu("MHK/Effects/Wheel Attached Vfx")]
     public class WheelAttachedVfx : MonoBehaviour
     {
-        [Tooltip("Emitter spawned at each wheel.")]
+        [Tooltip("Effect spawned at each wheel. Its Z axis points away from the kart.")]
         [SerializeField] GameObject prefab;
-        [Tooltip("Distance the emitters sit outside the wheel centres (m).")]
+        [Tooltip("Distance in metres from the wheel centre outwards.")]
         [SerializeField] float outwardOffset = 0.05f;
 
         static readonly Vector3 FallbackMin = new(-0.5f, -0.3f, -0.7f);
@@ -37,7 +37,6 @@ namespace MHK.Effects
             }
         }
 
-        // Wheel centres in the space of the drawn kart body (turned by spin-outs and the body bob like the wheels).
         static List<Vector3> WheelPositions(Kart kart, Transform space)
         {
             var list = new List<Vector3>();

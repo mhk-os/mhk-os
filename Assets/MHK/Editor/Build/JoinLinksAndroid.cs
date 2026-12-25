@@ -8,17 +8,14 @@ using UnityEditor.Android;
 namespace MHK.Editor.Build
 {
     /// <summary>
-    /// Android room links: an intent filter for <c>mhkos://join/CODE</c> on the game's launcher activity, so opening a
-    /// link starts the game (or brings it back, single task) and Unity hands the link to <see cref="JoinLinks"/> through
-    /// Application.deepLinkActivated / absoluteURL. Applied to the generated Gradle project's manifest: no custom manifest.
+    /// Adds the mhkos://join links to the Android manifest, so opening one starts the game or brings it back.
     /// </summary>
     public static class JoinLinksManifest
     {
         const string AndroidNs = "http://schemas.android.com/apk/res/android";
 
         /// <summary>
-        /// Adds the room link filter to every launcher activity of <paramref name="manifest"/> that lacks it and makes it
-        /// single task (a link reaches the running game). Returns how many activities changed.
+        /// Also lets the game run only once, so a link reaches the running game. Returns how many activities changed.
         /// </summary>
         public static int AddJoinLinkFilter(XmlDocument manifest)
         {
@@ -54,7 +51,7 @@ namespace MHK.Editor.Build
     }
 
 #if UNITY_ANDROID
-    /// <summary>Applies <see cref="JoinLinksManifest"/> to the unityLibrary manifest of every Android build.</summary>
+    /// <summary>Changes the manifest of every Android build.</summary>
     public sealed class JoinLinksAndroid : IPostGenerateGradleAndroidProject
     {
         public int callbackOrder => 0;

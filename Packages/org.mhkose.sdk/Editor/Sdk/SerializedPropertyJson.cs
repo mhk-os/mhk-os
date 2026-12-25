@@ -3,13 +3,9 @@ using UnityEditor;
 
 namespace MHK.Editor.Sdk
 {
-    /// <summary>
-    /// Serialized properties as JSON and back, exactly as Unity stores them (strings, numbers, booleans, arrays and
-    /// nested structs). The project settings kit carries player settings this way.
-    /// </summary>
+    /// <summary>Converts serialized properties to JSON and back.</summary>
     public static class SerializedPropertyJson
     {
-        /// <summary>The value of <paramref name="p"/> and everything under it.</summary>
         public static JToken ToJson(SerializedProperty p)
         {
             switch (p.propertyType)
@@ -38,7 +34,7 @@ namespace MHK.Editor.Sdk
             return obj;
         }
 
-        /// <summary>Sets <paramref name="p"/> (and everything under it) to <paramref name="value"/>. Unknown struct fields are skipped.</summary>
+        /// <summary>Sets the property and everything under it. Struct fields that no longer exist are skipped.</summary>
         public static void FromJson(SerializedProperty p, JToken value)
         {
             switch (p.propertyType)

@@ -6,8 +6,8 @@ using UnityEngine.Rendering.Universal;
 namespace MHK.Core
 {
     /// <summary>
-    /// Switches to the Quality level of a graphics tier ("PC Low", "Mobile High", ... in the family of the active level)
-    /// and its URP asset. Values the asset does not hold go to a runtime clone, so project assets are never written.
+    /// Selects the quality level of a graphics tier. Changed values go into a copy of the URP asset, so the project's
+    /// assets stay as they are.
     /// </summary>
     static partial class QualityLevels
     {
@@ -20,7 +20,6 @@ namespace MHK.Core
 
         public static UniversalRenderPipelineAsset Active => GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
 
-        /// <summary>Activates the level of <paramref name="tier"/> rendering at the given scale and MSAA sample count.</summary>
         public static void Select(GraphicsPreset tier, float scale, int samples)
         {
             authored ??= AuthoredAssets();
@@ -31,7 +30,6 @@ namespace MHK.Core
             UsePipeline();
         }
 
-        /// <summary>Changes the render scale of the selected level (window or screen size changed).</summary>
         public static void SetRenderScale(float scale)
         {
             if (level < 0 || Mathf.Approximately(scale, renderScale)) return;

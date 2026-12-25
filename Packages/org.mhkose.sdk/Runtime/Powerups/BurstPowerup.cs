@@ -3,17 +3,22 @@ using UnityEngine;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Fires several copies of another use prefab one after the other (MHK3 soap cannon: 3 bubbles 0.5 s apart), timed in
-    /// physics steps. Each shot receives this object's <see cref="PowerupContext"/> with its own shot number.
+    /// Fires the same shot several times in a row. The shot is another prefab, for example one with a
+    /// <see cref="StraightProjectile"/>.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Burst Powerup")]
     public class BurstPowerup : PowerupBehaviour
     {
+        [Tooltip("Prefab spawned for every shot. It needs its own powerup component.")]
         public GameObject shotPrefab;
+        [Tooltip("Number of shots.")]
         [SerializeField, Min(1)] int count = 3;
+        [Tooltip("Seconds between two shots.")]
         [SerializeField] float interval = 0.5f;
+        [Tooltip("Seconds before the first shot.")]
         [SerializeField] float firstDelay;
 
-        // Summed steps fall short of a whole interval by rounding: a shot due within this (s) fires on that step.
+        /// <summary>Added up physics steps fall just short of a whole interval, so shots due within this many seconds fire now.</summary>
         const float DueTolerance = 1e-4f;
 
         float elapsed;

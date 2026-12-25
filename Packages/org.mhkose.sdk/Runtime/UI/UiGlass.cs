@@ -5,11 +5,7 @@ using Application = UnityEngine.Device.Application;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Frosted glass plates (<c>.panel</c> and <c>.page-footer</c>): each shows the part of <see cref="UiGlassBlur"/>'s
-    /// blurred camera picture behind it as its background image, faded over its gray fill by the USS
-    /// <c>-unity-background-image-tint-color</c>. With <c>.glass-lite</c> on the screen root the plates skip the blur.
-    /// </summary>
+    /// <summary>Frosted glass look of panels and footers. Each plate shows the blurred picture of what is behind it.</summary>
     public static class UiGlass
     {
         const string LiteClass = "glass-lite";
@@ -17,10 +13,9 @@ namespace MHK.UI
         const string NoGlassClass = "hud-widget";
         static readonly string[] PlateClasses = { "panel", "page-footer" };
 
-        /// <summary>True when plates skip the blur: the Low preset, and mobile devices below the High preset.</summary>
+        /// <summary>True when plates skip the blur to save performance.</summary>
         public static bool Lite => GraphicsQuality.Tier == GraphicsPreset.Low || (Application.isMobilePlatform && GraphicsQuality.Tier != GraphicsPreset.High);
 
-        /// <summary>Sets the plate look of a screen root for the current graphics settings and makes its plates glass.</summary>
         public static void Apply(VisualElement root)
         {
             root.EnableInClassList(LiteClass, Lite);
@@ -43,7 +38,6 @@ namespace MHK.UI
             return false;
         }
 
-        // Keeps the plate's slice of the blurred picture lined up with the screen while the plate moves (entry animations).
         sealed class Plate
         {
             readonly VisualElement element;

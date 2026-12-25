@@ -7,8 +7,8 @@ using static MHK.Ghosts.GhostChannelCodec;
 namespace MHK.Ghosts
 {
     /// <summary>
-    /// Body block of a ghost file: the effect-id string table, the tick channels and the events. Each Write/Read pair
-    /// below is one section of the format, in file order.
+    /// Reads and writes the body block of a ghost file, which holds the effect ids, the values per tick and the events.
+    /// The order and the scales are part of the format.
     /// </summary>
     static class GhostBodyCodec
     {
@@ -86,7 +86,6 @@ namespace MHK.Ghosts
 
         static void WriteRotations(BinaryWriter w, GhostFrame[] f, long[] q)
         {
-            // q and -q are the same rotation: keep the sign continuous so the second differences stay small.
             var rot = new Quaternion[f.Length];
             for (var i = 0; i < f.Length; i++)
             {

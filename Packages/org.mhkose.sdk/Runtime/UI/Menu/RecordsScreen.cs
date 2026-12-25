@@ -10,38 +10,32 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Time Trials hub (Records.uxml), opened by the title's Time Trials: every circuit (and tracks of mods that are not
-    /// loaded but have a record) with your best ghost and the world record (<see cref="WorldRecords"/>) in the chosen
-    /// engine class. The side panel sums up the focused track per class and holds the automatic upload of new bests and
-    /// the online account. Clicking or submitting a track (or Open) opens its page (<see cref="TrackRecordsScreen"/>:
-    /// ghosts, leaderboard, Race). Moderators get Reports (<see cref="FlaggedRunsScreen"/>).
-    /// </summary>
+    /// <summary>Page with every track, your best ghost on it and the world record. Leads to the records of each track.</summary>
     public class RecordsScreen : GhostListScreen
     {
-        [SerializeField, Tooltip("Track row (Templates/RecordRow.uxml).")]
+        [SerializeField, Tooltip("Row of a track (Templates/RecordRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("Engine class chip (Templates/Chip.uxml).")]
+        [SerializeField, Tooltip("Chip of an engine class (Templates/Chip.uxml).")]
         VisualTreeAsset chipTemplate;
 
         [Header("Texts")]
-        [SerializeField, Tooltip("Status after an import ({0} = ghosts taken in).")]
+        [SerializeField, Tooltip("Status after an import. {0} is the number of ghosts.")]
         string importedCountFormat = "Ghosts imported: {0}";
-        [SerializeField, Tooltip("Status part for import files that could not be read ({0} = files).")]
+        [SerializeField, Tooltip("Added when import files could not be read. {0} is the number of files.")]
         string unreadableFormat = "Unreadable files: {0}";
-        [SerializeField, Tooltip("Status after Reload found nothing new.")]
+        [SerializeField, Tooltip("Status when a reload found nothing new.")]
         string nothingNewText = "No new ghosts.";
-        [SerializeField, Tooltip("Tooltip of the stored ghost count chip.")]
+        [SerializeField, Tooltip("Tooltip of the number of stored ghosts.")]
         string storedGhostsTip = "Stored ghosts";
-        [SerializeField, Tooltip("Auto-upload toggle: label and tooltips (on, off; logged out the tooltip says it waits for a login).")]
+        [SerializeField, Tooltip("Label of the automatic upload and its tooltips when on, when off and when logged out.")]
         string autoUploadLabel = "Auto-upload", autoUploadOnTip = "New personal bests go to the leaderboard",
             autoUploadOffTip = "New personal bests stay on this device", autoUploadLoginTip = "Log in so new bests go to the leaderboard";
-        [SerializeField, Tooltip("Account chip: logged out label, tooltips logged in ({0} = name) and out.")]
+        [SerializeField, Tooltip("Account button when logged out, and its tooltips when logged in and logged out. {0} is the username.")]
         string loginText = "Log in", accountChipTip = "Signed in as {0}", loginChipTip = "Log in for leaderboards and uploads";
-        [SerializeField, Tooltip("World record tooltips: one player, players ({0}); the online chip while loading and offline (label).")]
+        [SerializeField, Tooltip("World record tooltips for one player and for several, with {0} as the number of players, and the chip's tooltip while loading and its label while offline.")]
         string worldOnePlayerTip = "World record | 1 player", worldPlayersTip = "World record | {0} players",
             loadingWorldTip = "Loading world records", offlineLabel = "Offline";
-        [SerializeField, Tooltip("Tooltips of the side panel times: your best, the world record.")]
+        [SerializeField, Tooltip("Tooltips of your best time and the world record in the side panel.")]
         string yourBestTip = "Your best", worldRecordTip = "World record";
 
         string shownTrackId;
@@ -54,7 +48,7 @@ namespace MHK.UI
 
         static SaveData Save => GameRoot.Instance.Save;
 
-        /// <summary>The next opening focuses <paramref name="trackId"/> (and shows <paramref name="engineClass"/> when given).</summary>
+        /// <summary>Sets the track and engine class shown when the page opens next.</summary>
         public void FocusTrack(string trackId, Difficulty? engineClass = null)
         {
             shownTrackId = trackId;
@@ -141,8 +135,6 @@ namespace MHK.UI
                 classes[i].EnableInClassList("selected", i == (int)hubClass);
         }
 
-        // Arrow keys: Right from a track goes to the side panel's toggle and Left back, Down from the class chips goes to
-        // the shown track; no wrapping at the edges.
         void BindNavigation()
         {
             var list = Q<VisualElement>("rec-list");
@@ -159,8 +151,6 @@ namespace MHK.UI
             });
         }
 
-        // Account chip, auto-upload toggle and the moderators' Reports button follow the login; logging in may make the
-        // world records reachable.
         void ShowAccount()
         {
             if (status == null) return;
@@ -206,8 +196,6 @@ namespace MHK.UI
             return shown ?? first;
         }
 
-        // Loaded tracks that host races in content order (time trials need a race track), then tracks of mods that are
-        // not loaded with a record and a stored name.
         static List<string> TrackIds()
         {
             var ids = Content.All<TrackDefinition>().Where(t => t.HostsRaces).Select(t => t.Id).ToList();
@@ -232,14 +220,11 @@ namespace MHK.UI
             rows.Add((trackId, row));
             row.RegisterCallback<FocusInEvent>(_ => ShowTrack(trackId, row));
             row.RegisterCallback<PointerDownEvent>(_ => row.Focus());
-            // A click or tap opens the track (the pointer down focused it first); so does submit.
             row.RegisterCallback<ClickEvent>(_ => OpenTrack());
             row.RegisterCallback<NavigationSubmitEvent>(_ => OpenTrack());
             return row;
         }
 
-        // Your best ghost of the shown class per track: its default variant and laps (the personal best file: one header
-        // read per track).
         void ShowBests()
         {
             foreach (var (trackId, row) in rows)
@@ -270,7 +255,6 @@ namespace MHK.UI
         string PlayersTip(int players) => string.Join("\n", players == 1
             ? InfoChips.FormatParts(worldOnePlayerTip) : InfoChips.FormatParts(worldPlayersTip, players));
 
-        // One request for every track (cached for a minute); the chip says when it loads or the server is out of reach.
         void LoadWorldRecords() => LoadWorldRecordsAsync().LogExceptionsAndForget();
 
         async Awaitable LoadWorldRecordsAsync()
@@ -303,8 +287,6 @@ namespace MHK.UI
             ShowSummary();
         }
 
-        // The focused track's picture, the ghost count, and per engine class your best (time, driver and kart) and the
-        // world record, both of the default variant and laps.
         void ShowSummary()
         {
             if (status == null || shownTrackId == null) return;
@@ -355,7 +337,6 @@ namespace MHK.UI
             InfoChips.Add(chips, "inventory_2", entries.Count.ToString(CultureInfo.InvariantCulture), storedGhostsTip);
         }
 
-        // The key of the track's default variant as raced, which names an arena's circuit course.
         static string RaceDefaultKey(TrackDefinition track) => TrackVariants.ForMode(track, "", false)?.Key ?? "";
 
         static void MoveFocus(NavigationMoveEvent e, NavigationMoveEvent.Direction direction, VisualElement to)

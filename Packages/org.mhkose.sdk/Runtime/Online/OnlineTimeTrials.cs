@@ -9,37 +9,31 @@ using UnityEngine;
 
 namespace MHK.Online
 {
-    /// <summary>
-    /// Time-trial leaderboards and ghosts on the server (docs/protocol.md, time trials): boards, leaderboard pages,
-    /// uploads (also the automatic one of a new personal best), downloads into <see cref="OnlineGhostCache"/> and reports
-    /// of suspicious runs. Main thread only; failures are results, never exceptions.
-    /// </summary>
+    /// <summary>Reads the time trial leaderboards, and uploads and downloads their ghosts. Use it only on the main thread.</summary>
     public static partial class OnlineTimeTrials
     {
-        /// <summary>Downloads in flight at most; races ask for up to 50 ghosts at once.</summary>
+        /// <summary>Most downloads at the same time. The others wait.</summary>
         public const int MaxConcurrentDownloads = 6;
-        // Ghost files are megabytes at worst: more than the default wait.
         static readonly TimeSpan TransferTimeout = TimeSpan.FromSeconds(90);
 
-        /// <summary>An upload finished or MyRuns answered: <see cref="TryGetUploaded"/> may say something new.</summary>
+        /// <summary>Raised when <see cref="TryGetUploaded"/> can have new results.</summary>
         public static event Action Changed;
 
-        // Runs of the logged-in account by ghost id, from uploads and MyRuns; valid for uploadedFor only.
         [AutoStaticsCleanup] static Dictionary<string, RunEntry> uploaded;
         [AutoStaticsCleanup] static ulong uploadedFor;
         [AutoStaticsCleanup] static Dictionary<string, Task<OnlineResult<OnlineGhostInfo>>> downloads;
         [AutoStaticsCleanup] static Queue<TaskCompletionSource<bool>> waitingDownloads;
         [AutoStaticsCleanup] static int activeDownloads;
         [AutoStaticsCleanup] static string autoUploadGhost;
-        // Not generated: the cleanup would Dispose() the task, which throws while it still runs. ForgetRequests drops it.
         [NoAutoStaticsCleanup] static Task<OnlineResult<UploadResult>> autoUpload;
 
+        /// <summary>The generated cleanup would dispose the task, which throws while it is still running.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ForgetRequests() => autoUpload = null;
 
         /// <summary>
-        /// Boards of <paramref name="trackId"/>, most recent upload first. 255 = any engine class, rulesVersion 0 = any,
-        /// variant <see cref="BoardInfo.AnyVariant"/> = any.
+        /// Lists the leaderboards of a track, with the latest upload first. <see cref="ListBoardsRequest"/> has the values that
+        /// match everything.
         /// </summary>
         public static Task<OnlineResult<List<BoardInfo>>> ListBoards(string trackId, int engineClass, int rulesVersion, string variant)
         {
@@ -51,7 +45,7 @@ namespace MHK.Online
             return OnlineService.Call(MessageType.ListBoards, request.Write, ListBoardsRequest.ReadAnswer, false);
         }
 
-        /// <summary>Rows <paramref name="offset"/> on (at most <paramref name="limit"/>, 1-100) of a board, filtered, with the account's own row.</summary>
+        /// <summary>Gets a page of a leaderboard. The filter can be null.</summary>
         public static Task<OnlineResult<LeaderboardPage>> GetLeaderboard(long boardId, int offset, int limit, LeaderboardFilter filter)
         {
             var request = new GetLeaderboardRequest
@@ -62,11 +56,7 @@ namespace MHK.Online
             return OnlineService.Call(MessageType.GetLeaderboard, request.Write, LeaderboardPage.Read, false);
         }
 
-        /// <summary>
-        /// Uploads the stored file of a local ghost; remembers the run for <see cref="TryGetUploaded"/>. Refused here when the
-        /// run's kart, character, track or the options and overlays of its variant are replaced by a mod (as the server would
-        /// for the ids it knows), and only sent once the content is announced: the server checks the run against it.
-        /// </summary>
+        /// <summary>Uploads a stored ghost. Fails if a mod replaces any of the content it was driven with.</summary>
         public static async Task<OnlineResult<UploadResult>> Upload(GhostEntry entry)
         {
             if (entry == null || string.IsNullOrEmpty(entry.location)) return OnlineResult.Failed("This ghost has no file to upload.");
@@ -101,8 +91,6 @@ namespace MHK.Online
             return r;
         }
 
-        // Why the server refuses this run for its content, as far as this game can tell (replaced ids, a variant's option or
-        // overlay replaced by a mod), null when it would not.
         static string ModifiedContent(GhostHeader h)
         {
             var registry = GameRoot.Instance != null ? GameRoot.Instance.Content : null;
@@ -111,9 +99,6 @@ namespace MHK.Online
                 ?? ModifiedVariant(registry, h);
         }
 
-        // The variant's options and overlays: replaced by id through the load order (options of the game's own pack such as
-        // core.night are named after the core, not the pack 'game'), or an overlay of another pack for the same track and
-        // option replaced by the selected one.
         static string ModifiedVariant(Modding.ContentRegistry registry, GhostHeader h)
         {
             var variant = Modding.TrackVariants.Of(registry.Get<Modding.TrackDefinition>(h.trackId), registry)?.Resolve(h.variant);
@@ -149,12 +134,7 @@ namespace MHK.Online
             return by != null ? $"This run uses {id} replaced by {by}. Runs with modified content can't be uploaded." : null;
         }
 
-        /// <summary>
-        /// The ghost of <paramref name="run"/> in <see cref="OnlineGhostCache"/>: at once when cached for this run (taking the
-        /// uploader's current name from <paramref name="run"/>, accounts can be renamed), else downloaded (at most
-        /// <see cref="MaxConcurrentDownloads"/> at a time, one download per run however often it is asked for), checked to be
-        /// a ghost file and stored with the uploader's name.
-        /// </summary>
+        /// <summary>Downloads a run's ghost into the <see cref="OnlineGhostCache"/>, unless it is already there.</summary>
         public static Task<OnlineResult<OnlineGhostInfo>> Download(RunEntry run)
         {
             var cached = CachedInfo(run);
@@ -174,20 +154,13 @@ namespace MHK.Online
             return task;
         }
 
-        /// <summary>
-        /// Whether the cache holds <paramref name="run"/>'s ghost as this run: run ids repeat across servers (and a reset
-        /// database), so a cached ghost of the same id with another run id is downloaded again, which also keeps reports of
-        /// it going to the right run.
-        /// </summary>
+        /// <summary>Whether the run's ghost is in the cache. The run id has to match too, because another server can have the same ghost.</summary>
         public static bool IsCached(RunEntry run) => CachedInfo(run) != null;
 
         static OnlineGhostInfo CachedInfo(RunEntry run) =>
             run != null && OnlineGhostCache.TryGet(run.ghostId, out var info) && info.runId == run.runId ? info : null;
 
-        /// <summary>
-        /// Reports what the ghost validator found in run <paramref name="runId"/> (the downloaded ghost
-        /// <paramref name="ghostId"/>); the answer is the run's flag count.
-        /// </summary>
+        /// <summary>Reports a problem in a downloaded ghost and returns how many accounts have reported the run.</summary>
         public static async Task<OnlineResult<int>> ReportRun(string ghostId, long runId, FlagReason reason, float atSeconds, string detail)
         {
             var request = new ReportRunRequest
@@ -203,11 +176,11 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>Why run <paramref name="runId"/> is hidden: for moderators, and for the run's owner (NotFound otherwise).</summary>
+        /// <summary>Gets why a run is hidden. Only moderators and the run's owner can ask.</summary>
         public static Task<OnlineResult<RunHiddenInfo>> HiddenReason(long runId) =>
             OnlineService.Call(MessageType.RunHiddenReason, new IdRequest { id = runId }.Write, RunHiddenInfo.Read, true);
 
-        /// <summary>Every run of the logged-in account on <paramref name="trackId"/> (all boards, hidden ones too).</summary>
+        /// <summary>Lists the account's runs on a track, including hidden ones.</summary>
         public static async Task<OnlineResult<List<RunEntry>>> MyRuns(string trackId)
         {
             var r = await OnlineService.Call(MessageType.MyRuns, w => w.String(trackId ?? "", BoardInfo.MaxTrackId), ListAnswers.ReadRuns, true);
@@ -219,7 +192,7 @@ namespace MHK.Online
             return r;
         }
 
-        /// <summary>The logged-in account's run of the local ghost <paramref name="ghostId"/>, as last uploaded or listed by MyRuns.</summary>
+        /// <summary>Finds the run of a local ghost, if it was uploaded or listed by <see cref="MyRuns"/> since the game started.</summary>
         public static bool TryGetUploaded(string ghostId, out RunEntry run)
         {
             run = null;
@@ -228,11 +201,7 @@ namespace MHK.Online
             return uploaded.TryGetValue(ghostId, out run);
         }
 
-        /// <summary>
-        /// After a time trial stored a new personal best: uploads it in the background when
-        /// <see cref="UserSettings.autoUploadBests"/> is on and an account is (or is being) logged in.
-        /// <see cref="TryGetAutoUpload"/> then finds the upload by the ghost's id.
-        /// </summary>
+        /// <summary>Uploads a new personal best in the background if the player's settings allow it.</summary>
         public static void AutoUploadBest(GhostEntry entry)
         {
             var root = GameRoot.Instance;
@@ -249,7 +218,7 @@ namespace MHK.Online
             else Debug.Log($"[Online] Record upload of {ghostId} failed: {r.result.message}");
         }
 
-        /// <summary>The automatic upload of the local ghost <paramref name="ghostId"/> (running or done), false when none was started.</summary>
+        /// <summary>Finds the automatic upload of a ghost, which can still be running.</summary>
         public static bool TryGetAutoUpload(string ghostId, out Task<OnlineResult<UploadResult>> upload)
         {
             upload = autoUploadGhost != null && autoUploadGhost == ghostId ? autoUpload : null;
@@ -332,14 +301,12 @@ namespace MHK.Online
             return wait.Task;
         }
 
-        // Hands the slot to the next waiting download, if any.
         static void ReleaseDownloadSlot()
         {
             if (waitingDownloads != null && waitingDownloads.Count > 0) waitingDownloads.Dequeue().SetResult(true);
             else activeDownloads--;
         }
 
-        // Cuts at a character boundary so the UTF-8 form fits (a validator detail must never fail the report).
         internal static string Clip(string s, int maxBytes)
         {
             s ??= "";
@@ -347,7 +314,6 @@ namespace MHK.Online
             for (var i = 0; i < s.Length; i++)
             {
                 var pair = char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]);
-                // A lone surrogate cannot be encoded: the text ends before it.
                 var size = pair ? 4 : s[i] < 0x80 ? 1 : s[i] < 0x800 ? 2 : char.IsSurrogate(s[i]) ? 0 : 3;
                 if (size == 0 || bytes + size > maxBytes) return s.Substring(0, i);
                 bytes += size;

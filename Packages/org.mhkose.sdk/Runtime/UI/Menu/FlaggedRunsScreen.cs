@@ -9,45 +9,39 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Moderators' Reports page (FlaggedRuns.uxml), opened from the Records pages: runs other players' games reported
-    /// while watching them, most flags first, a page of <see cref="pageSize"/> at a time, optionally with the hidden ones.
-    /// The focused or clicked run shows its reports and its uploader's account on the side, with Watch, Hide / Unhide
-    /// and Disable / Enable (<see cref="ModerationPrompts"/>). The names carry rank tags and player cards. Leaving
-    /// moderator rights (logout) goes back.
-    /// </summary>
+    /// <summary>Page where moderators review reported runs. Goes back when the player is no longer a moderator.</summary>
     public class FlaggedRunsScreen : MenuScreen
     {
         const long DetailDelayMs = 250;
 
-        [SerializeField, Tooltip("Filter chip (Templates/Chip.uxml).")]
+        [SerializeField, Tooltip("Chip of the filter (Templates/Chip.uxml).")]
         VisualTreeAsset chipTemplate;
-        [SerializeField, Tooltip("Run row (Templates/LeaderRow.uxml).")]
+        [SerializeField, Tooltip("Row of a run (Templates/LeaderRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("Runs per page (1-100).")]
+        [SerializeField, Tooltip("Runs per page, from 1 to 100.")]
         int pageSize = 25;
 
         [Header("Texts")]
-        [SerializeField, Tooltip("Filter chips: visible runs only, also hidden ones.")]
+        [SerializeField, Tooltip("Filter chips for visible runs only and for hidden ones too.")]
         string visibleTab = "Visible", hiddenTab = "With hidden";
-        [SerializeField, Tooltip("Row line ({0} = track with its variant and laps when not the track's, {1} = engine class).")]
+        [SerializeField, Tooltip("Text of a row. {0} is the track with its variant and laps when they are not the usual ones, and {1} the engine class.")]
         string reportRowFormat = "{0} | {1}";
-        [SerializeField, Tooltip("Laps of a run that are not the track's ({0} = laps).")]
+        [SerializeField, Tooltip("Laps of a run that does not use the track's own count. {0} is the number of laps.")]
         string lapsFormat = "{0} laps";
-        [SerializeField, Tooltip("States: loading, nothing reported, not a moderator, offline (the reason is the tooltip).")]
+        [SerializeField, Tooltip("Texts while loading, without reports, for players who are not moderators and while offline.")]
         string stateLoading = "Loading", stateNone = "All quiet", stateNotModerator = "Moderators only", stateOffline = "Offline";
-        [SerializeField, Tooltip("Pager text ({0} = first row, {1} = last row, {2} = all rows).")]
+        [SerializeField, Tooltip("Page range. {0} is the first row, {1} the last row and {2} the number of rows.")]
         string pageRangeFormat = "{0}-{1} / {2}";
-        [SerializeField, Tooltip("Tooltips of the run chips: track, class, upload date, flags.")]
+        [SerializeField, Tooltip("Tooltips of the run's track, engine class, upload date and number of reports.")]
         string trackTip = "Track", classTip = "Engine class", uploadedTip = "Uploaded", flagsTip = "Players who reported it";
-        [SerializeField, Tooltip("Report chips: tooltip of the ghost time, of the reporter, the mark of an ignored report.")]
+        [SerializeField, Tooltip("Tooltips of the ghost time, the reporter and a report that does not count.")]
         string ghostTimeTip = "Ghost time of the finding", reporterTip = "Reported by", ignoredTip = "Not counted toward the run’s flags";
-        [SerializeField, Tooltip("State of a run without reports.")]
+        [SerializeField, Tooltip("Text for a run without reports.")]
         string noReports = "None";
-        [SerializeField, Tooltip("Account chip tooltips: country, joined, last login, runs, hidden runs, disabled.")]
+        [SerializeField, Tooltip("Tooltips of the account's country, join date, last login, runs, hidden runs and disabled state. {0} is the reason it was disabled.")]
         string countryTip = "Country", joinedTip = "Joined", lastLoginTip = "Last login", runsTip = "Runs", hiddenRunsTip = "Hidden runs",
             disabledTip = "Disabled: {0}";
-        [SerializeField, Tooltip("Buttons of the detail: hide / unhide, disable / enable, the disabled chip.")]
+        [SerializeField, Tooltip("Buttons to hide or unhide the run and to disable or enable the account, and the chip of a disabled account.")]
         string hideLabel = "Hide", unhideLabel = "Unhide", disableLabel = "Disable", enableLabel = "Enable", disabledLabel = "Disabled";
 
         static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -86,7 +80,6 @@ namespace MHK.UI
             LeaderRows.NoScrollbarFocus(Q<ScrollView>("fr-detail"));
             LeaderRows.UpFromTopTo(scroll, () => LeaderRows.SelectedChip(Q<VisualElement>("filter")));
             LeaderRows.DownFromTo(Q<VisualElement>("filter"), () => list.Q<Button>("lb-main"));
-            // Right from a row's last button opens the details' actions, Left from the first action returns to the row.
             list.RegisterCallback<NavigationMoveEvent>(e =>
             {
                 if (e.target is Button { name: "lb-account" } && detail.resolvedStyle.display != DisplayStyle.None)
@@ -232,14 +225,12 @@ namespace MHK.UI
             range.text = string.Format(Invariant, pageRangeFormat, offset + 1, offset + runs.Count, total);
             prev.SetEnabled(offset > 0);
             next.SetEnabled(offset + runs.Count < total);
-            // The shown run's row follows its new state (hidden, flags) after a refresh.
             if (shown != null)
             {
                 var again = runs.Find(r => r.runId == shown.runId);
                 if (again != null) shown = again;
                 MarkShown();
             }
-            // The first rows that arrive take the focus once; later refreshes leave it where the moderator is.
             if (focusFirst) FocusLater(rows[0].row.Q<Button>("lb-main"));
             focusFirst = false;
         }
@@ -261,7 +252,6 @@ namespace MHK.UI
                 detailLater?.Pause();
                 ShowDetail(run);
             };
-            // Walking the list with a gamepad shows each run after a short pause on it.
             main.RegisterCallback<FocusInEvent>(_ =>
             {
                 if (shown != null && shown.runId == run.runId) return;

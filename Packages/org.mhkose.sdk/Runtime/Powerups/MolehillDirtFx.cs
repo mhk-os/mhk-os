@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace MHK.Powerups
 {
-    /// <summary>Dust and clods of earth a <see cref="MolehillPowerup"/> throws up at the head of its dig.</summary>
+    /// <summary>Dust and clods of earth that a <see cref="MolehillPowerup"/> throws up.</summary>
     sealed class MolehillDirtFx
     {
         const float ClodLift = 0.3f;
@@ -34,7 +34,6 @@ namespace MHK.Powerups
             if (clods != null) clodRenderer = clods.GetComponent<ParticleSystemRenderer>();
         }
 
-        /// <summary>Starts or stops the continuous spray at the head.</summary>
         public void Spray(bool on)
         {
             if (spray == null) return;
@@ -42,7 +41,7 @@ namespace MHK.Powerups
             else spray.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
-        /// <summary>Moves the spray to the head and throws clods for the ground dug at <paramref name="speed"/> over <paramref name="dt"/>.</summary>
+        /// <summary>Moves the spray and throws clods for the distance dug. Call it every step while digging.</summary>
         public void Dig(Vector3 ground, Vector3 normal, Vector3 forward, float speed, float dt)
         {
             var dust = DustColor(ground, normal);
@@ -60,7 +59,6 @@ namespace MHK.Powerups
             EmitClods(ground + normal * ClodLift, normal, forward, n);
         }
 
-        /// <summary>A burst of dust and clods at the head (<paramref name="share"/> of the full burst).</summary>
         public void Burst(Vector3 ground, Vector3 normal, Vector3 forward, float share = 1f)
         {
             var dust = DustColor(ground, normal);
@@ -74,7 +72,6 @@ namespace MHK.Powerups
             EmitClods(ground + normal * ClodLift, normal, forward, Mathf.CeilToInt(clodBurstCount * share));
         }
 
-        // Clods are drawn with the mound's current ground material.
         void EmitClods(Vector3 at, Vector3 normal, Vector3 forward, int count)
         {
             if (clods == null || count <= 0) return;

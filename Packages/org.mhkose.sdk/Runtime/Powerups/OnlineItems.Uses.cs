@@ -12,16 +12,13 @@ namespace MHK.Powerups
     public static partial class OnlineItems
     {
         const int ReportTicks = RaceProtocol.TickRate / 10;
-        // Don't project a whole backlog through bends and walls after a network stall.
+        /// <summary>A longer prediction would carry shots through bends and walls after the network stalls.</summary>
         const int MaxPredictionTicks = RaceProtocol.TickRate / 4;
-        /// <summary>A use is caught up at most this many steps (2 s): an older one starts where it is.</summary>
+        /// <summary>Most steps that are caught up for a use that arrives late.</summary>
         const int MaxFastForwardTicks = 2 * RaceProtocol.TickRate;
-        /// <summary>Content kind of powerups in pack manifests and UnknownContent.</summary>
+        /// <summary>Must match the number for powerups in pack manifests.</summary>
         const int PowerupContentKind = 4;
-        /// <summary>
-        /// Extra distance (m) beyond a part's own hit reach within which it counts as the part that hit a remote racer:
-        /// that kart is drawn ~100 ms behind its client, where the hit was decided.
-        /// </summary>
+        /// <summary>Extra reach in metres when matching a hit to a shot, because remote karts are drawn a little behind.</summary>
         const float NetHitSlack = 4f;
         const float MinQuaternionLength = 1e-4f;
 
@@ -38,7 +35,6 @@ namespace MHK.Powerups
         sealed class Use
         {
             public readonly List<PowerupBehaviour> parts = new();
-            // The live behaviour list shrinks. Shot ordinals must not, even if a sibling ended on only one client.
             List<Shot> shots;
             public int spawned;
 
@@ -52,12 +48,10 @@ namespace MHK.Powerups
 
         [AutoStaticsCleanup] static readonly Dictionary<int, Use> uses = new();
         [AutoStaticsCleanup] static readonly List<int> endedUses = new();
-        // Confirmed hits per victim slot and use ((long)slot << 32 | use): the AI host can change during a use.
         [AutoStaticsCleanup] static readonly HashSet<long> hitsTaken = new();
         [AutoStaticsCleanup] static readonly HashSet<long> hitsSeen = new();
         [AutoStaticsCleanup] static readonly HashSet<string> unknownPowerups = new();
-        // Uses made so far per kart slot: the local kart's, and the AI karts' (hosted here, or seen in ItemUsed so that a
-        // new AI host numbers on: the server refuses a reused use id).
+        /// <summary>Also counts uses by computer drivers hosted elsewhere, because the server refuses a reused id after the host changes.</summary>
         [AutoStaticsCleanup] static readonly Dictionary<int, int> usesMade = new();
 
         static void ResetUses()
@@ -70,7 +64,7 @@ namespace MHK.Powerups
             usesMade.Clear();
         }
 
-        /// <summary>Id of a reported kart's next use: (its slot + 1) &lt;&lt; 24 | n, unique without a round trip.</summary>
+        /// <summary>Id for the kart's next use, made from its slot and a counter so that it needs no answer from the server.</summary>
         internal static int NextUseId(Kart k)
         {
             var slot = race.SlotOf(k);
@@ -79,8 +73,10 @@ namespace MHK.Powerups
             return ItemUse.UseId(slot, n);
         }
 
-        // Assign one ordinal per spawned object, not per component. A drop often has both flight and trap scripts.
-        // A delayed burst shot may already have ended on the owner before it would launch here.
+        /// <summary>
+        /// Adds a spawned object to its use. Each object gets one number, which must be the same on every client. False when
+        /// the object has already ended on its owner's client.
+        /// </summary>
         internal static bool Track(List<PowerupBehaviour> behaviours, in PowerupContext ctx)
         {
             if (!Active || ctx.usage == 0 || behaviours.Count == 0) return true;
@@ -109,10 +105,7 @@ namespace MHK.Powerups
             return true;
         }
 
-        /// <summary>
-        /// Announces reported kart <paramref name="k"/>'s use <paramref name="useId"/> from the pose it was spawned at, with
-        /// the target its behaviours chose (<see cref="PowerupBehaviour.ChosenTarget"/>).
-        /// </summary>
+        /// <summary>Announces a use to the server. If it can't be sent, the use is taken back and this returns false.</summary>
         internal static bool SendUse(Kart k, int useId, Vector3 pos, Quaternion rot, bool backwards, GameObject spawned)
         {
             Kart target = null;
@@ -136,8 +129,6 @@ namespace MHK.Powerups
             return false;
         }
 
-        // Another kart's use: spawned from the pose it was used at (a stand-in, an AI kart of another host too, is drawn
-        // ~100 ms behind) with the sender's target, then simulated up to now. Inventory carries the AI charge count.
         static void SpawnRemote(ItemUsed m)
         {
             var owner = race.KartOf(m.slot);
@@ -146,12 +137,10 @@ namespace MHK.Powerups
             if (def == null && !race.IsAi(m.slot) && unknownPowerups.Add(m.powerupId))
                 race.Notify(new UnknownContent { raceId = race.RaceId, slot = m.slot, kind = PowerupContentKind, id = m.powerupId });
             if (owner == null || def == null || def.usePrefab == null || uses.ContainsKey(m.useId)) return;
-            // A malformed pose (zero or non-finite quaternion, non-finite position) spawns nothing.
             if (!Finite(m.pos) || !TryNormalize(m.rot, out var rot)) return;
             var target = m.targetSlot >= 0 ? race.KartOf(m.targetSlot) : null;
             var ctx = new PowerupContext(owner, def, m.backwards, m.useId, m.tick, target, true);
             Race.RaceManager.ItemUsed(owner, def, m.useId);
-            // Launches read the owner's transform: it stands at the use pose while the use spawns.
             var t = owner.transform;
             t.GetPositionAndRotation(out var shownPosition, out var shownRotation);
             t.SetPositionAndRotation(m.pos, rot);
@@ -180,7 +169,6 @@ namespace MHK.Powerups
             return true;
         }
 
-        // Steps every part of the use once per missed tick. Parts spawned meanwhile (burst shots) join from the next one.
         static void FastForward(int useId, int ticks)
         {
             if (ticks <= 0 || !uses.TryGetValue(useId, out var use)) return;
@@ -196,7 +184,6 @@ namespace MHK.Powerups
             }
         }
 
-        // Discard the predicted launch. The server sends the remaining charges separately.
         static void RejectUse(ItemUseRejected m)
         {
             var useId = m.useId;
@@ -214,7 +201,6 @@ namespace MHK.Powerups
 
         static bool Alive(PowerupBehaviour b) => b != null && b.gameObject.activeSelf;
 
-        // Authority can change in the middle of an AI kart's burst.
         static bool OwnsUse(int useId)
         {
             var slot = (useId >> 24) - 1;
@@ -227,7 +213,6 @@ namespace MHK.Powerups
             var shot = use.ShotAt(m.part & ~ProjectileReport.Settled);
             if (shot.gone || shot.settled || m.tick <= shot.lastTick) return;
             shot.lastTick = m.tick;
-            // Keep only the newest correction until the next simulated pose, even for a not-yet-fired burst shot.
             shot.pending = m;
         }
 
@@ -275,9 +260,7 @@ namespace MHK.Powerups
                 return;
             }
             var p = shot.item as INetProjectile;
-            // PhysX has yet to integrate this step, unlike the script-driven shots.
             var poseTick = shot.item is PhysicsBallPowerup ? now - 1 : now;
-            // A late sample from before a local landing must not set a resting item moving again.
             if (p != null)
             {
                 if (p.Flying) shot.stoppedAt = -1;
@@ -287,7 +270,6 @@ namespace MHK.Powerups
             if (!owner) return;
             var settled = p == null || !p.Flying;
             if (now < shot.nextReport && settled == shot.settled) return;
-            // Repeat landings so UDP loss (or an update overtaking ItemUse) cannot strand a trap elsewhere.
             shot.nextReport = now + (settled && shot.settled ? RaceProtocol.TickRate : ReportTicks);
             shot.settled = settled;
             race.QueueProjectileReport(new ProjectileReport
@@ -298,7 +280,7 @@ namespace MHK.Powerups
             });
         }
 
-        /// <summary>Updates the live parts after the powerups have simulated this step.</summary>
+        /// <summary>Must run after the powerups have simulated the step.</summary>
         internal static void Tick()
         {
             if (!Active || race.LocalLeft) return;
@@ -316,11 +298,8 @@ namespace MHK.Powerups
             foreach (var id in endedUses) uses.Remove(id);
         }
 
-        // ---- Hits -------------------------------------------------------------------------------------------------
-
         static long HitKey(int slot, int usage) => (long)slot << 32 | (uint)usage;
 
-        // A confirmed ray strike starts the shrink window. Its victim doesn't predict a health change.
         internal static bool ReportShrink(Kart victim, StatusEffectDefinition effect, Kart source, int usage)
         {
             if (victim.Effects.Refuses(effect) || !IsReported(victim) || source == null || source == victim || usage == 0) return false;
@@ -329,10 +308,7 @@ namespace MHK.Powerups
             return true;
         }
 
-        /// <summary>
-        /// A hostile effect landed on <paramref name="victim"/> here. On a reported kart (<see cref="IsReported"/>): reported
-        /// to the server (HitTaken), once per kart and use, hazards once per new effect.
-        /// </summary>
+        /// <summary>Tells the server about a hostile effect, once per use. Effects without a use are reported when they start.</summary>
         internal static void OnLocalHit(Kart victim, StatusEffectDefinition def, Kart source, int usage, bool started)
         {
             if (!IsReported(victim)) return;
@@ -341,19 +317,17 @@ namespace MHK.Powerups
             SendHitTaken(AttackerSlot(victim, source, usage), usage, def.Id, NotifySlot(victim));
         }
 
-        // A use's attacker is its owner, also when it hits the owner's own kart; hazards and falls (use 0) have none.
         static int AttackerSlot(Kart victim, Kart source, int usage) =>
             source != null && (usage != 0 || source != victim) ? race.SlotOf(source) : RaceProtocol.NoSlot;
 
         static void SendHitTaken(int attackerSlot, int usage, string effectId, int slot) =>
             race.Notify(new HitTaken { raceId = race.RaceId, attackerSlot = attackerSlot, useId = usage, effectId = effectId, tick = race.Tick, slot = slot });
 
-        /// <summary>A use hit a remote human racer here: reported as seen (HitSeen) once per victim and use; its client decides.</summary>
+        /// <summary>Reports a hit seen on another racer's kart. That racer's client decides whether it counts.</summary>
         internal static void OnRemoteHit(Kart victim, StatusEffectDefinition def, Kart source, int usage)
         {
             if (!Active || usage == 0 || victim.IsGhost) return;
             var slot = race.SlotOf(victim);
-            // Remember AI contacts too, but only their host decides hits on them.
             if (slot < 0 || !hitsSeen.Add(HitKey(slot, usage)) || race.IsAiKart(victim)) return;
             race.Notify(new HitSeen
             {
@@ -361,8 +335,6 @@ namespace MHK.Powerups
             });
         }
 
-        // A hit names the use but not the part. Only the owner may pick the nearest shot, and only for a hit
-        // it missed. Everyone else waits for the exact ordinal in ProjectileGone rather than spending a sibling.
         static void OnHitApplied(HitApplied m)
         {
             var victim = race.KartOf(m.victimSlot);
@@ -375,6 +347,7 @@ namespace MHK.Powerups
             ConfirmProjectile(m.victimSlot, m.useId, victim);
         }
 
+        /// <summary>Only the owner of a shot may guess which of its shots hit. Other clients wait until the server names it.</summary>
         internal static void ConfirmProjectile(int victimSlot, int useId, Kart victim)
         {
             if (useId == 0 || !uses.TryGetValue(useId, out var use)) return;
@@ -393,7 +366,6 @@ namespace MHK.Powerups
                 if (b is INetProjectile shot && shot.Flying)
                 {
                     position = shot.NetPosition;
-                    // The remote kart can still be drawn on the approach when the exit-side hit arrives.
                     if (ItemSweep.Unfold(position, ref victimPosition) == null)
                         ItemSweep.Unfold(at, ref position);
                 }
@@ -405,13 +377,11 @@ namespace MHK.Powerups
             if (hitter != null) hitter.OnNetHit(victim);
         }
 
-        // Enough observers saw a hit on the local kart that it did not report. It is applied and confirmed, a ghost takes none.
         static void OnHitForce(HitForce m)
         {
             var k = LocalKart;
             if (k == null || k.IsGhost || hitsTaken.Contains(HitKey(race.LocalSlot, m.useId))) return;
             var attacker = race.KartOf(m.attackerSlot);
-            // Only a successful application confirms itself through OnLocalHit.
             var def = Content.Get<StatusEffectDefinition>(m.effectId);
             if (def != null && def.hostile) KartReactions.Apply(k, def, attacker, -1f, m.useId);
         }

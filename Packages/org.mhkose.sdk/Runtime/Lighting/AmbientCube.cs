@@ -6,8 +6,8 @@ using UnityEngine.Rendering;
 namespace MHK.Lighting
 {
     /// <summary>
-    /// The scene's ambient probe as six axis colours for MHK/Lit (<c>_MHKAmbientCube</c>), and the light-probe
-    /// upkeep of additively loaded tracks (re-tetrahedralization, <c>_MHKProbeAmbient</c>).
+    /// Gives the MHK/Lit shader the scene's ambient light as six colours, one per direction. It also updates the light probes
+    /// when a track scene is loaded on top.
     /// </summary>
     public static partial class AmbientCube
     {
@@ -28,9 +28,8 @@ namespace MHK.Lighting
         static void Retetrahedralize() => LightProbes.TetrahedralizeAsync();
 
         /// <summary>
-        /// Uploads the ambient probe and whether baked light probes are loaded. URP binds no SH ambient for lightmapped
-        /// renderers and baked probes hold baked light, so MHK/Lit shades those cases with this cube. Cheap when unchanged,
-        /// called every frame (GraphicsQuality.Tick in play mode, the editor otherwise).
+        /// Called every frame, and does nothing when the light hasn't changed. URP gives lightmapped renderers no ambient light,
+        /// so the shader needs these values.
         /// </summary>
         public static void Update()
         {

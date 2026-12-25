@@ -9,16 +9,13 @@ namespace MHK.Modding
     public static partial class ModSources
     {
         /// <summary>
-        /// Metadata of an asset pack: in the root folder of its zip (next to icon.png and Assets/), and optionally as a
-        /// release asset of the same name so the game knows the pack before the download. An asset pack release has
-        /// exactly one zip asset (for every platform) and no mod.json. Its identity is the release tag plus the pack.json
-        /// commit when there is one.
+        /// Describes an asset pack. It must be in the pack's folder in the zip. A release can also have it as a separate file,
+        /// so the game knows the pack before the download. The release needs exactly one zip and no mod.json.
         /// </summary>
         public const string PackFile = "pack.json";
 
         const string ZipExtension = ".zip";
 
-        // A release with mod.json is a mod. One with pack.json or a single zip is an asset pack (old mod releases have one zip per platform).
         static Kind Detect(GitHubRelease[] releases)
         {
             foreach (var rel in releases)
@@ -43,7 +40,6 @@ namespace MHK.Modding
             return zip != null && !string.IsNullOrEmpty(zip.browser_download_url) ? zip : null;
         }
 
-        // Asset packs do not depend on the game build: the newest release with its zip (and a readable pack.json asset when it has one) is the one.
         static async Awaitable ChoosePackAsync(Source s, GitHubRelease[] releases, RepoCache cache, CancellationToken ct)
         {
             foreach (var rel in releases)
@@ -72,7 +68,6 @@ namespace MHK.Modding
             cache.manifests.Clear();
         }
 
-        // Before an asset pack without a pack.json asset is downloaded its id is unknown: the repository names its files until then.
         static string StagingId(Source s, Release release) =>
             release.kind == Kind.Mod ? release.manifest.packId : release.pack?.id ?? s.repo.Replace('/', '_');
 
@@ -102,7 +97,6 @@ namespace MHK.Modding
             s.installedCommit = manual?.commit;
         }
 
-        // The pack folder is the zip's root or its single top folder, the one with pack.json.
         static (string, string) StagePack(Release release, string staging)
         {
             var folder = File.Exists(Path.Combine(staging, PackFile)) ? staging : null;

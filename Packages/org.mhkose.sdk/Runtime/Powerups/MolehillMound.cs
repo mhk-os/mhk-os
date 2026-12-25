@@ -6,10 +6,11 @@ using UnityEngine.Rendering;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// The earth bulge over a digging kart (<see cref="MolehillPowerup"/>): a dome head and a settling ridge, projected
-    /// onto the ground and textured with <see cref="GroundCapture"/>s of the area ahead. The mesh is in world space.
+    /// Shows the earth that a digging kart pushes up, textured with a picture of the ground. Use it as the Mound of a
+    /// <see cref="MolehillPowerup"/>.
     /// </summary>
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+    [AddComponentMenu("MHK/Powerups/Molehill Mound")]
     public class MolehillMound : MonoBehaviour
     {
         const int CapSteps = 3;
@@ -18,63 +19,63 @@ namespace MHK.Powerups
         const float MinTime = 0.01f;
 
         [Header("Shape")]
-        [Tooltip("Vertices across the mound (odd numbers keep a crest vertex).")]
+        [Tooltip("Number of vertices across the mound. An odd number keeps one on the crest.")]
         [SerializeField, Range(5, 21)] int crossVertices = 13;
-        [Tooltip("Full width of the head (m), also the width sampled across every section.")]
+        [Tooltip("Width in metres of the head, the high part above the kart.")]
         [SerializeField] float headWidth = 2.3f;
-        [Tooltip("Height of the head (m).")]
+        [Tooltip("Height in metres of the head.")]
         [SerializeField] float headHeight = 0.6f;
-        [Tooltip("Length over which the head falls off behind its top (m).")]
+        [Tooltip("Length in metres over which the head slopes down behind its top.")]
         [SerializeField] float headLength = 1.6f;
-        [Tooltip("Length of the rounded front of the head (m).")]
+        [Tooltip("Length in metres of the rounded front of the head.")]
         [SerializeField] float capLength = 1f;
-        [Tooltip("Width of the ridge left behind (m).")]
+        [Tooltip("Width in metres of the ridge left behind.")]
         [SerializeField] float ridgeWidth = 1.2f;
-        [Tooltip("Height of the ridge left behind (m).")]
+        [Tooltip("Height in metres of the ridge left behind.")]
         [SerializeField] float ridgeHeight = 0.22f;
-        [Tooltip("Random height variation of the ridge (share of its height), for a lumpy look.")]
+        [Tooltip("Share by which the height of the ridge varies at random.")]
         [SerializeField, Range(0f, 1f)] float lumpiness = 0.35f;
-        [Tooltip("Edges sink this far into the ground so the mound meets it without a visible seam (m).")]
+        [Tooltip("Depth in metres to which the edges sink into the ground, so that no gap shows.")]
         [SerializeField] float edgeSink = 0.08f;
-        [Tooltip("A new section is laid every this many metres of travel.")]
+        [Tooltip("Distance in metres between two sections of the ridge. Smaller is smoother.")]
         [SerializeField] float sectionSpacing = 0.45f;
 
         [Header("Life")]
-        [Tooltip("Seconds the ridge stays after a section was laid...")]
+        [Tooltip("Seconds a piece of the ridge stays before it starts to sink.")]
         [SerializeField] float settleDelay = 1.6f;
-        [Tooltip("...then it sinks back into the ground over this many seconds.")]
+        [Tooltip("Seconds a piece of the ridge takes to sink back into the ground.")]
         [SerializeField] float settleTime = 1.2f;
-        [Tooltip("Seconds for the head to grow when digging starts / to collapse at the end.")]
+        [Tooltip("Seconds the head takes to grow at the start and to collapse at the end.")]
         [SerializeField] float headGrowTime = 0.3f;
-        [Tooltip("Most sections kept. The oldest go first.")]
+        [Tooltip("Largest number of sections in the ridge. The oldest ones are removed first.")]
         [SerializeField] int maxSections = 240;
 
         [Header("Ground look")]
-        [Tooltip("Template of the mound's material (lit MHK/Lit). Its texture is replaced by the ground capture (kept as " +
-                 "is, with its colour, where no capture could be made).")]
+        [Tooltip("Material of the mound. Its texture is replaced with a picture of the ground when one can be taken.")]
         [SerializeField] Material groundMaterial;
-        [Tooltip("Captured area around the ground points of the area ahead (m).")]
+        [Tooltip("Extra metres of ground around the dig that the picture shows.")]
         [SerializeField] float captureMargin = 4f;
-        [Tooltip("Capture resolution (m per texel)...")]
+        [Tooltip("Size of one pixel of the picture in metres. Smaller is sharper.")]
         [SerializeField] float captureTexel = 0.04f;
-        [Tooltip("...limited to this many texels per side.")]
+        [Tooltip("Largest width and height of the picture in pixels.")]
         [SerializeField] int captureMaxSize = 1024;
-        [Tooltip("Geometry higher than this above the highest ground point is left out of the capture (bridges, roofs, tree tops) (m).")]
+        [Tooltip("Height in metres above the ground from which things such as bridges are left out of the picture.")]
         [SerializeField] float captureClearance = 2.2f;
-        [Tooltip("When the head comes closer than this to the captured area's edge, the area ahead is captured anew (m).")]
+        [Tooltip("Distance in metres to the edge of the picture at which a new one is taken.")]
         [SerializeField] float recaptureInset = 2.5f;
-        [Tooltip("Layers left out of the capture (karts, items, UI).")]
+        [Tooltip("Layers left out of the picture.")]
         [SerializeField] LayerMask captureExclude = GameLayers.UIMask | GameLayers.KartMask | GameLayers.ItemMask;
-        [Tooltip("Texture coordinates per metre where no capture exists.")]
+        [Tooltip("How often the material's own texture repeats per metre when there is no picture.")]
         [SerializeField] float fallbackUvPerMetre = 0.5f;
 
         [Header("Ground")]
+        [Tooltip("Layers the mound lies on.")]
         [SerializeField] LayerMask groundMask = ~0;
-        [Tooltip("Projection rays start this far above the section (m)...")]
+        [Tooltip("Height in metres above the mound from which the ground is searched.")]
         [SerializeField] float probeHeight = 1.2f;
-        [Tooltip("...and reach this far below it (m).")]
+        [Tooltip("Depth in metres below the mound down to which the ground is searched.")]
         [SerializeField] float probeDepth = 2.5f;
-        [Tooltip("Lateral vertices whose ground lies further than this off the section's ground plane (kerbs, walls, drops) are kept on the plane (m).")]
+        [Tooltip("Largest height difference in metres that the edges follow. Beyond it, as at a kerb or a wall, they stay level.")]
         [SerializeField] float maxGroundDeviation = 0.5f;
 
         struct Section
@@ -99,13 +100,13 @@ namespace MHK.Powerups
         bool active, released;
 
         MoundLook Current => looks.Count > 0 ? looks[looks.Count - 1] : null;
-        /// <summary>The mound's current material (the latest ground capture), also for debris thrown out of the ground.</summary>
+        /// <summary>Material with the latest picture of the ground.</summary>
         public Material Material => Current != null && Current.material != null ? Current.material : groundMaterial;
-        /// <summary>True once released and fully sunk back into the ground.</summary>
+        /// <summary>True once the mound has been released and has sunk back into the ground.</summary>
         public bool Finished => released && headScale <= 0f && sections.Count == 0;
-        /// <summary>Extent (m, forward and across) of the ground points one capture takes at full resolution.</summary>
+        /// <summary>Metres of ground that one capture can cover at full resolution.</summary>
         public float CaptureReach => Mathf.Max(1f, captureMaxSize * captureTexel - 2f * captureMargin);
-        /// <summary>True when the head point has come within <see cref="recaptureInset"/> of the current capture's edge.</summary>
+        /// <summary>True when the point is too close to the edge of the current capture.</summary>
         public bool NeedsCapture(Vector3 groundPoint) =>
             active && !released && Current?.capture != null && !Current.capture.Contains(groundPoint, recaptureInset);
 
@@ -126,15 +127,11 @@ namespace MHK.Powerups
             looks.Clear();
         }
 
-        /// <summary>
-        /// Starts the mound at a ground point and grows the head. <paramref name="area"/> are ground points of the area
-        /// the dig can reach next, captured in a box aligned with <paramref name="axis"/> (see <see cref="Capture"/>).
-        /// </summary>
+        /// <summary>Starts a new mound. See <see cref="Capture"/> for <paramref name="area"/> and <paramref name="axis"/>.</summary>
         public void Begin(Vector3 groundPoint, Vector3 normal, Vector3 forward, IReadOnlyList<Vector3> area, Vector3 axis)
         {
             transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             transform.localScale = Vector3.one;
-            // The new head must not stitch a strip of ground back to the previous portal.
             sections.Clear();
             groundPoints.Clear();
             active = true;
@@ -149,8 +146,8 @@ namespace MHK.Powerups
         }
 
         /// <summary>
-        /// Captures the ground under <paramref name="area"/> (plus <see cref="captureMargin"/>) in a box aligned with the
-        /// horizontal direction <paramref name="axis"/>. The head and the sections laid from now on use it.
+        /// Takes a new picture of the ground for the parts of the mound laid from now on. <paramref name="area"/> holds the
+        /// ground points the dig can reach next, and <paramref name="axis"/> is the horizontal direction to align it with.
         /// </summary>
         public void Capture(IReadOnlyList<Vector3> area, Vector3 axis)
         {
@@ -162,7 +159,6 @@ namespace MHK.Powerups
                 look.material = new Material(groundMaterial) { name = "Molehill (ground)" };
                 if (look.capture != null)
                 {
-                    // The capture is the ground's surface colour: no extra tint.
                     look.material.mainTexture = look.capture.Texture;
                     look.material.color = Color.white;
                 }
@@ -170,7 +166,7 @@ namespace MHK.Powerups
             looks.Add(look);
         }
 
-        /// <summary>Moves the head to a new ground point, laying ridge sections along the way.</summary>
+        /// <summary>Moves the head and leaves a ridge behind it.</summary>
         public void MoveHead(Vector3 groundPoint, Vector3 normal, Vector3 forward)
         {
             if (!active) return;
@@ -181,7 +177,7 @@ namespace MHK.Powerups
             if (Vector3.Distance(last, groundPoint) >= sectionSpacing) AddSection(groundPoint, normal, forward);
         }
 
-        /// <summary>The digger has surfaced: the head collapses, the ridge settles, then the mound is finished.</summary>
+        /// <summary>Lets the mound sink back into the ground. It is <see cref="Finished"/> after that.</summary>
         public void Release()
         {
             if (!active || released) return;
@@ -273,7 +269,6 @@ namespace MHK.Powerups
 
         void Rebuild(float now)
         {
-            // After surfacing the head's own ridge settles like the rest.
             var headLump = released ? Settle(now - releaseTime) : 1f;
             BuildLiveRows(now, headLump);
             ComputeGrid(headLump);
@@ -282,7 +277,6 @@ namespace MHK.Powerups
             meshRenderer.enabled = true;
         }
 
-        // Front to back: rounded front cap (projected each frame), the head itself, then the laid sections.
         void BuildLiveRows(float now, float headLump)
         {
             live.Clear();
@@ -336,7 +330,6 @@ namespace MHK.Powerups
             }
         }
 
-        // Quarter-ellipse falling off from the head's top.
         void CapProfile(float behind, float top, out float height, out float width)
         {
             var u = Mathf.Clamp01(-behind / Mathf.Max(MinTime, capLength));
@@ -344,7 +337,6 @@ namespace MHK.Powerups
             width = Mathf.Lerp(ridgeWidth, headWidth, headScale) * Mathf.Lerp(1f, CapTipWidth, u * u);
         }
 
-        // The head falls off behind its top, and the ridge tapers out over the last metre where digging started.
         void RidgeProfile(MoundRow s, float total, out float height, out float width)
         {
             var k = s.behind / Mathf.Max(MinTime, headLength);

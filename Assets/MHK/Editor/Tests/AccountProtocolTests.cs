@@ -4,13 +4,10 @@ using NUnit.Framework;
 
 namespace MHK.Tests
 {
-    /// <summary>DeleteAccount (26), ChangeUsername (29), RunHiddenInfo (135) and the profiles' playtimes against the bytes the Go codec writes (internal/proto achievements_test.go, profiles_test.go) and round trips.</summary>
+    /// <summary>Checks the account messages against bytes written by the server's code in internal/proto.</summary>
     public class AccountProtocolTests
     {
-        // TestAchievementBytes: not hidden, moderator "M", reason "r", deleted by the owner.
         const string HiddenHex = "0000000000000000014d01720100";
-        // TestPlaytimesBytes: the summary of account 1 "ab" (DE, moderator, created at 2 ms, never active, online, score 3,
-        // rank 4) in a page with its playtime 3600 s, and in a ranking as the page and the own row (playtime 5 s).
         const string SummaryHex = "0100000000000000" + "026162" + "024445" + "01" + "0200000000000000" + "0000000000000000" + "01" + "03000000" + "04000000";
         const string PageHex = "01000000" + "01" + SummaryHex + "01" + "100e000000000000";
         const string RankingHex = "01000000" + "01" + SummaryHex + "01" + SummaryHex + "02" + "100e000000000000" + "0500000000000000";
@@ -31,7 +28,6 @@ namespace MHK.Tests
         [Test]
         public void PlaytimesAreOptional()
         {
-            // An older server's bodies end before the playtimes: unknown (-1).
             Assert.AreEqual(-1, PlayerPage.Read(Reader("01000000" + "01" + SummaryHex)).players[0].playtime);
             var ranked = PlayerPage.ReadRanked(Reader("01000000" + "01" + SummaryHex + "01" + SummaryHex));
             Assert.AreEqual(-1, ranked.players[0].playtime);
@@ -39,7 +35,6 @@ namespace MHK.Tests
             var profile = Hex(new PlayerProfile { player = new PlayerSummary { accountId = 9, username = "x", playtime = 754 } }.Write);
             Assert.AreEqual(754, PlayerProfile.Read(Reader(profile)).player.playtime);
             Assert.AreEqual(-1, PlayerProfile.Read(Reader(profile.Substring(0, profile.Length - 18))).player.playtime);
-            // A playtimes list of another length than the summaries is malformed.
             Assert.Throws<WireFormatException>(() => PlayerPage.Read(Reader("01000000" + "01" + SummaryHex + "00")));
             Assert.Throws<WireFormatException>(() => PlayerPage.ReadRanked(Reader(RankingHex.Substring(0, RankingHex.Length - 34) + "01" + "0500000000000000")));
         }
@@ -112,7 +107,6 @@ namespace MHK.Tests
         public void LimitsAreChecked()
         {
             Assert.Throws<ArgumentException>(() => Hex(new DeleteAccountRequest { password = new string('p', CredentialsRequest.MaxPassword + 1) }.Write));
-            // A 21-byte moderator name is over the username limit.
             Assert.Throws<WireFormatException>(() => RunHiddenInfo.Read(Reader("000000000000000015")));
         }
 

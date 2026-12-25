@@ -4,22 +4,21 @@ using UnityEditor;
 
 namespace MHK.Editor.Lighting
 {
-    /// <summary>Outcome of preparing or baking one track scene. <see cref="ToString"/> is the log line.</summary>
+    /// <summary>Result of preparing or baking one track scene, ready to be logged.</summary>
     public sealed class TrackBakeReport
     {
         internal const double BytesPerMB = 1048576.0;
 
         public string scenePath;
         public int staticRenderers, dynamicRenderers, realtimeCutouts, cutoutSplits, meshesUnwrapped, meshesSkipped, probes, lights;
-        /// <summary>The scene keeps baked indirect light (<see cref="MHK.Lighting.BakedIndirectLighting"/>).</summary>
         public bool bakedIndirect;
-        /// <summary>Baked-indirect scenes: lights baked into lightmaps and probes, and static renderers left out of the bake so light passes through.</summary>
+        /// <summary>Lights baked into the lightmaps, and static renderers that let the baked light through.</summary>
         public int bakedLights, passThrough;
-        /// <summary>Renderers whose lightmap rect was reduced to fit one atlas.</summary>
+        /// <summary>Renderers that got less lightmap space so they fit into one lightmap.</summary>
         public int cappedRenderers;
-        /// <summary>What the scene's <see cref="TrackLightingProfile"/> entry set, null without one.</summary>
+        /// <summary>What the scene's <see cref="TrackLightingProfile"/> changed. Null without a profile.</summary>
         public string profile;
-        /// <summary>Static surfaces too large to bake (more than one atlas at the lowest texel density), left realtime.</summary>
+        /// <summary>Static surfaces that are too large for a lightmap and stay lit in realtime.</summary>
         public int oversized;
         public double staticArea;
         public float texelDensity;
@@ -28,7 +27,7 @@ namespace MHK.Editor.Lighting
         public double bakeSeconds;
         public int lightmapCount;
         public string lightmapSizes = "";
-        /// <summary>Lightmap memory on the active build target, and the shadowmasks' estimated size on Android.</summary>
+        /// <summary>Lightmap memory for the active platform, and an estimate of the shadowmask memory on Android.</summary>
         public long shadowmaskBytes, colorBytes, shadowmaskAndroidBytes;
 
         public override string ToString()

@@ -9,10 +9,7 @@ using UnityEngine;
 
 namespace MHK.Ghosts
 {
-    /// <summary>
-    /// Replays a recorded ghost through <see cref="KartVisual"/> via <see cref="IKartView"/>: visual only, no physics,
-    /// invisible to items, AI and rankings. Samples its <see cref="GhostData"/> at <see cref="RaceManager.RenderSeconds"/> every frame.
-    /// </summary>
+    /// <summary>Shows a recorded ghost on the track. It has no physics or sound, and items, AI and rankings ignore it.</summary>
     public class GhostPlayer : MonoBehaviour, IKartView
     {
         const float HiddenOpacity = 0.01f;
@@ -31,26 +28,19 @@ namespace MHK.Ghosts
         readonly List<StatusEffectDefinition> restoreScratch = new();
 
         public GhostData Data { get; private set; }
-        /// <summary>Where the ghost is stored, null for a run that was never saved.</summary>
+        /// <summary>The ghost's entry in the store, null for a run that was never saved.</summary>
         public GhostEntry Entry { get; private set; }
-        /// <summary>Watched in a replay (opaque, the camera's target), rather than raced against.</summary>
+        /// <summary>Whether this ghost is watched in a replay.</summary>
         public bool Spectated { get; private set; }
-        /// <summary>Race time the ghost shows now.</summary>
+        /// <summary>Race time in seconds that the ghost shows now.</summary>
         public float ShownTime { get; private set; }
-        /// <summary>Past its finish line.</summary>
         public bool Finished => ShownTime >= Data.header.finishTime;
-        /// <summary>
-        /// Name to show: the uploader's account name for a downloaded ghost (the file's own player name is not trusted),
-        /// else the recorded player name.
-        /// </summary>
+        /// <summary>The uploader's account name for a downloaded ghost, otherwise the recorded player name.</summary>
         public string DisplayName { get; private set; }
-        /// <summary>
-        /// Shown in full: animated, with its replayed actions and effect visuals (and a name tag). With many ghosts only
-        /// those nearest the camera are (<see cref="TimeTrialRun"/>); the others still drive, fade and tint.
-        /// </summary>
+        /// <summary>Whether the ghost shows animations and effect visuals. With many ghosts only the nearest ones do.</summary>
         public bool Detailed { get; private set; } = true;
 
-        /// <summary>Lap it is on (1..laps), from its lap times.</summary>
+        /// <summary>The current lap, counted from 1.</summary>
         public int Lap
         {
             get
@@ -63,16 +53,15 @@ namespace MHK.Ghosts
             }
         }
 
-        /// <summary>Problems the ghost validation found in this run so far (its name tag shows them).</summary>
+        /// <summary>Number of problems the ghost validation has found in this run so far.</summary>
         public int FlagCount { get; private set; }
-        /// <summary>Text of the latest problem, null before the first.</summary>
+        /// <summary>Text of the latest problem, null if there is none.</summary>
         public string LastFlag { get; private set; }
         /// <summary><see cref="Time.unscaledTime"/> of the latest problem.</summary>
         public float LastFlagTime { get; private set; } = float.NegativeInfinity;
-        /// <summary>Raised by <see cref="Flag"/>.</summary>
         public event System.Action<GhostPlayer> Flagged;
 
-        /// <summary>Marks a problem the validation found at the ghost's current time (<paramref name="message"/> for the player).</summary>
+        /// <summary>Marks a problem the validation found at the current time. The player sees the message.</summary>
         public void Flag(string message)
         {
             FlagCount++;
@@ -81,10 +70,7 @@ namespace MHK.Ghosts
             Flagged?.Invoke(this);
         }
 
-        /// <summary>
-        /// Creates a ghost under <paramref name="parent"/> with its character and kart from the content (falling back to
-        /// the first character and its kart when they are not installed), placed at its first tick.
-        /// </summary>
+        /// <summary>Creates a ghost at its first tick. If its character is not installed, it uses the first one that is.</summary>
         public static GhostPlayer Spawn(GhostData data, GhostEntry entry, Transform parent, RaceManager race, bool spectated)
         {
             var root = GameRoot.Instance;
@@ -137,10 +123,7 @@ namespace MHK.Ghosts
         static string NameOf(GhostHeader h) =>
             OnlineGhostCache.TryGet(h.id, out var info) && !string.IsNullOrEmpty(info.username) ? info.username : h.playerName;
 
-        /// <summary>
-        /// Shows the ghost in full or reduced (<see cref="Detailed"/>). Back in full it catches up: the effect visuals and
-        /// the action playing at its time, as a replay seek would show them.
-        /// </summary>
+        /// <summary>Changes <see cref="Detailed"/>. Turning it on restores the effect visuals and the action of the current time.</summary>
         public void SetDetailed(bool detailed)
         {
             if (detailed == Detailed) return;
@@ -164,7 +147,6 @@ namespace MHK.Ghosts
             RestoreAction(visual.KartAnimator);
         }
 
-        // Model prefabs and effect visuals may carry colliders and bodies: a ghost touches nothing.
         static void StripPhysics(GameObject go)
         {
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
@@ -197,7 +179,6 @@ namespace MHK.Ghosts
             while (nextEvent < events.Count && events[nextEvent].time <= ShownTime) Play(events[nextEvent++]);
         }
 
-        // A reduced ghost keeps its effects (tint, hidden wheels, body bob) but skips the animation and effect visuals.
         void Play(in GhostEvent e)
         {
             switch (e.kind)
@@ -234,7 +215,6 @@ namespace MHK.Ghosts
             if (def.attachedVfxPrefab == null) return null;
             var vfx = Instantiate(def.attachedVfxPrefab, def.attachToVisual && visual != null ? visual.Body : transform);
             StripPhysics(vfx);
-            // Ghosts are silent.
             foreach (var a in vfx.GetComponentsInChildren<AudioSource>(true)) a.enabled = false;
             return vfx;
         }
@@ -250,10 +230,7 @@ namespace MHK.Ghosts
             }
         }
 
-        /// <summary>
-        /// Jumps to race time <paramref name="seconds"/> (replay seeking): pose, effect visuals and the driver's action as
-        /// they were at that time. Events up to it count as played, so none plays twice and none is skipped later.
-        /// </summary>
+        /// <summary>Jumps to a race time and restores the pose, effects and action of that moment.</summary>
         public void Resync(double seconds)
         {
             ShownTime = (float)seconds;
@@ -289,7 +266,6 @@ namespace MHK.Ghosts
             restoreScratch.Clear();
         }
 
-        // The action still playing at ShownTime on one animator, by its interrupt rules and its clips' lengths.
         void RestoreAction(CharacterAnimator animator)
         {
             if (animator == null) return;
@@ -326,7 +302,7 @@ namespace MHK.Ghosts
 
         public KartVisual Visual => visual;
         public bool IsHuman => true;
-        /// <summary>Before GO the ghost waits on the grid like the player (the 'start' pose).</summary>
+        /// <summary>False until the race clock runs, so the ghost waits on the grid in its start pose.</summary>
         public bool ControlsEnabled => race != null && race.ClockRunning && state.Has(GhostFrameFlags.ControlsEnabled);
         public bool RaceOver => state.Has(GhostFrameFlags.RaceOver);
         public KartInput CurrentInput => new()
@@ -341,7 +317,7 @@ namespace MHK.Ghosts
         public float ForwardSpeed => state.forwardSpeed;
         public float ForwardSpeedOriginal => state.forwardSpeed / Mathf.Max(KartPhysics.MinSpeedScale, Data.header.speedScale);
         public float SpeedFraction => state.forwardSpeed / topSpeed;
-        /// <summary>Landings are replayed as the recorded action.</summary>
+        /// <summary>Always false because landings are replayed as recorded actions.</summary>
         public bool JustLanded => false;
         public int GroundContacts => state.contacts;
         public float SpinAngle => state.spinAngle;
@@ -362,9 +338,8 @@ namespace MHK.Ghosts
             }
         }
         public bool Burned => state.Has(GhostFrameFlags.Burned);
-        /// <summary>The recorded kart's headlights were on.</summary>
         public bool Headlights => state.Has(GhostFrameFlags.Headlights);
-        /// <summary>Strongest tint of the replayed effects (<see cref="StatusEffectDefinition.modelTint"/>).</summary>
+        /// <summary>The strongest tint among the active effects.</summary>
         public Color ModelTint
         {
             get
@@ -376,7 +351,6 @@ namespace MHK.Ghosts
             }
         }
         public bool Hidden => false;
-        /// <summary>A replayed effect hides the wheels (<see cref="StatusEffectDefinition.hideWheels"/>).</summary>
         public bool WheelsHidden
         {
             get
@@ -386,7 +360,7 @@ namespace MHK.Ghosts
                 return false;
             }
         }
-        /// <summary>Strongest body bob of the replayed effects (<see cref="StatusEffectDefinition.bodyBob"/>).</summary>
+        /// <summary>The strongest body bob among the active effects, null if there is none.</summary>
         public BodyBob BodyBob
         {
             get

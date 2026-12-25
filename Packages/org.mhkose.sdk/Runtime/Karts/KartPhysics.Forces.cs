@@ -8,14 +8,12 @@ namespace MHK.Karts
         const float DownshiftRpmShare = 0.95f;
         const float FreeWheelSpinDecay = 0.995f;
         const float LandingMinAirTime = 0.3f;
-        const float FishtailFullSpeed = 8f; // original m/s
-        const float FishtailYawAcceleration = 18f; // rad/s²
-        const float FishtailSlideRate = 60f; // degrees/s
+        const float FishtailFullSpeed = 8f;
+        const float FishtailYawAcceleration = 18f;
+        const float FishtailSlideRate = 60f;
         const float AirAlignMinSpeedSq = 4f, AirAlignMinNoseSq = 0.04f;
-        // Share of the boosted top speed over which a speed boost's drive lift fades out (DrivePitchShare).
         const float BoostPitchFadeStart = 0.85f, BoostPitchFadeEnd = 0.95f;
 
-        /// <summary>Values of one <see cref="Step"/> shared by its phases.</summary>
         struct StepFrame
         {
             public KartPhysicsProfile p;
@@ -45,7 +43,6 @@ namespace MHK.Karts
             return s;
         }
 
-        // Steering wash-out (SetSteering 0x43ee70), δ + = left. Effects scale the wheel angle and the extra steering torque.
         float UpdateSteering(KartPhysicsProfile p, in StatusModifiers fx)
         {
             var steer = steerCommandDeg * fx.steering;
@@ -54,11 +51,10 @@ namespace MHK.Karts
             return steer;
         }
 
-        // Gearbox and engine (6.2): diff ÷ s stretches every gear over s× the road speed and torque × s² gives s× the
-        // wheel force, so the speed/time curve is the original one × s. Remake: engine braking holds the rear wheels back
-        // the way they roll, whatever gear is in. Signed by the gear like the drive, it pushed a kart rolling against its
-        // gear (left in reverse after stopping with the brake key and shoved forward, or in a forward gear and shoved
-        // back) on, faster the faster it rolled.
+        /// <summary>
+        /// Engine braking acts against the way the wheels roll. If it followed the gear, it would push a kart that
+        /// rolls against its gear.
+        /// </summary>
         float UpdateGearbox(ref StepFrame s)
         {
             var p = s.p;
@@ -110,8 +106,6 @@ namespace MHK.Karts
             s.avgLoad = totalLoad / 4f;
         }
 
-        // Remake: only part of the gravity along the ground acts on grounded karts (profile or track override), optionally
-        // the full gravity pulls into the ground. Scaled by the touching wheels for a smooth take-off.
         void ApplySlopeGravity(ref StepFrame s)
         {
             var slopeFactor = Mathf.Clamp01(s.p.slopeGravityFactor);
@@ -131,10 +125,6 @@ namespace MHK.Karts
             s.force += (s.contacts / 4f) * s.m * (target - g);
         }
 
-        // Extra steering torque (6.4), whenever the kart rolls forwards, also while it slides and in the air (MHK2 has no
-        // grip, slide or contact condition, the angular velocity collision damping caps the spin). Remake: on the ground
-        // scaled towards the side grip under the wheels (steeringTorqueGripFollow), so loose ground does not swing the
-        // rear out.
         void ApplySteeringTorque(ref StepFrame s)
         {
             var grip = s.contacts == 0 ? 1f : Mathf.Lerp(1f, s.gripShare, s.p.steeringTorqueGripFollow);
@@ -168,10 +158,6 @@ namespace MHK.Karts
             }
         }
 
-        // Remake: the drive force acts at the contact patches below the centre of mass, so it lifts the nose. Only its
-        // unboosted share (÷ the acceleration multiplier) does: a boost's extra force speeds the kart up without standing
-        // it on its rear wheels. During a speed boost the remaining lift fades out from 85 % to 95 % of the boosted top
-        // speed (RedlineSpeed × max speed multiplier), so the kart is back on four wheels once it got there.
         float DrivePitchShare(in StepFrame s)
         {
             var share = 1f / Mathf.Max(1f, s.fx.acceleration);
@@ -226,8 +212,6 @@ namespace MHK.Karts
             }
             else if (s.fx.fishtail != 0f && !s.fx.frozen)
             {
-                // Swing the nose and turn the momentum the other way without adding speed. Tyres and steering
-                // still oppose the slide. A stationary kart cannot turn or take off on its own.
                 var swing = s.fx.fishtail * s.h * Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / (s.speedScale * FishtailFullSpeed));
                 s.w += s.up * (FishtailYawAcceleration * swing);
                 s.v = Quaternion.AngleAxis(-FishtailSlideRate * swing, s.up) * s.v;
@@ -294,10 +278,6 @@ namespace MHK.Karts
             wasGrounded = IsGrounded;
         }
 
-        // Remake: in the air the steering turns the velocity about the world up axis (airSteerRate at full lock, steer
-        // + = left) while the steering torque turns the nose (MHK2). Only the share of the steering let go steers the yaw
-        // rate towards the direction of travel, with ω' = 4r·(r·error − ω), a double pole at −2r, so a kart that leaves a
-        // crest turning and is not steered lands straight without overshoot. Pitch and roll stay.
         void SteerInAir(ref Vector3 v, float steerShare, float h)
         {
             var rate = AirSteerRate;

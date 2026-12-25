@@ -81,7 +81,6 @@ namespace MHK.Online
         Task sending;
         OnlineConnection upload;
 
-        // Restrict mod metadata to short identifiers, even for hand-written local packs.
         static string Id(string value)
         {
             if (string.IsNullOrEmpty(value) || value.Length > 128) return "";

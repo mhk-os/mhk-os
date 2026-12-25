@@ -10,10 +10,7 @@ using Object = UnityEngine.Object;
 namespace MHK.Editor.Tracks
 {
     /// <summary>
-    /// The track scene behind an overlay being edited, as a locked reference: nothing in it can be picked in the Scene view,
-    /// it can be drawn as a see-through x-ray instead of its own look, and its racing lines show with arrows in the driving
-    /// direction (turned round for a reversing option). Changes nothing in the scene: picking and visibility are editor
-    /// state, the x-ray draws the meshes itself.
+    /// Shows the track scene as a locked background while an overlay is edited. The scene itself is not changed.
     /// </summary>
     internal sealed class TrackOverlayGhost : IDisposable
     {
@@ -29,13 +26,12 @@ namespace MHK.Editor.Tracks
         Material xrayMaterial;
         bool xray;
 
-        /// <summary>Draws the racing lines.</summary>
         public bool ShowLines { get; set; } = true;
 
-        /// <summary>The arrows point against the racing lines' direction (an option with <see cref="MHK.Modding.TrackOptionRules.reverse"/>).</summary>
+        /// <summary>Turns the arrows round for overlays that reverse the driving direction.</summary>
         public bool Reverse { get; set; }
 
-        /// <summary>The scene is hidden in the Scene view and drawn as a see-through silhouette instead.</summary>
+        /// <summary>Draws the track as a see-through shape.</summary>
         public bool Xray
         {
             get => xray;
@@ -50,7 +46,7 @@ namespace MHK.Editor.Tracks
             }
         }
 
-        /// <summary>Locks the loaded track scene <paramref name="trackScene"/> as the reference of an overlay.</summary>
+        /// <summary>Objects in the scene can no longer be picked in the Scene view until this is disposed.</summary>
         public TrackOverlayGhost(Scene trackScene)
         {
             scene = trackScene;
@@ -62,7 +58,6 @@ namespace MHK.Editor.Tracks
             SceneView.RepaintAll();
         }
 
-        /// <summary>Unlocks and shows the scene again (when it is still loaded).</summary>
         public void Dispose()
         {
             SceneView.duringSceneGui -= OnSceneGui;
@@ -78,7 +73,6 @@ namespace MHK.Editor.Tracks
             SceneView.RepaintAll();
         }
 
-        // Visible meshes of the scene, sky domes left out (they would only veil the view).
         void CollectMeshes()
         {
             foreach (var root in scene.GetRootGameObjects())

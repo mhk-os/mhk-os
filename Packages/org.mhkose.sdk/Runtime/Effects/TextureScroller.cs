@@ -3,16 +3,17 @@ using UnityEngine;
 namespace MHK.Effects
 {
     /// <summary>
-    /// Scrolls a texture over its renderers by animating its <c>&lt;texture&gt;_ST</c> offset through a
-    /// <see cref="MaterialPropertyBlock"/>. For mod shaders without MHK/Lit's <c>_UVScroll</c>, which needs no script.
+    /// Scrolls a texture across its renderers. Materials with the MHK/Lit shader can scroll without it through their
+    /// own UV Scroll setting.
     /// </summary>
+    [AddComponentMenu("MHK/Effects/Texture Scroller")]
     public class TextureScroller : MonoBehaviour
     {
-        [Tooltip("Renderers to scroll, empty = all renderers in this object and its children.")]
+        [Tooltip("Renderers to scroll. Leave empty to use all renderers on this object and its children.")]
         [SerializeField] Renderer[] renderers;
-        [Tooltip("Texture property whose '<name>_ST' scale/offset is animated.")]
+        [Tooltip("Name of the texture property in the shader.")]
         [SerializeField] string textureProperty = "_BaseMap";
-        [Tooltip("UV offset change per second (positive y moves the image towards lower v, i.e. down on an upright UV layout).")]
+        [Tooltip("How far the texture moves per second. 1 is the whole texture.")]
         [SerializeField] Vector2 speed = new(0f, 0.5f);
 
         int stId;

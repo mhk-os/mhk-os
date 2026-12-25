@@ -16,7 +16,6 @@ namespace MHK.UI
         [SerializeField, Tooltip("Tooltip of Apply while nothing changed since the mods were loaded.")]
         string nothingToApplyTip = "Nothing changed since the mods were loaded.";
 
-        // Switches and load order when the page opened, which is the loaded state: leaving either applies (reload) or puts them back.
         List<string> loadedDisabledPacks, loadedDisabledAssetPacks, loadedModOrder, loadedAssetPackOrder, loadedMods, loadedPacks;
         Button apply;
         readonly VisualElement[] tabChips = new VisualElement[2];
@@ -72,7 +71,6 @@ namespace MHK.UI
             return true;
         }
 
-        /// <summary>Apply is enabled once something changed since the last load. The tab chips show a red dot for their section's updates.</summary>
         void ShowApply()
         {
             if (apply == null) return;

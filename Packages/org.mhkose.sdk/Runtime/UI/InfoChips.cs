@@ -7,23 +7,18 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>Look of an info chip (MHKOnline.uss <c>.info-chip</c> variants).</summary>
+    /// <summary>Look of an info chip.</summary>
     public enum InfoChipState
     {
         Normal,
-        /// <summary>The setting is on and matters (accent).</summary>
         On,
-        /// <summary>The setting is off: dimmed.</summary>
         Off,
         Good,
         Bad,
     }
 
     /// <summary>
-    /// Compact icon + short label chips that summarize settings and states (engine class, laps, items, AI,
-    /// players) in the same look on every screen. Explanations go into the tooltip. Styles: MHKOnline.uss, family
-    /// <c>.info-chips</c> (row container), <c>.info-chip</c>, <c>.info-chip-icon</c>, <c>.info-chip-label</c>, variants
-    /// <c>.on</c> <c>.off</c> <c>.good</c> <c>.bad</c>, sizes <c>.big</c>, and <c>.dark</c> on dark plates (HUD).
+    /// Small chips with an icon and a short label that sum up settings and states. Their styles are in MHKOnline.uss.
     /// </summary>
     public static class InfoChips
     {
@@ -115,8 +110,8 @@ namespace MHK.UI
         }
 
         /// <summary>
-        /// Adds a chip with Material icon <paramref name="icon"/> (an <c>i-*</c> name, null = none) and
-        /// <paramref name="text"/> (null or empty = icon only) to <paramref name="parent"/>.
+        /// <paramref name="icon"/> is the part after <c>i-</c> of an icon class. Null adds no icon, and an empty text adds
+        /// no label.
         /// </summary>
         public static VisualElement Add(VisualElement parent, string icon, string text, string tooltip = null,
             InfoChipState state = InfoChipState.Normal)
@@ -139,7 +134,6 @@ namespace MHK.UI
                 chip.Add(l);
             }
             else chip.AddToClassList("icon-only");
-            // Tooltips need the pointer: chips without one let clicks through.
             chip.pickingMode = string.IsNullOrEmpty(tooltip) ? PickingMode.Ignore : PickingMode.Position;
             parent?.Add(chip);
             return chip;

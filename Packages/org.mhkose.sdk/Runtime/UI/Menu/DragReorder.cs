@@ -7,12 +7,8 @@ using UnityEngine.UIElements.Experimental;
 namespace MHK.UI
 {
     /// <summary>
-    /// Reordering of a list's rows by their <c>::</c> handle (a focusable element named like the handle in each row, MHKTheme
-    /// <c>.drag-handle</c> with the <c>i-drag_indicator</c> icon, on the left of the row). Pointer (mouse and touch): the row
-    /// lifts and follows, the other rows slide aside, the list scrolls near its edges and the row snaps into its gap on
-    /// release, the scroll view then settles inside its range with the row in view. Gamepad and keyboard: Submit on the
-    /// focused handle picks the row up, Up and Down move it, Submit or Back put it down.
-    /// Only rows with a shown, enabled handle move, anywhere from the first to the last such row.
+    /// Lets the player reorder the rows of a list by a handle, which also works with a gamepad. Rows without a usable
+    /// handle stay in place.
     /// </summary>
     public sealed class DragReorder
     {
@@ -38,16 +34,13 @@ namespace MHK.UI
         bool snapping;
 
         /// <summary>
-        /// Lets the rows (direct children) of <paramref name="list"/> be reordered by their focusable element <paramref name="handleName"/>.
-        /// <paramref name="onMoved"/>(from, to) runs once per drop that changed the order: the rows are already in the new order,
-        /// apply it to the data as <c>item = data[from]; data.RemoveAt(from); data.Insert(to, item)</c> (refilling the list is fine,
-        /// after a gamepad or keyboard move the handle of row <c>to</c> gets the focus on the next frame). <paramref name="scroll"/>
-        /// (optional) scrolls while a row is dragged near its edges. Call once per list, refills keep working.
+        /// Attaches to a list once, and refilling the list keeps it working. <paramref name="onMoved"/> gets the old and new
+        /// index after the rows have moved.
         /// </summary>
         public static DragReorder Attach(VisualElement list, string handleName, Action<int, int> onMoved, ScrollView scroll = null) =>
             new(list, handleName, onMoved, scroll);
 
-        /// <summary>A row is being dragged, carried or snapping into place.</summary>
+        /// <summary>True while a row is being moved, until it has snapped into place.</summary>
         public bool Busy => row != null || carried != null || snapping;
 
         DragReorder(VisualElement list, string handleName, Action<int, int> onMoved, ScrollView scroll)
@@ -65,10 +58,10 @@ namespace MHK.UI
             if (list.panel != null) Hook();
         }
 
-        // Pointer down sits on the panel root (trickle down): it runs before the scroll view's touch scrolling and the
-        // handle's click. The root also captures the dragging pointer, so its events go to the root only: a ScrollView
-        // hooks the pointer moves of any element inside it that captures a touch and scrolls with them (from wherever its
-        // own pointer down, swallowed here, last was), taking the capture away and ending the drag.
+        /// <summary>
+        /// The panel root has to capture the pointer. A scroll view takes over a touch captured by an element inside it,
+        /// which would end the drag.
+        /// </summary>
         void Hook()
         {
             Unhook();
@@ -130,7 +123,6 @@ namespace MHK.UI
             var r = RowOf(handle);
             if (!FindRange(list.IndexOf(r)) || first == last) return;
             e.StopPropagation();
-            // A touch fling may still glide (the scroll view's pointer down, which stops it, never runs): ScrollTo stops it.
             if (e.pointerType != UnityEngine.UIElements.PointerType.mouse) scroll?.ScrollTo(r);
             pointerId = e.pointerId;
             root.CapturePointer(pointerId);
@@ -193,7 +185,6 @@ namespace MHK.UI
             Place();
         }
 
-        // Follows the pointer inside the movable range. The row's centre past another row's centre moves the gap there.
         void Place()
         {
             if (placeholder.parent != list)
@@ -297,7 +288,6 @@ namespace MHK.UI
             if (!Mathf.Approximately(clamped, offset.y)) scroll.scrollOffset = new Vector2(offset.x, clamped);
         }
 
-        // Once laid out (onMoved may refill the list): back inside the scroll range, with the dropped row in view.
         void Settle(int index)
         {
             if (scroll == null) return;
@@ -391,7 +381,6 @@ namespace MHK.UI
             if (j != i) Step(i, j);
         }
 
-        // Moves the carried row one place and slides both rows from where they were drawn.
         void Step(int i, int j)
         {
             var other = list[j];
@@ -428,7 +417,6 @@ namespace MHK.UI
             });
         }
 
-        // The focus left the carried row's handle (a click elsewhere): it is put down where it is.
         void CheckCarryFocus()
         {
             if (carried == null) return;

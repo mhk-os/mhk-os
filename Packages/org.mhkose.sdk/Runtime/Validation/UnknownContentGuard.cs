@@ -8,11 +8,8 @@ using Unity.Scripting.LifecycleManagement;
 namespace MHK.Validation
 {
     /// <summary>
-    /// Online races: resolves the character and kart a remote racer chose. Content this game does not have gets a stand-in
-    /// (the usual fallbacks: the first character, the character's default kart) that wears a '?' sign
-    /// (<see cref="Karts.UnknownContentMarker"/>), the server hears about it once per racer and id
-    /// (<see cref="UnknownContent"/> is diagnostic only), and the
-    /// player sees a notice.
+    /// Finds stand-ins for characters and karts of online racers that are not installed here. The player gets a notice, and
+    /// the server is told once per racer.
     /// </summary>
     public static partial class UnknownContentGuard
     {
@@ -21,8 +18,8 @@ namespace MHK.Validation
         [AutoStaticsCleanup] static readonly HashSet<string> unknownCharacters = new(), unknownKarts = new();
 
         /// <summary>
-        /// Character and kart of grid slot <paramref name="slot"/>. False when either is not installed: then
-        /// <paramref name="character"/> and <paramref name="kart"/> are the stand-ins (null only without any content).
+        /// Returns false when the character or kart is not installed and a stand-in is used. An empty kart ID is fine and gives
+        /// the character's default kart.
         /// </summary>
         public static bool Resolve(int slot, string characterId, string kartId, out CharacterDefinition character, out KartDefinition kart)
         {
@@ -42,7 +39,6 @@ namespace MHK.Validation
             kart = content.Get<KartDefinition>(kartId);
             if (kart == null)
             {
-                // No kart id at all is no claim about content: the character's default kart is what the racer drives.
                 if (!string.IsNullOrEmpty(kartId))
                 {
                     known = false;
@@ -54,10 +50,7 @@ namespace MHK.Validation
             return known;
         }
 
-        /// <summary>
-        /// The kart of <paramref name="setup"/> stands in for content that is not installed (<see cref="Resolve"/> of the
-        /// current online race), so its visual shows the '?' sign.
-        /// </summary>
+        /// <summary>Whether the racer is shown with a stand-in, which gets a question mark sign.</summary>
         public static bool IsPlaceholder(RacerSetup setup)
         {
             if (setup == null || (unknownCharacters.Count == 0 && unknownKarts.Count == 0)) return false;

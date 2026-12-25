@@ -16,10 +16,7 @@ namespace MHK.Assets
         [AutoStaticsCleanup] static bool ready = true;
         [NoAutoStaticsCleanup] static CancellationTokenSource applying;
 
-        /// <summary>False while a content load applies the overrides (scene changes wait for it).</summary>
-        internal static bool Ready => ready;
-
-        /// <summary>Content load, before the mods load: scans the asset packs (the Mods screen and stand-in logos need them).</summary>
+        /// <summary>Scans the asset packs. Call it before mods load, because the logos of disabled mods need them.</summary>
         internal static void BeginContent(UserSettings settings)
         {
             Cancel();
@@ -27,7 +24,9 @@ namespace MHK.Assets
             AssetPacks.Refresh(settings);
         }
 
-        /// <summary>Content load, after the mods loaded: registers their indexes and applies the overrides behind the loading screen.</summary>
+        /// <summary>
+        /// Starts replacing textures and sounds. Call it after mods load. <see cref="WaitReadyAsync"/> waits for it to finish.
+        /// </summary>
         internal static void ApplyContent(CancellationToken ct)
         {
             Catalog.Register();
@@ -36,7 +35,7 @@ namespace MHK.Assets
             ApplyContentAsync(applying.Token).LogExceptionsAndForget();
         }
 
-        /// <summary>Before the mods unload: drops what belongs to their bundles. The player's textures stay until the next apply decides.</summary>
+        /// <summary>Forgets everything from mod bundles. Call it before the mods unload.</summary>
         internal static void UnloadContent()
         {
             Cancel();
@@ -95,7 +94,6 @@ namespace MHK.Assets
                 what, textures, stats.pixels / 1e6, stats.decodeSeconds, stats.frames, textureSeconds, sounds, soundSeconds, restored));
         }
 
-        // Entries a scene of a mod bundle uses alone wait for that scene, the player's own are few and apply now.
         static void CollectContent(List<TextureOverrides.Job> textures, List<AudioOverrides.Job> sounds, HashSet<Texture2D> wanted)
         {
             foreach (var source in Catalog.Sources)
@@ -137,8 +135,8 @@ namespace MHK.Assets
         }
 
         /// <summary>
-        /// Before the scene at <paramref name="scenePath"/> loads: replaces the textures and sounds only that scene uses
-        /// (from its mod's content bundle) and releases those of scenes no longer loaded.
+        /// Replaces the textures and sounds that only this scene uses and releases those of unloaded scenes. Call it before the
+        /// scene loads.
         /// </summary>
         internal static async Awaitable PrepareSceneAsync(string scenePath, CancellationToken ct)
         {
@@ -165,7 +163,6 @@ namespace MHK.Assets
             Log("Scene '" + scenePath + "'", textures.Count, stats, textureSeconds, loaded, watch.Elapsed.TotalSeconds - textureSeconds, 0);
         }
 
-        // Scene-only replacements of scenes that are no longer loaded go back to their placeholders.
         static void ReleaseScenes(string keep)
         {
             bool Unused(string[] scenes)
@@ -180,10 +177,7 @@ namespace MHK.Assets
             if (textures + sounds > 0) Debug.Log($"[Assets] Released {textures} textures and {sounds} sounds of unloaded scenes.");
         }
 
-        /// <summary>
-        /// Replaces <paramref name="texture"/> of <paramref name="index"/> from its winning file right away (a disabled mod's
-        /// logo before its bundle unloads). <paramref name="modFolder"/> holds the mod's Assets folder.
-        /// </summary>
+        /// <summary>Replaces one texture right away. Used for the logo of a disabled mod before its bundle unloads.</summary>
         public static void ApplyNow(Texture2D texture, PackAssetIndex index, string modFolder)
         {
             if (texture == null || index == null) return;
@@ -211,7 +205,7 @@ namespace MHK.Assets
 #endif
         }
 
-        // Scene AudioSources keep the bundled clip they were saved with: they get the loaded one, playing ones restart.
+        /// <summary>Swaps the clips of AudioSources in the scene, because scenes are saved with the original clips.</summary>
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (AudioOverrides.Count == 0) return;
@@ -232,7 +226,7 @@ namespace MHK.Assets
             if (!SceneFlow.Busy && ready) ReleaseScenes(null);
         }
 
-        // Editor: project and bundle textures must leave play mode unchanged.
+        /// <summary>Leaves project and bundle textures unchanged when play mode ends in the editor.</summary>
         static void RestoreAll()
         {
             Cancel();

@@ -8,11 +8,11 @@ namespace MHK.Attract
     /// <summary>How the main menu shows its background race.</summary>
     public enum AttractMode
     {
-        [Tooltip("The neutral background only, no race is loaded.")]
+        [Tooltip("Shows only the neutral background. No race is loaded.")]
         Off,
-        [Tooltip("One picture of the race, then the race unloads (nothing runs while the menu is open).")]
+        [Tooltip("Shows one picture of the race and then unloads it.")]
         Still,
-        [Tooltip("The race runs behind the menu and the director cuts between shots.")]
+        [Tooltip("The race runs behind the menu and the camera cuts between shots.")]
         Live,
     }
 
@@ -21,11 +21,11 @@ namespace MHK.Attract
     public struct AttractProfile
     {
         public AttractMode mode;
-        [Tooltip("Karts in the race (at most GameConfig.maxRacers).")]
+        [Tooltip("Karts in the race. The game's racer limit still applies.")]
         [Range(1, 51)] public int karts;
     }
 
-    /// <summary>Background race setups of the Low, Medium and High presets (Custom uses the tier of its shadow quality).</summary>
+    /// <summary>Background race setups per graphics preset. The Custom preset uses the tier of its shadow quality.</summary>
     [Serializable]
     public struct AttractTiers
     {
@@ -40,24 +40,24 @@ namespace MHK.Attract
     }
 
     /// <summary>
-    /// The main menu's background race: shots of the camera director, track rotation, race setup and the reduced setups
-    /// per platform and graphics preset.
+    /// Settings of the race in the main menu's background, with its camera shots and a setup per platform and graphics
+    /// preset.
     /// </summary>
     [CreateAssetMenu(menuName = "MHK/Attract Settings", fileName = "AttractSettings")]
     public class AttractSettings : ScriptableObject
     {
         [Header("Director")]
-        [Tooltip("Shot while the karts wait on the grid (until the countdown ends).")]
+        [Tooltip("Shot used while the karts wait on the grid, until the countdown ends.")]
         public AttractShot openingShot = new() { kind = AttractShotKind.Orbit, distance = 7f, height = 2.2f, speed = 18f };
-        [Tooltip("Shots of the running race, picked at random by weight (never the same kind twice in a row when another fits).")]
+        [Tooltip("Shots of the running race, picked at random by weight. The same kind does not repeat while another one fits.")]
         public List<AttractShot> shots = new();
-        [Tooltip("Horizontal field of view (degrees) of shots without their own.")]
+        [Tooltip("Horizontal field of view in degrees for shots that do not set their own.")]
         [Range(30f, 120f)] public float defaultFov = 70f;
-        [Tooltip("How fast the shots' cameras follow their kart (1/s): higher = tighter, lower = calmer.")]
+        [Tooltip("How fast the camera follows its kart. Higher values follow more tightly.")]
         [Min(0.1f)] public float followRate = 4f;
-        [Tooltip("Gap (m) kept between the camera and a wall or the ground it would be behind.")]
+        [Tooltip("Gap in metres kept between the camera and a wall or the ground.")]
         [Min(0f)] public float wallSkin = 0.3f;
-        [Tooltip("A shot cuts early when its kart stays hidden behind the track for this long (s). Chase shots never do.")]
+        [Tooltip("Cuts to the next shot when the kart stays hidden behind the track for this many seconds. Chase shots ignore it.")]
         [Min(0f)] public float lostSightSeconds = 0.8f;
 
         [Header("Race")]
@@ -65,19 +65,17 @@ namespace MHK.Attract
         public Difficulty difficulty = Difficulty.Hard;
         [Tooltip("Item boxes and powerups in the background race.")]
         public bool items = true;
-        [Tooltip("Minutes on one track before the menu fades to another. 0 = one track per menu visit.")]
+        [Tooltip("Minutes on one track before the menu fades to another. 0 keeps one track per menu visit.")]
         [Min(0f)] public float minutesPerTrack = 5f;
-        [Tooltip("Seconds of the fade between the neutral background and the race.")]
+        [Tooltip("Length in seconds of the fade between the neutral background and the race.")]
         [Min(0f)] public float fadeSeconds = 0.8f;
-        [Tooltip("Seconds after the loading screen closed before the background race starts loading, so the title's entry " +
-                 "animations run on their own. The race loads at the lowest background priority.")]
+        [Tooltip("Seconds between the loading screen closing and the background race starting to load. Leaves time for the title's entry animations.")]
         [Min(0f)] public float loadDelaySeconds = 1f;
-        [Tooltip("Materials drawn for the first time per frame while the loaded race is still covered (RenderWarmUp): their " +
-                 "shader programs, pipeline states and textures get ready over several frames instead of in one long one.")]
+        [Tooltip("How many new materials are drawn per frame while the loaded race is still covered. Lower values avoid a long frame but take longer.")]
         [Min(1)] public int warmUpMaterialsPerFrame = 6;
-        [Tooltip("Still mode: seconds of racing before the picture is taken.")]
+        [Tooltip("Seconds of racing before the picture is taken in Still mode.")]
         [Min(0f)] public float stillAfterSeconds = 4f;
-        [Tooltip("Still mode: the shot the picture is taken with.")]
+        [Tooltip("Shot used for the picture in Still mode.")]
         public AttractShot stillShot = new() { kind = AttractShotKind.Chase, view = CameraMode.Far };
 
         [Header("Platforms")]

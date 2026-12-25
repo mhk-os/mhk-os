@@ -6,23 +6,20 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>
-    /// Filters content by game and previews the hovered or focused card. Picking a card goes on at once.
-    /// Next picks the focused card, or the current choice or first card if the grid hasn't had focus yet.
-    /// </summary>
+    /// <summary>Base class of the pages that show content as a grid of cards with a game filter and a preview.</summary>
     public abstract class CardGridScreen<T> : MenuScreen where T : ContentDefinition
     {
-        [SerializeField, Tooltip("Game filter button (Templates/Chip.uxml).")]
+        [SerializeField, Tooltip("Button of the game filter (Templates/Chip.uxml).")]
         protected VisualTreeAsset chipTemplate;
-        [SerializeField, Tooltip("Content card (Templates/PortraitCard.uxml or TrackCard.uxml).")]
+        [SerializeField, Tooltip("Card of the content (Templates/PortraitCard.uxml or TrackCard.uxml).")]
         protected VisualTreeAsset cardTemplate;
         [SerializeField, Tooltip("Seconds between the cards' entry animations.")]
         protected float cardStep = 0.025f;
-        [SerializeField, Tooltip("Entry animation delay of the first card, seconds.")]
+        [SerializeField, Tooltip("Delay in seconds before the first card enters.")]
         protected float cardFirst = 0.12f;
-        [SerializeField, Tooltip("Scale the name pops from when the preview changes (1 = no pop).")]
+        [SerializeField, Tooltip("Scale the name starts from when the preview changes. 1 turns the effect off.")]
         float infoPopScale = 1.03f;
-        [SerializeField, Tooltip("Milliseconds after the pointer left a card before the info panel shows the focused card again. Moving straight onto the next card keeps the panel from flickering.")]
+        [SerializeField, Tooltip("Milliseconds after the pointer leaves a card before the focused card is shown again.")]
         int hoverRestoreMs = 120;
 
         const string AllGamesLabel = "All";
@@ -33,41 +30,38 @@ namespace MHK.UI
         Label infoName, infoGame;
         IVisualElementScheduledItem restore;
         bool filterShown;
-        // Hover changes the preview but not the card Next will pick.
         T resting, shown;
 
-        /// <summary>Every item the page lists (before the game filter), in display order.</summary>
+        /// <summary>All items in display order, before the game filter.</summary>
         protected abstract IEnumerable<T> Items { get; }
 
         protected abstract string CardTag(T item);
 
         protected abstract Texture2D CardImage(T item);
 
-        /// <summary>Fills the info panel with <paramref name="item"/> (its name, game line and <c>info-image</c> are already set).</summary>
+        /// <summary>Fills the info panel. The name, game and picture are already set.</summary>
         protected abstract void Describe(T item);
 
         protected abstract void Pick(T item);
 
-        /// <summary>Queries the page's own elements and prepares <see cref="Items"/> (runs before the grid is filled).</summary>
+        /// <summary>Runs before the grid is filled.</summary>
         protected abstract void BindPage();
 
         protected virtual bool IsSelected(T item) => false;
 
-        /// <summary>Name of a source game in the filter chips and the info panel (the online lobby uses the short names).</summary>
         protected virtual string GameName(string game) => UiText.GameName(game);
 
-        /// <summary>Game line of the info panel.</summary>
         protected virtual string InfoGame(T item) => GameName(item.SourceGame);
 
-        /// <summary>After <see cref="Describe"/>: the info panel now shows <paramref name="item"/> (hovered or focused).</summary>
+        /// <summary>Runs after <see cref="Describe"/> for the hovered or focused item.</summary>
         protected virtual void OnShown(T item) { }
 
         protected virtual void OnCardSpawned(Button card, T item) { }
 
-        /// <summary>The grid was emptied before it is filled again (first fill and every game filter change).</summary>
+        /// <summary>Runs whenever the grid was emptied, just before it is filled again.</summary>
         protected virtual void OnGridCleared() { }
 
-        /// <summary>The page offers its footer's Next (when the UXML has one).</summary>
+        /// <summary>False hides the Next button in the footer.</summary>
         protected virtual bool OffersNext => true;
 
         protected override void Bind()
@@ -124,7 +118,6 @@ namespace MHK.UI
             foreach (var child in line.parent.Children()) child.SetVisible(empty ? child == line : child != line);
         }
 
-        // The download of the built-in mods while they are missing, null when the page has none.
         Button BindEmptyDownload()
         {
             var download = Root.Q<Button>("empty-download");
@@ -188,9 +181,6 @@ namespace MHK.UI
             Show(item);
         }
 
-        // Arrows and the stick move by grid index (CardGridNavigation). Up from the first row goes to the game filter,
-        // down from the last row to the footer and right from the end of a row to the turntable area's button. Other
-        // moves out of the grid keep the focus (the panel would jump to an arbitrary card).
         void OnGridNavigate(NavigationMoveEvent e)
         {
             if (e.target is not VisualElement card || card.parent != grid) return;
@@ -212,7 +202,6 @@ namespace MHK.UI
             CardGridNavigation.Move(e, grid.Q(className: "selected") ?? grid[0]);
         }
 
-        // The player's filter when this page lists that game, else null (all).
         string GameFilter => filterShown && Items.Any(i => i.SourceGame == Selection.gameFilter) ? Selection.gameFilter : null;
 
         void FillGameTabs()
@@ -266,7 +255,6 @@ namespace MHK.UI
             return selected ?? (grid.childCount > 0 ? grid[0] : null);
         }
 
-        // The card spawned for item (cards keep their item in userData).
         VisualElement CardOf(T item)
         {
             foreach (var card in grid.Children())

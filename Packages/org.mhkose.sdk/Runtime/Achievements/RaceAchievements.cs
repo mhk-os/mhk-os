@@ -12,37 +12,24 @@ using UnityEngine;
 
 namespace MHK.Achievements
 {
-    /// <summary>
-    /// Records the achievement stats of one race for the local players (<see cref="AchievementStats"/>): the metres they
-    /// drive, their top speed and the metres they fly under powerup effects, the hits their powerup uses deal and the hits they
-    /// take, their own planted hazards they run into, and at the results their places, wins, times, tracks and
-    /// championships. Added by <see cref="RaceManager"/> to every race but menu background races and replays.
-    /// </summary>
+    /// <summary>Records the achievement stats of the local players during a race.</summary>
     sealed partial class RaceAchievements : MonoBehaviour
     {
-        // A kart that moved further in one physics step was put back on the track (respawn), it did not drive there.
         const float MaxStepMetres = 4f;
         const float FastRaceSeconds = 120f;
-        // Lead (s) over the second that makes a win a photo finish.
         const float PhotoFinishSeconds = 0.25f;
-        // Racers needed for a top-3 place, for a win and for a last place to count.
         const int MinRacersForTop3 = 4;
         const int MinRacersForWin = 2;
         const int MinRacersForLast = 4;
 
         [AutoStaticsCleanup] static RaceAchievements current;
-        // The championship whose race wins are followed, and per race whether a local player won it (a restarted race
-        // overwrites its entry).
         [AutoStaticsCleanup] static GameSession cupSession;
         [AutoStaticsCleanup] static readonly List<bool> cupWins = new();
 
         RaceManager race;
         readonly Dictionary<Kart, Vector3> lastPosition = new();
-        // Metres driven and not recorded yet.
         double metres;
-        // Fastest speed (km/h) recorded this race, so the stat is only written when it is beaten.
         long topSpeed;
-        // Horizontal metres flown with each powerup effect active and not recorded yet.
         readonly Dictionary<StatusEffectDefinition, Flight> flights = new();
 
         sealed class Flight
@@ -67,7 +54,6 @@ namespace MHK.Achievements
 
         static bool IsLocalPlayer(Kart k) => k != null && k.IsHuman && !k.IsRemote;
 
-        // The player drives (not the computer after the line, an autopilot or a benchmark).
         static bool Drives(Kart k) => k.Driver is PlayerKartDriver && !k.IsRemote && !k.Progress.Finished && !k.Eliminated;
 
         void FixedUpdate()
@@ -109,8 +95,6 @@ namespace MHK.Achievements
             AchievementStats.Max(AchievementStats.TopSpeedKmh, kmh);
         }
 
-        // In the air the horizontal step counts for every effect a powerup put on the kart. Whole metres are recorded on
-        // the ground.
         void Fly(Kart k, Vector3 step)
         {
             if (k.Physics.IsGrounded)
@@ -165,7 +149,6 @@ namespace MHK.Achievements
                 if (best.position == 1 && racers >= MinRacersForWin) AchievementStats.Add(AchievementStats.BattlesWon);
                 return;
             }
-            // Last Man Standing: the last one in won the race; places behind are knockouts, not finishes.
             if (session.mode == GameMode.LastManStanding)
             {
                 if (best.position != 1 || racers < MinRacersForWin) return;
@@ -173,7 +156,6 @@ namespace MHK.Achievements
                 AchievementStats.Add(AchievementStats.LastManStandingWon);
                 return;
             }
-            // A fast race needs the track's full lap count: a single-lap time trial or a shortened race does not count.
             if (best.time > 0f && best.time < FastRaceSeconds && race.Laps >= race.Track.defaultLaps)
                 AchievementStats.Add(AchievementStats.RacesUnder2Min);
             if (session.mode == GameMode.TimeTrial) return;
@@ -187,7 +169,6 @@ namespace MHK.Achievements
             if (IsPhotoFinish(best)) AchievementStats.Add(AchievementStats.PhotoFinishes);
         }
 
-        // Offline every local player finished when the results come; online the server's outcome says.
         static bool Completed(RaceResult r) => r.outcome == null ? r.time > 0f : r.outcome == RaceOutcome.Finished;
 
         void RecordLastPlace(int racers)
@@ -201,7 +182,6 @@ namespace MHK.Achievements
                 }
         }
 
-        // The second crossed the line on the winner's lap less than PhotoFinishSeconds later.
         bool IsPhotoFinish(RaceResult winner)
         {
             foreach (var r in race.Results)
@@ -209,7 +189,6 @@ namespace MHK.Achievements
             return false;
         }
 
-        // The kart of a local player's result. Offline its racer finds it, online the result has none and the one local player has it.
         Kart LocalKartOf(RaceResult result)
         {
             Kart only = null;

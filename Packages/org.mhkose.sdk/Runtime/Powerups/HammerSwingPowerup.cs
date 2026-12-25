@@ -6,10 +6,10 @@ using UnityEngine.Serialization;
 namespace MHK.Powerups
 {
     /// <summary>
-    /// Melee item (MHK Extra Holzhammer): the held hammer swings down, turning and reaching towards the nearest opponent
-    /// within <see cref="radius"/>. At <see cref="strikeTime"/> the target and karts near the head are bashed. The root
-    /// sits at the held mount, <see cref="model"/> is the animated model pivoting at the kart centre.
+    /// Swings a hammer at the nearest opponent and hits karts close to its head. The hammer model needs a
+    /// <see cref="HeldItemAnimation"/>.
     /// </summary>
+    [AddComponentMenu("MHK/Powerups/Hammer Swing Powerup")]
     public class HammerSwingPowerup : PowerupBehaviour
     {
         const float ReturnYawTolerance = 1f;
@@ -18,40 +18,40 @@ namespace MHK.Powerups
         const float MinAimSqr = 0.01f;
 
         [Header("Model")]
+        [Tooltip("The hammer model, a child with a Held Item Animation.")]
         [SerializeField, FormerlySerializedAs("addOn")] HeldItemAnimation model;
-        [Tooltip("Clip time at which the head hits the ground (s).")]
+        [Tooltip("Time in seconds in the animation at which the head hits the ground.")]
         [SerializeField] float strikeTime = 0.38f;
-        [Tooltip("Speed of the whole swing: the clip, the strike time, the rest and the aim all run this many times faster.")]
+        [Tooltip("Speed of the whole swing. 2 is twice as fast as the animation.")]
         [SerializeField, Min(0.01f)] float playbackSpeed = 1f;
-        [Tooltip("Head position at the strike in the model's space (m). Its horizontal distance is the unadjusted reach.")]
+        [Tooltip("Position of the head at the strike in metres, relative to the model.")]
         [SerializeField] Vector3 strikePoint = new(0f, 0.3f, 1.2f);
-        [Tooltip("How much closer than the unadjusted reach the hammer may pull in (m).")]
+        [Tooltip("How far in metres the hammer may pull back to hit a kart that is very close, as a negative number.")]
         [SerializeField] float minReachAdjust = -0.6f;
-        [Tooltip("Turn rate of the aim (degrees per second). The model turns back to straight ahead after the strike.")]
+        [Tooltip("How fast the hammer turns towards its target, in degrees per second.")]
         [SerializeField] float aimTurnRate = 1080f;
-        [Tooltip("Speed at which the hammer reaches out / pulls in (m/s).")]
+        [Tooltip("Speed in m/s at which the hammer reaches out or pulls back.")]
         [SerializeField] float reachSpeed = 12f;
-        [Tooltip("The head stays where it struck this long before the hammer turns back (s).")]
+        [Tooltip("Seconds the head stays on the ground after the strike.")]
         [SerializeField] float restAfterStrike = 0.12f;
 
         [Header("Hit")]
-        [Tooltip("The nearest kart within this horizontal distance of the user is the target (Extra: 75 units = 3.2 m).")]
+        [Tooltip("Horizontal distance in metres within which the nearest kart becomes the target.")]
         public float radius = 3.2f;
-        [Tooltip("Maximum height difference to a target (m).")]
+        [Tooltip("Largest height difference in metres to a kart that can be hit.")]
         [SerializeField] float maxHeightDifference = 2.5f;
-        [Tooltip("Other karts this close to the head at the strike are bashed too (m).")]
+        [Tooltip("Distance in metres from the head within which other karts are hit too.")]
         [SerializeField] float splashRadius = 1f;
+        [Tooltip("Status effect given to every kart that is hit.")]
         [SerializeField] StatusEffectDefinition effect;
-        [Tooltip("Played at the strike when at least one kart was bashed (the effect's applySound plays as well).")]
+        [Tooltip("Played at the strike when a kart was hit.")]
         [SerializeField] AudioClip hitSound;
-        [Tooltip("Played at the strike when no kart was bashed, including when every kart in reach refused the effect " +
-                 "(shielded, already flattened, shot down) (Extra [PowerUp_Hammer_Fail]).")]
+        [Tooltip("Played at the strike when no kart was hit or every kart refused the effect.")]
         [SerializeField] AudioClip missSound;
-        [Tooltip("After a swing that bashed nobody the next charge is ready this long after the use (s), instead of the " +
-                 "item's use cooldown. A hit keeps the full cooldown.")]
+        [Tooltip("Seconds until the next charge is ready after a swing that hit nobody. After a hit, the item's Use Cooldown counts.")]
         [SerializeField, Min(0f)] float missCooldown = 0.5f;
         internal float MissCooldown => missCooldown;
-        [Tooltip("Spawned where the head hits the ground.")]
+        [Tooltip("Effect prefab spawned where the head hits the ground.")]
         [SerializeField] GameObject impactVfx;
 
         Kart target;
@@ -109,11 +109,9 @@ namespace MHK.Powerups
                 model.Sample(t);
                 Strike();
             }
-            // The swung hammer is gone as soon as it is back, without shrinking remains.
             if (Returned || t > model.Length + MaxOvertime) Vanish();
         }
 
-        // The swing is drawn at the frame's time between steps, so the clip plays smoothly at any frame rate.
         void Update()
         {
             if (model != null) model.Sample(t + PoseInterpolation.StepShare * Time.fixedDeltaTime * playbackSpeed);
@@ -121,7 +119,6 @@ namespace MHK.Powerups
 
         bool Returned => t >= model.Length && Mathf.Abs(yaw) < ReturnYawTolerance && Mathf.Abs(reach) < ReturnReachTolerance;
 
-        // Aim at the target until the strike, keep the head on the spot while it rests, then turn back to the held pose.
         void DesiredAim(out float desiredYaw, out float desiredReach)
         {
             desiredYaw = 0f;
@@ -138,7 +135,6 @@ namespace MHK.Powerups
             local.y = 0f;
             if (local.sqrMagnitude <= MinAimSqr) return;
             desiredYaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
-            // Unadjusted reach of the (possibly scaled) model, in this root's space like `local`.
             var unadjusted = new Vector2(strikePoint.x, strikePoint.z).magnitude * model.transform.localScale.z;
             desiredReach = Mathf.Clamp(local.magnitude - unadjusted, minReachAdjust, Mathf.Max(0f, radius - unadjusted));
         }
@@ -168,7 +164,6 @@ namespace MHK.Powerups
                 var isTarget = k == target && fromOwner.sqrMagnitude <= radius * radius;
                 if (!isTarget && fromHead.sqrMagnitude > splashRadius * splashRadius) continue;
                 if (Mathf.Abs(k.transform.position.y - head.y) > maxHeightDifference) continue;
-                // A refused effect (shield, already flattened or shot down) counts as a miss.
                 if (HitKart(k, effect)) hitAny = true;
             }
             PowerupFx.Spawn(impactVfx, head, hitAny ? hitSound : missSound, soundVolume);

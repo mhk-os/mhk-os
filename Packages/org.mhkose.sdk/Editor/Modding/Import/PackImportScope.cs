@@ -10,16 +10,14 @@ using UnityEngine;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// One export import into a pack. Remembers the pack's files beforehand, so the importers reuse assets the mod
-    /// already has (wherever it keeps them) instead of adding copies, and <see cref="Created"/> and <see cref="Written"/>
-    /// limit the pack-wide passes after the import to what it added or wrote. Only files outside the folders the
-    /// importers write to are reused: those can still be overwritten later in the same import.
+    /// Tracks what one import adds to a pack, so files the pack already has are reused. Files in the folders that the
+    /// importers write to are never reused, because the same import may still overwrite them.
     /// </summary>
     public sealed class PackImportScope : IDisposable
     {
         const string MetaExtension = ".meta";
 
-        /// <summary>The open scope, null outside an export import.</summary>
+        /// <summary>Null when no import is running.</summary>
         public static PackImportScope Current { get; private set; }
 
         readonly string folder;
@@ -29,8 +27,6 @@ namespace MHK.Editor.Modding.Import
         Dictionary<string, List<Material>> reusableMaterials;
         readonly Dictionary<string, (string key, Material material)> claims = new(StringComparer.Ordinal);
 
-        /// <param name="packFolder">Pack folder ("Packages/org.mhkose.mod.tincan").</param>
-        /// <param name="importerFolders">Folders the importers write to (their files are not reused).</param>
         public PackImportScope(string packFolder, IReadOnlyCollection<string> importerFolders)
         {
             folder = packFolder;
@@ -49,13 +45,13 @@ namespace MHK.Editor.Modding.Import
             if (Current == this) Current = null;
         }
 
-        /// <summary>The asset path the way <see cref="Written"/> lists it (forward slashes, Unicode NFC).</summary>
+        /// <summary>Path in the form that <see cref="Written"/> and <see cref="Created"/> use.</summary>
         public static string Key(string path) => path.Replace('\\', '/').Normalize(NormalizationForm.FormC);
 
-        /// <summary>Whether a pack file lies outside the folders the importers write to.</summary>
+        /// <summary>False for files in the folders that the importers write to.</summary>
         public bool IsReusable(string path) => !importerFolders.Any(f => path.StartsWith(f + "/", StringComparison.Ordinal));
 
-        /// <summary>Asset paths (see <see cref="Key"/>) whose file or .meta the import created or changed.</summary>
+        /// <summary>Files that the import created or changed.</summary>
         public HashSet<string> Written()
         {
             var written = new HashSet<string>(StringComparer.Ordinal);
@@ -65,11 +61,11 @@ namespace MHK.Editor.Modding.Import
             return written;
         }
 
-        /// <summary>Asset paths (see <see cref="Key"/>) of the files the import added.</summary>
+        /// <summary>Files that the import added.</summary>
         public HashSet<string> Created() =>
             Stamps(folder).Keys.Where(p => !p.EndsWith(MetaExtension) && !before.ContainsKey(p)).ToHashSet(StringComparer.Ordinal);
 
-        /// <summary>The first reusable pack file with <paramref name="extension"/> that <paramref name="accept"/>s. Null when there is none.</summary>
+        /// <summary>Null when no reusable file matches.</summary>
         public string FindFile(string extension, Func<string, bool> accept) =>
             reusableBySize.Values.SelectMany(p => p)
                 .Where(p => p.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
@@ -77,8 +73,7 @@ namespace MHK.Editor.Modding.Import
                 .FirstOrDefault(accept);
 
         /// <summary>
-        /// A reusable pack file with exactly <paramref name="bytes"/> and the extension of <paramref name="fileName"/>
-        /// that <paramref name="accept"/>s (one named <paramref name="fileName"/> first). Null when there is none.
+        /// Finds a reusable file with the same content and prefers one with the same name. Null when there is none.
         /// </summary>
         public string FindFile(byte[] bytes, string fileName, Func<string, bool> accept)
         {
@@ -90,8 +85,7 @@ namespace MHK.Editor.Modding.Import
         }
 
         /// <summary>
-        /// A reusable pack material that renders like <paramref name="m"/> (<see cref="AssetDeduplicator.MaterialKey"/>,
-        /// one with its name first). Null when there is none.
+        /// Finds a reusable material that looks the same and prefers one with the same name. Null when there is none.
         /// </summary>
         public Material FindMaterial(Material m)
         {
@@ -108,10 +102,8 @@ namespace MHK.Editor.Modding.Import
         }
 
         /// <summary>
-        /// The asset path of a material named <paramref name="name"/> in <paramref name="folder"/> that renders as
-        /// <paramref name="key"/> (<see cref="AssetDeduplicator.MaterialKey"/>): the first of name, name_2, … this import
-        /// has not given other content, one whose stored asset already renders so first (it keeps its GUID).
-        /// <paramref name="claimed"/>: the material this import already made for that path, else null.
+        /// Path for a new material. A number is added to the name when this import already used it for a different
+        /// material.
         /// </summary>
         public string MaterialPath(string folder, string name, string key, out Material claimed)
         {
@@ -133,7 +125,7 @@ namespace MHK.Editor.Modding.Import
             }
         }
 
-        /// <summary>Records that this import gave <paramref name="path"/> the content <paramref name="key"/>.</summary>
+        /// <summary>Reserves the path, so another material with this name gets a different one.</summary>
         public void Claim(string path, string key, Material material) => claims[path] = (key, material);
 
         static Dictionary<string, (long, DateTime)> Stamps(string folder)

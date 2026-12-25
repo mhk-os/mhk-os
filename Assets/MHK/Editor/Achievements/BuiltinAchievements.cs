@@ -9,9 +9,7 @@ using UnityEngine;
 namespace MHK.Editor.Achievements
 {
     /// <summary>
-    /// Creates or updates the game's built-in achievements: assets in an Achievements folder next to the always-on game
-    /// pack (Resources/BuiltinContent) and listed in its content. The achievements of the original games require their
-    /// packs (requiredPacks), so they need no parts; mods add parts to them.
+    /// The achievements that come with the game. Those for the original games only appear when their mods are loaded.
     /// </summary>
     public static class BuiltinAchievements
     {
@@ -102,7 +100,7 @@ namespace MHK.Editor.Achievements
             Counter("upload_ghost", "Ghost Writer", "Upload a time-trial ghost.", "upload", 91, AchievementStats.TimeTrialsUploaded, 1),
         };
 
-        /// <summary>Writes every built-in achievement (existing assets are updated in place) and lists it in the game pack.</summary>
+        /// <summary>Creates or updates the game's built-in achievements and adds them to the game's own pack.</summary>
         [MenuItem("MHK/Content/Create Built-in Achievements")]
         public static void Create()
         {

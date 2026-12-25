@@ -8,8 +8,8 @@ using UnityEngine.UIElements;
 namespace MHK.Editor.Content
 {
     /// <summary>
-    /// Status effect inspector: fields an effect takes from its reaction follow it, edited fields become overrides (bold
-    /// with a blue bar), right-click reverts one to the reaction's value.
+    /// Inspector of status effects. Fields that the effect sets itself are shown in bold, and a right click takes the
+    /// reaction's value back.
     /// </summary>
     [CustomEditor(typeof(StatusEffectDefinition))]
     public class StatusEffectDefinitionEditor : UnityEditor.Editor

@@ -9,54 +9,47 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Effects
 {
-    /// <summary>
-    /// Sound of the weather around the race: a looping 2D ambience (rain, wind) that fades in when enabled and out when
-    /// disabled, and optionally a thunderstorm. Each lightning strike flashes the scene (one or two quick flickers through
-    /// the global <see cref="MHKLitIds.Flash"/> that MHK/Lit surfaces, sky domes and weather particles add to their light),
-    /// then thunder follows after a delay that grows with the strike's distance, quieter and weaker the further it is. Runs
-    /// on scaled time, so it holds with the race pause (the sources pause with AudioListener.pause), and never strikes in
-    /// the menu's background race or while the race loads. Plays through the listener volume like every sound effect.
-    /// </summary>
+    /// <summary>Plays the sound of the weather and, with thunder clips, lightning flashes followed by thunder.</summary>
     [DisallowMultipleComponent]
+    [AddComponentMenu("MHK/Effects/Weather Ambience")]
     public class WeatherAmbience : MonoBehaviour
     {
         [Header("Ambience")]
-        [Tooltip("Looping ambience (rain, wind), played in 2D while enabled. Empty = none.")]
+        [Tooltip("Looping sound such as rain or wind. Leave empty for none.")]
         [SerializeField] AudioClip loop;
-        [Tooltip("Ambience volume (the sound's own level, the effects setting and mix gain apply on top).")]
+        [Tooltip("Volume of the loop, before the player's volume settings.")]
         [Range(0f, 1f)] [SerializeField] float loopVolume = 0.5f;
-        [Tooltip("Seconds the ambience takes to fade in when enabled (race start).")]
+        [Tooltip("Seconds the loop takes to fade in.")]
         [Min(0f)] [SerializeField] float fadeIn = 2f;
-        [Tooltip("Seconds the ambience takes to fade out when disabled.")]
+        [Tooltip("Seconds the loop takes to fade out when this is disabled.")]
         [Min(0f)] [SerializeField] float fadeOut = 1f;
 
-        [Header("Thunder (no clips = no thunderstorm)")]
-        [Tooltip("Thunder clips, one picked at random per strike (never the same twice in a row).")]
+        [Header("Thunder")]
+        [Tooltip("Thunder sounds. Each strike plays a random one. Leave empty for no thunderstorm.")]
         [SerializeField] AudioClip[] thunderClips;
-        [Tooltip("Seconds from enabling to the first strike (random between x and y).")]
+        [Tooltip("Shortest and longest time in seconds until the first strike.")]
         [SerializeField] Vector2 firstStrike = new(5f, 15f);
-        [Tooltip("Seconds between strikes (random between x and y).")]
+        [Tooltip("Shortest and longest time in seconds between strikes.")]
         [SerializeField] Vector2 strikeInterval = new(10f, 35f);
-        [Tooltip("Seconds from the flash to the thunder (x = a close strike, y = a distant one).")]
+        [Tooltip("Seconds from the flash to the thunder. X is for a close strike and Y for a distant one.")]
         [SerializeField] Vector2 thunderDelay = new(0.3f, 3f);
-        [Tooltip("Thunder volume (x = a distant strike, y = a close one).")]
+        [Tooltip("Volume of the thunder. X is for a distant strike and Y for a close one.")]
         [SerializeField] Vector2 thunderVolume = new(0.45f, 1f);
-        [Tooltip("Thunder pitch (random between x and y; distant strikes sound a little lower).")]
+        [Tooltip("Lowest and highest pitch of the thunder. Distant strikes sound a little lower.")]
         [SerializeField] Vector2 thunderPitch = new(0.85f, 1.1f);
         [Tooltip("Colour of the lightning flash.")]
         [SerializeField] Color flashColor = new(0.82f, 0.87f, 1f);
-        [Tooltip("Light the flash adds at its peak (x = a distant strike, y = a close one; 1 = a fully lit surface).")]
+        [Tooltip("Brightness of the flash. X is for a distant strike and Y for a close one. 1 lights a surface fully.")]
         [SerializeField] Vector2 flashIntensity = new(0.35f, 1.2f);
 
-        // A flash: a first flicker and maybe a second one, all within MaxFlashSeconds.
         const float MaxFlashSeconds = 0.25f;
         const float SecondFlickerChance = 0.6f;
-        // Share of a flicker's length spent brightening; the rest fades out.
         const float FlickerAttack = 0.15f;
         const float FarPitch = 0.92f;
         const int ThunderVoices = 2;
 
         readonly System.Random random = new();
+        /// <summary>A separate object, so the loop can still fade out after this one is deactivated.</summary>
         GameObject loopObject;
         AudioSource loopSource;
         AudioSource[] thunderSources;
@@ -64,12 +57,10 @@ namespace MHK.Effects
         int nextVoice;
         int lastClip = -1;
         float untilStrike;
-        // The current flash (time since it began, < 0 = none) and its flickers: start, length, peak.
         float flashTime = -1f;
         Vector3 flicker1, flicker2;
         Color flashPeak;
         bool flashSet;
-        // The thunder waiting for its delay (< 0 = none).
         float untilThunder = -1f;
         AudioClip pendingClip;
         float pendingVolume, pendingPitch;
@@ -80,7 +71,6 @@ namespace MHK.Effects
         {
             if (loop != null)
             {
-                // Its own object in this scene, so the loop can fade out after this one is deactivated.
                 loopObject = new GameObject(name + " ambience");
                 SceneManager.MoveGameObjectToScene(loopObject, gameObject.scene);
                 loopSource = AudioSources.Create2D(loopObject, true);
@@ -101,7 +91,6 @@ namespace MHK.Effects
             fadeToken++;
             if (loopSource != null)
             {
-                // Still fading out (enabled again right away): it fades back in from where it is.
                 if (!loopSource.isPlaying)
                 {
                     loopSource.volume = fadeIn > 0f ? 0f : loopVolume;
@@ -129,7 +118,7 @@ namespace MHK.Effects
             if (loopObject != null) Destroy(loopObject);
         }
 
-        // Runs on the GameRoot: this component is disabled. Ends early when it is enabled again or destroyed.
+        /// <summary>Has to run on the game root, because this component is already disabled.</summary>
         IEnumerator FadeOut(int token)
         {
             var from = loopSource.volume;
@@ -169,8 +158,6 @@ namespace MHK.Effects
             UpdateThunder(dt);
         }
 
-        // Not in the menu's background race and not behind the loading screen; outside a race (a scene played on its
-        // own) always.
         static bool StormAllowed()
         {
             var race = RaceManager.Current;
@@ -213,13 +200,11 @@ namespace MHK.Effects
                 return;
             }
             var level = Mathf.Max(Flicker(flicker1, flashTime), Flicker(flicker2, flashTime));
-            // Paused (time stands still): no frozen flash over the pause menu.
             if (Time.timeScale <= 0f) level = 0f;
             Shader.SetGlobalVector(MHKLitIds.Flash, flashPeak * level);
             flashSet = true;
         }
 
-        // Brightness of a flicker (start, length, peak) at time t: a quick rise, then a fade.
         static float Flicker(Vector3 f, float t)
         {
             if (f.y <= 0f || t < f.x || t >= f.x + f.y) return 0f;

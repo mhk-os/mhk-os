@@ -1,6 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Photo mode (PhotoMode), opened by the pause menu's Screenshot button. photo is kept in the safe area (surface, preview and flash bleed to the screen edges). surface takes the clicks, taps, drags and the wheel; chrome holds the close button and the hint bar. Code shows one hint group (hints-keys, hints-pad or hints-touch) by the input used last, fills speed, adds class touch on photo with touch controls on and flash-on to flash for a moment at each shot.
-         preview (hidden until a shot) shows the photo: code sets the image and its size, the file line, adds .shown to preview-column to scale it in, hides open and open-folder on mobile. Preview classes on photo: preview-photo (preview shown), preview-pad, preview-touch (other hint groups). -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:Style src="/Assets/MHK/UI/Race/Photo.uss" />
     <ui:VisualElement name="photo" class="photo-root">

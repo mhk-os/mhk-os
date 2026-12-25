@@ -6,29 +6,21 @@ using UnityEngine.Rendering;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Effect looks of a kart visual: the burnt or effect tint, see-through opacity and hiding. Fading swaps the opaque
-    /// MHK/Lit materials of kart and driver (not effect attachments) for alpha-blended copies with depth writes on and no
-    /// shadows. The copies are shared by every visual per material and opacity step, so dozens of ghosts of the same
-    /// kart and character draw with the same few materials.
-    /// </summary>
+    /// <summary>Tints, fades and hides a kart. Faded materials are shared between karts.</summary>
     public sealed partial class KartSeeThrough
     {
         const float FadeSpeed = 3f;
         const float TintInRate = 6f, TintOutRate = 0.8f;
-        // Opacity steps of the shared copies: an 8-bit render target shows no finer alpha anyway.
         const int OpacitySteps = 255;
         static readonly Color BurntTint = new(0.12f, 0.1f, 0.1f);
-        // The star look cycles the hue this many times per second at this saturation. Tints above 1 light the model up.
         const float RainbowHz = 2.5f, RainbowSaturation = 0.7f, RainbowBrightness = 1.8f;
 
         struct FadedRenderer
         {
             public Renderer renderer;
             public Material[] original;
-            /// <summary>Per material slot: index into fadeSources, -1 to keep the original.</summary>
+            /// <summary>For each material slot, the index into the faded materials, or -1 to keep the original.</summary>
             public int[] sources;
-            /// <summary>Materials assigned now (reused at every opacity step).</summary>
             public Material[] shown;
             public ShadowCastingMode shadows;
         }
@@ -39,7 +31,6 @@ namespace MHK.Karts
             public int users;
         }
 
-        // (opaque material, opacity step) to its alpha-blended copy and the visuals holding it.
         [AutoStaticsCleanup] static readonly Dictionary<(Material, int), SharedCopy> SharedCopies = new();
 
         readonly Transform root;
@@ -49,17 +40,14 @@ namespace MHK.Karts
         readonly List<FadedRenderer> fadedRenderers = new();
         readonly List<Renderer> fadeScratch = new();
         readonly List<Renderer> hiddenRenderers = new();
-        // Distinct opaque materials faded on this visual, and their copies at the step held now.
         readonly List<Material> fadeSources = new();
         readonly List<Material> heldCopies = new();
         int heldStep = -1;
-        // Tint shown now: Color.white blended towards tintColour by tintAmount.
         Color tintColour = Color.white;
         float tintAmount;
         bool hidden;
         bool rainbowShown;
 
-        /// <summary>Looks of the visual below <paramref name="root"/>. Tints apply to <paramref name="tinted"/>.</summary>
         public KartSeeThrough(Transform root, IKartView view, Renderer[] tinted)
         {
             this.root = root;
@@ -70,12 +58,7 @@ namespace MHK.Karts
         /// <summary>Opacity drawn now.</summary>
         public float ShownOpacity { get; private set; } = 1f;
 
-        /// <summary>
-        /// Moves the shown tint towards the burnt look while <paramref name="burned"/>, else towards <paramref name="tint"/>
-        /// (alpha = strength, 0 = none). A new colour shows at once, the strength fades. Back at 0 only the tint resets;
-        /// other effect properties on the renderer's property block stay intact. While <paramref name="rainbow"/> is set the
-        /// model cycles through bright rainbow colours instead (star).
-        /// </summary>
+        /// <summary>The alpha of the tint is its strength. The burnt look wins over it.</summary>
         public void UpdateTint(bool burned, Color tint, bool rainbow, float dt)
         {
             if (rainbow)
@@ -107,7 +90,6 @@ namespace MHK.Karts
             }
         }
 
-        /// <summary>Moves the shown opacity towards <paramref name="target"/>, swapping to faded materials below 1.</summary>
         public void UpdateFade(float target, float dt)
         {
             if (Mathf.Approximately(ShownOpacity, target)) return;
@@ -123,7 +105,7 @@ namespace MHK.Karts
             if (step != heldStep && fadedRenderers.Count > 0) ShowStep(step);
         }
 
-        /// <summary>Switches the renderers of kart and driver (not effect attachments) off while <paramref name="hide"/> is set.</summary>
+        /// <summary>Attached effects stay visible.</summary>
         public void UpdateHidden(bool hide)
         {
             if (hide == hidden) return;
@@ -145,7 +127,7 @@ namespace MHK.Karts
             fadeScratch.Clear();
         }
 
-        /// <summary>Gives back the shared faded materials (owner destroyed).</summary>
+        /// <summary>Has to be called when the kart visual is destroyed.</summary>
         public void ReleaseFadedMaterials()
         {
             ReleaseHeld();
@@ -192,7 +174,10 @@ namespace MHK.Karts
             r.shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        // Takes the shared copies of the new step before giving back the old ones, so a copy two visuals pass between survives.
+        /// <summary>
+        /// Takes the new shared materials before it gives back the old ones, so one that is needed again is not
+        /// destroyed.
+        /// </summary>
         void ShowStep(int step)
         {
             var previous = heldStep;

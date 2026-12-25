@@ -6,16 +6,16 @@ using UnityEngine;
 namespace MHK.Editor.Lighting
 {
     /// <summary>
-    /// Per-track baked-light setup (BakedIndirectLighting, environment overrides, glowing emitters and their baked
-    /// lights), applied by <see cref="TrackLightingProfiles"/> on every Prepare and Bake.
+    /// Lighting setup for one or more track scenes, with their ambient light, sun, lamps and glowing surfaces. It is
+    /// applied every time a listed scene is prepared or baked.
     /// </summary>
     [CreateAssetMenu(menuName = "MHK/Track Lighting Profile", fileName = "TrackLightingProfile")]
     public class TrackLightingProfile : ScriptableObject
     {
-        [Tooltip("One entry per track scene.")]
+        [Tooltip("One entry for each track scene.")]
         public List<Track> tracks = new();
 
-        /// <summary>The entry for the scene at <paramref name="scenePath"/>, else null.</summary>
+        /// <summary>Null when the profile does not list the scene.</summary>
         public Track Find(string scenePath)
         {
             foreach (var t in tracks)
@@ -24,7 +24,6 @@ namespace MHK.Editor.Lighting
             return null;
         }
 
-        /// <summary>Lighting of one track scene.</summary>
         [Serializable]
         public class Track
         {
@@ -32,107 +31,102 @@ namespace MHK.Editor.Lighting
             public SceneAsset scene;
 
             [Header("Baked indirect light")]
-            [Tooltip("Give the scene a BakedIndirectLighting (ambient replaced by the bake: sky light blocked by roofs, " +
-                     "baked lights, glow). Off removes it again.")]
+            [Tooltip("Bakes the light of the sky and of lamps into the lightmaps, so roofed areas become dark. Turning it off removes the Baked Indirect Lighting component from the scene.")]
             public bool bakedIndirect = true;
-            [Tooltip("BakedIndirectLighting.intensity: multiplier of the baked light (no re-bake needed).")]
+            [Tooltip("Brightness of the baked light. You can change it without baking again.")]
             [Min(0f)] public float indirectIntensity = 1f;
-            [Tooltip("BakedIndirectLighting.minimum: light level (0 to 1) of places no lamp, window or sky reaches.")]
+            [Tooltip("Light level from 0 to 1 in places that no other light reaches.")]
             [Range(0f, 0.5f)] public float minimum = 0.1f;
-            [Tooltip("BakedIndirectLighting.sunShadowStrength: 1 keeps the sun out of roofed areas completely.")]
+            [Tooltip("Darkness of sun shadows. 1 keeps the sun out of roofed areas completely.")]
             [Range(0f, 1f)] public float sunShadowStrength = 1f;
-            [Tooltip("BakedIndirectLighting.lightmapMaxSize: size cap (texels per side) of the colour lightmaps.")]
+            [Tooltip("Largest width and height of the colour lightmaps in texels.")]
             [Min(0)] public int lightmapMaxSize = 512;
 
             [Header("Environment")]
-            [Tooltip("Set the scene's ambient colour (flat). In a baked-indirect scene this is the sky light of the bake.")]
+            [Tooltip("Replaces the scene's ambient light with Ambient Color. With baked indirect light, this is the colour of the sky light.")]
             public bool overrideAmbient;
-            [Tooltip("Ambient colour when Override Ambient is on.")]
+            [Tooltip("Ambient colour used when Override Ambient is on.")]
             public Color ambientColor = new(0.3f, 0.3f, 0.3f);
-            [Tooltip("Set the sun's rotation (the scene's shadowed directional light).")]
+            [Tooltip("Turns the sun to Sun Rotation.")]
             public bool overrideSunRotation;
-            [Tooltip("Sun rotation (Euler angles) when Override Sun Rotation is on.")]
+            [Tooltip("Rotation of the sun in degrees when Override Sun Rotation is on.")]
             public Vector3 sunRotation;
-            [Tooltip("Sun intensity. Negative keeps the scene's.")]
+            [Tooltip("Brightness of the sun. A negative value keeps the scene's own.")]
             public float sunIntensity = -1f;
-            [Tooltip("Intensity of the unshadowed directional fill lights (baked with shadows in baked-indirect scenes). Negative keeps the scene's.")]
+            [Tooltip("Brightness of the other directional lights, which brighten the shaded sides. A negative value keeps the scene's own.")]
             public float fillIntensity = -1f;
-            [Tooltip("Glob (as the emitter object patterns) of static objects kept out of the bake and lit like the open air " +
-                     "(scene ambient, sun without baked shadows) and casting no shadows: backdrops seen through windows " +
-                     "(a skyline). Empty = none.")]
+            [Tooltip("Names of static objects that are not baked and cast no shadows, such as a skyline behind windows. It uses the same patterns as Object Pattern. Empty means none.")]
             public string unbakedObjects = "";
 
             [Header("Light sources")]
-            [Tooltip("Lamps, lit windows and other surfaces that give off light.")]
+            [Tooltip("Surfaces that give off light, such as lamps and lit windows.")]
             public List<Emitter> emitters = new();
         }
 
-        /// <summary>Kind of baked light placed at each glowing surface cluster.</summary>
+        /// <summary>Kind of light placed at each glowing surface.</summary>
         public enum LightShape
         {
-            /// <summary>Glow only.</summary>
+            /// <summary>No light. The surface can still glow.</summary>
             None,
             Point,
             Spot,
-            /// <summary>Rectangle area light sized to the cluster (baked only).</summary>
+            /// <summary>A rectangle the size of the surface that gives off light.</summary>
             Area,
         }
 
-        /// <summary>Direction baked spot / area lights face, and the offset direction of every light.</summary>
+        /// <summary>Direction the lights face and are moved in.</summary>
         public enum LightFacing
         {
-            /// <summary>Area-weighted normal of the glowing faces, straight down when they face every way (closed tubes).</summary>
+            /// <summary>Away from the glowing surface. Closed shapes such as tubes shine straight down.</summary>
             SurfaceNormal,
             Down,
             Up,
         }
 
         /// <summary>
-        /// Surfaces that give off light: materials matching <see cref="materialPattern"/> on renderers matching
-        /// <see cref="objectPattern"/>. Glow is a material setting (every use of the material in the track glows),
-        /// lights are placed only at the matching renderers' faces.
+        /// A group of lamps, windows or other surfaces that give off light. Glow applies to a material everywhere on
+        /// the track, while lights are only placed at the matching objects.
         /// </summary>
         [Serializable]
         public class Emitter
         {
-            [Tooltip("Name of the generated lights.")]
+            [Tooltip("Name of the lights that are created.")]
             public string label = "Lamp";
-            [Tooltip("Glob (* and ?) on the renderer's object name or any parent's below the track root, case-insensitive, " +
-                     "spaces and underscores alike. Several patterns are separated by '|'. Empty = any object.")]
+            [Tooltip("Object names to match, including the names of parent objects. * stands for any text, ? for one character and | separates several patterns. Empty matches every object.")]
             public string objectPattern = "";
-            [Tooltip("Glob on the material names (same rules). Empty = every material of the matching objects.")]
+            [Tooltip("Material names to match, with the same patterns as Object Pattern. Empty matches every material of the matching objects.")]
             public string materialPattern = "";
 
             [Header("Glow")]
-            [Tooltip("Turn on MHK/Lit Glow on the matching materials (drawn bright and emitting light into the bake).")]
+            [Tooltip("Makes the matching materials glow, so they look bright and light up their surroundings in the bake.")]
             public bool glow = true;
-            [Tooltip("Glow colour (HDR): added to the drawn colour (texture × colour).")]
+            [Tooltip("Glow colour, which is added to the colour of the surface.")]
             [ColorUsage(false, true)] public Color glowColor = Color.white;
-            [Tooltip("Glow light in the bake, a multiplier of the glow colour. Large surfaces such as windows need less than small lamps.")]
+            [Tooltip("How much light the glow gives off in the bake. Large surfaces such as windows need less than small lamps.")]
             [Min(0f)] public float glowBake = 4f;
-            [Tooltip("Glow mask (RGB × texture: white glows). None = the whole surface. With baked lights, only faces on its white parts get lights (lamps painted into a texture).")]
+            [Tooltip("Texture whose white parts glow. Lights are only placed at those parts too. Empty makes the whole surface glow.")]
             public Texture2D glowMap;
 
             [Header("Baked lights")]
-            [Tooltip("Baked light placed at every cluster of matching faces (connected faces closer than Merge Distance form one).")]
+            [Tooltip("Kind of light placed at each glowing surface. Lights are only placed in scenes with Baked Indirect on.")]
             public LightShape lights = LightShape.None;
-            [Tooltip("Light colour.")]
+            [Tooltip("Colour of the lights.")]
             public Color lightColor = Color.white;
-            [Tooltip("Light intensity (inverse-square falloff).")]
+            [Tooltip("Brightness of the lights. It falls off with distance.")]
             [Min(0f)] public float lightIntensity = 2f;
-            [Tooltip("Light range (m).")]
+            [Tooltip("Reach of the lights in metres.")]
             [Min(0.1f)] public float lightRange = 10f;
-            [Tooltip("Spot lights: cone angle (degrees).")]
+            [Tooltip("Cone angle of spot lights in degrees.")]
             [Range(1f, 179f)] public float spotAngle = 120f;
-            [Tooltip("Where the lights face (spot / area) and are moved off the surface.")]
+            [Tooltip("Direction the lights face and are moved in by Offset.")]
             public LightFacing facing = LightFacing.SurfaceNormal;
-            [Tooltip("Distance (m) the light is moved off the glowing surface along its facing, out of the lamp's own geometry.")]
+            [Tooltip("Distance in metres between a light and the glowing surface, so the light is outside the lamp itself.")]
             [Min(0f)] public float offset = 0.3f;
-            [Tooltip("Clusters whose centres are closer than this (m) share one light.")]
+            [Tooltip("Surfaces whose centres are closer than this many metres share one light.")]
             [Min(0f)] public float mergeDistance = 1f;
-            [Tooltip("Clusters smaller than this (m², glowing face area) get no light.")]
+            [Tooltip("Surfaces with less glowing area than this in square metres get no light.")]
             [Min(0f)] public float minArea;
-            [Tooltip("Baked shadow softness: radius (m) of point / spot lights.")]
+            [Tooltip("Size of point and spot lights in metres. A larger value makes their shadows softer.")]
             [Min(0f)] public float shadowRadius = 0.1f;
         }
     }

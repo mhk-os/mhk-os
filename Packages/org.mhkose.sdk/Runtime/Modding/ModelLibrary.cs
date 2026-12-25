@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace MHK.Modding
 {
-    /// <summary>Main asset of a binary file that stores the imported meshes and animation clips of one content folder as sub-assets.</summary>
+    /// <summary>Holds the imported meshes and animation clips of a content folder as sub-assets, saved in binary form.</summary>
     [PreferBinarySerialization]
     public class ModelLibrary : ScriptableObject
     {

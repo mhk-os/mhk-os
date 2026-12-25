@@ -9,25 +9,20 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Core
 {
-    /// <summary>
-    /// Scene names and transitions. Each change shows the loading screen, loads the scene asynchronously and hides the
-    /// screen once the scene (a race: its track and karts) is ready. Requests while a change runs are ignored.
-    /// </summary>
+    /// <summary>Changes scenes behind the loading screen. Requests are ignored while a change is running.</summary>
     public static partial class SceneFlow
     {
         public const string MainMenu = "MainMenu";
         public const string Race = "Race";
 
-        // Share of Progress taken by the Race scene itself, the track and the karts take the rest.
         const float RaceSceneShare = 0.1f;
         const float CoverGraceSeconds = 1f;
-        // AsyncOperation.progress stops here while the scene waits for activation.
+        /// <summary>AsyncOperation.progress stops here until Unity activates the scene.</summary>
         const float SceneLoadPhaseEnd = 0.9f;
 
-        /// <summary>True while a scene change runs.</summary>
         [AutoStaticsCleanup] public static bool Busy { get; private set; }
 
-        /// <summary>Progress 0..1 of the running scene change (the loading screen's bar).</summary>
+        /// <summary>Progress of the running scene change from 0 to 1.</summary>
         [AutoStaticsCleanup] public static float Progress { get; private set; }
 
         public static void GoToMenu() => Load(MainMenu);
@@ -48,7 +43,6 @@ namespace MHK.Core
 
         public static void RestartRace() => Load(Race);
 
-        /// <summary>Changes to <paramref name="scene"/> behind the loading screen (<see cref="Race"/>: the session's current race).</summary>
         public static void Load(string scene)
         {
             if (Busy)
@@ -60,10 +54,7 @@ namespace MHK.Core
             ChangeAsync(root, scene, root.destroyCancellationToken).LogExceptionsAndForget();
         }
 
-        /// <summary>
-        /// Mods screen Apply: behind the loading screen unloads every scene, reloads mods and content
-        /// (<see cref="GameRoot.ReloadContent"/>) and starts the main menu again at its title screen.
-        /// </summary>
+        /// <summary>Unloads every scene, loads all mods and content again and opens the main menu.</summary>
         public static void ReloadContent()
         {
             if (Busy)
@@ -101,7 +92,7 @@ namespace MHK.Core
             }
         }
 
-        // Mod bundles may only unload when no scene uses their assets: an empty scene replaces the menu and its background track.
+        /// <summary>Leaves only an empty scene, because mod bundles may only be unloaded when no scene uses their assets.</summary>
         static async Awaitable UnloadScenesAsync(CancellationToken ct)
         {
             var empty = SceneManager.CreateScene("ContentReload");
@@ -146,7 +137,6 @@ namespace MHK.Core
             }
         }
 
-        // Waits until the screen covers the view, with a grace in case it cannot bind.
         static async Awaitable CoverScreenAsync(UI.LoadingScreen screen, GameSession session, TrackDefinition track, CancellationToken ct)
         {
             if (screen == null) return;
@@ -178,7 +168,6 @@ namespace MHK.Core
             }
         }
 
-        // Menu screens bind a frame after loading.
         static async Awaitable SettleAsync(SceneLoadTimer timer, CancellationToken ct)
         {
             await Awaitable.NextFrameAsync(ct);
@@ -196,7 +185,6 @@ namespace MHK.Core
             if (screen != null) screen.Hide();
         }
 
-        /// <summary>Durations of one scene change for the log.</summary>
         sealed class SceneLoadTimer
         {
             readonly float start = Time.realtimeSinceStartup;

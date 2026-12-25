@@ -5,10 +5,7 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace MHK.AI
 {
-    /// <summary>
-    /// Which item boxes of the current track a computer driver in a battle can drive to: those with ground under them,
-    /// cached per track. Battles have only boxes that give powerups (<see cref="ItemBox.FixedPickup"/> boxes are removed).
-    /// </summary>
+    /// <summary>Finds the item boxes a computer driver can reach in a battle.</summary>
     internal static partial class AIBattleBoxes
     {
         const float GroundAbove = 0.5f, GroundBelow = 3f;
@@ -16,7 +13,7 @@ namespace MHK.AI
         [AutoStaticsCleanup] static readonly Dictionary<ItemBox, bool> reachable = new();
         [AutoStaticsCleanup] static TrackRuntime cacheTrack;
 
-        /// <summary><paramref name="box"/> has ground under it (not outside the drivable area).</summary>
+        /// <summary>False for a box without ground under it.</summary>
         public static bool Reachable(ItemBox box)
         {
             if (cacheTrack != TrackRuntime.Current)

@@ -11,21 +11,30 @@ using UnityEngine.SceneManagement;
 
 namespace MHK.Editor.Tracks
 {
-    /// <summary>Assigns permanent scene-instance IDs without depending on transform order or coordinates.</summary>
+    /// <summary>
+    /// Gives item boxes and collapsing bridges the permanent ids that online races need. The ids stay the same when
+    /// objects are moved or reordered.
+    /// </summary>
     [BuildCallbackVersion(1)]
     public sealed class TrackObjectIds : IProcessSceneWithReport
     {
         public int callbackOrder => 0;
 
-        // The build callback operates on a copy, including for AssetBundles. Never save that copy.
+        /// <summary>
+        /// Works on the build's temporary copy of the scene, which must never be saved. Unity also calls this in play
+        /// mode, where the ids cannot be created.
+        /// </summary>
         public void OnProcessScene(Scene scene, BuildReport report)
         {
-            // Play mode also invokes this callback for already compiled bundles with no editor IDs.
             if (EditorApplication.isPlayingOrWillChangePlaymode || string.IsNullOrEmpty(scene.path)) return;
             try { Assign(scene, false); }
             catch (InvalidOperationException e) { throw new BuildFailedException(e.Message); }
         }
 
+        /// <summary>
+        /// Gives every item box and collapsing bridge in the active scene a permanent id for online races and saves the
+        /// scene. Save your own changes first.
+        /// </summary>
         [MenuItem("MHK/Tracks/Bake Online IDs in Active Scene")]
         static void BakeActive()
         {

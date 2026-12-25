@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 
 namespace MHK.UI
 {
-    /// <summary>Item box switches grouped by game or mod, saved in <see cref="UserSettings.ownItemOdds"/>.</summary>
+    /// <summary>Page to choose which powerups come out of item boxes.</summary>
     public class ItemOddsScreen : MenuScreen
     {
         sealed class Row
@@ -21,15 +21,15 @@ namespace MHK.UI
 
         [SerializeField, Tooltip("Heading of a game or mod (Templates/ItemOddsGroup.uxml).")]
         VisualTreeAsset groupTemplate;
-        [SerializeField, Tooltip("One powerup (Templates/ItemOddsRow.uxml).")]
+        [SerializeField, Tooltip("Row of one powerup (Templates/ItemOddsRow.uxml).")]
         VisualTreeAsset rowTemplate;
-        [SerializeField, Tooltip("{0} enabled items out of {1} loaded items.")]
+        [SerializeField, Tooltip("Count of powerups. {0} is the number enabled and {1} the number loaded.")]
         string enabledFormat = "{0} of {1} enabled";
         [SerializeField, Tooltip("Seconds between the rows' entry animations.")]
         float rowStep = 0.012f;
-        [SerializeField, Tooltip("Entry animation delay of the first row, seconds.")]
+        [SerializeField, Tooltip("Delay in seconds before the first row enters.")]
         float rowFirst = 0.12f;
-        [SerializeField, Tooltip("Question of Defaults, and its confirm button text.")]
+        [SerializeField, Tooltip("Question when resetting the powerups and the text of its button.")]
         string resetQuestion = "Reset powerups for all games and mods?", resetText = "Reset";
 
         readonly List<PowerupOdds> odds = new();
@@ -103,7 +103,6 @@ namespace MHK.UI
             return true;
         }
 
-        // Walk the list in display order even when the next row is outside the scroll viewport.
         void OnNavigate(NavigationMoveEvent e)
         {
             if (e.target is not VisualElement element || element.userData is not Row row) return;

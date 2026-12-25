@@ -2,17 +2,15 @@ using UnityEngine;
 
 namespace MHK.Effects
 {
-    /// <summary>
-    /// Shows one random child at a time and switches at a random interval, each time at a random yaw (lightning bolts,
-    /// electric arcs: Thunder's three 'blitz' / arc layers).
-    /// </summary>
+    /// <summary>Shows one random child at a time and keeps switching between them, for example for lightning bolts.</summary>
+    [AddComponentMenu("MHK/Effects/Random Flicker")]
     public class RandomFlicker : MonoBehaviour
     {
-        [Tooltip("Seconds between switches (random in this range).")]
+        [Tooltip("Shortest and longest time in seconds between two switches.")]
         [SerializeField] Vector2 interval = new(0.04f, 0.09f);
-        [Tooltip("Turn the shown child to a random yaw on every switch.")]
+        [Tooltip("Turns the shown child to a random direction on every switch.")]
         [SerializeField] bool randomYaw = true;
-        [Tooltip("Chance per switch that nothing is shown (flicker gaps).")]
+        [Tooltip("Chance on every switch that nothing is shown.")]
         [Range(0f, 1f)] [SerializeField] float gapChance = 0.15f;
 
         float next;

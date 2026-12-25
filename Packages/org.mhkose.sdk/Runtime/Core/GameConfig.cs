@@ -6,201 +6,162 @@ using UnityEngine;
 
 namespace MHK.Core
 {
-    /// <summary>Global, non-content gameplay configuration. Lives at Resources/GameConfig.</summary>
+    /// <summary>Game-wide settings, loaded from Resources/GameConfig.</summary>
     [CreateAssetMenu(menuName = "MHK/Game Config", fileName = "GameConfig")]
     public class GameConfig : ScriptableObject
     {
         [Header("Prefabs")]
-        [Tooltip("Gameplay kart (physics, effects, inventory, audio) without visuals. Visuals are attached from content.")]
+        [Tooltip("Kart without a visible model. The model comes from the kart's content.")]
         public GameObject kartRootPrefab;
-        [Tooltip("Physics of karts without their own profile, also the reference kart for the engine classes' top speeds.")]
+        [Tooltip("Physics of karts without their own profile. It is also the reference for the top speeds of the engine classes.")]
         public KartPhysicsProfile defaultPhysics;
-        [Tooltip("Online races: sign (Prefabs/UnknownContent/UnknownContentMarker) above a remote kart whose character or " +
-                 "kart is not installed here, so the stand-in driver is not mistaken for someone else's.")]
+        [Tooltip("Sign above an online racer whose character or kart is not installed.")]
         public GameObject unknownContentMarker;
-        [Tooltip("Stars circling the head of a dazed driver (Prefabs/VFX/DizzyStars, a DizzyStars component). Every driver " +
-                 "shows them while an effect plays its Dizzy animation (TINcan jamming signal). Empty: no stars.")]
+        [Tooltip("Stars around the head of a dizzy driver. Empty shows none.")]
         public GameObject dizzyStars;
 
         [Header("Loading")]
-        [Tooltip("Loading screen (Prefabs/UI/LoadingScreen): spawned once under the GameRoot, SceneFlow shows it while scenes load.")]
+        [Tooltip("Loading screen shown while scenes load.")]
         public UI.LoadingScreen loadingScreen;
 
         [Header("Branding")]
-        [Tooltip("The game's own logo on the title and loading screens (Branding/GameLogo, made by " +
-                 "mhk-work/tools/gen_logo.py). Pack logos only show in the mods list. Empty: the title screen shows " +
-                 "the game's name as text and the loading screen shows no logo.")]
+        [Tooltip("Logo on the title and loading screens. When empty the title screen shows the game's name as text.")]
         public Texture2D gameLogo;
 
         [Header("User interface")]
-        [Tooltip("Hidden/MHK/UiGlassBlur: blurs the camera picture once per frame for the frosted glass plates of the " +
-                 "menus (UiGlassBlur). Empty: the plates are plain gray.")]
+        [Tooltip("Blurs the picture behind the glass plates of the menus. When empty the plates are gray.")]
         public Shader uiGlassShader;
-        [Tooltip("Achievement unlock toasts (Prefabs/UI/AchievementToasts), spawned once under the GameRoot. Its panel has " +
-                 "the highest sorting order, so the toasts draw above every other screen. Empty means no toasts.")]
+        [Tooltip("Messages for unlocked achievements. Give the panel the highest sorting order so they show above " +
+                 "other screens. Empty shows none.")]
         public UI.AchievementToasts achievementToasts;
 
         [Header("Rendering")]
-        [Tooltip("MHK/Lit as built with the game. World sky domes and rainy drivers use it for fog and shine controls " +
-                 "missing in older mod bundles. Empty: they keep their own shader.")]
+        [Tooltip("Current lit shader for sky domes and wet drivers from older mods. When empty they keep their own shader.")]
         public Shader litShader;
-        [Tooltip("MHK/Portal. Projects a linked camera onto a TrackZone window. Without it the authored material stays in place.")]
+        [Tooltip("Shows the view of a linked camera in a portal. When empty the portal keeps its own material.")]
         public Shader portalShader;
-        [Tooltip("MHK/Horizon. Infinite-distance panoramas on depth-writing regional sky meshes.")]
+        [Tooltip("Draws the panorama of regional skies at endless distance.")]
         public Shader horizonShader;
-        [Tooltip("MHK/Water. Track water bodies switch to it at race start (TrackWater) when the graphics options show HD " +
-                 "water. Empty means tracks keep their own water.")]
+        [Tooltip("HD water, used when the player turns it on. When empty tracks keep their own water.")]
         public Shader waterShader;
-        [Tooltip("Tiling wave normal map of the HD water (Prefabs/Water/WaterWaves).")]
+        [Tooltip("Tiling normal map for the waves of the HD water.")]
         public Texture2D waterWaves;
-        [Tooltip("MHK/GlitchStatic: the stripes of TV static that flash around a jammed kart (KartGlitch). Empty: the kart " +
-                 "model glitches without them.")]
+        [Tooltip("Stripes of static around a jammed kart. When empty only the kart model glitches.")]
         public Shader glitchStaticShader;
 
         [Header("Audio mix")]
-        [Tooltip("Gain of every sound effect (engines, skids, surfaces, collisions, voices, items, hazards, ambience and " +
-                 "prop loops, UI clicks, also AudioSources placed in scenes or prefabs without code) on top of the " +
-                 "player's master × effects volume settings. Applied through AudioListener.volume, so every source that " +
-                 "is not music follows it. Compensates for source-game SFX normalization to the quietest group's " +
-                 "median, preserving each game's relative cue levels.")]
+        [Tooltip("Volume of all sound effects, multiplied by the player's volume settings.")]
         [Range(0f, 1f)] public float sfxMixGain = 0.55f;
-        [Tooltip("Gain of the music (menu and track music, × the track's own musicVolume) on top of the player's master × " +
-                 "music volume settings. Compensates for songs normalized individually to -16 LUFS; local cue and " +
-                 "track gains remain authored.")]
+        [Tooltip("Volume of all music, multiplied by the track's own volume and the player's settings.")]
         [Range(0f, 1f)] public float musicMixGain = 0.75f;
 
         [Header("Simulation")]
-        [Tooltip("Physics ticks per second (kart simulation is tuned for this rate).")]
+        [Tooltip("Physics steps per second. Karts are tuned for the default, so changing it alters how they drive.")]
         public int physicsHz = 60;
-        [Tooltip("World gravity during races (MHK2: 19.62 = 2 g).")]
+        [Tooltip("Gravity during races in metres per second squared.")]
         public float gravity = 19.62f;
-        [Tooltip("Quadratic drag (MHK2 'material resistance') of every offroad ground (TrackSurface.offroad: grass, sand, " +
-                 "mud, snow beside the road) in every game. Road surfaces have none, so every road has the same top " +
-                 "speed and every offroad the same slowdown. Scale it with driveTorqueScale to keep the slowdown: 0.3 at " +
-                 "torque × 2 leaves offroad top speeds at 60 to 70 % of road speed, as MHK2's 0.15 at torque × 1.")]
+        [Tooltip("How strongly offroad ground slows karts down. Raise it together with Drive Torque Scale to keep the same slowdown.")]
         public float offroadResistance = 0.3f;
-        [Tooltip("Remake: how quickly (1/s) a kart with no wheel on the ground turns its nose towards its direction of " +
-                 "travel when the steering is let go, so after a jump or crest it lands straight instead of keeping the " +
-                 "spin it took off with and sliding on landing (worst at high speed, where flights are long). While the " +
-                 "steering is held the kart turns in the air like in MHK2 (the extra steering torque), at full lock " +
-                 "without this pull. 0 = off (MHK2).")]
+        [Tooltip("How quickly a kart in the air turns its nose towards its flight direction while the player isn't " +
+                 "steering. 0 turns this off.")]
         [Min(0f)] public float airHeadingAlign = 2.5f;
-        [Tooltip("Remake: how fast (degrees per second at full lock) the steering turns the direction of travel of a kart " +
-                 "with no wheel on the ground, so it can correct its course a little during a jump. The speed stays the " +
-                 "same. 0 = off (MHK2: the steering only turns the kart's nose in the air, not its course).")]
+        [Tooltip("How far steering bends the flight of a kart in the air, in degrees per second. 0 turns this off.")]
         [Min(0f)] public float airSteerRate = 25f;
-        [Tooltip("Remake: multiplies every kart's engine drive torque in every engine class, so karts pick up speed and " +
-                 "approach their top speed sooner (1 = MHK2, 2 halves the time to 90 % of top speed). Top speeds stay at " +
-                 "the classes' topSpeedKmh: the speed scale is solved with it. Engine braking and traction limits are " +
-                 "unchanged. Offroad slows less unless offroadResistance grows with it.")]
+        [Tooltip("Multiplies the engine torque of every kart, so higher values reach top speed sooner. Top speed stays the same.")]
         [Min(0.1f)] public float driveTorqueScale = 2f;
-        [Tooltip("Masses of loose track props (non-kinematic rigidbodies), set when a track loads (MHK.Race.PropMass): the " +
-                 "bounding volume of their colliders × their material's density, between shares of defaultPhysics' mass. " +
-                 "A kart hitting or pushing one loses speed by the mass ratio, so these change lap times.")]
+        [Tooltip("Masses of loose props on tracks. Heavier props slow down a kart that hits them.")]
         public Race.PropMassSettings propMass = new();
 
         [Header("Kart visuals")]
-        [Tooltip("Turn pose: how the driver and kart lean into a bend (the original turn animations). Smoothed and " +
-                 "partly driven by the kart's actual turning, so it follows what the kart does instead of snapping with " +
-                 "the steering key.")]
+        [Tooltip("How far the driver and kart lean into bends.")]
         public KartDriverAnimation.TurnPoseSettings kartTurnPose = new();
-        [Tooltip("Default full turns per second of the kart model during a spin-out. Effects can override the speed. " +
-                 "When the last spin ends the model immediately faces the kart's actual heading.")]
+        [Tooltip("Turns per second of a kart that spins out. A status effect can set its own speed.")]
         [Min(0.5f)] public float spinTurnsPerSecond = 6f;
 
-        [Header("Race (defaults = Moorhuhn Kart 2 rules)")]
-        [Tooltip("Countdown length. MHK2: 3.999 s (1 s wait, then the 3-2-1 beeps, GO at 0).")]
+        [Header("Race")]
+        [Tooltip("Length of the countdown in seconds.")]
         public float countdownSeconds = 3.999f;
-        [Tooltip("Countdown time window (seconds left) in which the first throttle press gives a power start.")]
+        [Tooltip("Seconds left on the countdown between which pressing the throttle gives a power start.")]
         public Vector2 powerStartWindow = new(0.8f, 1.2f);
-        [Tooltip("Throttle presses while more than this much countdown is left are ignored.")]
+        [Tooltip("The throttle is ignored while more than this many seconds are left on the countdown.")]
         public float powerStartIgnoreAbove = 2.7f;
         public StatusEffectDefinition powerStartEffect;
         public StatusEffectDefinition powerFailEffect;
-        [Tooltip("Karts in a local race at most: the player plus up to maxRacers - 1 computer opponents.")]
+        [Tooltip("Most karts in a local race, including the player.")]
         public int maxRacers = 51;
-        [Tooltip("Championship points by finishing position (index 0 = winner). Places beyond the table get 0.")]
+        [Tooltip("Championship points for each place, starting with the winner. Places without an entry get 0.")]
         public int[] championshipPoints = { 10, 8, 6, 4, 2, 1, 0 };
-        [Tooltip("Seconds after the human players finish before the race ends for everybody.")]
+        [Tooltip("Seconds the race goes on after the player finishes.")]
         public float finishGraceSeconds = 4f;
-        [Tooltip("Seconds facing backwards before 'wrong way' shows (MHK2: 2).")]
+        [Tooltip("Seconds of driving backwards before the wrong way sign shows.")]
         public float wrongWaySeconds = 2f;
 
         [Header("Items")]
         public float itemBoxRespawnSeconds = 3f;
-        [Tooltip("Battles: item boxes respawn after at least this many seconds, so nobody camps a box and spams its items.")]
+        [Tooltip("Shortest time in seconds before an item box comes back in a battle.")]
         [Min(0f)] public float battleItemBoxRespawnSeconds = 30f;
-        [Tooltip("Picking up a box while holding an item replaces it (MHK2; in battles once the item has loaded). Otherwise " +
-                 "full karts skip boxes.")]
+        [Tooltip("A new item replaces the one a kart holds. When off, karts with an item drive through item boxes.")]
         public bool itemBoxReplacesHeld = true;
-        [Tooltip("Using any item ends the active exclusive buff (MHK2).")]
+        [Tooltip("Using an item ends the active exclusive effect.")]
         public bool usingItemCancelsBuffs = true;
-        [Tooltip("Item roulette duration after pickup (MHK2: none).")]
+        [Tooltip("Seconds the item roulette spins after a pickup. 0 gives the item at once.")]
         public float itemRouletteSeconds;
-        [Tooltip("Battles: an item from a box loads this many seconds after the roulette stops before it can be used (the HUD " +
-                 "shows it grayed with a pie timer). Until then the kart drives through item boxes. Races have no loading.")]
+        [Tooltip("Seconds a new item needs in a battle before it can be used.")]
         [Min(0f)] public float battleItemLoadSeconds = 2f;
-        [Tooltip("Seconds after placing / throwing a hazard (trap, mine, x-field, black hole, glibber ball, charge...) during " +
-                 "which it spares its owner, afterwards it hits the owner too (MHK2 traps do). Other karts are hit at once.")]
+        [Tooltip("Seconds a hazard spares the kart that placed it.")]
         [Min(0f)] public float ownerHazardImmunity = 1f;
 
         [Header("Respawn")]
-        [Tooltip("Applied when touching 'drop' geometry (fall animation, then respawn).")]
+        [Tooltip("Effect on a kart that falls off the track, before it respawns.")]
         public StatusEffectDefinition dropEffect;
-        [Tooltip("Respawn this far behind the last safe point (MHK2: 15).")]
+        [Tooltip("Metres behind the last safe point at which a kart respawns.")]
         public float respawnBackDistance = 15f;
-        [Tooltip("Road (m) a kart needs before a gap (a jump over a fall zone) to reach take-off speed: respawns are moved " +
-                 "back to leave at least this much, and computer drivers go full throttle from here on. At the scaled " +
-                 "speeds and the original 2 g the MHK2 river bridge is a full-throttle jump (50cc: 16-17 m/s at the lip " +
-                 "for a 3-3.5 m flight). The original's 15 m respawn run-up and AI throttle had ~3× the margin.")]
+        [Tooltip("Metres of road a kart needs to reach jump speed before a gap. Karts respawn at least this far " +
+                 "back, and computer drivers go full throttle from here.")]
         public float gapRunUp = 60f;
-        [Tooltip("Extra drop height above the ground at respawn.")]
+        [Tooltip("Metres above the ground at which a kart respawns.")]
         public float respawnDropHeight = 1.4f;
-        [Tooltip("Respawn spot occupied by another kart: move this much further back (MHK3: 3 AI points).")]
+        [Tooltip("Metres to move further back when another kart is on the respawn point.")]
         public float respawnOccupiedStep = 4f;
-        [Tooltip("Another kart closer than this to a respawn spot makes it occupied (MHK3: 1.2 units).")]
+        [Tooltip("A respawn point is taken when another kart is closer than this many metres.")]
         public float respawnClearRadius = 2.5f;
         public float respawnProtectionSeconds = 0.7f;
 
-        [Header("Health / Battle (Thunder)")]
+        [Header("Battle")]
         public int maxHealth = 100;
-        [Tooltip("Damage of hostile effects inflicted by another kart's item or a stage hazard unless the effect sets its " +
-                 "own (Thunder: 10). Karts running into each other cost no health.")]
+        [Tooltip("Health a hit by an item or hazard costs. A status effect can set its own damage.")]
         public int defaultHitDamage = 10;
-        [Tooltip("Seconds between the last elimination and the results screen.")]
+        [Tooltip("Seconds between the last knockout and the results.")]
         public float eliminationGraceSeconds = 3f;
-        [Tooltip("Opacity of an eliminated kart that drives on as a ghost in online battles and Last Man Standing " +
-                 "(Kart.IsGhost), driver included. 1 = opaque.")]
+        [Tooltip("Opacity of eliminated karts that drive on as ghosts online. 1 is solid.")]
         [Range(0.05f, 1f)] public float ghostKartOpacity = 0.4f;
-        [Tooltip("Light powerups a ghost kart (Kart.IsGhost) can get from item boxes, with equal chances. Only those in " +
-                 "the race's item pool count. The server keeps the same list for online races.")]
+        [Tooltip("Ids of the powerups that eliminated ghost karts can get. The server has the same list, so change both.")]
         public string[] ghostPowerupIds = { "mhk3.soap_cannon", "mhk2.turbo_can", "tincan.turbooil", "mhkt.oil", "mhke.water_bomb" };
 
         [Header("Time trial ghosts")]
-        [Tooltip("Opacity of the ghosts raced against (the see-through look of a ghost-ride kart, 1 = opaque).")]
+        [Tooltip("Opacity of time trial ghosts. 1 is solid.")]
         [Range(0.05f, 1f)] public float ghostOpacity = 0.45f;
-        [Tooltip("Most ghosts in one time trial (the own best plus picked ones, local or downloaded).")]
+        [Tooltip("Most ghosts in one time trial, including the player's own best.")]
         [Min(1)] public int maxGhosts = 50;
-        [Tooltip("Raced ghosts nearest the camera that animate, show effect visuals and name tags; the others only " +
-                 "drive (the split reference and a watched ghost always count as near).")]
+        [Tooltip("Number of ghosts near the camera that show animations and effects. Others only drive.")]
         [Min(1)] public int ghostDetailCount = 8;
-        [Tooltip("Seconds a ghost keeps recording after the finish line (it coasts on, then fades out).")]
+        [Tooltip("Seconds a ghost is recorded after the finish line.")]
         [Min(0f)] public float ghostTailSeconds = 3f;
-        [Tooltip("Ghost name tags show up to this distance from the camera (m), 0 = no name tags.")]
+        [Tooltip("Distance in metres up to which ghosts show their name. 0 hides the names.")]
         [Min(0f)] public float ghostTagDistance = 80f;
-        [Tooltip("Minimap ring of a ghost.")]
+        [Tooltip("Minimap colour of a ghost.")]
         public Color ghostMinimapColor = new(0.75f, 0.92f, 1f, 0.95f);
-        [Tooltip("Minimap ring size of a raced ghost (1 = a kart's dot).")]
+        [Tooltip("Minimap size of a ghost. 1 is the size of a kart's dot.")]
         [Min(0f)] public float ghostMinimapSize = 0.85f;
-        [Tooltip("Minimap dot of the ghost watched in a replay.")]
+        [Tooltip("Minimap colour of the ghost watched in a replay.")]
         public Color ghostSpectatedMinimapColor = new(0.2f, 0.92f, 0.25f, 1f);
-        [Tooltip("Seconds after its recording ends before a raced ghost fades out.")]
+        [Tooltip("Seconds a ghost stays after its recording ends before it fades out.")]
         [Min(0f)] public float ghostFadeDelaySeconds = 0.5f;
-        [Tooltip("Seconds a replay keeps running after the watched ghost's last tick.")]
+        [Tooltip("Seconds a replay goes on after the recording ends.")]
         [Min(0f)] public float replayEndSeconds = 1f;
 
         [Header("Difficulty")]
-        [Tooltip("Engine classes indexed by Difficulty (50cc up to 250cc). Every menu that offers a class lists all entries.")]
+        [Tooltip("Engine classes from 50cc to 250cc.")]
         public DifficultySettings[] difficulties =
         {
             new() { label = "50cc", engineClassFactor = 1.1f, topSpeedKmh = 85f, aiPrecision = 0.55f, engineModelScale = 0.56f },
@@ -209,111 +170,76 @@ namespace MHK.Core
             new() { label = "200cc", engineClassFactor = 1.7f, topSpeedKmh = 118f, aiPrecision = 0.97f, aiItemReactionTime = 1.3f, engineModelScale = 1.3f },
             new() { label = "250cc", engineClassFactor = 1.9f, topSpeedKmh = 130f, aiPrecision = 1f, aiItemReactionTime = 1.1f, engineModelScale = 1.3f, engineSparks = true },
         };
-        [Tooltip("Additive particle material of the sparks around supercharged engines (DifficultySettings.engineSparks). " +
-                 "Empty = no sparks.")]
+        [Tooltip("Additive particle material of the engine sparks. Empty shows none.")]
         public Material engineSparkMaterial;
-        [Tooltip("Alpha-blended line material of the arcs around supercharged engines (a soft band across, solid along). " +
-                 "Empty = the spark material.")]
+        [Tooltip("Line material of the arcs around the engine. Empty uses the spark material.")]
         public Material engineArcMaterial;
 
         [Header("AI recovery")]
-        [Tooltip("Respawn when a kart is this many seconds stuck/off track.")]
+        [Tooltip("Seconds a computer driver can be stuck or off the track before it respawns.")]
         public float stuckRespawnSeconds = 4f;
-        [Tooltip("An AI kart whose race distance grows by less than this (m) within stuckRespawnSeconds respawns " +
-                 "(blocked against a wall, wedged, facing the wrong way). Not during countdown, finish or effects.")]
+        [Tooltip("A computer driver counts as stuck when it gets less than this many metres further.")]
         public float aiStuckMinProgress = 6f;
-        [Tooltip("An AI kart farther than this (m) outside the road of the racing line or any alternative route for " +
-                 "stuckRespawnSeconds respawns.")]
+        [Tooltip("A computer driver counts as off the track when it is more than this many metres beside the road.")]
         public float aiOffRouteDistance = 10f;
 
         [Header("AI driving")]
-        [Tooltip("Furthest distance (m) computer drivers look ahead for walls and solid props, item boxes, planted traps " +
-                 "and speed pads.")]
+        [Tooltip("How far computer drivers look ahead, in metres.")]
         public float aiLookAheadRange = 35f;
-        [Tooltip("The wall / solid prop scan covers this many seconds of driving (at least 10 m, at most aiLookAheadRange).")]
+        [Tooltip("How many seconds of driving computer drivers check for walls ahead, up to the Ai Look Ahead Range.")]
         public float aiObstacleLookSeconds = 1.3f;
-        [Tooltip("Deceleration (m/s²) computer drivers plan with for walls or solid bodies blocking every lane, karts they " +
-                 "follow and stops in battles (bends use aiBrakeGrip). Full brakes manage 15-25 m/s². The margin covers " +
-                 "late reactions.")]
+        [Tooltip("Braking in m/s² that computer drivers plan with for walls and slower karts. Lower values brake earlier.")]
         public float aiPlanBraking = 7f;
-        [Tooltip("Computer drivers only brake for bends tighter than the kart's full-lock turn radius at its speed (steering " +
-                 "angle washed out with speed, or sliding when the grip runs out) times this: the rest is taken at full " +
-                 "throttle, like players take every bend up to about 90°.")]
+        [Tooltip("How careful computer drivers are in bends. Higher values make them brake for wider bends.")]
         public float aiTurnRadiusMargin = 1f;
-        [Tooltip("aiTurnRadiusMargin is multiplied by up to this for imprecise drivers (DifficultySettings.aiPrecision 0, " +
-                 "1 at precision 1): lower engine classes brake earlier.")]
+        [Tooltip("Multiplies Ai Turn Radius Margin for the least precise drivers, so they brake earlier.")]
         public float aiImpreciseTurnMargin = 1.5f;
-        [Tooltip("Share of the kart's lateral grip (rear tyre friction × grip effects × (gravity + downforce)) computer " +
-                 "drivers plan to use in bends. The bend limit is the larger of the sliding radius and the full-lock radius.")]
+        [Tooltip("Share of the kart's grip that computer drivers use in bends.")]
         public float aiCornerGrip = 1.05f;
-        [Tooltip("Share of the kart's full braking (brake friction of its wheels × (gravity + downforce), so stronger at " +
-                 "speed) computer drivers plan with before bends: they brake as late as this allows.")]
+        [Tooltip("Share of the kart's full braking that computer drivers use before bends. Lower values brake earlier.")]
         [Range(0.1f, 1f)] public float aiBrakeGrip = 0.8f;
-        [Tooltip("Computer drivers follow a racing line: the line with the evenest curvature within the road (the track " +
-                 "line's width, cut short at walls, offroad ground and missing ground), out, in to the apex and out again, " +
-                 "keeping this far (m) from the road's edges.")]
+        [Tooltip("Metres the racing line of computer drivers keeps from the edges of the road.")]
         public float aiRacingLineMargin = 1.2f;
-        [Tooltip("Chance a computer driver takes an alternative route / shortcut, rolled per route and lap when it nears " +
-                 "the fork, the same in every engine class. In battles routes with a gap or a drop are only taken along " +
-                 "the track's direction.")]
+        [Tooltip("Chance that a computer driver takes an alternative route. Rolled for each route and lap.")]
         [Range(0, 1)] public float aiRouteChance = 0.5f;
-        [Tooltip("Loose props (dynamic rigidbodies) up to this mass (kg, see propMass) are pushed through, not braked for: " +
-                 "computer drivers steer around them when there is room, else plough through at speed (straw bales, " +
-                 "cones, cartons, crates, barrels, mailboxes, hydrants, small rocks). Heavier ones (rocks and boulders) and " +
-                 "kinematic bodies count as solid.")]
+        [Tooltip("Computer drivers push through loose props up to this mass in kilograms. They treat heavier ones as walls.")]
         public float aiPushableMass = 15f;
-        [Tooltip("Computer drivers press the player's keys (steering, throttle, brake: MHK.AI.AIKeys) and change a key at " +
-                 "most this often (s): part steering or part throttle is tapped like a quick player does (0.05 s ≈ 10 " +
-                 "taps a second).")]
+        [Tooltip("Shortest time in seconds between key changes of a computer driver.")]
         public float aiKeyMinHold = 0.05f;
-        [Tooltip("Computer drivers steer towards the racing line averaged over this share of their look-ahead distance " +
-                 "(around the target point): node kinks and road-width steps don't make them twitch.")]
+        [Tooltip("Smooths the point computer drivers steer towards. It is a share of their look-ahead distance.")]
         public float aiSteerSmoothing = 0.3f;
-        [Tooltip("Heading error (degrees) computer drivers accept without steering when they steer towards a point off the " +
-                 "racing line (battles): below it the wheel stays straight. On the racing line they set the wheel for the " +
-                 "line's bend plus the arc back onto their lane, from the kart's steering geometry.")]
+        [Tooltip("Heading error in degrees that computer drivers ignore when they leave the racing line in a battle.")]
         public float aiSteerTolerance = 3f;
-        [Tooltip("Once correcting, they steer until the heading error is back within this (degrees).")]
+        [Tooltip("Heading error in degrees at which computer drivers stop correcting.")]
         public float aiSteerRelease = 0.75f;
-        [Tooltip("Heading error (degrees, beyond the release band) at which they steer at full lock, less is tapped.")]
+        [Tooltip("Heading error in degrees at which computer drivers steer as hard as they can.")]
         public float aiSteerFullLockError = 6f;
-        [Tooltip("Computer drivers judge their heading this far ahead in time (s) from how much faster or slower the kart " +
-                 "turns than the arc to their target needs, so they let go of the key before overshooting (the wheel " +
-                 "needs time to come back) but hold it through a bend.")]
+        [Tooltip("Seconds computer drivers think ahead when they steer. Higher values let go of the key sooner.")]
         public float aiSteerDamping = 0.25f;
-        [Tooltip("Slide control: while the kart's nose points more than this (degrees) into the turn from its direction of " +
-                 "travel (the rear breaking away on snow or ice), computer drivers don't steer further into the turn. " +
-                 "Karts drift 7-9° at the grip limit on MHK2 Winter's snow.")]
+        [Tooltip("Slide angle in degrees at which computer drivers stop steering further into the turn.")]
         public float aiSlideAngle = 11f;
-        [Tooltip("Lane wishes closer than this (m) to the current lane are ignored (except to dodge walls, solid props, " +
-                 "traps or other karts), so computer drivers hold their line instead of hopping between near-equal lanes.")]
+        [Tooltip("Computer drivers ignore lane changes smaller than this many metres, unless something is in the way.")]
         public float aiLaneTolerance = 0.8f;
-        [Tooltip("Sideways speed (m/s) at which computer drivers move to a new lane (±20 % with precision).")]
+        [Tooltip("Sideways speed in m/s at which computer drivers change lanes.")]
         public float aiLaneChangeSpeed = 3f;
-        [Tooltip("...times this when dodging walls, solid props or traps, or a kart they are about to hit.")]
+        [Tooltip("Multiplies Ai Lane Change Speed when a computer driver has to dodge something.")]
         public float aiLaneUrgentFactor = 2.5f;
-        [Tooltip("Computer drivers pick a passing side for a slower or blocking kart ahead this many seconds before they " +
-                 "would reach it (at their closing speed, within aiLookAheadRange), on the side with free road and no " +
-                 "wall, trap or other kart in the way, and drive past it at full speed. Only with no side free do they " +
-                 "lift or brake to its speed. Karts they can drive through (ghosts, flattened or shrunk karts) are not passed.")]
+        [Tooltip("How many seconds before they catch a slower kart computer drivers pick a side to pass it on.")]
         public float aiPassLookSeconds = 2.5f;
-        [Tooltip("Side gap (m) computer drivers keep between their kart and a kart they pass or drive beside. They cut back " +
-                 "in only once they are clear ahead of the kart they passed.")]
+        [Tooltip("Metres computer drivers keep between their kart and one beside them.")]
         public float aiPassSideGap = 0.5f;
 
         [Header("AI items")]
-        [Tooltip("Computer drivers hold a picked-up item at least this long (s) before using it, unless the next item box " +
-                 "cluster comes sooner or a protecting item is needed against a homing missile.")]
+        [Tooltip("Shortest time in seconds a computer driver keeps an item. It can use it sooner when an item box is " +
+                 "close or a missile is coming.")]
         public float aiItemMinHoldSeconds = 3f;
-        [Tooltip("Computer drivers use their item at the latest this far (m along the track) before the next item box " +
-                 "cluster, so they always arrive with empty hands: aimed if a target is there, else blind (traps behind, " +
-                 "shots ahead, self effects at once). Items with several charges start earlier by their cooldowns.")]
+        [Tooltip("Computer drivers use their item at least this many metres before the next group of item boxes.")]
         public float aiItemUseBeforeBoxes = 15f;
-        [Tooltip("Item boxes closer than this (m along the main track line) belong to one cluster for the rule above.")]
+        [Tooltip("Item boxes closer together than this many metres count as one group.")]
         public float aiItemBoxClusterGap = 25f;
 
         [Header("AI battle")]
-        [Tooltip("Battle skill of computer drivers per engine class (50cc up to 250cc, like difficulties).")]
+        [Tooltip("Battle skill of computer drivers for each engine class, in the same order as Difficulties.")]
         public BattleAiSettings[] battleAi =
         {
             new() { decisionInterval = 0.8f, huntRange = 35f, aggression = 0.35f, aimLead = 0.3f },
@@ -322,34 +248,27 @@ namespace MHK.Core
             new() { decisionInterval = 0.25f, huntRange = 60f, aggression = 0.9f, aimLead = 1f },
             new() { decisionInterval = 0.2f, huntRange = 65f, aggression = 0.95f, aimLead = 1f },
         };
-        [Tooltip("On circuits computer drivers hunting an opponent in a battle roam up to this far (m) beyond the road " +
-                 "edges of the racing line and its alternative routes, offroad included, but never onto walls, fall zones, " +
-                 "deadly ground, water or below the kill height.")]
+        [Tooltip("Metres computer drivers may leave the road in a battle on a circuit.")]
         public float aiBattleOffroadLeash = 8f;
-        [Tooltip("The same reach (m) beyond the road edges of an arena's line, whose floor is wider than its line.")]
+        [Tooltip("Metres computer drivers may leave the line of an arena. The floor of an arena is wider than its line.")]
         public float aiBattleArenaLeash = 40f;
-        [Tooltip("Distance (m) computer drivers in a battle check ahead for walls, solid props and unsafe ground in each " +
-                 "direction they consider while they hunt, roam an arena or turn around.")]
+        [Tooltip("How far computer drivers check for obstacles in a battle, in metres.")]
         public float aiBattleLookRange = 22f;
-        [Tooltip("Opponents closer than this (m) are hunted across the ground, farther ones along the racing line " +
-                 "(forwards or backwards, whichever is shorter), ones on an alternative route along that route. Arenas " +
-                 "are always crossed directly.")]
+        [Tooltip("Computer drivers drive straight at opponents closer than this many metres and follow the road to " +
+                 "others. In arenas they always drive straight.")]
         public float aiBattleDirectRange = 45f;
-        [Tooltip("In arenas computer drivers without an item box to drive to roam to open spots between this distance (m) " +
-                 "and twice it ahead of them.")]
+        [Tooltip("Shortest distance in metres to the next spot a computer driver roams to in an arena. The longest is twice as far.")]
         public float aiBattleWanderRadius = 30f;
-        [Tooltip("Share of the top speed computer drivers in a battle slow to for turns sharper than about 60 degrees.")]
+        [Tooltip("Share of top speed at which computer drivers take sharp turns in a battle.")]
         [Range(0.1f, 1f)] public float aiBattleTurnSpeedShare = 0.5f;
-        [Tooltip("Steepest offroad ground (degrees) computer drivers in a battle drive onto. Steeper hillsides beside the " +
-                 "road are left alone (karts cannot climb them), the road of the racing line is always allowed.")]
+        [Tooltip("Steepest offroad ground in degrees that computer drivers drive onto in a battle.")]
         [Range(5f, 50f)] public float aiBattleMaxSlope = 20f;
-        [Tooltip("Computer drivers in a battle use an item at the latest after holding it this long (s), so their hands " +
-                 "are free for the next item box.")]
+        [Tooltip("Longest time in seconds a computer driver keeps an item in a battle.")]
         [Min(1f)] public float aiBattleItemMaxHoldSeconds = 15f;
 
         [NonSerialized] float[] speedScaleCache;
 
-        /// <summary>The race-start and drop effects, in this order: power start, power fail, drop.</summary>
+        /// <summary>Power start, power fail and drop effects, in that order.</summary>
         public IEnumerable<StatusEffectDefinition> RaceEffects
         {
             get
@@ -362,15 +281,10 @@ namespace MHK.Core
 
         public DifficultySettings GetDifficulty(Difficulty d) => difficulties[DifficultyIndex(d)];
 
-        /// <summary>Battle skill of computer drivers in engine class <paramref name="d"/>.</summary>
         public BattleAiSettings GetBattleAi(Difficulty d) =>
             battleAi != null && battleAi.Length > 0 ? battleAi[Mathf.Clamp((int)d, 0, battleAi.Length - 1)] : new BattleAiSettings();
 
-        /// <summary>
-        /// Kart speed scale (<see cref="KartPhysics.SpeedScale"/>) of engine class <paramref name="d"/>: the reference kart
-        /// (<see cref="defaultPhysics"/>) reaches the class's <see cref="DifficultySettings.topSpeedKmh"/> at full throttle
-        /// on flat road. Top speeds and accelerations of the decoded MHK2 karts scale with it.
-        /// </summary>
+        /// <summary>Speed factor at which the default kart reaches the class's top speed.</summary>
         public float SpeedScale(Difficulty d)
         {
             var index = DifficultyIndex(d);
@@ -385,7 +299,7 @@ namespace MHK.Core
             return speedScaleCache[index] = KartPhysics.SpeedScaleFor(defaultPhysics, diff.engineClassFactor, diff.topSpeedKmh / Units.KmhPerMs, driveTorqueScale);
         }
 
-        /// <summary>Drops derived values (the asset outlives play sessions in the editor, its profiles may have changed).</summary>
+        /// <summary>Call it when the asset changed, because it stays loaded between play sessions in the editor.</summary>
         public void ClearCaches() => speedScaleCache = null;
 
         int DifficultyIndex(Difficulty d) => Mathf.Clamp((int)d, 0, difficulties.Length - 1);

@@ -8,29 +8,23 @@ using UnityEngine;
 namespace MHK.Modding
 {
     /// <summary>
-    /// The variants tracks offer, gathered from the registered <see cref="TrackOverlayDefinition"/>s. A variant is one option
-    /// per offered modifier; its key names the options that differ from the track's defaults (<see cref="TrackVariant.Key"/>),
-    /// so "" is the track as it is by default and adding an optional modifier to a track keeps its other keys.
+    /// Finds the variants of a track, such as night or reverse. A variant key lists the options that differ from the track's
+    /// defaults, so "" is the default variant.
     /// </summary>
     public static partial class TrackVariants
     {
-        /// <summary>Separator of the option ids in a variant key.</summary>
         public const char Separator = '+';
-        /// <summary>Longest variant key.</summary>
         public const int MaxKeyLength = 128;
-        /// <summary>Most options a variant key names.</summary>
         public const int MaxKeyOptions = 8;
-        /// <summary>Longest option id in a variant key.</summary>
         public const int MaxOptionIdLength = 64;
 
         [AutoStaticsCleanup] static readonly Dictionary<TrackDefinition, TrackVariantSet> cache = new();
         [AutoStaticsCleanup] static ContentRegistry cacheRegistry;
         [AutoStaticsCleanup] static int cacheVersion = -1;
 
-        /// <summary>What <paramref name="track"/> offers with the content registered in the game now.</summary>
         public static TrackVariantSet Of(TrackDefinition track) => Of(track, GameRoot.Instance != null ? GameRoot.Instance.Content : null);
 
-        /// <summary>What <paramref name="track"/> offers with the content of <paramref name="registry"/> (cached per registry version).</summary>
+        /// <summary>Cached until the registry changes.</summary>
         public static TrackVariantSet Of(TrackDefinition track, ContentRegistry registry)
         {
             if (track == null) return null;
@@ -46,17 +40,12 @@ namespace MHK.Modding
             return set;
         }
 
-        /// <summary>
-        /// The variant <paramref name="key"/> of <paramref name="track"/>, null when the key is malformed or names an option
-        /// the track does not offer.
-        /// </summary>
+        /// <summary>Null if the key is malformed or names an option the track doesn't offer.</summary>
         public static TrackVariant Resolve(TrackDefinition track, string key) => Of(track)?.Resolve(key);
 
         /// <summary>
-        /// The variant <paramref name="key"/> of <paramref name="track"/> with the course its mode needs
-        /// (<see cref="TrackVariantSet.ForMode"/>), so every race and record of an arena names its circuit option. Null when
-        /// the key is malformed or names an option the track does not offer. Races, sessions and records resolve their
-        /// variant through it.
+        /// Like <see cref="Resolve"/>, but switches an arena between its circuit and its battle layout to suit the mode. Races
+        /// and records must use this one.
         /// </summary>
         public static TrackVariant ForMode(TrackDefinition track, string key, bool battle)
         {
@@ -65,9 +54,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Overlays of <paramref name="registry"/> that another pack's overlay for the same track and option replaces
-        /// through the load order (whatever their ids): each with the overlay that wins instead. Online play and uploads
-        /// treat such a variant as modified content, as an id replaced by another pack.
+        /// Overlays that lose to one from another pack for the same track and option. Online play treats those variants as
+        /// modified content.
         /// </summary>
         public static List<(TrackOverlayDefinition replaced, TrackOverlayDefinition by)> ReplacedOverlays(ContentRegistry registry)
         {
@@ -97,11 +85,7 @@ namespace MHK.Modding
             return result;
         }
 
-        /// <summary>
-        /// Whether <paramref name="key"/> is well-formed: empty, or 1 to <see cref="MaxKeyOptions"/> distinct lowercase option
-        /// ids of [a-z0-9_.-] joined by <see cref="Separator"/>, at most <see cref="MaxKeyLength"/> characters. The server
-        /// checks the same.
-        /// </summary>
+        /// <summary>Checks the format of a variant key. The server has the same check, so change both together.</summary>
         public static bool IsValidKey(string key)
         {
             if (key == null) return false;
@@ -119,8 +103,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Whether option id <paramref name="id"/> can be part of a variant key: 1 to <see cref="MaxOptionIdLength"/>
-        /// characters of [a-z0-9_.-]. Options with other ids are not offered (keys travel online and into file names).
+        /// Checks that an id only has lowercase letters, digits, underscores, dots and hyphens. Keys are sent online and used in
+        /// file names.
         /// </summary>
         public static bool IsValidOptionId(string id)
         {
@@ -132,33 +116,25 @@ namespace MHK.Modding
         }
     }
 
-    /// <summary>The options one modifier offers on a track (one overlay definition each, in option order) and its default.</summary>
+    /// <summary>The options a track offers for one modifier.</summary>
     public sealed class TrackModifierChoice
     {
-        /// <summary>Id of the modifier (its definition may be missing: then the id is all there is).</summary>
         public string ModifierId { get; }
-        /// <summary>The modifier's definition, null when no loaded pack defines it.</summary>
+        /// <summary>Null when no loaded pack defines the modifier.</summary>
         public TrackModifierDefinition Modifier { get; }
-        /// <summary>The offered options as their overlay definitions, in option order.</summary>
+        /// <summary>One overlay per option, in the same order as <see cref="Options"/>.</summary>
         public IReadOnlyList<TrackOverlayDefinition> Overlays { get; }
-        /// <summary>The options of <see cref="Overlays"/>, same order.</summary>
         public IReadOnlyList<TrackOptionDefinition> Options { get; }
-        /// <summary>Index into <see cref="Overlays"/> of the track's default option.</summary>
         public int DefaultIndex { get; }
-        /// <summary>
-        /// The course of an arena. One of its options is raced as a circuit (<see cref="TrackOptionRules.circuit"/>), and
-        /// the game mode picks the option (<see cref="TrackVariantSet.ForMode"/>), never the player.
-        /// </summary>
+        /// <summary>One of the options turns an arena into a circuit. The game mode picks the option in that case.</summary>
         public bool IsCourse => CircuitIndex >= 0;
 
-        /// <summary>The player can pick between options (two or more offered). The course is never a choice.</summary>
+        /// <summary>The player can choose between at least two options.</summary>
         public bool IsChoice => Overlays.Count > 1 && !IsCourse;
 
-        // The first option raced as a circuit (-1 for none) and the first one that is not (battles), else the default.
         internal int CircuitIndex { get; }
         internal int ArenaIndex { get; }
 
-        /// <summary>Menu name of the modifier.</summary>
         public string DisplayName => Modifier != null ? Modifier.DisplayName : ModifierId;
 
         internal int Order => Modifier != null ? Modifier.order : int.MaxValue;
@@ -181,7 +157,7 @@ namespace MHK.Modding
             if (ArenaIndex < 0) ArenaIndex = defaultIndex;
         }
 
-        /// <summary>Index of the option <paramref name="optionId"/> in <see cref="Options"/>, -1 when not offered.</summary>
+        /// <summary>Returns -1 if the track doesn't offer the option.</summary>
         public int IndexOf(string optionId)
         {
             for (var i = 0; i < Options.Count; i++)
@@ -190,27 +166,18 @@ namespace MHK.Modding
         }
     }
 
-    /// <summary>
-    /// Everything a track offers: the modifiers with their options (modifier order) and the variants made of them. Built by
-    /// <see cref="TrackVariants.Of(TrackDefinition)"/>.
-    /// </summary>
+    /// <summary>All modifiers and variants of a track. Get it from <see cref="TrackVariants.Of(TrackDefinition)"/>.</summary>
     public sealed class TrackVariantSet
     {
         readonly Dictionary<string, TrackVariant> byKey = new(StringComparer.Ordinal);
 
-        /// <summary>The track.</summary>
         public TrackDefinition Track { get; }
-        /// <summary>The offered modifiers in modifier order (also those with a single option, whose rules always apply).</summary>
+        /// <summary>Includes modifiers with a single option, whose rules always apply.</summary>
         public IReadOnlyList<TrackModifierChoice> Modifiers { get; }
-        /// <summary>The track's default variant (key "").</summary>
         public TrackVariant Default { get; }
-        /// <summary>
-        /// The track is an arena with a circuit course (<see cref="TrackModifierChoice.IsCourse"/>), so it hosts races on
-        /// its main path (<see cref="TrackDefinition.HostsRaces"/>).
-        /// </summary>
+        /// <summary>The track is an arena that can be raced as a circuit.</summary>
         public bool OffersCircuit { get; }
 
-        /// <summary>Some modifier offers the player a choice.</summary>
         public bool HasChoices
         {
             get
@@ -232,9 +199,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// <paramref name="variant"/> with the course its mode needs. A race, a time trial or a Last Man Standing on an
-        /// arena runs its circuit option, a battle its arena option. The course is never the player's choice, so this is
-        /// the one place that sets it. Tracks without a course and variants of another set come back unchanged.
+        /// Switches an arena to its battle layout for battles and to its circuit for every other mode. Other tracks come back
+        /// unchanged.
         /// </summary>
         public TrackVariant ForMode(TrackVariant variant, bool battle)
         {
@@ -245,8 +211,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// The variant named by <paramref name="key"/> ("" or null = <see cref="Default"/>), null when the key is malformed,
-        /// names an option the track does not offer or two options of one modifier.
+        /// Finds the variant for a key. An empty key gives <see cref="Default"/>. Null if the key is malformed, names an option
+        /// the track doesn't offer or names two options of one modifier.
         /// </summary>
         public TrackVariant Resolve(string key)
         {
@@ -272,7 +238,7 @@ namespace MHK.Modding
             return Make(picks);
         }
 
-        /// <summary><paramref name="variant"/> with option <paramref name="optionIndex"/> of modifier <paramref name="modifierIndex"/> instead.</summary>
+        /// <summary>Returns the variant with one option changed.</summary>
         public TrackVariant With(TrackVariant variant, int modifierIndex, int optionIndex)
         {
             var picks = variant != null && variant.Set == this ? variant.Picks() : DefaultPicks();
@@ -280,7 +246,6 @@ namespace MHK.Modding
             return Make(picks);
         }
 
-        /// <summary>A random variant: every modifier with a choice takes one of its options with equal chance.</summary>
         public TrackVariant Random(System.Random rng)
         {
             var picks = DefaultPicks();
@@ -304,8 +269,9 @@ namespace MHK.Modding
             return variant;
         }
 
-        // A track-specific overlay wins over a global one. Within either scope the pack registered last wins.
-        // A modifier's default is its last-registered default overlay, else its first option.
+        /// <summary>
+        /// An overlay for this track wins over one for all tracks. Between two of the same kind, the pack registered last wins.
+        /// </summary>
         static List<TrackModifierChoice> Gather(TrackDefinition track, ContentRegistry registry)
         {
             var result = new List<TrackModifierChoice>();
@@ -360,7 +326,6 @@ namespace MHK.Modding
             return result;
         }
 
-        // Later registered packs rank higher (the registry's pack order is the load order, bottom first).
         internal static int RankOf(ContentRegistry registry, ContentDefinition def)
         {
             var packs = registry.Packs;
@@ -371,44 +336,30 @@ namespace MHK.Modding
     }
 
     /// <summary>
-    /// One variant of a track: an option per offered modifier, the overlays to load and the combined gameplay rules. Made by
-    /// <see cref="TrackVariantSet"/>, equal variants are the same object.
+    /// A track with one option chosen for each modifier. Equal variants of a set are the same object.
     /// </summary>
     public sealed class TrackVariant
     {
         readonly int[] picks;
         readonly TrackOverlayDefinition[] selected;
 
-        /// <summary>The set this variant belongs to.</summary>
         public TrackVariantSet Set { get; }
-        /// <summary>The track.</summary>
         public TrackDefinition Track => Set.Track;
-        /// <summary>
-        /// The options that differ from the track's defaults as lowercase option ids in modifier order, joined by
-        /// <see cref="TrackVariants.Separator"/>: "" for the default variant.
-        /// </summary>
+        /// <summary>Lowercase ids of the options that differ from the track's defaults, "" for the default variant.</summary>
         public string Key { get; }
-        /// <summary>The selected option of each offered modifier (as its overlay definition), modifier order.</summary>
+        /// <summary>The overlay of each selected option, in the order of the modifiers.</summary>
         public IReadOnlyList<TrackOverlayDefinition> Selected => selected;
-        /// <summary>The combined rules of the selected options.</summary>
+        /// <summary>The rules of all selected options combined.</summary>
         public TrackOptionRules Rules { get; }
         /// <summary>
-        /// Version of the driving content of this variant: the track's version plus every selected overlay's bumps
-        /// (<see cref="TrackOverlayDefinition.contentVersion"/> − 1). Records of another version do not count.
+        /// Goes up with the content version of the track or a selected overlay. Records only count for the version they were set in.
         /// </summary>
         public int ContentVersion { get; }
-
-        /// <summary>The track's default variant.</summary>
-        public bool IsDefault => Key.Length == 0;
-        /// <summary>
-        /// The track's default variant as its races run it (<see cref="TrackVariantSet.ForMode"/>). That is the default
-        /// itself, or for an arena the default with its circuit course.
-        /// </summary>
+        /// <summary>This is the variant races use when no options are picked.</summary>
         public bool IsRaceDefault => this == Set.ForMode(Set.Default, false);
         public bool Reverse => Rules.reverse;
         public bool Mirror => Rules.mirror;
         public bool Headlights => Rules.headlights;
-        /// <summary>Windows, lamps and signs of the track light up (<see cref="TrackOptionRules.lightsUp"/>).</summary>
         public bool LightsUp => Rules.lightsUp;
         public float OutdoorGrip => Rules.outdoorGrip;
         public float Wetness => Rules.wetness;
@@ -441,13 +392,11 @@ namespace MHK.Modding
 
         internal int[] Picks() => (int[])picks.Clone();
 
-        /// <summary>Index of the selected option of modifier <paramref name="modifierIndex"/> in its <see cref="TrackModifierChoice.Options"/>.</summary>
+        /// <summary>Index of the selected option in the modifier's <see cref="TrackModifierChoice.Options"/>.</summary>
         public int PickOf(int modifierIndex) => picks[modifierIndex];
 
-        /// <summary>The option of modifier <paramref name="modifierIndex"/> this variant selects.</summary>
         public TrackOptionDefinition OptionOf(int modifierIndex) => Set.Modifiers[modifierIndex].Options[picks[modifierIndex]];
 
-        /// <summary>Whether the variant selects the option <paramref name="optionId"/>.</summary>
         public bool Has(string optionId)
         {
             for (var i = 0; i < picks.Length; i++)
@@ -456,8 +405,8 @@ namespace MHK.Modding
         }
 
         /// <summary>
-        /// Menu names of the options that differ from the track's defaults, joined by <paramref name="separator"/>. "" for
-        /// the default variant. The course is left out, the mode tells it.
+        /// Menu names of the options that differ from the track's defaults, "" for the default variant. Leaves out the choice
+        /// between circuit and arena.
         /// </summary>
         public string Label(string separator = " · ")
         {
@@ -465,19 +414,6 @@ namespace MHK.Modding
             for (var i = 0; i < picks.Length; i++)
             {
                 if (picks[i] == Set.Modifiers[i].DefaultIndex || Set.Modifiers[i].IsCourse) continue;
-                if (sb.Length > 0) sb.Append(separator);
-                sb.Append(OptionOf(i).DisplayName);
-            }
-            return sb.ToString();
-        }
-
-        /// <summary>Menu names of every selected option of a modifier with a choice, joined by <paramref name="separator"/>.</summary>
-        public string FullLabel(string separator = " · ")
-        {
-            var sb = new StringBuilder();
-            for (var i = 0; i < picks.Length; i++)
-            {
-                if (!Set.Modifiers[i].IsChoice) continue;
                 if (sb.Length > 0) sb.Append(separator);
                 sb.Append(OptionOf(i).DisplayName);
             }

@@ -3,28 +3,22 @@ using UnityEngine;
 
 namespace MHK.Karts
 {
-    /// <summary>
-    /// Visual-only body bob of a kart, live or ghost (<see cref="StatusEffectDefinition.bodyBob"/>): the pose the
-    /// <see cref="KartVisual.Body"/> gets, faded in and out with the effect.
-    /// </summary>
+    /// <summary>Moves a kart's body up, down and sideways for status effects with a body bob. Only the look changes.</summary>
     public sealed class KartBodyBob
     {
-        // MHK Extra shows its hop only while the kart drives forwards: standing, braking to a halt and reversing show none.
         const float MinForwardSpeed = 1f;
 
         BodyBob shown;
         float cycle, weight;
 
-        /// <summary>Local offset of the body (m): the lift and the sideways rock.</summary>
+        /// <summary>Offset of the body in metres, in the kart's space.</summary>
         public Vector3 Offset { get; private set; }
 
-        /// <summary>Local rotation of the body: the pitch and roll wobble.</summary>
         public Quaternion Rotation { get; private set; } = Quaternion.identity;
 
         /// <summary>
-        /// Advances by <paramref name="dt"/> real seconds with the strongest bob of the active effects
-        /// (<paramref name="active"/>, null when none). The bob fades out when it ends, at <paramref name="forwardSpeed"/>
-        /// below walking pace and while <paramref name="hitAnimating"/> (another hit animates the chassis).
+        /// Pass null when no active effect bobs. The bob also fades out at low speed and while another hit animates
+        /// the kart.
         /// </summary>
         public void Update(float dt, BodyBob active, float forwardSpeed, bool hitAnimating)
         {
@@ -43,7 +37,7 @@ namespace MHK.Karts
             Pose(Mathf.SmoothStep(0f, 1f, weight));
         }
 
-        /// <summary>Drops the bob at once (respawns).</summary>
+        /// <summary>Stops the bob at once, without a fade.</summary>
         public void Reset()
         {
             shown = null;

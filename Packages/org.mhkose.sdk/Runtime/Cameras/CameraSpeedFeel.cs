@@ -5,35 +5,30 @@ using UnityEngine;
 
 namespace MHK.Cameras
 {
-    /// <summary>
-    /// Speed feel of the race camera: widens the horizontal FOV of 2·atan(viewX) with the kart's speed and speed-rush
-    /// boosts, and drives the screen-edge <see cref="SpeedLines"/> on the same camera.
-    /// </summary>
+    /// <summary>Widens the view of the race camera and adds speed lines as the kart gets faster.</summary>
     [Serializable]
     public class CameraSpeedFeel
     {
         const float FallbackAspect = 16f / 9f;
         const float MinAspect = 0.01f;
 
-        [Tooltip("Horizontal view window: horizontal FOV = 2·atan(viewX).")]
+        [Tooltip("Width of the view. Larger values give a wider field of view.")]
         [SerializeField] private float viewX = 0.8f;
-        [Tooltip("Speed rush (StatusEffectDefinition.cameraFovBoost): how fast the extra FOV builds up (1/s).")]
+        [Tooltip("How quickly the view widens during a boost. Higher values are faster.")]
         [SerializeField] private float fovBoostRise = 4f;
-        [Tooltip("How fast the speed-rush FOV eases back once the boost ends or the kart slows down (1/s).")]
+        [Tooltip("How quickly the view narrows after a boost. Higher values are faster.")]
         [SerializeField] private float fovBoostFall = 2f;
-        [Tooltip("Share of the kart's normal top speed where the speed FOV (ViewPreset.speedFov) starts widening. Full " +
-                 "at top speed, eased at both ends.")]
+        [Tooltip("Share of the normal top speed at which the view starts to widen.")]
         [Range(0, 1)] [SerializeField] private float speedFovFrom = 0.3f;
-        [Tooltip("Share of the kart's normal top speed where the edge effect (ViewPreset.speedLines) fades in. Full at " +
-                 "top speed.")]
+        [Tooltip("Share of the normal top speed at which speed lines start to show.")]
         [Range(0, 1)] [SerializeField] private float speedLinesFrom = 0.6f;
-        [Tooltip("How quickly the speed FOV and the edge effect follow the kart's speed (1/s).")]
+        [Tooltip("How quickly both effects follow the kart's speed. Higher values are faster.")]
         [SerializeField] private float speedFollowRate = 3f;
-        [Tooltip("Extra edge-effect strength of a speed rush (boost FOV) of boostLinesFullFov degrees or more.")]
+        [Tooltip("Strength a full boost adds to the speed lines.")]
         [Min(0)] [SerializeField] private float boostLines = 0.6f;
-        [Tooltip("Boost FOV (degrees: StatusEffectDefinition.cameraFovBoost × speed) that adds the full boostLines.")]
+        [Tooltip("Extra field of view in degrees at which a boost adds all of Boost Lines.")]
         [Min(0.1f)] [SerializeField] private float boostLinesFullFov = 10f;
-        [Tooltip("Upper limit of the extra horizontal FOV (speed FOV + boost FOV, degrees).")]
+        [Tooltip("Most the view can widen in total, in degrees.")]
         [Min(0)] [SerializeField] private float maxExtraFov = 20f;
 
         Camera cam;
@@ -41,30 +36,26 @@ namespace MHK.Cameras
         float fovBoost;
         float shownSpeed01;
 
-        /// <summary>Sets the camera whose FOV is driven and its optional edge effect.</summary>
         public void Bind(Camera camera, SpeedLines speedLines)
         {
             cam = camera;
             lines = speedLines;
         }
 
-        /// <summary>Drops the eased speed and boost so the next <see cref="Tick"/> starts from rest.</summary>
+        /// <summary>The next update starts without any speed effect.</summary>
         public void ResetState()
         {
             fovBoost = 0f;
             shownSpeed01 = 0f;
         }
 
-        /// <summary>Turns the edge effect off (no target to follow).</summary>
+        /// <summary>Turns the speed lines off.</summary>
         public void Hide()
         {
             if (lines != null) lines.Set(0f, 0f, 0f);
         }
 
-        /// <summary>
-        /// Eases towards <paramref name="boostGoal"/> (boost FOV, degrees) and <paramref name="speed01"/> (share of the
-        /// top speed), then applies the edge effect and the FOV. Inactive views get the base FOV and no edge effect.
-        /// </summary>
+        /// <summary>Takes the boost in degrees of field of view and the speed as a share of the top speed.</summary>
         public void Tick(float boostGoal, float speed01, bool active, float presetFov, float presetLines, float dt)
         {
             fovBoost = Mathf.Lerp(fovBoost, boostGoal, Smoothing.Factor(boostGoal > fovBoost ? fovBoostRise : fovBoostFall, dt));

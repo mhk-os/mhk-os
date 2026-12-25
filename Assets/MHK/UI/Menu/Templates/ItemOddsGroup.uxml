@@ -1,5 +1,4 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
-    <!-- Heading of one game or mod on the Powerups screen. -->
     <ui:Style src="/Assets/MHK/UI/MHKTheme.uss" />
     <ui:VisualElement class="odds-group">
         <ui:Label name="odds-group-name" text="Moorhuhn Kart 2" class="odds-group-name" />

@@ -7,8 +7,8 @@ using Object = UnityEngine.Object;
 namespace MHK.Editor.Modding.Import
 {
     /// <summary>
-    /// Stores imported meshes and animation clips as sub-assets of a <see cref="ModelLibrary"/>. Sub-assets are matched
-    /// by type and name, so a re-import updates the existing objects in place and every reference to them stays valid.
+    /// Stores imported meshes and clips in a model library. Objects with the same name and type are updated in place,
+    /// so references to them stay valid.
     /// </summary>
     public sealed class ModelLibraryWriter
     {
@@ -23,12 +23,12 @@ namespace MHK.Editor.Modding.Import
                 if (asset != null && asset != library) existing.TryAdd((asset.GetType(), asset.name), asset);
         }
 
-        /// <summary>Loads the library at <paramref name="assetPath"/> or creates it with its folders.</summary>
+        /// <summary>Creates the library when it is missing.</summary>
         public static ModelLibraryWriter Open(string assetPath) => new(AssetPaths.LoadOrCreate<ModelLibrary>(assetPath));
 
         /// <summary>
-        /// Adds <paramref name="obj"/> as a sub-asset, or copies it over the stored sub-asset of the same type and name
-        /// (destroying <paramref name="obj"/>) and returns the stored object. Assets are returned unchanged.
+        /// Returns the stored object. If one with the same name exists, it is overwritten and the given object is
+        /// destroyed.
         /// </summary>
         public T Store<T>(T obj) where T : Object
         {

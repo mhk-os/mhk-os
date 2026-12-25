@@ -1,7 +1,5 @@
 #!/bin/sh
-# Runs UnityYAMLMerge (Unity Smart Merge) of the editor version in ProjectSettings/ProjectVersion.txt, so the git
-# merge driver / mergetool keep working after Unity upgrades. Set UNITY_YAML_MERGE to use another binary.
-# Configured per clone, see README.md ("Version control").
+# Runs Unity Smart Merge of the project's editor version. UNITY_YAML_MERGE overrides the binary.
 root=$(git rev-parse --show-toplevel) || exit 1
 version=$(sed -n 's/^m_EditorVersion: *//p' "$root/ProjectSettings/ProjectVersion.txt" | tr -d '\r')
 tool=$UNITY_YAML_MERGE

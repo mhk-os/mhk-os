@@ -6,15 +6,11 @@ using Object = UnityEngine.Object;
 namespace MHK.UI
 {
     /// <summary>
-    /// A colour picker on two elements, each with a child of class <see cref="HandleClass"/>. The square shows the
-    /// current hue with saturation across and brightness up, the bar shows every hue from top to bottom. The pointer
-    /// drags in either. While one of them has the focus the arrows move its handle, and a move past the square's top or
-    /// bottom edge (or sideways off the bar) leaves it. Owns its textures until <see cref="Dispose"/>.
+    /// Colour picker made of a saturation and brightness square and a hue bar. Dispose it to free its textures.
     /// </summary>
     internal sealed class ColorPicker : IDisposable
     {
         public const string HandleClass = "picker-handle";
-        // Texture sizes in pixels (stretched and filtered on screen) and the share one arrow press moves a handle.
         const int SquarePixels = 48, BarPixels = 128;
         const float Step = 0.04f;
 
@@ -24,7 +20,7 @@ namespace MHK.UI
         float hue, saturation, brightness;
         float paintedHue = -1f;
 
-        /// <summary>The player moved a handle.</summary>
+        /// <summary>Raised only when the player moves a handle.</summary>
         public event Action<Color> Changed;
 
         public Color Color => Color.HSVToRGB(hue, saturation, brightness);
@@ -51,7 +47,7 @@ namespace MHK.UI
             bar.RegisterCallback<NavigationMoveEvent>(OnBarNavigate);
         }
 
-        /// <summary>Shows <paramref name="color"/> (no <see cref="Changed"/>). Grays and black keep the hue shown before.</summary>
+        /// <summary>Does not raise <see cref="Changed"/>. Grays and black keep the hue shown before.</summary>
         public void SetColor(Color color)
         {
             Color.RGBToHSV(color, out var h, out var s, out var v);
@@ -70,7 +66,6 @@ namespace MHK.UI
         static Texture2D NewTexture(string name, int width, int height) =>
             new(width, height, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
 
-        // Down captures the pointer, so a drag keeps picking outside the element until it is released.
         static void Track(VisualElement element, Action<Vector2> pick)
         {
             element.RegisterCallback<PointerDownEvent>(e =>
@@ -90,7 +85,6 @@ namespace MHK.UI
             });
         }
 
-        // The pointer's place in the element, 0 to 1 from the left and from the top.
         static Vector2 Fraction(VisualElement element, Vector2 position)
         {
             var local = element.WorldToLocal(position);
@@ -141,7 +135,6 @@ namespace MHK.UI
             Consume(e);
         }
 
-        // An arrow that moved a handle changes the colour instead of the focus.
         void Consume(NavigationMoveEvent e)
         {
             e.StopPropagation();
@@ -161,7 +154,6 @@ namespace MHK.UI
             if (barHandle != null) barHandle.style.top = Length.Percent(hue * 100f);
         }
 
-        // Rows from the bottom (dark) up to full brightness, saturation from the left.
         void PaintSquare()
         {
             paintedHue = hue;
