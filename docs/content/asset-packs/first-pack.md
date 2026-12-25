@@ -2,11 +2,18 @@
 
 On this page you replace the sand and the title song of Moorhuhn Kart 2.
 
-## Create the pack
+## Download the template
 
-1. In the game, open `Mods > Asset Packs` and choose Open Asset Pack Folder.
-2. Create a folder `my-pack` in it.
-3. Create a text file `pack.json` in `my-pack`:
+The [asset pack template](https://github.com/mhk-os/asset-pack-template) has all the files a pack needs. You can also publish it on GitHub later without extra work.
+
+1. Download [the template as a zip](https://github.com/mhk-os/asset-pack-template/archive/refs/heads/main.zip) and extract it.
+2. In the game, open `Mods > Asset Packs` and choose Open Asset Pack Folder.
+3. Move the extracted folder there. It is the one that contains `pack.json`.
+4. Rename the folder to `my-pack`.
+
+## Name your pack
+
+1. Open `pack.json` in a text editor and fill in your own values:
 
     ```json
     {
@@ -18,9 +25,10 @@ On this page you replace the sand and the title song of Moorhuhn Kart 2.
     }
     ```
 
-4. If you want a picture in the list, add a square `icon.png`.
+2. Replace `icon.png` with a square picture of your own. Players see it in the list.
+3. In the game, choose Reload in the Mods screen. Your pack is now under Asset Packs.
 
-The `id` can contain lowercase letters, digits, dots, hyphens and underscores. Keep it the same in later versions.
+The `id` can contain lowercase letters, digits, dots, hyphens and underscores. Choose one that no other pack uses, and keep it the same in later versions.
 
 ## Find the file you want to replace
 

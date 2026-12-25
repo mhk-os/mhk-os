@@ -45,7 +45,7 @@ pip install -r docs/requirements.txt
 python docs/build.py
 ```
 
-Then open `docs/site/index.html`. GitHub publishes the docs with every release of the game and every new tag. The build also writes a Markdown copy of each page and `llms.txt` for [AI agents](../mods/ai-agents.md).
+Then open `docs/site/index.html`. GitHub publishes the docs when they change on `main`, and again with every release and tag. The build also writes a Markdown copy of each page and `llms.txt` for [AI agents](../mods/ai-agents.md).
 
 ## Merge scenes with Git
 
