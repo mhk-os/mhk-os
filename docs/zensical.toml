@@ -32,7 +32,6 @@ nav = [
     "asset-packs/index.md",
     "asset-packs/first-pack.md",
     "asset-packs/publish.md",
-    "asset-packs/upscaling.md",
   ] },
   { "Included mods" = [
     "included-mods/index.md",
