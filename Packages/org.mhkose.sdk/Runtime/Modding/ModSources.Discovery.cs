@@ -17,7 +17,7 @@ namespace MHK.Modding
         public const string Topic = "mhk-os-mod";
         /// <summary>Command-line option with another address of the featured and flagged lists.</summary>
         public const string ListsOption = "-modLists";
-        public const string DefaultLists = "https://mhk-os.svit.ac/mods";
+        public const string DefaultLists = "https://mhk-os.moorhuhn.online/mods";
 
         const string FeaturedFile = "featured.txt", FlaggedFile = "flagged.txt";
         const string GitHubSite = "https://github.com";

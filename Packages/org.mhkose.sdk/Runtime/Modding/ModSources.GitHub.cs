@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
 using MHK.Core;
+using MHK.Online;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -40,6 +41,7 @@ namespace MHK.Modding
             r.SetRequestHeader("User-Agent", UserAgent);
             r.SetRequestHeader("Accept", api ? "application/vnd.github+json" : "application/octet-stream");
             if (api) r.SetRequestHeader("X-GitHub-Api-Version", "2022-11-28");
+            if (r.uri.Host == PinnedServer.Host) r.certificateHandler = new PinnedCertificateHandler(PinnedServer.Keys);
             r.timeout = RequestTimeoutSeconds;
             return r;
         }
