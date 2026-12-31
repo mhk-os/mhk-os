@@ -169,6 +169,13 @@ namespace MHK.Core
             lastRoom = room.Clone();
         }
 
+        /// <summary>Replaces the former address of the release server, which now has <see cref="Online.OnlineEndpoint.ReleaseServer"/>.</summary>
+        public void MoveFormerServer()
+        {
+            if (Online.OnlineEndpoint.IsFormerServer(onlineServer)) onlineServer = "";
+            Online.RaceTelemetry.MoveFormerServer(this);
+        }
+
         /// <summary>
         /// Name the player's ghosts are signed with. It is the account name, or the system user name when there is no
         /// account.

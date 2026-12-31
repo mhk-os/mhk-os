@@ -120,7 +120,7 @@ namespace MHK.Online
                 stream = new NetworkStream(socket, true);
                 if (target.tls)
                 {
-                    var tls = new SslStream(stream, false);
+                    var tls = new SslStream(stream, false, PinnedServer.Validator(endpoint.Host, PinnedServer.Keys));
                     stream = tls;
                     using (limit.Token.Register(tls.Dispose))
                         await tls.AuthenticateAsClientAsync(endpoint.Host, null, SslProtocols.Tls12, false).ConfigureAwait(false);

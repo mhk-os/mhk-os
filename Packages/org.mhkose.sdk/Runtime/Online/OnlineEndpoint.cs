@@ -16,7 +16,12 @@ namespace MHK.Online
         public enum Scheme { Tls, Tcp, Auto }
 
         /// <summary>Server for release builds.</summary>
-        public const string ReleaseServer = "tls://mhk-os.svit.ac:7350";
+        public const string ReleaseServer = "tls://mhk-os.moorhuhn.online:7350";
+        /// <summary>
+        /// Address of the release server up to build 39. Players still have it in their settings and sessions, which
+        /// <see cref="IsFormerServer"/> finds to move them to <see cref="ReleaseServer"/>.
+        /// </summary>
+        public const string FormerServer = "tls://mhk-os.svit.ac:7350";
         /// <summary>Server for the editor and for builds without a build number.</summary>
         public const string DevServer = "tcp://localhost:7350";
         /// <summary>Command line option that sets the server and overrides the player's setting.</summary>
@@ -93,6 +98,11 @@ namespace MHK.Online
             endpoint = new OnlineEndpoint(kind, host.ToLowerInvariant(), port);
             return true;
         }
+
+        /// <summary>Whether the text is <see cref="FormerServer"/>, also when the player typed it without the scheme or port.</summary>
+        public static bool IsFormerServer(string text) =>
+            TryParse(text, out var endpoint, out _) && endpoint.Kind != Scheme.Tcp && TryParse(FormerServer, out var former, out _) &&
+            endpoint.Host == former.Host && endpoint.Port == former.Port;
 
         static bool SplitAuthority(string s, out string host, out string port)
         {

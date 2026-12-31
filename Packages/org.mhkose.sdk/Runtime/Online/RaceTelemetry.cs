@@ -32,6 +32,14 @@ namespace MHK.Online
         public static void Enable(UserSettings settings, string gameServer) =>
             settings.telemetryConsent = ConsentPrefix + gameServer;
 
+        /// <summary>Keeps the consent for the former address of the release server, because it is still the same server.</summary>
+        internal static void MoveFormerServer(UserSettings settings)
+        {
+            if (settings.telemetryConsent is { } consent && consent.StartsWith(ConsentPrefix, StringComparison.Ordinal) &&
+                OnlineEndpoint.IsFormerServer(consent.Substring(ConsentPrefix.Length)))
+                Enable(settings, OnlineEndpoint.ReleaseServer);
+        }
+
         public static bool Enabled => Consented(GameRoot.Instance.Settings, OnlineService.Endpoint?.Text);
 
         internal static void Disable(UserSettings settings)

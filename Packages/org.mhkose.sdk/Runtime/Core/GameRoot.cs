@@ -80,6 +80,7 @@ namespace MHK.Core
         void LoadUserData()
         {
             Settings = JsonStore.Load<UserSettings>(SettingsFile);
+            Settings.MoveFormerServer();
             Settings.graphics.Upgrade();
             PowerupOdds.Normalize(Settings.ownItemOdds);
             if (Settings.lastRoom != null) PowerupOdds.Normalize(Settings.lastRoom.itemOdds);

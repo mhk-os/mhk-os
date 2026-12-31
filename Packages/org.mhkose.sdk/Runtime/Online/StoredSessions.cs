@@ -32,7 +32,19 @@ namespace MHK.Online
             store.sessions ??= new List<Entry>();
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             store.sessions.RemoveAll(e => e == null || string.IsNullOrEmpty(e.token) || e.expires <= now);
+            store.MoveFormerServer();
             return store;
+        }
+
+        /// <summary>
+        /// Moves the session from the former address of the release server to the current one, unless that has its own. The
+        /// former one is dropped then, so it can't come back after a logout.
+        /// </summary>
+        void MoveFormerServer()
+        {
+            foreach (var e in sessions)
+                if (OnlineEndpoint.IsFormerServer(e.endpoint) && Find(OnlineEndpoint.ReleaseServer) == null) e.endpoint = OnlineEndpoint.ReleaseServer;
+            sessions.RemoveAll(e => OnlineEndpoint.IsFormerServer(e.endpoint));
         }
 
         public void Save() => JsonStore.Save(File, this);
