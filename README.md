@@ -16,6 +16,10 @@ Grab a release from the [releases](https://github.com/mhk-os/mhk-os/releases/lat
 
 The game finds mods in GitHub repositories with the topic `mhk-os-mod`. See the [documentation](https://mhk-os.github.io/mhk-os/) to make your own mod or asset pack.
 
+## Time trials
+
+[time-trials.moorhuhn.online](https://time-trials.moorhuhn.online) shows the leaderboards of all tracks.
+
 ## Credits
 
 - The [Moorhuhnverse Discord community](https://discord.gg/buJ64SrHxY) for inspiration and ideas
