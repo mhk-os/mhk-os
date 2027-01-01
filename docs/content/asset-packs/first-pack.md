@@ -4,9 +4,9 @@ On this page you replace the sand and the title song of Moorhuhn Kart 2.
 
 ## Download the template
 
-The [asset pack template](https://github.com/mhk-os/asset-pack-template) has all the files a pack needs. You can also publish it on GitHub later without extra work.
+The [asset pack template](https://github.com/moorhuhn-os/asset-pack-template) has all the files a pack needs. You can also publish it on GitHub later without extra work.
 
-1. Download [the template as a zip](https://github.com/mhk-os/asset-pack-template/archive/refs/heads/main.zip) and extract it.
+1. Download [the template as a zip](https://github.com/moorhuhn-os/asset-pack-template/archive/refs/heads/main.zip) and extract it.
 2. In the game, open `Mods > Asset Packs` and choose Open Asset Pack Folder.
 3. Move the extracted folder there. It is the one that contains `pack.json`.
 4. Rename the folder to `my-pack`.

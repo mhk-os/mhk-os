@@ -203,7 +203,7 @@ namespace MHK.Tests
                 oil.useCharacterAnimation = false;
                 oil.gripMultiplier = 0.25f;
                 oil.fishtail = 1f;
-                physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhkose.sdk/Settings/DefaultKartPhysics.asset");
+                physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhos.sdk/Settings/DefaultKartPhysics.asset");
                 ground.transform.position = new Vector3(20000f, 500f, 20000f);
                 ground.AddComponent<BoxCollider>().size = new Vector3(10f, 1f, 10f);
                 var position = ground.transform.position + Vector3.up * (0.499f + physics.RestHeight);

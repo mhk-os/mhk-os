@@ -10,7 +10,7 @@ On this page you install the tools and create an empty mod.
 | Unity 6000.6.4f1 | The editor. Use this exact version, because the game runs on it. |
 | [Git](https://git-scm.com/downloads) and [Git LFS](https://git-lfs.com) | Download the template and the SDK |
 | [Python 3](https://www.python.org/downloads/) | Runs the script that names your mod |
-| [The game](https://github.com/mhk-os/mhk-os/releases/latest) | To test your mod |
+| [The game](https://github.com/moorhuhn-os/mh-os/releases/latest) | To test your mod |
 
 After you installed Unity Hub, open [this link](unityhub://6000.6.4f1/12bfff696524) to install the right Unity version. If the link doesn't work, find 6000.6.4f1 in the [download archive](https://unity.com/releases/editor/archive).
 
@@ -24,15 +24,15 @@ Run these commands:
 
 ```sh
 git lfs install
-git clone --depth 1 --filter=blob:none --sparse https://github.com/mhk-os/mhk-os
-git -C mhk-os sparse-checkout set Packages/org.mhkose.sdk
-git clone https://github.com/mhk-os/mod-template first-mod
+git clone --depth 1 --filter=blob:none --sparse https://github.com/moorhuhn-os/mh-os
+git -C mh-os sparse-checkout set Packages/org.mhos.sdk
+git clone https://github.com/moorhuhn-os/mod-template first-mod
 ```
 
 The first command turns on Git LFS, which stores large files. The next 2 download the SDK, about 40 MB. The last one downloads the Unity project for your mod.
 
 !!! warning
-    Keep both folders next to each other and don't rename `mhk-os`. The mod finds the SDK there.
+    Keep both folders next to each other and don't rename `mh-os`. The mod finds the SDK there.
 
 ## Name your mod
 
@@ -52,7 +52,7 @@ Run this in the `first-mod` folder:
 
 `firstmod` is the pack id. It starts with a letter and can contain lowercase letters, digits and underscores. `First Mod` is the title that players see.
 
-Without `--empty`, the project keeps a finished example with the same kind of driver, powerup and track that you build in this tutorial. To compare, clone the template again into another folder next to `mhk-os`, for example `example-mod`, and run the script there without `--empty`.
+Without `--empty`, the project keeps a finished example with the same kind of driver, powerup and track that you build in this tutorial. To compare, clone the template again into another folder next to `mh-os`, for example `example-mod`, and run the script there without `--empty`.
 
 ## Open the project
 

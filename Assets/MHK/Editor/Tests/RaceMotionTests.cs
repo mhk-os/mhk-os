@@ -162,7 +162,7 @@ namespace MHK.Tests
             Call(kart, "Awake");
             Call(kart.Physics, "Awake");
             Call(kart.Effects, "Awake");
-            kart.Physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhkose.sdk/Settings/DefaultKartPhysics.asset");
+            kart.Physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhos.sdk/Settings/DefaultKartPhysics.asset");
             if (slot != race.LocalSlot && !race.IsAi(slot)) RemoteKart.Attach(kart, slot, race);
             race.Register(slot, kart);
             return kart;

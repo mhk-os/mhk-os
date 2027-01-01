@@ -161,7 +161,7 @@ namespace MHK.Tests
         {
             var hit = Effect("hit");
             hit.reaction = AssetDatabase.LoadAssetAtPath<StatusEffectDefinition>(
-                $"Packages/org.mhkose.sdk/Settings/Reactions/{reaction}.asset");
+                $"Packages/org.mhos.sdk/Settings/Reactions/{reaction}.asset");
             Assert.IsNotNull(hit.reaction);
             ConfigureCollisions(RacerCollisionMode.PowerupStops);
             remote.Effects.ShowRemote(hit, local, usage: 1);
@@ -591,7 +591,7 @@ namespace MHK.Tests
             Invoke(kart.Effects, "Awake");
             Invoke(kart, "OnEnable");
             karts.Add(kart);
-            kart.Physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhkose.sdk/Settings/DefaultKartPhysics.asset");
+            kart.Physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhos.sdk/Settings/DefaultKartPhysics.asset");
             kart.Heal(100);
             race.Register(slot, kart);
             return kart;

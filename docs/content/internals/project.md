@@ -6,22 +6,22 @@ This page is for people who want to change the game or the SDK. You don't need i
 
 | Repository | Content |
 | --- | --- |
-| [mhk-os](https://github.com/mhk-os/mhk-os) | The game, the SDK and these docs |
-| [mod-template](https://github.com/mhk-os/mod-template) | Starting point for mods |
-| [asset-pack-template](https://github.com/mhk-os/asset-pack-template) | Starting point for asset packs |
-| [mhk2-mod](https://github.com/mhk-os/mhk2-mod), [mhk3-mod](https://github.com/mhk-os/mhk3-mod), [mhke-mod](https://github.com/mhk-os/mhke-mod), [mhkt-mod](https://github.com/mhk-os/mhkt-mod) | The original games as mods |
-| [tincan-mod](https://github.com/mhk-os/tincan-mod), [more-tracks-mod](https://github.com/mhk-os/more-tracks-mod) | More mods by the team |
+| [mh-os](https://github.com/moorhuhn-os/mh-os) | The game, the SDK and these docs |
+| [mod-template](https://github.com/moorhuhn-os/mod-template) | Starting point for mods |
+| [asset-pack-template](https://github.com/moorhuhn-os/asset-pack-template) | Starting point for asset packs |
+| [mhk2-mod](https://github.com/moorhuhn-os/mhk2-mod), [mhk3-mod](https://github.com/moorhuhn-os/mhk3-mod), [mhke-mod](https://github.com/moorhuhn-os/mhke-mod), [mhkt-mod](https://github.com/moorhuhn-os/mhkt-mod) | The original games as mods |
+| [tincan-mod](https://github.com/moorhuhn-os/tincan-mod), [more-tracks-mod](https://github.com/moorhuhn-os/more-tracks-mod) | More mods by the team |
 
-Clone them into the same folder. The mods find the SDK in the `mhk-os` folder next to them.
+Clone them into the same folder. The mods find the SDK in the `mh-os` folder next to them.
 
 ## Folders in the game
 
 | Folder | Content |
 | --- | --- |
 | `Assets/MHK` | Menus and settings of the game |
-| `Packages/org.mhkose.sdk/Runtime` | The code that runs in the game. Mods use its definitions and components. |
-| `Packages/org.mhkose.sdk/Editor` | The MHK menu with the mod build and the track tools |
-| `Packages/org.mhkose.sdk/Prefabs` | Item boxes, weather and other parts for mods |
+| `Packages/org.mhos.sdk/Runtime` | The code that runs in the game. Mods use its definitions and components. |
+| `Packages/org.mhos.sdk/Editor` | The MHK menu with the mod build and the track tools |
+| `Packages/org.mhos.sdk/Prefabs` | Item boxes, weather and other parts for mods |
 | `docs` | These pages |
 
 The game has little content of its own. The original games are mods that it loads like any other.

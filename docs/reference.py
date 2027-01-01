@@ -8,7 +8,7 @@ from pathlib import Path
 import tree_sitter_c_sharp
 from tree_sitter import Language, Node, Parser
 
-SDK = Path(__file__).resolve().parent.parent / "Packages" / "org.mhkose.sdk"
+SDK = Path(__file__).resolve().parent.parent / "Packages" / "org.mhos.sdk"
 OUT = Path(__file__).resolve().parent / "content" / "reference"
 PARSER = Parser(Language(tree_sitter_c_sharp.language()))
 

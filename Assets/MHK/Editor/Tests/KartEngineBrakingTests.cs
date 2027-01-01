@@ -10,7 +10,7 @@ namespace MHK.Tests
     public class KartEngineBrakingTests
     {
         const string KartPrefab = "Assets/MHK/Prefabs/KartRoot.prefab";
-        const string Profile = "Packages/org.mhkose.sdk/Settings/DefaultKartPhysics.asset";
+        const string Profile = "Packages/org.mhos.sdk/Settings/DefaultKartPhysics.asset";
         static readonly Vector3 TestOrigin = new(20000f, 500f, 20000f);
         readonly List<Object> created = new();
         SimulationMode previousMode;

@@ -12,7 +12,7 @@ out="$(cd "$(dirname "$3")" && pwd)/$(basename "$3")"
 number="$4"
 sha7="$5"
 here="$(cd "$(dirname "$0")" && pwd)"
-name="Moorhuhn Kart OSE"
+name="Moorhuhn Open Source"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -31,7 +31,7 @@ require() {
 }
 
 windows() {
-  require MoorhuhnKart.exe
+  require MoorhuhnOpenSource.exe
   local entry
   entries | while IFS= read -r entry; do
     if [ -d "$build/$entry" ]; then echo "RMDir /r \"\$INSTDIR\\${entry//\//\\}\""; else echo "Delete \"\$INSTDIR\\$entry\""; fi
@@ -41,27 +41,27 @@ windows() {
 }
 
 linux() {
-  require MoorhuhnKart.x86_64
+  require MoorhuhnOpenSource.x86_64
   local payload="$work/payload"
   mkdir -p "$payload/game"
   cp -al "$build/." "$payload/game/" 2> /dev/null || cp -R "$build/." "$payload/game/"
   find "$payload/game" -maxdepth 1 \( -name '*_DoNotShip' -o -name '*_ButDontShipItWithYourGame' \) -exec rm -rf {} +
   entries > "$payload/entries.txt"
   cp "$here/linux/install.sh" "$here/linux/uninstall.sh" "$here/icon.png" "$payload/"
-  chmod +x "$payload/install.sh" "$payload/uninstall.sh" "$payload/game/MoorhuhnKart.x86_64"
+  chmod +x "$payload/install.sh" "$payload/uninstall.sh" "$payload/game/MoorhuhnOpenSource.x86_64"
   makeself --quiet --sha256 "$payload" "$out" "$name build $number | $sha7" ./install.sh
 }
 
 macos() {
-  require MoorhuhnKart.app
+  require MoorhuhnOpenSource.app
   if [ "$(uname)" != Darwin ]; then echo "The .dmg needs macOS (codesign, hdiutil)" >&2; exit 1; fi
   local folder="$work/dmg/$name"
   mkdir -p "$folder"
-  ditto "$build/MoorhuhnKart.app" "$folder/MoorhuhnKart.app"
+  ditto "$build/MoorhuhnOpenSource.app" "$folder/MoorhuhnOpenSource.app"
   if [ -d "$build/Mods" ]; then ditto "$build/Mods" "$folder/Mods"; fi
-  find "$folder/MoorhuhnKart.app/Contents/MacOS" -type f -exec chmod +x {} +
-  codesign --force --deep --sign - "$folder/MoorhuhnKart.app"
-  codesign --verify --deep --strict "$folder/MoorhuhnKart.app"
+  find "$folder/MoorhuhnOpenSource.app/Contents/MacOS" -type f -exec chmod +x {} +
+  codesign --force --deep --sign - "$folder/MoorhuhnOpenSource.app"
+  codesign --verify --deep --strict "$folder/MoorhuhnOpenSource.app"
   ln -s /Applications "$work/dmg/Applications"
   hdiutil create -quiet -ov -volname "$name" -srcfolder "$work/dmg" -fs HFS+ -format ULMO "$out"
 }

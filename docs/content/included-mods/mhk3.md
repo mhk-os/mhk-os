@@ -19,7 +19,7 @@ Hand Reach and Seat Offset of the [driver](../reference/definitions.md#character
 The picture of a driver is `Characters/<driver>/mhk3.<driver>_portrait.png`. The driver uses it for both Icon and Portrait.
 
 !!! warning
-    To change a portrait, overwrite the PNG and keep its `.meta` file. Unity finds the picture by the id in that file. Then copy the PNG to `Assets/MHK/UI/Samples` in the [game's repository](https://github.com/mhk-os/mhk-os) too, because the menu previews in the editor use the copy there.
+    To change a portrait, overwrite the PNG and keep its `.meta` file. Unity finds the picture by the id in that file. Then copy the PNG to `Assets/MHK/UI/Samples` in the [game's repository](https://github.com/moorhuhn-os/mh-os) too, because the menu previews in the editor use the copy there.
 
 ## Shrinker
 

@@ -141,8 +141,8 @@
         "com.unity.modules.jsonserialize": "1.0.0"
       }
     },
-    "org.mhkose.sdk": {
-      "version": "file:org.mhkose.sdk",
+    "org.mhos.sdk": {
+      "version": "file:org.mhos.sdk",
       "depth": 0,
       "source": "embedded",
       "dependencies": {

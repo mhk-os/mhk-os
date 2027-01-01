@@ -17,8 +17,8 @@ namespace MHK.Tests
         {
             var labels = Parse(null, null);
 
-            Assert.AreEqual(ModLabel.Featured, labels["mhk-os/mhk2-mod"].label);
-            Assert.IsFalse(labels.ContainsKey("mhk-os/music-asset-pack"));
+            Assert.AreEqual(ModLabel.Featured, labels["moorhuhn-os/mhk2-mod"].label);
+            Assert.IsFalse(labels.ContainsKey("moorhuhn-os/music-asset-pack"));
             CollectionAssert.DoesNotContain(System.Linq.Enumerable.Select(labels.Values, l => l.label), ModLabel.Harmful);
         }
 

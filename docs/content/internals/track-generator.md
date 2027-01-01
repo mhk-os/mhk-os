@@ -1,6 +1,6 @@
 # Track generator
 
-The tracks of the [More Tracks mod](https://github.com/mhk-os/more-tracks-mod) are made by scripts. You describe a track in a Python file, Blender builds the models from it, and a few editor snippets put the scene together in Unity. Don't edit the finished scene by hand, because the next run replaces it.
+The tracks of the [More Tracks mod](https://github.com/moorhuhn-os/more-tracks-mod) are made by scripts. You describe a track in a Python file, Blender builds the models from it, and a few editor snippets put the scene together in Unity. Don't edit the finished scene by hand, because the next run replaces it.
 
 All paths and commands start from the root folder of the mod project.
 
@@ -86,7 +86,7 @@ Run the steps in this order. After a change, start again from the first step it 
 9. Open the track scene and choose `MHK > Lighting > Bake Open Track Scenes`.
 10. Print and run `preview` and `shots`. Check the pictures in `/tmp/tvshots/<track>`.
 11. For a new track, add it to a cup in `Source/unity/cup.cs.txt`, then print and run `cup`.
-12. Select `Packages/org.mhkose.mod.moretracks/MoreTracks.asset` and choose `MHK > Modding > Build Selected Packs as Mods`.
+12. Select `Packages/org.mhos.mod.moretracks/MoreTracks.asset` and choose `MHK > Modding > Build Selected Packs as Mods`.
 
 !!! warning
     `scene` starts from an empty scene. Run `extras` and bake the lighting again each time you use it.

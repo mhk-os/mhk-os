@@ -2,7 +2,7 @@
 
 You publish asset packs on GitHub, like mods. You need a [GitHub account](https://github.com/signup) and [GitHub Desktop](https://desktop.github.com).
 
-Your pack folder already has the files GitHub needs, because they are part of the [asset pack template](https://github.com/mhk-os/asset-pack-template). If you made the pack without the template, copy `.github`, `.gitattributes` and `.gitignore` from it first.
+Your pack folder already has the files GitHub needs, because they are part of the [asset pack template](https://github.com/moorhuhn-os/asset-pack-template). If you made the pack without the template, copy `.github`, `.gitattributes` and `.gitignore` from it first.
 
 1. Open `README.md` in your pack folder and describe your pack. GitHub shows this text on the page of your repository.
 2. In GitHub Desktop, choose `File > Add local repository` and select the `my-pack` folder.

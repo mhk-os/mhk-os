@@ -32,7 +32,7 @@ namespace MHK.Tests
             Invoke(kart, "Awake");
             Invoke(kart.Physics, "Awake");
             Invoke(kart.Effects, "Awake");
-            kart.Physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhkose.sdk/Settings/DefaultKartPhysics.asset");
+            kart.Physics.Profile = AssetDatabase.LoadAssetAtPath<KartPhysicsProfile>("Packages/org.mhos.sdk/Settings/DefaultKartPhysics.asset");
             buff = ScriptableObject.CreateInstance<StatusEffectDefinition>();
             buff.name = "Pass";
             buff.hostile = false;

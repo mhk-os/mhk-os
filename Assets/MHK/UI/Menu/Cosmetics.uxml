@@ -67,7 +67,7 @@
                     <ui:VisualElement class="plate-head">
                         <ui:VisualElement class="plate-stripe" picking-mode="Ignore" />
                         <ui:Label name="info-name" text="Top Hat" class="info-name" />
-                        <ui:Label name="info-game" text="MHK:OS" class="info-game" />
+                        <ui:Label name="info-game" text="MH-OS" class="info-game" />
                     </ui:VisualElement>
                     <ui:VisualElement name="info-slot" class="info-line">
                         <ui:VisualElement name="info-slot-icon" class="icon i-checkroom" />

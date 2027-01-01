@@ -11,13 +11,13 @@ The team makes 6 mods for the game. The pages in this section are for people who
 | [TINcan Race](tincan.md) | `tincan` | 8 tracks, 7 drivers and 13 powerups |
 | [More Tracks](more-tracks.md) | `moretracks` | 16 tracks |
 
-The content of a mod is in `Packages/org.mhkose.mod.<pack id>` of its [repository](../internals/project.md#repositories). Paths on these pages start there.
+The content of a mod is in `Packages/org.mhos.mod.<pack id>` of its [repository](../internals/project.md#repositories). Paths on these pages start there.
 
 The mods use each other's content. A driver of Moorhuhn Kart 2 can have a kart from Thunder, for example. [How mods load](../internals/loading.md#references-to-other-mods) explains what happens when the other mod is missing.
 
 ## Loudness
 
-All songs have a loudness of -16 LUFS, also the ones for the menu and the results. LUFS is a unit for how loud a sound seems to people. The only exception is the song of The Junction in More Tracks, a quiet drone at -22 LUFS. The menu theme in the [music asset pack](https://github.com/mhk-os/music-asset-pack) follows the same rule.
+All songs have a loudness of -16 LUFS, also the ones for the menu and the results. LUFS is a unit for how loud a sound seems to people. The only exception is the song of The Junction in More Tracks, a quiet drone at -22 LUFS. The menu theme in the [music asset pack](https://github.com/moorhuhn-os/music-asset-pack) follows the same rule.
 
 Sound effects are not set one by one, because some are meant to be louder than others. All effects from the same original game are turned down by the same amount until the games match. Moorhuhn Kart 2 is the quietest, so its effects stay as they are.
 
@@ -61,7 +61,7 @@ The cover map tells the game where a roof keeps the ground dry. Bake it again af
 ```csharp
 return MHK.Editor.Tracks.TrackCoverMapBaker.Bake(
     UnityEngine.SceneManagement.SceneManager.GetActiveScene(),
-    "Packages/org.mhkose.mod.<pack id>/Tracks/<track>/<track>.cover.asset").name;
+    "Packages/org.mhos.mod.<pack id>/Tracks/<track>/<track>.cover.asset").name;
 ```
 
 ## Racing paths

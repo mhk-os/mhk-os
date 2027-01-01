@@ -63,6 +63,6 @@ For an update, commit and push again. The game tells players about it. If the ch
 ## Show up in Discover
 
 1. On the main page of your repository, choose the gear next to About.
-2. Add the topic `mhk-os-mod` and save.
+2. Add the topic `mh-os-mod` and save.
 
 The game searches GitHub for this topic. It can take a few minutes until GitHub lists your mod. The name and description in the game come from your content pack.
