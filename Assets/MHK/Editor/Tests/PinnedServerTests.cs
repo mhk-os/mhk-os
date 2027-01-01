@@ -19,7 +19,7 @@ namespace MHK.Tests
     public class PinnedServerTests
     {
         const string OtherHost = "races.example.org";
-        const string OwnName = "mhk-os.moorhuhn.online";
+        const string OwnName = "play.moorhuhn.online";
         static readonly string[] TestKeys = { "66abe904f9db1eae44efa2a2ed593bb83abf793ce485586fbf19886961eaea2a" };
 
         X509Certificate2 certificate;
@@ -40,7 +40,7 @@ namespace MHK.Tests
 
         [TestCase(OwnName, SslPolicyErrors.RemoteCertificateChainErrors, true)]
         [TestCase(OtherHost, SslPolicyErrors.RemoteCertificateChainErrors, false)]
-        [TestCase("mhk-os.moorhuhn.online." + OtherHost, SslPolicyErrors.RemoteCertificateChainErrors, false)]
+        [TestCase(OwnName + "." + OtherHost, SslPolicyErrors.RemoteCertificateChainErrors, false)]
         [TestCase(OwnName, SslPolicyErrors.RemoteCertificateNameMismatch, false)]
         [TestCase(OwnName, SslPolicyErrors.RemoteCertificateNameMismatch | SslPolicyErrors.RemoteCertificateChainErrors, false)]
         public void APinnedKeyOnlyMakesUpForTheIssuerOfTheReleaseHost(string host, SslPolicyErrors errors, bool accepted) =>

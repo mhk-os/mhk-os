@@ -6,10 +6,14 @@ using NUnit.Framework;
 
 namespace MHK.Tests
 {
+    [TestFixtureSource(typeof(OnlineEndpoint), nameof(OnlineEndpoint.FormerServers))]
     public class FormerServerTests
     {
         const string Custom = "tls://races.example.org:7350";
+        readonly string former;
         string folder;
+
+        public FormerServerTests(string former) => this.former = former;
 
         [SetUp]
         public void SetUp() => JsonStore.Folder = folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
@@ -24,19 +28,19 @@ namespace MHK.Tests
         [Test]
         public void TheSessionMovesToTheNewAddress()
         {
-            Save((OnlineEndpoint.FormerServer, "former"), (Custom, "custom"));
+            Save((former, "former"), (Custom, "custom"));
 
             var store = StoredSessions.Load();
 
             Assert.AreEqual("former", store.Find(OnlineEndpoint.ReleaseServer)?.token);
             Assert.AreEqual("custom", store.Find(Custom)?.token);
-            Assert.IsNull(store.Find(OnlineEndpoint.FormerServer));
+            Assert.IsNull(store.Find(former));
         }
 
         [Test]
         public void ASessionOfTheNewAddressStaysAndTheFormerOneCannotReturnAfterLogout()
         {
-            Save((OnlineEndpoint.FormerServer, "former"), (OnlineEndpoint.ReleaseServer, "current"));
+            Save((former, "former"), (OnlineEndpoint.ReleaseServer, "current"));
 
             var store = StoredSessions.Load();
             Assert.AreEqual("current", store.Find(OnlineEndpoint.ReleaseServer)?.token);
@@ -48,8 +52,8 @@ namespace MHK.Tests
         [Test]
         public void SettingsAndConsentMoveFromTheFormerAddress()
         {
-            var settings = new UserSettings { onlineServer = OnlineEndpoint.FormerServer };
-            RaceTelemetry.Enable(settings, OnlineEndpoint.FormerServer);
+            var settings = new UserSettings { onlineServer = former };
+            RaceTelemetry.Enable(settings, former);
 
             settings.MoveFormerServer();
 
@@ -73,7 +77,7 @@ namespace MHK.Tests
         [Test]
         public void MovingNeverCreatesAConsent()
         {
-            var settings = new UserSettings { telemetryConsent = OnlineEndpoint.FormerServer };
+            var settings = new UserSettings { telemetryConsent = former };
 
             settings.MoveFormerServer();
 
@@ -83,8 +87,8 @@ namespace MHK.Tests
         [Test]
         public void TheFormerAddressIsRecognisedHoweverItWasTyped()
         {
-            var authority = OnlineEndpoint.FormerServer.Substring("tls://".Length);
-            foreach (var text in new[] { OnlineEndpoint.FormerServer, authority, authority.Split(':')[0], " " + OnlineEndpoint.FormerServer.ToUpperInvariant() + "/ " })
+            var authority = former.Substring("tls://".Length);
+            foreach (var text in new[] { former, authority, authority.Split(':')[0], " " + former.ToUpperInvariant() + "/ " })
                 Assert.IsTrue(OnlineEndpoint.IsFormerServer(text), text);
             foreach (var text in new[] { null, "", OnlineEndpoint.ReleaseServer, OnlineEndpoint.DevServer, Custom, "tcp://" + authority, authority + "1" })
                 Assert.IsFalse(OnlineEndpoint.IsFormerServer(text), text);
