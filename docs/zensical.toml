@@ -1,9 +1,9 @@
 [project]
 site_name = "MHK OS Modding"
-site_url = "https://mhk-os.github.io/mhk-os/"
-site_description = "Make mods and asset packs for Moorhuhn Kart: Open Source"
-repo_url = "https://github.com/mhk-os/mhk-os"
-repo_name = "mhk-os/mhk-os"
+site_url = "https://moorhuhn-os.github.io/mh-os/"
+site_description = "Make mods and asset packs for Moorhuhn: Open Source"
+repo_url = "https://github.com/moorhuhn-os/mh-os"
+repo_name = "moorhuhn-os/mh-os"
 docs_dir = "content"
 site_dir = "site"
 use_directory_urls = false

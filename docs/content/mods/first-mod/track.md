@@ -48,7 +48,7 @@ In the Inspector of `RacingLine`, choose `Validate track`. The Inspector then li
 
 ## Add item boxes
 
-1. In the Project window, open `Packages > Moorhuhn Kart Open Source SDK > Prefabs > ItemBox`.
+1. In the Project window, open `Packages > Moorhuhn Open Source SDK > Prefabs > ItemBox`.
 2. Drag the `ItemBox` prefab onto the `ItemBoxes` object 4 times.
 3. Place the boxes in a row across the road, about 2.5 m apart and 0.63 m above the ground.
 4. Copy the row and place it on the other side of the track.

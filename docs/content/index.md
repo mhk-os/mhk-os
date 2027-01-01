@@ -1,8 +1,8 @@
 # MHK OS Modding
 
-![Moorhuhn Kart: Open Source](img/logo.webp){ width="320" .no-lightbox }
+![Moorhuhn: Open Source](img/logo.webp){ width="320" .no-lightbox }
 
-[Moorhuhn Kart: Open Source](https://github.com/mhk-os/mhk-os) is a free fan remake of the Moorhuhn Kart games. You can change it in 2 ways.
+[Moorhuhn: Open Source](https://github.com/moorhuhn-os/mh-os) is a free fan remake of the Moorhuhn Kart games. You can change it in 2 ways.
 
 | | Mod | Asset pack |
 | --- | --- | --- |
@@ -21,4 +21,4 @@
 
 ## Get help
 
-Ask in the [Moorhuhnverse Discord](https://discord.gg/buJ64SrHxY). If you found a bug in the game or in these pages, [open an issue](https://github.com/mhk-os/mhk-os/issues).
+Ask in the [Moorhuhnverse Discord](https://discord.gg/buJ64SrHxY). If you found a bug in the game or in these pages, [open an issue](https://github.com/moorhuhn-os/mh-os/issues).

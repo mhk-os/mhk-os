@@ -10,12 +10,13 @@ SetCompressorDictSize 64
 !include x64.nsh
 !include FileFunc.nsh
 
-!define NAME "Moorhuhn Kart OSE"
-!define EXE "MoorhuhnKart.exe"
-!define ICONFILE "MoorhuhnKart.ico"
+!define NAME "Moorhuhn Open Source"
+!define EXE "MoorhuhnOpenSource.exe"
+!define ICONFILE "MoorhuhnOpenSource.ico"
 !define UNINSTALLER "Uninstall.exe"
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoorhuhnKartOSE"
-!define SCHEME_KEY "Software\Classes\mhkos"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoorhuhnOpenSource"
+!define SCHEME_KEY "Software\Classes\mhos"
+!define OLD_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoorhuhnKartOSE"
 
 Name "${NAME}"
 OutFile "${OUTFILE}"
@@ -57,6 +58,29 @@ Function DesktopShortcut
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${ICONFILE}"
 FunctionEnd
 
+; Builds up to 43 had another name. Their uninstaller removes them, and the player's own mods move here.
+Function RemoveOldName
+  ReadRegStr $1 HKCU "${OLD_KEY}" "InstallLocation"
+  ${If} $1 == ""
+  ${OrIf} $1 == $INSTDIR
+  ${OrIfNot} ${FileExists} "$1\${UNINSTALLER}"
+    Return
+  ${EndIf}
+  ExecWait '"$1\${UNINSTALLER}" /S _?=$1'
+  Delete "$1\${UNINSTALLER}"
+  FindFirst $2 $3 "$1\Mods\*"
+  ${DoWhile} $3 != ""
+    ${If} $3 != "."
+    ${AndIf} $3 != ".."
+      Rename "$1\Mods\$3" "$INSTDIR\Mods\$3"
+    ${EndIf}
+    FindNext $2 $3
+  ${Loop}
+  FindClose $2
+  RMDir "$1\Mods"
+  RMDir "$1"
+FunctionEnd
+
 Section "Install"
   ${If} ${FileExists} "$INSTDIR\${UNINSTALLER}"
     ExecWait '"$INSTDIR\${UNINSTALLER}" /S _?=$INSTDIR'
@@ -69,18 +93,19 @@ Section "Install"
 
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "Build ${BUILD} | ${SHA7}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "MHK Open Source"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/mhk-os/mhk-os"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "MH-OS"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/moorhuhn-os/mh-os"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${ICONFILE}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\${UNINSTALLER}"'
   WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\${UNINSTALLER}" /S'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
-  WriteRegStr HKCU "${SCHEME_KEY}" "" "URL:Moorhuhn Kart OSE room link"
+  WriteRegStr HKCU "${SCHEME_KEY}" "" "URL:Moorhuhn Open Source room link"
   WriteRegStr HKCU "${SCHEME_KEY}" "URL Protocol" ""
   WriteRegStr HKCU "${SCHEME_KEY}\DefaultIcon" "" '"$INSTDIR\${ICONFILE}"'
   WriteRegStr HKCU "${SCHEME_KEY}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  Call RemoveOldName
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
 SectionEnd

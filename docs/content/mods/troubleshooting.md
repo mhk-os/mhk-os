@@ -4,9 +4,9 @@ Here are the problems that modders run into most often and how to solve them.
 
 ## In Unity
 
-### The Console says that it can't find `org.mhkose.sdk`
+### The Console says that it can't find `org.mhos.sdk`
 
-The mod looks for the SDK in a folder called `mhk-os` next to its own folder. Check the name and the place of that folder.
+The mod looks for the SDK in a folder called `mh-os` next to its own folder. Check the name and the place of that folder.
 
 ### My materials are pink, or they look wrong in the game
 
@@ -23,7 +23,7 @@ Choose `MHK > SDK > Apply Project Settings`. It copies the game's physics and gr
 To update the SDK, close Unity and run this next to your mod:
 
 ```sh
-git -C mhk-os pull
+git -C mh-os pull
 ```
 
 ## In the game
@@ -54,6 +54,6 @@ The game writes problems with mods to its log. Search for lines that start with 
 
 | System | File |
 | --- | --- |
-| Windows | `%USERPROFILE%\AppData\LocalLow\MHK Open Source\Moorhuhn Kart OSE\Player.log` |
-| macOS | `~/Library/Logs/MHK Open Source/Moorhuhn Kart OSE/Player.log` |
-| Linux | `~/.config/unity3d/MHK Open Source/Moorhuhn Kart OSE/Player.log` |
+| Windows | `%USERPROFILE%\AppData\LocalLow\MHOS\Moorhuhn Open Source\Player.log` |
+| macOS | `~/Library/Logs/MHOS/Moorhuhn Open Source/Player.log` |
+| Linux | `~/.config/unity3d/MHOS/Moorhuhn Open Source/Player.log` |

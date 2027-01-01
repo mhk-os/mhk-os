@@ -178,7 +178,7 @@ Speed pads use `moretracks.buff.speed_pad`. It raises the top speed and the acce
 ### Stadium
 
 - Players, goalkeepers, balls and the tram flatten karts. The inflatable mascot is only an obstacle.
-- The players are the model of Moorhuhn from Moorhuhn Kart 2. Its pose and mesh are saved in `Source/blender/stadium_player.npz`, so a normal build of the track doesn't need the other mod. To extract them again, clone both mods next to each other and run `python3 Source/blender/stadium_player.py ../mhk-os-mhk2-mod` with the folder of the Moorhuhn Kart 2 mod. The script needs NumPy, SciPy and Pillow.
+- The players are the model of Moorhuhn from Moorhuhn Kart 2. Its pose and mesh are saved in `Source/blender/stadium_player.npz`, so a normal build of the track doesn't need the other mod. To extract them again, clone both mods next to each other and run `python3 Source/blender/stadium_player.py ../mh-os-mhk2-mod` with the folder of the Moorhuhn Kart 2 mod. The script needs NumPy, SciPy and Pillow.
 
 ### The Junction
 

@@ -192,15 +192,15 @@ namespace MHK.Tests
         [Test]
         public void JoinLinksParse()
         {
-            Assert.IsTrue(JoinLinks.TryParse("mhkos://join/K7QX2M", out var code));
+            Assert.IsTrue(JoinLinks.TryParse("mhos://join/K7QX2M", out var code));
             Assert.AreEqual("K7QX2M", code);
-            Assert.IsTrue(JoinLinks.TryParse("MHKOS://Join/k7qx2m/", out code));
+            Assert.IsTrue(JoinLinks.TryParse("MHOS://Join/k7qx2m/", out code));
             Assert.AreEqual("K7QX2M", code);
-            Assert.IsFalse(JoinLinks.TryParse("mhkos://join/K7QX2", out _));
-            Assert.IsFalse(JoinLinks.TryParse("mhkos://join/K7QX2O", out _), "O is not in the code alphabet");
+            Assert.IsFalse(JoinLinks.TryParse("mhos://join/K7QX2", out _));
+            Assert.IsFalse(JoinLinks.TryParse("mhos://join/K7QX2O", out _), "O is not in the code alphabet");
             Assert.IsFalse(JoinLinks.TryParse("https://join/K7QX2M", out _));
             Assert.AreEqual("K7QX2M", JoinLinks.NormalizeCode("k7q-x2m"));
-            Assert.AreEqual("mhkos://join/K7QX2M", JoinLinks.Link("K7QX2M"));
+            Assert.AreEqual("mhos://join/K7QX2M", JoinLinks.Link("K7QX2M"));
         }
 
         [Test]
@@ -211,12 +211,12 @@ namespace MHK.Tests
             using var first = JoinLinkForwarder.Listen(port, got.Enqueue);
             Assert.IsNotNull(first);
             Assert.IsNull(JoinLinkForwarder.Listen(port, _ => { }), "a second instance cannot listen on the same port");
-            Assert.IsTrue(JoinLinkForwarder.TryForward("mhkos://join/K7QX2M", port));
+            Assert.IsTrue(JoinLinkForwarder.TryForward("mhos://join/K7QX2M", port));
             Assert.IsFalse(JoinLinkForwarder.TryForward("https://example.com", port), "only room links are taken");
             Assert.IsTrue(got.TryDequeue(out var url));
-            Assert.AreEqual("mhkos://join/K7QX2M", url);
+            Assert.AreEqual("mhos://join/K7QX2M", url);
             first.Dispose();
-            Assert.IsFalse(JoinLinkForwarder.TryForward("mhkos://join/K7QX2M", port), "nobody listens");
+            Assert.IsFalse(JoinLinkForwarder.TryForward("mhos://join/K7QX2M", port), "nobody listens");
         }
 
         [Test]
@@ -230,7 +230,7 @@ namespace MHK.Tests
             Assert.AreEqual(1, JoinLinksManifest.AddJoinLinkFilter(doc));
             Assert.AreEqual(0, JoinLinksManifest.AddJoinLinkFilter(doc), "applied once");
             var xml = doc.OuterXml;
-            StringAssert.Contains("<data android:scheme=\"mhkos\" android:host=\"join\" />", xml);
+            StringAssert.Contains("<data android:scheme=\"mhos\" android:host=\"join\" />", xml);
             StringAssert.Contains("android:launchMode=\"singleTask\"", xml);
             StringAssert.Contains("<category android:name=\"android.intent.category.BROWSABLE\" />", xml);
         }

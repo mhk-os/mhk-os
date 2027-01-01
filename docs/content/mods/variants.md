@@ -49,7 +49,7 @@ The karts turn their headlights on at night. If the track is bright enough, turn
 
 ## Add rain, snow or a sandstorm
 
-Create an overlay for the weather and drag one of the prefabs from `Packages > Moorhuhn Kart Open Source SDK > Prefabs > Weather` into its scene. The prefab brings the sound with it. Rain also makes the road wet and slippery.
+Create an overlay for the weather and drag one of the prefabs from `Packages > Moorhuhn Open Source SDK > Prefabs > Weather` into its scene. The prefab brings the sound with it. Rain also makes the road wet and slippery.
 
 Create an overlay for `Weather/Clear` too, without a scene.
 

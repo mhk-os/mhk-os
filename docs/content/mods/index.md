@@ -6,7 +6,7 @@ A mod adds content to the game. You make it in Unity, a free game editor, by fil
 
 Mods contain no scripts, and the game wouldn't run them. The game's SDK comes with ready-made parts that you combine. A mine, for example, is a prefab with a Placement Powerup that drops it and a Hazard Trap that hits karts.
 
-If your idea needs a part that doesn't exist, [ask for it](https://github.com/mhk-os/mhk-os/issues) or add it to the SDK. All mods can use it after that.
+If your idea needs a part that doesn't exist, [ask for it](https://github.com/moorhuhn-os/mh-os/issues) or add it to the SDK. All mods can use it after that.
 
 ## What a mod consists of
 

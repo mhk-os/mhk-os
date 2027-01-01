@@ -15,7 +15,7 @@ An asset pack never affects a race. You can use it online even if nobody else ha
 
 ## What a pack looks like
 
-The [asset pack template](https://github.com/mhk-os/asset-pack-template) gives you a folder like this:
+The [asset pack template](https://github.com/moorhuhn-os/asset-pack-template) gives you a folder like this:
 
 ```text
 my-pack/

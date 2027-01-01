@@ -79,12 +79,12 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then exit 0; fi
           notes="$RUNNER_TEMP/notes.txt"
           {
-            echo "Moorhuhn Kart: Open Source, commit $GITHUB_SHA"
+            echo "Moorhuhn: Open Source, commit $GITHUB_SHA"
             echo
-            echo "Windows: MHK-windows-x64-$SHA7-setup.exe (windows-arm64 for Windows on Arm)."
-            echo "macOS: open the .dmg and drag the folder Moorhuhn Kart OSE into Applications, allow the app once in System Settings, Privacy & Security."
-            echo "Linux: sh MHK-linux-x64-$SHA7.run"
-            echo "Android: MHK-android-$SHA7.apk"
+            echo "Windows: MH-OS-windows-x64-$SHA7-setup.exe (windows-arm64 for Windows on Arm)."
+            echo "macOS: open the .dmg and drag the folder Moorhuhn Open Source into Applications, allow the app once in System Settings, Privacy & Security."
+            echo "Linux: sh MH-OS-linux-x64-$SHA7.run"
+            echo "Android: MH-OS-android-$SHA7.apk"
             echo
             git log -1 --format=%B
           } > "$notes"
@@ -109,7 +109,7 @@ jobs:
           - { target: windows-arm64, platform: StandaloneWindows64 }
     env:
       TARGET: ${{ matrix.target }}
-      ASSET: MHK-${{ matrix.target }}-${{ needs.prepare.outputs.sha7 }}
+      ASSET: MH-OS-${{ matrix.target }}-${{ needs.prepare.outputs.sha7 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -158,7 +158,7 @@ jobs:
         run: |
           sudo chown -R "$(id -u):$(id -g)" "build/$TARGET"
           case "$TARGET" in
-            android) file="$RUNNER_TEMP/$ASSET.apk"; mv "build/$TARGET/MoorhuhnKart.apk" "$file" ;;
+            android) file="$RUNNER_TEMP/$ASSET.apk"; mv "build/$TARGET/MoorhuhnOpenSource.apk" "$file" ;;
             windows-*) file="$RUNNER_TEMP/$ASSET-setup.exe"; tool=nsis ;;
             linux-*) file="$RUNNER_TEMP/$ASSET.run"; tool=makeself ;;
             macos-*) file="$RUNNER_TEMP/game-$TARGET.tar"
@@ -186,14 +186,14 @@ jobs:
         if: startsWith(matrix.target, 'linux-')
         run: |
           export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/home/share"
-          dir="$HOME/Games/Moorhuhn Kart OSE"
+          dir="$HOME/Games/Moorhuhn Open Source"
           "$FILE" --quiet -- --yes
           "$FILE" --quiet -- --dir "$dir" --yes
-          test -x "$dir/MoorhuhnKart.x86_64"
+          test -x "$dir/MoorhuhnOpenSource.x86_64"
           for mod in build/"$TARGET"/Mods/*/; do test -d "$dir/Mods/$(basename "$mod")/Assets"; done
-          grep -qxF "Path=$dir" "$XDG_DATA_HOME/applications/org.mhkose.moorhuhnkart.desktop"
+          grep -qxF "Path=$dir" "$XDG_DATA_HOME/applications/org.mhos.game.desktop"
           "$dir/uninstall.sh" --yes
-          test ! -e "$dir" && test ! -e "$XDG_DATA_HOME/applications/org.mhkose.moorhuhnkart.desktop"
+          test ! -e "$dir" && test ! -e "$XDG_DATA_HOME/applications/org.mhos.game.desktop"
 
       - if: startsWith(matrix.target, 'windows-') || startsWith(matrix.target, 'macos-')
         uses: actions/upload-artifact@v7
@@ -221,7 +221,7 @@ jobs:
         target: [macos-arm64, macos-x64]
     env:
       TARGET: ${{ matrix.target }}
-      ASSET: MHK-${{ matrix.target }}-${{ needs.prepare.outputs.sha7 }}
+      ASSET: MH-OS-${{ matrix.target }}-${{ needs.prepare.outputs.sha7 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -243,8 +243,8 @@ jobs:
       - name: Check the image
         run: |
           mount=$(hdiutil attach -nobrowse -readonly "$DMG" | sed -n 's|.*\(/Volumes/.*\)$|\1|p' | tail -1)
-          folder="$mount/Moorhuhn Kart OSE"
-          codesign --verify --deep --strict "$folder/MoorhuhnKart.app"
+          folder="$mount/Moorhuhn Open Source"
+          codesign --verify --deep --strict "$folder/MoorhuhnOpenSource.app"
           for mod in "$RUNNER_TEMP"/game/Mods/*/; do test -d "$folder/Mods/$(basename "$mod")"; done
           test -L "$mount/Applications"
           hdiutil detach "$mount"
@@ -264,7 +264,7 @@ jobs:
           - { target: windows-x64, runner: windows-latest }
           - { target: windows-arm64, runner: windows-11-arm }
     env:
-      SETUP: MHK-${{ matrix.target }}-${{ needs.prepare.outputs.sha7 }}-setup.exe
+      SETUP: MH-OS-${{ matrix.target }}-${{ needs.prepare.outputs.sha7 }}-setup.exe
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -274,18 +274,18 @@ jobs:
       - shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = Join-Path $env:RUNNER_TEMP 'Moorhuhn Kart OSE'
-          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MoorhuhnKartOSE'
+          $dir = Join-Path $env:RUNNER_TEMP 'Moorhuhn Open Source'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MoorhuhnOpenSource'
           function Run($exe, $arguments) {
             $p = Start-Process $exe -ArgumentList $arguments -Wait -PassThru
             if ($p.ExitCode -ne 0) { throw "$exe exit code $($p.ExitCode)" }
           }
           Run (Join-Path $env:RUNNER_TEMP $env:SETUP) "/S /D=$dir"
-          foreach ($f in 'MoorhuhnKart.exe', 'Uninstall.exe', 'MoorhuhnKart.ico', 'Mods\core\core.mhkmod') {
+          foreach ($f in 'MoorhuhnOpenSource.exe', 'Uninstall.exe', 'MoorhuhnOpenSource.ico', 'Mods\core\core.mhkmod') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "Missing $f" }
           }
           Write-Output "Mods: $((Get-ChildItem (Join-Path $dir 'Mods') -Directory).Name -join ', ')"
-          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Moorhuhn Kart OSE.lnk'))) { throw 'No Start menu shortcut' }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Moorhuhn Open Source.lnk'))) { throw 'No Start menu shortcut' }
           if ((Get-ItemProperty $key).InstallLocation -ne $dir) { throw 'No Apps and Features entry' }
           Set-Content (Join-Path $dir 'Mods\core\stale.txt') 'old build'
           New-Item -ItemType Directory (Join-Path $dir 'Mods\mymod') | Out-Null

@@ -97,7 +97,7 @@ namespace MHK.Tests
         [Test]
         public void ClientRulesMatchServer()
         {
-            foreach (var name in new[] { "ab", "_abc", "abc.", "has space", "Admin", "mhk-os", "Anonymous", "anon-1234", "ANON-x", new string('x', 21) })
+            foreach (var name in new[] { "ab", "_abc", "abc.", "has space", "Admin", "mh-os", "Anonymous", "anon-1234", "ANON-x", new string('x', 21) })
                 Assert.IsNotNull(AccountRules.CheckUsername(name), name);
             foreach (var name in new[] { "Hans_Huhn", "anon", "anonx-1", "A.b-c" })
                 Assert.IsNull(AccountRules.CheckUsername(name), name);

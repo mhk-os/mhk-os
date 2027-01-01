@@ -10,9 +10,9 @@ The SDK has an API level, a whole number that the build writes into each mod. Th
 | A newer level | The game asks the player to update the game |
 | A level that is too old | The game says that the mod needs an update |
 
-The current level is 7. Mods built with level 7 keep working when the level goes up, unless an update has to break them. The [release page](https://github.com/mhk-os/mhk-os/releases) says when that happens. You then update the SDK and build the mod again.
+The current level is 7. Mods built with level 7 keep working when the level goes up, unless an update has to break them. The [release page](https://github.com/moorhuhn-os/mh-os/releases) says when that happens. You then update the SDK and build the mod again.
 
-People who work on the SDK find both numbers in [`ModSdk.cs`](https://github.com/mhk-os/mhk-os/blob/main/Packages/org.mhkose.sdk/Runtime/Modding/ModSdk.cs):
+People who work on the SDK find both numbers in [`ModSdk.cs`](https://github.com/moorhuhn-os/mh-os/blob/main/Packages/org.mhos.sdk/Runtime/Modding/ModSdk.cs):
 
 - Raise `ApiLevel` when mods get a new component or field. Older games then don't load mods that need it.
 - Raise `OldestApiLevel` only when a change breaks mods that are already built.

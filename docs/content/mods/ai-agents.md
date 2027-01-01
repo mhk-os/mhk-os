@@ -19,13 +19,13 @@ MCP for Unity isn't the only way. You can use any other tool that makes a Unity 
 
 The docs are also made for agents:
 
-- [llms.txt](https://mhk-os.github.io/mhk-os/llms.txt) lists all pages with a short description.
+- [llms.txt](https://moorhuhn-os.github.io/mh-os/llms.txt) lists all pages with a short description.
 - Every page is available as Markdown. Replace `.html` with `.md` in its address.
 
 Tell your agent to read `llms.txt` first. A good start is a prompt like this:
 
 ```text
-Read https://mhk-os.github.io/mhk-os/llms.txt and the pages of the tutorial.
+Read https://moorhuhn-os.github.io/mh-os/llms.txt and the pages of the tutorial.
 Then add a powerup to this mod that shrinks the kart in front of me.
 ```
 

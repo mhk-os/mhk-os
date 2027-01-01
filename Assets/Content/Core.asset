@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: Core
   m_EditorClassIdentifier: MHK.Runtime::MHK.Modding.ContentPack
   packId: core
-  title: 'Moorhuhn Kart: Open Source'
-  author: Phenomedia / Sproing (original games), MHK:OSE port
+  title: 'Moorhuhn: Open Source'
+  author: Phenomedia / Sproing (original games), MH-OS port
   version: 
   description: 'Base content of the game, shipped like a mod but part of the game: always loaded, not listed in the Mods screen.'
   loadOrder: 0

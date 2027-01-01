@@ -33,7 +33,7 @@ namespace MHK.Tests
             Set(race, nameof(RaceManager.Session), new GameSession { slipstream = true });
             Set(race, nameof(RaceManager.Phase), RacePhase.Racing);
             Set(race, nameof(RaceManager.ClockRunning), true);
-            var pack = AssetDatabase.LoadAssetAtPath<ContentPack>("Packages/org.mhkose.sdk/Settings/Game.asset");
+            var pack = AssetDatabase.LoadAssetAtPath<ContentPack>("Packages/org.mhos.sdk/Settings/Game.asset");
             boost = (StatusEffectDefinition)pack.content.Find(d => d != null && d.Id == KartSlipstream.EffectId);
             var type = typeof(KartSlipstream).Assembly.GetType("MHK.Karts.SlipstreamField");
             var field = root.AddComponent(type);

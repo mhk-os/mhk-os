@@ -23,7 +23,7 @@ namespace MHK.Editor.Build
         /// Command-line option. "false" packs the textures and sounds of a desktop build into the bundles.
         /// </summary>
         public const string LooseOption = "-mhkLoose";
-        public const string ExecutableName = "MoorhuhnKart";
+        public const string ExecutableName = "MoorhuhnOpenSource";
 
         /// <summary>A release platform. The architecture is null when the platform has only one.</summary>
         public readonly struct Target

@@ -8,7 +8,7 @@ using UnityEditor.Android;
 namespace MHK.Editor.Build
 {
     /// <summary>
-    /// Adds the mhkos://join links to the Android manifest, so opening one starts the game or brings it back.
+    /// Adds the mhos://join links to the Android manifest, so opening one starts the game or brings it back.
     /// </summary>
     public static class JoinLinksManifest
     {

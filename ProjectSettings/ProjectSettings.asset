@@ -12,8 +12,8 @@ PlayerSettings:
   targetDevice: 2
   useOnDemandResources: 0
   accelerometerFrequency: 60
-  companyName: MHK Open Source
-  productName: Moorhuhn Kart OSE
+  companyName: MHOS
+  productName: Moorhuhn Open Source
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   m_SplashScreenBackgroundColor: {r: 0.13725491, g: 0.12156863, b: 0.1254902, a: 1}
@@ -170,9 +170,9 @@ PlayerSettings:
   androidMaxAspectRatio: 2.4
   androidMinAspectRatio: 1
   applicationIdentifier:
-    Android: org.mhkose.moorhuhnkart
-    Standalone: org.mhkose.moorhuhnkart
-    iPhone: org.mhkose.moorhuhnkart
+    Android: org.mhos.game
+    Standalone: org.mhos.game
+    iPhone: org.mhos.game
   buildNumber:
     Standalone: 1
     VisionOS: 0
@@ -242,7 +242,7 @@ PlayerSettings:
   iOSDeviceRequirements: []
   iOSURLSchemes: []
   macOSURLSchemes:
-  - mhkos
+  - mhos
   iOSBackgroundModes: 0
   iOSMetalForceHardShadows: 0
   metalEditorSupport: 1
@@ -870,14 +870,14 @@ PlayerSettings:
   editorAssembliesCompatibilityLevel: 1
   m_RenderingPath: 1
   m_MobileRenderingPath: 1
-  metroPackageName: moorhuhn-kart-opensource
+  metroPackageName: mh-os
   metroPackageVersion: 
   metroCertificatePath: 
   metroCertificatePassword: 
   metroCertificateSubject: 
   metroCertificateIssuer: 
   metroCertificateNotAfter: 0000000000000000
-  metroApplicationDescription: moorhuhn-kart-opensource
+  metroApplicationDescription: mh-os
   wsaImages: {}
   metroTileShortName: 
   metroTileShowName: 0

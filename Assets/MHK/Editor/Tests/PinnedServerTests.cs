@@ -118,8 +118,8 @@ namespace MHK.Tests
         }
 
         [TestCase(ModSources.DefaultLists + "/featured.txt", true)]
-        [TestCase("https://api.github.com/repos/mhk-os/mhk-os/releases", false)]
-        [TestCase("https://github.com/mhk-os/mhk2-mod/releases/latest/download/mod.json", false)]
+        [TestCase("https://api.github.com/repos/moorhuhn-os/mh-os/releases", false)]
+        [TestCase("https://github.com/moorhuhn-os/mhk2-mod/releases/latest/download/mod.json", false)]
         [TestCase("https://" + OtherHost + "/mods/featured.txt", false)]
         public void OnlyRequestsToTheReleaseHostSkipTheCheckOfTheSystem(string url, bool pinned)
         {

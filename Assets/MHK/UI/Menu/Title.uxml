@@ -9,7 +9,7 @@
                 <ui:VisualElement name="logo-wrap" class="anim pop">
                     <ui:VisualElement name="logo" class="logo bob" usage-hints="DynamicTransform" style="background-image: url(&quot;/Assets/MHK/Branding/GameLogo.png&quot;);" />
                 </ui:VisualElement>
-                <ui:Label name="logo-text" text="Moorhuhn Kart: Open Source" class="title logo-text anim pop" style="display: none;" />
+                <ui:Label name="logo-text" text="Moorhuhn: Open Source" class="title logo-text anim pop" style="display: none;" />
                 <ui:VisualElement class="title-buttons">
                     <ui:Button name="get-mods" tooltip="Get the drivers, karts and tracks" class="mode-strip download anim from-left" style="display: none;">
                         <ui:VisualElement class="icon i-download" />
