@@ -1,4 +1,4 @@
-# MHK OS Modding
+# MH-OS Modding
 
 ![Moorhuhn: Open Source](img/logo.webp){ width="320" .no-lightbox }
 
